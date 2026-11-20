@@ -6,12 +6,17 @@ import SwiftAttributeGraph
 /// Each element owns a dedicated child `Subgraph` under `parent` created with the FASE4 §2-3 owner pattern
 /// (`makeSubgraph(parent:)` + `GraphHost.inScope`). All traversals in `update`, `reinsert`, `finishRemoval`, and
 /// `destroy` are iterative loops without data-dependent recursion (AGENTS.md §2.1).
+///
+/// To prevent detached `.removed` subgraphs from leaking if `parent` is invalidated before their removal finishes,
+/// `DynamicContainer` observes `parent` via `Graph.observe(_:onInvalidate:)` and invalidates any pending `removedItems`
+/// when `parent` is invalidated [O, FASE4 §7.1, DISENO-C4 §4, §8.2].
 @_spi(Host) public final class DynamicContainer<ID: Hashable> {
     private let graph: Graph
     private let parent: Subgraph
     private let context: GraphContext
     private let inputs: ViewInputs
     private let make: (ID, ViewInputs) -> ViewOutputs
+    private var parentObserverToken: SubgraphObservationToken?
 
     /// Currently active (`.inserted`) elements in presentation order [O, DISENO-C4 §2-3].
     public private(set) var items: [DynamicItem<ID>] = []
@@ -40,6 +45,15 @@ import SwiftAttributeGraph
         self.context = graph.graphContext(of: parent)
         self.inputs = inputs
         self.make = make
+        if graph.isValid(parent) {
+            self.parentObserverToken = graph.observe(parent) { [weak self] in
+                self?.handleParentInvalidation()
+            }
+        }
+    }
+
+    deinit {
+        parentObserverToken?.cancel()
     }
 
     /// Updates the container's elements to match `ids` in order, creating new items, reusing existing ones by `ID`,
@@ -66,6 +80,9 @@ import SwiftAttributeGraph
             if let oldIndex = itemIndexByID[id], oldIndex < items.count {
                 keptOldIndices[oldIndex] = true
                 newItems.append(items[oldIndex])
+                newIndexByID[id] = nextIndex
+            } else if let reinserted = takeAndReinsertRemovedItem(for: id) {
+                newItems.append(reinserted)
                 newIndexByID[id] = nextIndex
             } else {
                 let child = context.makeSubgraph(parent: parent)
@@ -97,6 +114,73 @@ import SwiftAttributeGraph
         itemIndexByID = newIndexByID
     }
 
+    /// Reinserts an item currently in ``removedItems`` back into ``items`` (`DynamicContainerInfo.unremoveItem`:
+    /// `AGSubgraphAddChild` + `AGSubgraphApply(0x2)` [O, FASE4 Resumen #3, §3, DISENO-C4 §2, §4]).
+    @discardableResult
+    public func reinsert(_ id: ID) -> Bool {
+        guard graph.isValid(parent), let reinserted = takeAndReinsertRemovedItem(for: id) else {
+            return false
+        }
+        let nextIndex = items.count
+        items.append(reinserted)
+        itemIndexByID[id] = nextIndex
+        return true
+    }
+
+    /// Finalizes the removal of an item in ``removedItems`` by running `AGSubgraphApply(0x6)` and invalidating its
+    /// subgraph [O, FASE4 §3-4, DISENO-C4 §2, §4].
+    public func finishRemoval(_ id: ID) {
+        guard let idx = removedItems.firstIndex(where: { $0.id == id }) else { return }
+        let removed = removedItems.remove(at: idx)
+        applyAndInvalidate(removed.subgraph)
+    }
+
+    /// Invalidates all inserted and deferred-removed items owned by this container (`DynamicContainerInfo.destroy()`,
+    /// `0x1e7510060` [O, FASE4 §4, §7.1, DISENO-C4 §2, §4]).
+    public func destroy() {
+        parentObserverToken?.cancel()
+        parentObserverToken = nil
+
+        let currentItems = items
+        let currentRemoved = removedItems
+        items.removeAll()
+        itemIndexByID.removeAll()
+        removedItems.removeAll()
+
+        for item in currentItems {
+            applyAndInvalidate(item.subgraph)
+        }
+        for item in currentRemoved {
+            applyAndInvalidate(item.subgraph)
+        }
+    }
+
+    private func takeAndReinsertRemovedItem(for id: ID) -> DynamicItem<ID>? {
+        guard let removedIdx = removedItems.firstIndex(where: { $0.id == id }) else {
+            return nil
+        }
+        var item = removedItems.remove(at: removedIdx)
+        guard graph.isValid(item.subgraph), graph.isValid(parent) else {
+            return nil
+        }
+        graph.addChild(item.subgraph, to: parent)
+        applyFlags(GraphHost.removableFlag, to: item.subgraph)
+        item.phase = .inserted
+        return item
+    }
+
+    private func handleParentInvalidation() {
+        parentObserverToken = nil
+        let pendingRemoved = removedItems
+        items.removeAll()
+        itemIndexByID.removeAll()
+        removedItems.removeAll()
+
+        for item in pendingRemoved where graph.isValid(item.subgraph) {
+            graph.invalidate(item.subgraph)
+        }
+    }
+
     private func applyFlags(_ flags: AttributeFlags, to subgraph: Subgraph) {
         guard graph.isValid(subgraph) else { return }
         onApply?(subgraph, flags)
@@ -108,18 +192,4 @@ import SwiftAttributeGraph
         applyFlags(GraphHost.willRemoveAndInvalidateFlags, to: subgraph)
         graph.invalidate(subgraph)
     }
-
-    /// Reinserts an item currently in ``removedItems`` back into ``items`` [O, FASE4 Resumen #3, §3, DISENO-C4 §2, §4].
-    @discardableResult
-    public func reinsert(_ id: ID) -> Bool {
-        false
-    }
-
-    /// Finalizes the removal of an item in ``removedItems`` by running `AGSubgraphApply(0x6)` and invalidating its
-    /// subgraph [O, FASE4 §3-4, DISENO-C4 §2, §4].
-    public func finishRemoval(_ id: ID) {}
-
-    /// Invalidates all inserted and deferred-removed items owned by this container (`DynamicContainerInfo.destroy()`,
-    /// `0x1e7510060` [O, FASE4 §4, §7.1, DISENO-C4 §2, §4]).
-    public func destroy() {}
 }

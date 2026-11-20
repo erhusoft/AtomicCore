@@ -155,5 +155,155 @@ extension GraphHostTests {
             #expect(sharedGraph.nodeCount == baseNodes)
             #expect(sharedGraph.liveSubgraphCount == baseSubgraphs)
         }
+
+        @Test func step3DeferredRemovalReinsertionFinishRemovalDestroyParentObserverAndRuleEvaluation() {
+            let sharedGraph = Graph()
+            let host = GraphHost(sharedGraph: sharedGraph)
+            let parent = host.data.rootSubgraph
+            let rootInputs = ViewInputs(base: GraphInputs(host: host), owner: parent)
+
+            let baseNodes = sharedGraph.nodeCount
+            let baseSubgraphs = sharedGraph.liveSubgraphCount
+
+            var makeCalls = 0
+            let container = DynamicContainer<String>(
+                graph: sharedGraph,
+                parent: parent,
+                inputs: rootInputs
+            ) { id, _ in
+                makeCalls += 1
+                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .equatableUnlessPOD)
+                sharedGraph.setFlags(GraphHost.willRemoveAndInvalidateFlags, for: rule)
+                var outs = ViewOutputs()
+                outs[ItemOutputKey.self] = rule
+                return outs
+            }
+
+            var applied: [(Subgraph, AttributeFlags)] = []
+            container.onApply = { sg, flags in
+                applied.append((sg, flags))
+            }
+
+            // 1. Create ["a", "b", "c"], then remove all with .deferred:
+            // removedItems.count == 3, isValid == true, isAncestor(parent, of:) == false, trace 0x2 (removableFlag).
+            container.update(ids: ["a", "b", "c"])
+            let sgA = container.items[0].subgraph
+            let sgB = container.items[1].subgraph
+            let sgC = container.items[2].subgraph
+            #expect(makeCalls == 3)
+
+            container.update(ids: [], removal: .deferred)
+            #expect(container.items.isEmpty)
+            #expect(container.removedItems.count == 3)
+            #expect(container.removedItems.map(\.id) == ["a", "b", "c"])
+            #expect(container.removedItems.allSatisfy { $0.phase == .removed })
+            for sg in [sgA, sgB, sgC] {
+                #expect(sharedGraph.isValid(sg))
+                #expect(!sharedGraph.isAncestor(parent, of: sg))
+            }
+            #expect(sharedGraph.nodeCount == baseNodes + 3)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 3)
+            #expect(applied.count == 3)
+            #expect(applied.map(\.0) == [sgA, sgB, sgC])
+            #expect(applied.allSatisfy { $0.1 == GraphHost.removableFlag })
+            applied.removeAll()
+
+            // 2. update(["b"]) reinserts "b" (same Subgraph, addChild -> isAncestor true, trace 0x2, make not called).
+            container.update(ids: ["b"], removal: .deferred)
+            #expect(makeCalls == 3, "reinserting from removedItems must not call make")
+            #expect(container.items.count == 1)
+            #expect(container.items[0].id == "b")
+            #expect(container.items[0].subgraph == sgB)
+            #expect(container.items[0].phase == .inserted)
+            #expect(sharedGraph.isAncestor(parent, of: sgB))
+            #expect(container.removedItems.map(\.id) == ["a", "c"])
+            #expect(applied.count == 1 && applied[0].0 == sgB && applied[0].1 == GraphHost.removableFlag)
+            applied.removeAll()
+
+            // 3. finishRemoval("a") runs 0x6 and invalidates sgA.
+            container.finishRemoval("a")
+            #expect(!sharedGraph.isValid(sgA))
+            #expect(container.removedItems.map(\.id) == ["c"])
+            #expect(sharedGraph.nodeCount == baseNodes + 2)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 2)
+            #expect(applied.count == 1 && applied[0].0 == sgA && applied[0].1 == GraphHost.willRemoveAndInvalidateFlags)
+            applied.removeAll()
+
+            // 4. destroy() invalidates both inserted ("b") and remaining removed ("c") items, returning counts to base.
+            container.destroy()
+            #expect(container.items.isEmpty)
+            #expect(container.removedItems.isEmpty)
+            #expect(!sharedGraph.isValid(sgB))
+            #expect(!sharedGraph.isValid(sgC))
+            #expect(sharedGraph.nodeCount == baseNodes)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs)
+
+            // 5. Variant: invalidating the parent subgraph when deferred removed items are pending frees them via the
+            // parent's observer so nothing leaks (Decision 1 / DISENO-C4 §4, §7.3).
+            let subParent = host.data.context.makeSubgraph(parent: parent)
+            let subInputs = ViewInputs(base: GraphInputs(host: host), owner: subParent)
+            let baseBeforeSub = sharedGraph.nodeCount
+            let baseSgBeforeSub = sharedGraph.liveSubgraphCount // includes subParent
+
+            let subContainer = DynamicContainer<Int>(
+                graph: sharedGraph,
+                parent: subParent,
+                inputs: subInputs
+            ) { id, _ in
+                let r = sharedGraph.makeRule({ id * 10 }, comparison: .equatableUnlessPOD)
+                var outs = ViewOutputs()
+                outs[ItemOutputKey.self] = sharedGraph.makeRule({ "\(r.value)" }, comparison: .equatableUnlessPOD)
+                return outs
+            }
+            subContainer.update(ids: [1, 2, 3])
+            // Detach 1 and 2 as deferred removed, leave 3 inserted.
+            subContainer.update(ids: [3], removal: .deferred)
+            #expect(subContainer.items.count == 1 && subContainer.removedItems.count == 2)
+            let orphan1 = subContainer.removedItems[0].subgraph
+            let orphan2 = subContainer.removedItems[1].subgraph
+            #expect(!sharedGraph.isAncestor(subParent, of: orphan1))
+            #expect(!sharedGraph.isAncestor(subParent, of: orphan2))
+
+            // Invalidate subParent WITHOUT calling subContainer.destroy(): observer must invalidate orphan1 & orphan2.
+            sharedGraph.invalidate(subParent)
+            #expect(!sharedGraph.isValid(subParent))
+            #expect(!sharedGraph.isValid(orphan1))
+            #expect(!sharedGraph.isValid(orphan2))
+            #expect(sharedGraph.nodeCount == baseBeforeSub)
+            #expect(sharedGraph.liveSubgraphCount == baseSgBeforeSub - 1)
+
+            // 6. Removal requested from inside a makeStatefulRule evaluation: deferred invalidations flush when the
+            // update ends, returning nodeCount and liveSubgraphCount to base (DISENO-C4 §4, §7.3).
+            let ruleContainer = DynamicContainer<Int>(
+                graph: sharedGraph,
+                parent: parent,
+                inputs: rootInputs
+            ) { id, _ in
+                let r = sharedGraph.makeRule({ "ruleItem:\(id)" }, comparison: .equatableUnlessPOD)
+                var outs = ViewOutputs()
+                outs[ItemOutputKey.self] = r
+                return outs
+            }
+            let idsInput: Attribute<[Int]> = GraphHost.inScope(of: parent, in: sharedGraph) {
+                sharedGraph.makeInput([10, 20, 30], comparison: .equatableUnlessPOD)
+            }
+            let driverRule: Attribute<Int> = GraphHost.inScope(of: parent, in: sharedGraph) {
+                sharedGraph.makeStatefulRule(initialValue: 0, comparison: .equatableUnlessPOD) { ctx in
+                    let currentIDs = idsInput.value
+                    ruleContainer.update(ids: currentIDs, removal: .immediate)
+                    ctx.value = ruleContainer.items.count
+                }
+            }
+            let baseWithDriver = baseNodes + 2 // idsInput + driverRule
+
+            #expect(sharedGraph.value(of: driverRule) == 3)
+            #expect(sharedGraph.nodeCount == baseWithDriver + 3)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 3)
+
+            sharedGraph.setValue([], for: idsInput)
+            #expect(sharedGraph.value(of: driverRule) == 0)
+            #expect(sharedGraph.nodeCount == baseWithDriver)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs)
+        }
     }
 }
