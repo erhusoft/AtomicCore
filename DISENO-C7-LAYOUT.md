@@ -48,3 +48,14 @@ Cada hueco se convierte en un escenario del oráculo (`NativeProbe`) antes de la
 4. `LayoutProxy` lee el hijo con lector explícito (requiere H1 resuelto).
 5. Medición exterior tras actualización (requiere H2 resuelto).
 6. Profundidad: árbol de 20.000 hijos midiendo sin recursión.
+
+## 7. Medidas contra SwiftUI real (2026-11-20, macOS, sonda en `SwiftAttributeGraph/parity/SwiftUIProbe`)
+- **Prioridad de ajuste (`layoutPriority`)**: dos hijos `Color.clear.frame(minWidth: 10, idealWidth: 60)` dentro de un `HStack(spacing: 0)` de anchura fija. Con prioridad 0 para el primero y 1 para el segundo:
+  | Anchura del contenedor | Hijo prioridad 0 | Hijo prioridad 1 |
+  |---|---|---|
+  | 80 | 10 | 70 |
+  | 100 | 10 | 90 |
+  | 120 | 10 | 110 |
+  | 200 | 10 | 190 |
+  Resultado: el hijo de menor prioridad se queda en su mínimo (10), y el de mayor prioridad recibe el resto, no un reparto igual. Esto contradice el reparto igual de `StackLayout` (que es un marcador provisional) y es la primera pieza que hay que implementar en la prioridad.
+- **No medido todavía**: reglas de propuesta de marcos y la política de caché (`Cache3`, clave exacta con `0.1 + 0.2`). Quedan abiertas.
