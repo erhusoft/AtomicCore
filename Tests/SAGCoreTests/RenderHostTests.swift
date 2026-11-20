@@ -74,3 +74,29 @@ struct WithUpdateTests {
         #expect(runs.count == 1)
     }
 }
+
+@Suite("HeadlessEndToEndTests")
+struct HeadlessEndToEndTests {
+    /// C10 step 5: a headless host runs a small view graph end to end, and destroying the host returns the node count
+    /// to its base (principle 2 of AGENTS.md: nothing persistent without an owner).
+    @Test
+    func step5HeadlessHostRunsAViewGraphEndToEndAndReleasesItsNodes() {
+        let graph = Graph()
+        let baseNodes = graph.nodeCount
+        do {
+            let host = GraphHost(sharedGraph: graph)
+            let renderer = HeadlessViewRenderer(host: host)
+            let root = host.data.rootSubgraph
+
+            let input = GraphHost.inScope(of: root, in: graph) { graph.makeInput(2) }
+            let doubled = GraphHost.inScope(of: root, in: graph) { graph.makeRule { graph.value(of: input) * 2 } }
+            let shifted = GraphHost.inScope(of: root, in: graph) { graph.makeRule { graph.value(of: doubled) + 1 } }
+
+            #expect(renderer.render(at: Time(seconds: 0)) { _ in graph.value(of: shifted) } == 5)
+
+            graph.setValue(10, for: input)
+            #expect(renderer.render(at: Time(seconds: 0)) { _ in graph.value(of: shifted) } == 21)
+        }
+        #expect(graph.nodeCount == baseNodes)
+    }
+}
