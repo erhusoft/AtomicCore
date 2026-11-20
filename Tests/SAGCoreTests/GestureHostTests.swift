@@ -21,3 +21,22 @@ struct GestureHostTests {
         #expect(gestures.graph.nodeCount == gestureBase)
     }
 }
+
+@Suite("GestureHostOwnershipTests")
+struct GestureHostOwnershipTests {
+    /// C11 step 5 (DISENO-C11 D3, principle 2 of AGENTS.md): destroying the gesture host returns its nodes to the base.
+    @Test
+    func step5DestroyingTheGestureHostReturnsItsNodesToBase() {
+        var gestures: GestureHost? = GestureHost()
+        let graph = gestures!.graph
+        let base = 0
+
+        _ = GraphHost.inScope(of: gestures!.host.data.rootSubgraph, in: graph) {
+            (0..<10).map { graph.makeInput($0) }
+        }
+        #expect(graph.nodeCount > base)
+
+        gestures = nil
+        #expect(graph.nodeCount == base)
+    }
+}
