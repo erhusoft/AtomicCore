@@ -1,0 +1,37 @@
+import Testing
+@_spi(Host) import SAGCore
+
+@Suite("PrioritizedStackTests")
+struct PrioritizedStackTests {
+    /// A child that takes what it is offered but never less than `minimum`, like `frame(minWidth:idealWidth:)` with
+    /// no maximum (the measured `Color.clear` case).
+    private func flexible(minimum: Double) -> LayoutEngineBox {
+        LayoutEngineBox { proposal in
+            LayoutSize(width: max(minimum, proposal.width ?? 60), height: 1)
+        }
+    }
+
+    @Test
+    func lowerPriorityKeepsItsMinimumAndHigherPriorityTakesTheRest() {
+        let stack = PrioritizedStack.horizontal(
+            children: [PrioritizedChild(engine: flexible(minimum: 10), priority: 0),
+                       PrioritizedChild(engine: flexible(minimum: 10), priority: 1)],
+            spacing: 0
+        )
+        #expect(stack.size(ProposedLayoutSize(width: 80, height: nil)) == LayoutSize(width: 80, height: 1))
+    }
+
+    @Test
+    func measuredSplitMatchesApple() {
+        for width in [80.0, 100.0, 120.0, 200.0] {
+            let low = flexible(minimum: 10)
+            let high = flexible(minimum: 10)
+            let stack = PrioritizedStack.horizontal(
+                children: [PrioritizedChild(engine: low, priority: 0), PrioritizedChild(engine: high, priority: 1)],
+                spacing: 0
+            )
+            #expect(stack.size(ProposedLayoutSize(width: width, height: nil)).width == width)
+            #expect(high.size(ProposedLayoutSize(width: nil, height: nil)).width == 60)
+        }
+    }
+}
