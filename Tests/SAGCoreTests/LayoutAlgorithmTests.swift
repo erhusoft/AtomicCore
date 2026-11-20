@@ -83,3 +83,36 @@ struct StackLayoutTests {
         #expect(stack.size(ProposedLayoutSize(width: nil, height: nil)) == LayoutSize(width: 0, height: 0))
     }
 }
+
+@Suite("VerticalStackLayoutTests")
+struct VerticalStackLayoutTests {
+    final class Recorder { var proposals: [ProposedLayoutSize] = [] }
+
+    private func child(width: Double, height: Double, recorder: Recorder) -> LayoutEngineBox {
+        LayoutEngineBox { proposal in
+            recorder.proposals.append(proposal)
+            return LayoutSize(width: width, height: height)
+        }
+    }
+
+    @Test
+    func verticalStackSumsHeightsWithSpacingAndTakesTheWidestWidth() {
+        let recorder = Recorder()
+        let stack = StackLayout.vertical(
+            children: [child(width: 10, height: 20, recorder: recorder), child(width: 30, height: 5, recorder: recorder)],
+            spacing: 4
+        )
+        #expect(stack.size(ProposedLayoutSize(width: nil, height: nil)) == LayoutSize(width: 30, height: 29))
+    }
+
+    @Test
+    func verticalStackSharesAProposedHeightEqually() {
+        let recorder = Recorder()
+        let stack = StackLayout.vertical(
+            children: [child(width: 1, height: 10, recorder: recorder), child(width: 1, height: 10, recorder: recorder)],
+            spacing: 4
+        )
+        _ = stack.size(ProposedLayoutSize(width: nil, height: 100))
+        #expect(recorder.proposals.map(\.height) == [48, 48])
+    }
+}
