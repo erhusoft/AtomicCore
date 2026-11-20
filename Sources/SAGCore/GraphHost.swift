@@ -154,6 +154,11 @@ import SwiftAttributeGraph
     /// [O, FASE2 §3.3, §4]) to build the root outputs and weak references inside `data.rootSubgraph`.
     @_spi(Host) public var onInstantiateOutputs: ((GraphHost) -> Void)?
 
+    /// Weak references to the root outputs created by ``makeRootView(_:_:)`` in `data.rootSubgraph`
+    /// (`AGCreateWeakAttribute` [O, FASE2 §4, DISENO-C3 §2]). Cleared on ``uninstantiate(immediately:)`` and
+    /// ``invalidate()``.
+    @_spi(Host) public private(set) var rootOutputs = ViewOutputs.Weak()
+
     /// Whether ``invalidate()`` has already been executed on this host.
     @_spi(Host) public private(set) var isInvalidated: Bool = false
 
@@ -226,6 +231,7 @@ import SwiftAttributeGraph
         guard !isInvalidated else { return }
         isInvalidated = true
         isInstantiated = false
+        rootOutputs = ViewOutputs.Weak()
         pendingTransactions.removeAll()
         data.invalidate(
             onWillInvalidateAttribute: onWillInvalidateAttribute,
@@ -240,6 +246,7 @@ import SwiftAttributeGraph
     @_spi(Host) public func uninstantiate(immediately: Bool = true) {
         guard !isInvalidated else { return }
         isInstantiated = false
+        rootOutputs = ViewOutputs.Weak()
         let graph = data.graph
         let oldRoot = data.rootSubgraph
         let global = data.globalSubgraph
@@ -386,6 +393,29 @@ import SwiftAttributeGraph
     /// `0x1e7a32d70` after `updateOutputs` [O, FASE2 §3.1]).
     @_spi(Host) public func readWeakRootOutput<Value>(_ output: WeakAttribute<Value>) -> Value? {
         data.graph.value(of: output)
+    }
+
+    /// Builds the root view input (`External<V>`) and its outputs inside `data.rootSubgraph` following the FASE4 §3
+    /// owner-scope pattern (`GraphHost.inScope`), marks all returned output attributes with ``updateOutputsFlag``
+    /// (`0x1`, `AGGraphSetFlags(#1)` [O, FASE3 §3]), and stores weak references in ``rootOutputs``
+    /// (`AGCreateWeakAttribute` [O, FASE2 §4, DISENO-C3 §2]).
+    @discardableResult
+    @_spi(Host) public func makeRootView<V>(
+        _ view: V,
+        _ make: (GraphValue<V>, ViewInputs) -> ViewOutputs
+    ) -> ViewOutputs {
+        let graph = data.graph
+        let rootSubgraph = data.rootSubgraph
+        return GraphHost.inScope(of: rootSubgraph, in: graph) {
+            let input = graph.makeInput(view, comparison: .equatableUnlessPOD)
+            let inputs = ViewInputs(base: GraphInputs(host: self), owner: rootSubgraph)
+            let outputs = make(GraphValue(value: input), inputs)
+            for attribute in outputs.all {
+                graph.setFlags(GraphHost.updateOutputsFlag, for: attribute)
+            }
+            self.rootOutputs = outputs.mapToWeak()
+            return outputs
+        }
     }
 
     /// Executes a complete render update transaction following `ViewRendererHost.render(interval:updateDisplayList:targetTimestamp:)`
