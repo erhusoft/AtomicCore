@@ -88,7 +88,7 @@ extension GraphHostTests {
         let rootSubgraph = host.data.rootSubgraph
 
         // 1. Owned by rootSubgraph, flagged with updateOutputsFlag (0x1), and total nodes = baseBeforeHost + 7 + 2.
-        #expect(sharedGraph.isValid(rootSubgraph))
+        #expect((rootSubgraph).isValid)
         #expect(sharedGraph.flags(of: rule) == GraphHost.updateOutputsFlag)
         #expect(sharedGraph.nodeCount == baseBeforeHost + 7 + 2)
 
@@ -99,7 +99,7 @@ extension GraphHostTests {
         // 3. uninstantiate frees rootSubgraph (both the root view input and the output rule): nodeCount returns to base + 7,
         // and the weak attribute resolves to nil.
         host.uninstantiate(immediately: true)
-        #expect(!sharedGraph.isValid(rootSubgraph))
+        #expect(!(rootSubgraph).isValid)
         #expect(sharedGraph.nodeCount == baseBeforeHost + 7)
         #expect(sharedGraph.attribute(of: weakOut) == nil)
         #expect(host.rootOutputs[SummaryOutputKey.self] == nil)

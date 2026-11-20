@@ -23,8 +23,8 @@ import SwiftAttributeGraph
         #expect(GraphHost.from(context: data.context) === host)
 
         // 2. Two subgraphs: globalSubgraph and child rootSubgraph linked under globalSubgraph (FASE2 §1.1, FASE4 §2).
-        #expect(sharedGraph.isValid(data.globalSubgraph))
-        #expect(sharedGraph.isValid(data.rootSubgraph))
+        #expect((data.globalSubgraph).isValid)
+        #expect((data.rootSubgraph).isValid)
         #expect(data.globalSubgraph != data.rootSubgraph)
         #expect(sharedGraph.isAncestor(data.globalSubgraph, of: data.rootSubgraph))
         #expect(sharedGraph.graphContext(of: data.globalSubgraph) === data.context)
@@ -65,7 +65,7 @@ import SwiftAttributeGraph
         #expect(sharedGraph.counter(for: .transactions) == 0)
 
         // Verify child rootSubgraph owns none of the 7 host inputs (invalidating child leaves all 7 alive).
-        sharedGraph.invalidate(data.rootSubgraph)
+        (data.rootSubgraph).invalidate()
         #expect(sharedGraph.counter(for: .nodes) == baseNodes + 7)
         #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 1)
     }
@@ -244,8 +244,8 @@ import SwiftAttributeGraph
         #expect(sharedGraph.counter(for: .nodes) == baseNodes)
         #expect(sharedGraph.nodeCount == baseNodeCount)
         #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs)
-        #expect(!sharedGraph.isValid(globalSubgraph))
-        #expect(!sharedGraph.isValid(rootSubgraph))
+        #expect(!(globalSubgraph).isValid)
+        #expect(!(rootSubgraph).isValid)
         #expect(data.context.context == nil)
         #expect(GraphHost.from(context: data.context) == nil)
         #expect(host.isInvalidated)
@@ -299,8 +299,8 @@ import SwiftAttributeGraph
         host.uninstantiate(immediately: true)
 
         let newRoot = host.data.rootSubgraph
-        #expect(!sharedGraph.isValid(oldRoot))
-        #expect(sharedGraph.isValid(newRoot))
+        #expect(!(oldRoot).isValid)
+        #expect((newRoot).isValid)
         #expect(newRoot != oldRoot)
         #expect(sharedGraph.isAncestor(host.data.globalSubgraph, of: newRoot))
         #expect(sharedGraph.counter(for: .nodes) == baseNodes + 7, "only the 7 global host inputs survive")

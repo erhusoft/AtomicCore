@@ -20,9 +20,9 @@ struct GestureDepthTests {
             parentB.addChild(wrapper)
             wrappers.append(wrapper)
         }
-        #expect(wrappers.allSatisfy { graph.isValid($0) })
+        #expect(wrappers.allSatisfy { ($0).isValid })
 
         parentB.invalidate()
-        #expect(wrappers.allSatisfy { graph.isValid($0) == false })
+        #expect(wrappers.allSatisfy { ($0).isValid == false })
     }
 }

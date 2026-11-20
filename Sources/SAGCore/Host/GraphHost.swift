@@ -82,7 +82,7 @@ import SwiftAttributeGraph
                 let hostPreferenceKeys = sharedGraph.makeInput(PreferenceKeys(), comparison: .equatableUnlessPOD)
 
                 let child = context.makeSubgraph(parent: global)
-                sharedGraph.addChild(child, to: global)
+                (global).addChild(child)
                 return ((time, environment, transaction, updateSeed, transactionSeed, isHiddenForReuse, hostPreferenceKeys), child)
             }
 

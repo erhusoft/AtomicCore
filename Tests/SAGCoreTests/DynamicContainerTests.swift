@@ -50,7 +50,7 @@ extension GraphHostTests {
 
             for item in container.items {
                 #expect(item.phase == .inserted)
-                #expect(sharedGraph.isValid(item.subgraph))
+                #expect((item.subgraph).isValid)
                 #expect(item.subgraph != parent)
                 #expect(sharedGraph.isAncestor(parent, of: item.subgraph))
                 #expect(sharedGraph.graphContext(of: item.subgraph) === host.data.context)
@@ -112,9 +112,9 @@ extension GraphHostTests {
             #expect(makeCalls == 3)
             #expect(container.items.map(\.id) == ["a"])
             #expect(container.items[0].subgraph == sgA)
-            #expect(sharedGraph.isValid(sgA))
-            #expect(!sharedGraph.isValid(sgB))
-            #expect(!sharedGraph.isValid(sgC))
+            #expect((sgA).isValid)
+            #expect(!(sgB).isValid)
+            #expect(!(sgC).isValid)
             #expect(sharedGraph.nodeCount == baseNodes + 1)
             #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 1)
             #expect(applied.count == 2)
@@ -125,7 +125,7 @@ extension GraphHostTests {
             // 4. Immediate removal of all remaining items via update([]): nodeCount and liveSubgraphCount return to base.
             container.update(ids: [], removal: .immediate)
             #expect(container.items.isEmpty)
-            #expect(!sharedGraph.isValid(sgA))
+            #expect(!(sgA).isValid)
             #expect(sharedGraph.nodeCount == baseNodes)
             #expect(sharedGraph.liveSubgraphCount == baseSubgraphs)
             #expect(applied.count == 1 && applied[0].0 == sgA && applied[0].1 == GraphHost.willRemoveAndInvalidateFlags)
@@ -198,7 +198,7 @@ extension GraphHostTests {
             #expect(container.removedItems.map(\.id) == ["a", "b", "c"])
             #expect(container.removedItems.allSatisfy { $0.phase == .removed })
             for sg in [sgA, sgB, sgC] {
-                #expect(sharedGraph.isValid(sg))
+                #expect((sg).isValid)
                 #expect(!sharedGraph.isAncestor(parent, of: sg))
             }
             #expect(sharedGraph.nodeCount == baseNodes + 3)
@@ -222,7 +222,7 @@ extension GraphHostTests {
 
             // 3. finishRemoval("a") runs 0x6 and invalidates sgA.
             container.finishRemoval("a")
-            #expect(!sharedGraph.isValid(sgA))
+            #expect(!(sgA).isValid)
             #expect(container.removedItems.map(\.id) == ["c"])
             #expect(sharedGraph.nodeCount == baseNodes + 2)
             #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 2)
@@ -233,8 +233,8 @@ extension GraphHostTests {
             container.destroy()
             #expect(container.items.isEmpty)
             #expect(container.removedItems.isEmpty)
-            #expect(!sharedGraph.isValid(sgB))
-            #expect(!sharedGraph.isValid(sgC))
+            #expect(!(sgB).isValid)
+            #expect(!(sgC).isValid)
             #expect(sharedGraph.nodeCount == baseNodes)
             #expect(sharedGraph.liveSubgraphCount == baseSubgraphs)
 
@@ -265,10 +265,10 @@ extension GraphHostTests {
             #expect(!sharedGraph.isAncestor(subParent, of: orphan2))
 
             // Invalidate subParent WITHOUT calling subContainer.destroy(): observer must invalidate orphan1 & orphan2.
-            sharedGraph.invalidate(subParent)
-            #expect(!sharedGraph.isValid(subParent))
-            #expect(!sharedGraph.isValid(orphan1))
-            #expect(!sharedGraph.isValid(orphan2))
+            (subParent).invalidate()
+            #expect(!(subParent).isValid)
+            #expect(!(orphan1).isValid)
+            #expect(!(orphan2).isValid)
             #expect(sharedGraph.nodeCount == baseBeforeSub)
             #expect(sharedGraph.liveSubgraphCount == baseSgBeforeSub - 1)
 
