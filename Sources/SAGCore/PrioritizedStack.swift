@@ -3,25 +3,25 @@
 /// the priority-0 child 10 and the priority-1 child 70; at 200 the split is 10 and 190]. Whether a child with a maximum
 /// stops early is [?], not measured.
 @_spi(Host) public enum PrioritizedStack {
-    /// A new engine that lays out `children` side by side with `spacing`, honouring priorities.
-    @_spi(Host) public static func horizontal(children: [PrioritizedChild], spacing: Double) -> LayoutEngineBox {
-        LayoutEngineBox { proposal in
-            guard !children.isEmpty else { return LayoutSize(width: 0, height: 0) }
-            let gaps = spacing * Double(children.count - 1)
+    /// The resolved widths and heights of the children for one proposal.
+    @_spi(Host) public struct Layout {
+        /// Width given to each child, in order.
+        @_spi(Host) public let widths: [Double]
+        /// Height of each child at its width, in order.
+        @_spi(Host) public let heights: [Double]
+        /// Height of the tallest child.
+        @_spi(Host) public let tallest: Double
+    }
 
-            guard let width = proposal.width else {
-                var total = gaps
-                var tallest = 0.0
-                for child in children {
-                    let measured = child.engine.size(ProposedLayoutSize(width: nil, height: proposal.height))
-                    total += measured.width
-                    tallest = max(tallest, measured.height)
-                }
-                return LayoutSize(width: total, height: tallest)
-            }
+    /// Resolves the widths of `children` for `proposal`, with `spacing` between them.
+    @_spi(Host) public static func resolve(children: [PrioritizedChild], spacing: Double,
+                                           proposal: ProposedLayoutSize) -> Layout {
+        let gaps = spacing * Double(max(0, children.count - 1))
+        var widths: [Double]
 
+        if let width = proposal.width {
             let minimums = children.map { $0.engine.size(ProposedLayoutSize(width: 0, height: proposal.height)).width }
-            var widths = minimums
+            widths = minimums
             var remaining = width - gaps - minimums.reduce(0, +)
             let order = children.indices.sorted { lhs, rhs in
                 children[lhs].priority != children[rhs].priority
@@ -35,13 +35,44 @@
                 widths[index] = got
                 remaining -= got - minimums[index]
             }
-
-            var tallest = 0.0
-            for (index, child) in children.enumerated() {
-                let measured = child.engine.size(ProposedLayoutSize(width: widths[index], height: proposal.height))
-                tallest = max(tallest, measured.height)
-            }
-            return LayoutSize(width: widths.reduce(0, +) + gaps, height: tallest)
+        } else {
+            widths = children.map { $0.engine.size(ProposedLayoutSize(width: nil, height: proposal.height)).width }
         }
+
+        var heights: [Double] = []
+        heights.reserveCapacity(children.count)
+        var tallest = 0.0
+        for (index, child) in children.enumerated() {
+            let height = child.engine.size(ProposedLayoutSize(width: widths[index], height: proposal.height)).height
+            heights.append(height)
+            tallest = max(tallest, height)
+        }
+        return Layout(widths: widths, heights: heights, tallest: tallest)
+    }
+
+    /// A new engine that lays out `children` side by side with `spacing`, honouring priorities.
+    @_spi(Host) public static func horizontal(children: [PrioritizedChild], spacing: Double) -> LayoutEngineBox {
+        LayoutEngineBox { proposal in
+            guard !children.isEmpty else { return LayoutSize(width: 0, height: 0) }
+            let resolved = resolve(children: children, spacing: spacing, proposal: proposal)
+            let gaps = spacing * Double(children.count - 1)
+            return LayoutSize(width: resolved.widths.reduce(0, +) + gaps, height: resolved.tallest)
+        }
+    }
+
+    /// Origins of the children along the row, each centred vertically in the tallest child [?, the centring is the same
+    /// assumed default as `StackPlacement`].
+    @_spi(Host) public static func placements(children: [PrioritizedChild], spacing: Double,
+                                              proposal: ProposedLayoutSize) -> [LayoutPoint] {
+        guard !children.isEmpty else { return [] }
+        let resolved = resolve(children: children, spacing: spacing, proposal: proposal)
+        var origins: [LayoutPoint] = []
+        origins.reserveCapacity(children.count)
+        var cursor = 0.0
+        for index in children.indices {
+            origins.append(LayoutPoint(x: cursor, y: (resolved.tallest - resolved.heights[index]) / 2))
+            cursor += resolved.widths[index] + spacing
+        }
+        return origins
     }
 }

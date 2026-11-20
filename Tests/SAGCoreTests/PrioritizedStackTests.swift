@@ -35,3 +35,23 @@ struct PrioritizedStackTests {
         }
     }
 }
+
+@Suite("PrioritizedPlacementTests")
+struct PrioritizedPlacementTests {
+    private func flexible(minimum: Double) -> LayoutEngineBox {
+        LayoutEngineBox { proposal in
+            LayoutSize(width: max(minimum, proposal.width ?? 60), height: 1)
+        }
+    }
+
+    @Test
+    func placementFollowsTheMeasuredPrioritySplitNotAnEqualShare() {
+        let origins = PrioritizedStack.placements(
+            children: [PrioritizedChild(engine: flexible(minimum: 10), priority: 0),
+                       PrioritizedChild(engine: flexible(minimum: 10), priority: 1)],
+            spacing: 0,
+            proposal: ProposedLayoutSize(width: 80, height: nil)
+        )
+        #expect(origins == [LayoutPoint(x: 0, y: 0), LayoutPoint(x: 10, y: 0)])
+    }
+}
