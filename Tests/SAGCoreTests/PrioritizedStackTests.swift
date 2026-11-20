@@ -55,3 +55,30 @@ struct PrioritizedPlacementTests {
         #expect(origins == [LayoutPoint(x: 0, y: 0), LayoutPoint(x: 10, y: 0)])
     }
 }
+
+@Suite("EqualPriorityTests")
+struct EqualPriorityTests {
+    private func flexible(minimum: Double) -> LayoutEngineBox {
+        LayoutEngineBox { proposal in
+            LayoutSize(width: max(minimum, proposal.width ?? 60), height: 1)
+        }
+    }
+
+    @Test
+    func siblingsWithEqualPriorityShareTheSpaceEqually() {
+        for (width, share) in [(80.0, 40.0), (200.0, 100.0)] {
+            let first = flexible(minimum: 10)
+            let second = flexible(minimum: 10)
+            let stack = PrioritizedStack.horizontal(
+                children: [PrioritizedChild(engine: first, priority: 0), PrioritizedChild(engine: second, priority: 0)],
+                spacing: 0
+            )
+            let resolved = PrioritizedStack.resolve(
+                children: [PrioritizedChild(engine: first, priority: 0), PrioritizedChild(engine: second, priority: 0)],
+                spacing: 0, proposal: ProposedLayoutSize(width: width, height: nil)
+            )
+            #expect(resolved.widths == [share, share])
+            #expect(stack.size(ProposedLayoutSize(width: width, height: nil)).width == width)
+        }
+    }
+}

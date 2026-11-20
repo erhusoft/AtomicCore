@@ -28,12 +28,22 @@
                     ? children[lhs].priority > children[rhs].priority
                     : lhs < rhs
             }
-            for index in order where remaining > 0 {
-                let got = children[index].engine.size(
-                    ProposedLayoutSize(width: minimums[index] + remaining, height: proposal.height)
-                ).width
-                widths[index] = got
-                remaining -= got - minimums[index]
+            var start = 0
+            while start < order.count {
+                var end = start
+                while end < order.count, children[order[end]].priority == children[order[start]].priority {
+                    end += 1
+                }
+                let group = Array(order[start..<end])
+                for (position, index) in group.enumerated() where remaining > 0 {
+                    let share = remaining / Double(group.count - position)
+                    let got = children[index].engine.size(
+                        ProposedLayoutSize(width: minimums[index] + share, height: proposal.height)
+                    ).width
+                    widths[index] = got
+                    remaining -= got - minimums[index]
+                }
+                start = end
             }
         } else {
             widths = children.map { $0.engine.size(ProposedLayoutSize(width: nil, height: proposal.height)).width }

@@ -1,6 +1,6 @@
 /// A stack along one axis: children one after the other with `spacing` between them. The main axis adds up the
 /// children's sizes plus spacing; the cross axis takes the largest child. A proposed size on the main axis is shared
-/// equally after spacing [?, Apple's priority rules are not measured yet; the equal share is a placeholder].
+/// equally after spacing [?, Apple's priority rules are not measured yet; the equal share is measured for horizontal siblings of equal priority (40/40 at 80, 100/100 at 200), and is unmeasured for the vertical axis.]
 @_spi(Host) public enum StackLayout {
     /// A new engine that lays out `children` side by side with `spacing`.
     @_spi(Host) public static func horizontal(children: [LayoutEngineBox], spacing: Double) -> LayoutEngineBox {
