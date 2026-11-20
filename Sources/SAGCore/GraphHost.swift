@@ -6,6 +6,18 @@ import SwiftAttributeGraph
 /// `GraphHost` owns a `Data` value containing a shared `GraphContext` (`AGGraphCreateShared`), a `globalSubgraph`
 /// (`AGSubgraphCreate`), the seven root input attributes created in `globalSubgraph`, and a child `rootSubgraph`
 /// (`AGSubgraphCreate` + `AGSubgraphAddChild`) [O, FASE2 §1.1, FASE4 §2, FASE5 §2].
+///
+/// ### How state and property writes enter the host
+/// In Apple's SwiftUICore (`FASE2 §2.1-2.3` and `LECTURA_CALLBACK_INVALIDACION §5`):
+/// 1. **Renderer property changes** (geometry, scale, environment override, content) call
+///    `ViewRendererHost.invalidateProperties(_:mayDeferUpdate:)`, which is the single direct caller of
+///    ``setNeedsUpdate(mayDeferUpdate:values:)`` (`AGGraphSetNeedsUpdate`, 1 call site in SwiftUICore [O, FASE2 §2.1]).
+///    In the engine, `setNeedsUpdate()` only raises the context's `needsUpdate` flag; the registered update callback is
+///    deferred and drained on the next top-level rule read (or update pass) outside an active evaluation [O, FASE2 §3, §5].
+/// 2. **State mutations and transactions** do **not** call `setNeedsUpdate` [O, FASE2 §2.1, §2.3]. They enter through
+///    ``asyncTransaction(_:mutation:)`` (which appends the mutation to a pending queue and advances `transactionSeed`
+///    when ``flushTransactions()`` drains it) or synchronously through ``runTransaction(_:_:)`` (which applies the
+///    mutation, advances `updateSeed`, and updates `globalSubgraph`) [O, FASE2 §2.3, §3.1, §3.3].
 @_spi(Host) public final class GraphHost {
     /// The graph, context, subgraphs, and seven root input attributes of a `GraphHost` (`SwiftUI.GraphHost.Data`
     /// [O, FASE2 §1.1, §4, FASE5 §2]).
@@ -80,14 +92,48 @@ import SwiftAttributeGraph
         }
     }
 
+    private struct PendingTransaction {
+        let transaction: Transaction
+        let mutation: any GraphMutation
+    }
+
     /// The host's underlying graph data (`GraphHost.Data`).
     @_spi(Host) public private(set) var data: Data
 
-    /// Creates a `GraphHost` over `data`, registering the update callback, cross-context invalidation callback, and
-    /// opaque context pointer (`GraphHost.init(data:)`, `0x1e7679888` [O, FASE2 §1.3]).
+    /// Host properties marked dirty by ``setNeedsUpdate(mayDeferUpdate:values:)`` [O, FASE2 §2.1].
+    @_spi(Host) public private(set) var invalidatedProperties: ViewRendererHostProperties = []
+
+    /// Number of times the context's registered update callback (`AGGraphSetUpdateCallback` closure #1 [O, FASE2 §1.3])
+    /// has fired.
+    @_spi(Host) public private(set) var updateCallbackCount: Int = 0
+
+    /// Optional observer invoked when the context's update callback (`AGGraphSetUpdateCallback` closure #1
+    /// [O, FASE2 §1.3]) fires.
+    @_spi(Host) public var onUpdateCallback: (() -> Void)?
+
+    private var pendingTransactions: [PendingTransaction] = []
+
+    /// Whether there are queued asynchronous transactions waiting for ``flushTransactions()``.
+    @_spi(Host) public var hasPendingTransactions: Bool {
+        !pendingTransactions.isEmpty
+    }
+
+    /// Whether `globalSubgraph` or any of its descendants has dirty flagged attributes (`GraphHost.needsTransaction`,
+    /// `AGSubgraphIsDirty` [O, FASE2 §3.3, FASE4 §1]).
+    @_spi(Host) public var needsTransaction: Bool {
+        data.graph.isDirty(data.globalSubgraph, flags: .all)
+    }
+
+    /// Creates a `GraphHost` over `data`, registering the update callback (`AGGraphSetUpdateCallback`, closure #1 with
+    /// weak reference to `self`) and the opaque context pointer (`AGGraphSetContext`) (`GraphHost.init(data:)`,
+    /// `0x1e7679888` [O, FASE2 §1.3]).
     @_spi(Host) public init(data: Data) {
         self.data = data
         data.context.context = UnsafeRawPointer(Unmanaged.passUnretained(self).toOpaque())
+        data.context.setUpdateCallback { [weak self] in
+            guard let self else { return }
+            self.handleUpdateCallback()
+        }
     }
 
     /// Convenience initializer that creates a new `Data` on `sharedGraph` and wraps it in a `GraphHost`.
@@ -100,6 +146,121 @@ import SwiftAttributeGraph
         guard let raw = context.context else { return nil }
         return Unmanaged<GraphHost>.fromOpaque(raw).takeUnretainedValue()
     }
+
+    /// Closure #1 of `GraphHost.init(data:)` (`0x1e767da7c` [O, FASE2 §1.3]): invoked by the engine when a top-level
+    /// rule read drains a pending `setNeedsUpdate` flag on this host's `GraphContext`.
+    private func handleUpdateCallback() {
+        updateCallbackCount += 1
+        onUpdateCallback?()
+    }
+
+    // MARK: - Updates and Transactions (FASE2 §2-3)
+
+    /// Marks `values` as invalidated on this host and raises `needsUpdate` on the host's `GraphContext`
+    /// (`GraphHost.setNeedsUpdate(mayDeferUpdate:values:)`, `0x1e767dec0`, the single call site of
+    /// `AGGraphSetNeedsUpdate` in SwiftUICore [O, FASE2 §2.1]).
+    ///
+    /// Does not invoke the update callback immediately; the engine drains the callback on the next top-level rule read.
+    @_spi(Host) public func setNeedsUpdate(
+        mayDeferUpdate: Bool = true,
+        values: ViewRendererHostProperties = []
+    ) {
+        _ = mayDeferUpdate
+        invalidatedProperties.formUnion(values)
+        data.context.setNeedsUpdate()
+    }
+
+    /// Enqueues an asynchronous transaction mutation (`GraphHost.asyncTransaction(_:id:mutation:style:)`,
+    /// `0x1e767a3b8` [O, FASE2 §2.3]).
+    ///
+    /// In Apple's SwiftUICore, state and preference bridge invalidations enter through `asyncTransaction` rather than
+    /// `setNeedsUpdate`.
+    @_spi(Host) public func asyncTransaction<M: GraphMutation>(
+        _ transaction: Transaction = Transaction(),
+        mutation: M
+    ) {
+        pendingTransactions.append(PendingTransaction(transaction: transaction, mutation: mutation))
+    }
+
+    /// Enqueues a closure-backed asynchronous transaction mutation.
+    @_spi(Host) public func asyncTransaction(
+        _ transaction: Transaction = Transaction(),
+        _ body: @escaping (GraphHost) -> Void
+    ) {
+        asyncTransaction(transaction, mutation: ClosureGraphMutation(body))
+    }
+
+    /// Applies all queued asynchronous transactions in FIFO order and advances `transactionSeed` per transaction
+    /// (`GraphHost.flushTransactions()`, called in step 2 of `ViewRendererHost.render` [O, FASE2 §2.3, §3.1]).
+    @_spi(Host) public func flushTransactions() {
+        guard !pendingTransactions.isEmpty else { return }
+        let queued = pendingTransactions
+        pendingTransactions.removeAll(keepingCapacity: true)
+        let graph = data.graph
+        for entry in queued {
+            graph.setValue(entry.transaction, for: data.transaction)
+            let nextTxSeed = graph.value(of: data.transactionSeed).advancing()
+            graph.setValue(nextTxSeed, for: data.transactionSeed)
+            entry.mutation.apply(to: self)
+        }
+    }
+
+    /// Runs a synchronous transaction: flushes any queued transactions, writes `transaction`, advances
+    /// `transactionSeed` and `updateSeed`, applies `body`, and updates `globalSubgraph`
+    /// (`GraphHost.runTransaction(_:do:id:)` / `runTransaction()`, `0x1e767ef4c` / `0x1e767f178` [O, FASE2 §3.3]).
+    @_spi(Host) public func runTransaction(
+        _ transaction: Transaction = Transaction(),
+        _ body: (GraphHost) -> Void = { _ in }
+    ) {
+        flushTransactions()
+        let graph = data.graph
+        graph.setValue(transaction, for: data.transaction)
+        let nextTxSeed = graph.value(of: data.transactionSeed).advancing()
+        graph.setValue(nextTxSeed, for: data.transactionSeed)
+        body(self)
+        let nextUpdateSeed = graph.value(of: data.updateSeed).advancing()
+        graph.setValue(nextUpdateSeed, for: data.updateSeed)
+        graph.update(data.globalSubgraph, flags: .all)
+    }
+
+    /// Reads a root output attribute inside the `ClearUpdate` / `SetUpdate` outer render bracket after flushing queued
+    /// transactions (`ViewRendererHost.render` steps 2-5: `flushTransactions; ClearUpdate; updateGraph; SetUpdate`
+    /// [O, FASE2 §3.1]).
+    ///
+    /// Reading a rule attribute at the top level drains the context's pending update callback if `setNeedsUpdate` was
+    /// called [O, FASE2 §3, §5].
+    @_spi(Host) public func readRootOutput<Value>(_ output: Attribute<Value>) -> Value {
+        flushTransactions()
+        let token = Graph.clearUpdate()
+        defer { Graph.setUpdate(token) }
+        return data.graph.value(of: output)
+    }
+
+    // MARK: - Root Input Setters (FASE2 §3.2, FASE5 §2)
+
+    /// Writes `time` into the root `data.time` input (`ViewGraph.beginNextUpdate(at:)` [O, FASE2 §3.2]).
+    @_spi(Host) public func setTime(_ time: Time) {
+        data.graph.setValue(time, for: data.time)
+    }
+
+    /// Writes `environment` into the root `data.environment` input (`GraphHost.setEnvironment(_:)`, `0x1e767ad30`
+    /// [O, FASE5 §2]).
+    @_spi(Host) public func setEnvironment(_ environment: EnvironmentValues) {
+        data.graph.setValue(environment, for: data.environment)
+    }
+
+    /// Writes `isHidden` into the root `data.isHiddenForReuse` input [O, FASE5 §2].
+    @_spi(Host) public func setHiddenForReuse(_ isHidden: Bool) {
+        data.graph.setValue(isHidden, for: data.isHiddenForReuse)
+    }
+
+    /// Writes `keys` into the root `data.hostPreferenceKeys` input (`GraphHost.addPreference` / `removePreference`
+    /// [O, FASE2 §3.3]).
+    @_spi(Host) public func setHostPreferenceKeys(_ keys: PreferenceKeys) {
+        data.graph.setValue(keys, for: data.hostPreferenceKeys)
+    }
+
+    // MARK: - Subgraph Scope Pattern (FASE4 §2/§3)
 
     /// Executes `body` with `subgraph` installed as `Subgraph.current` and update state cleared (`ClearUpdate;
     /// GetCurrent; SetCurrent(subgraph); body(); SetCurrent(previous); SetUpdate` [O, FASE4 §2/§3]).
