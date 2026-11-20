@@ -62,7 +62,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 
 ## Huecos abiertos (no en esta tabla todavía)
 
-`AGGraphGetAttributeInfo`, `RegisterDependency`: pendientes de comprobar si ya están cubiertas, igual que las anteriores.
+`AGGraphGetAttributeInfo` (medido: devuelve un descriptor interno de Apple, `AGAttributeType` con `self_id`, `value_id`, vtable y layout; el tipo no es el metadato del valor y el cuerpo no es nulo; sin equivalente; sin implementar), `RegisterDependency`: pendientes de comprobar si ya están cubiertas.
 
 ## SAGCore (lo que usa la UI)
 
