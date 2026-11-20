@@ -32,6 +32,10 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGGraphSetNeedsUpdate` | `Graph.setNeedsUpdate()` / `GraphHost.setNeedsUpdate` | invalidación de propiedades | `shared-context-needs-update` |
 | `AGGraphSetInvalidationCallback` | `GraphContext.setInvalidationCallback(_:)` | puente entre contextos | `shared-context-invalidation-callback` |
 | `AGGraphCancelUpdate` | `Graph.cancelUpdate()` | cancelación cooperativa de la actualización en curso | `cooperative-cancel*`, `cancel-update-inside` |
+| `AGGraphSetDeadline` (`withDeadline`) | `Graph.withDeadline(_:_:)` (instantes de `ContinuousClock`; Apple usa tics de mach) | plazo de la actualización, anidable | `deadline-nesting` |
+| `AGGraphHasDeadlinePassed` | `Graph.hasDeadlinePassed` | comprobación de plazo | `deadline-if-needed` |
+| `AGGraphCancelUpdateIfNeeded` | `Graph.cancelUpdateIfNeeded()` | cancela solo si el plazo ya venció; aborta fuera de una actualización | `deadline-if-needed`, `deadline-no-auto-cancel` |
+| `AGGraphGetDeadline` | `Graph.deadline` (lectura pública) | plazo en curso | cubierto indirectamente por `deadline-nesting` (no se lee directamente) |
 | `AGGraphUpdateWasCancelled` | `Graph.updateWasCancelled` | lectura de cancelación dentro de la regla | `cancel-update-inside` |
 
 ## Subgrafos (motor)
@@ -51,7 +55,6 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 
 | Apple (AG) | Motivo |
 |---|---|
-| `AGGraphSetDeadline`, `GetDeadline`, `HasDeadlinePassed` | Render asíncrono: fuera de C10 |
 | `AGSubgraphShouldRecordTree`, `BeginTreeElement`, `EndTreeElement` | Árbol de depuración: fuera de la v1 |
 | `AGGraph…Profil…`, `ArchiveJSON`, `AddNamedTraceEvent` | Trazas y perfiles |
 | `AGMakeUniqueID` | Identidad de vista: política de SAGCore, no del motor |
@@ -59,7 +62,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 
 ## Huecos abiertos (no en esta tabla todavía)
 
-`AGGraphGetAttributeInfo`, `RegisterDependency`, `AGGraphCancelUpdateIfNeeded` (medido: aborta fuera de una actualización; cancela solo si el plazo de `withDeadline` ya venció, y no cancela con un plazo lejano; depende de plazos, fuera de alcance de C10; sin implementar): pendientes de comprobar si ya están cubiertas, igual que las anteriores.
+`AGGraphGetAttributeInfo`, `RegisterDependency`: pendientes de comprobar si ya están cubiertas, igual que las anteriores.
 
 ## SAGCore (lo que usa la UI)
 
