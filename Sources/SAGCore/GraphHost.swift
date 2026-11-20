@@ -175,6 +175,9 @@ import SwiftAttributeGraph
     /// Host properties marked dirty by ``setNeedsUpdate(mayDeferUpdate:values:)`` [O, FASE2 §2.1].
     @_spi(Host) public private(set) var invalidatedProperties: ViewRendererHostProperties = []
 
+    /// The display version counter owned by this host (D1 in DISENO-C8: per host, not process-wide).
+    @_spi(Host) public let displayVersionSource = DisplayVersionSource()
+
     /// Number of times the context's registered update callback (`AGGraphSetUpdateCallback` closure #1 [O, FASE2 §1.3])
     /// has fired.
     @_spi(Host) public private(set) var updateCallbackCount: Int = 0
