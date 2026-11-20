@@ -1,0 +1,50 @@
+# Diseño C7: layout
+
+Estado: diseño, sin código. Fuente [O]: `NativeAttributeGraphBackendProbe/core/SWIFTUICORE_FASE7_LAYOUT.md` (binario SwiftUICore 6890D0C7, macOS 15.8, lectura de desensamblado, sin ejecutar SwiftUI). `[?]` = no medido. Firmas públicas al estilo de C3–C6 (`@_spi(Host) public` para lo que cruza el paquete).
+
+## 1. Alcance
+- Dentro: el atributo de layout por vista (`LayoutComputer`), la comparación por identidad, la caché de tamaño por propuesta exacta, el protocolo `Layout` mínimo con su caché, y la medición desde el exterior tras la actualización.
+- Fuera: algoritmos concretos de stack/frame/padding (van en pasos posteriores), texto, animación (C9) y render (C10).
+
+## 2. Qué mide Apple [O]
+1. **La mayor parte del cálculo de layout no pasa por AG.** De 185 métodos de motor (`sizeThatFits`, `childGeometries`, `explicitAlignment`, `spacing`, `layoutPriority`), solo 17 llaman a AG. AG transporta un objeto `LayoutComputer` por vista; medir es una llamada Swift directa sobre ese objeto.
+2. Cada vista de layout crea una regla con estado (`StatefulRule where Value == LayoutComputer`). Hay 151 sitios con tipos de cuerpo (hojas, unarias, inset, spacer, raíz).
+3. **Corte por identidad**: `LayoutComputer.==` compara dos palabras (la referencia del motor y su generación). `updateIfNotEqual` decide con `Equatable.==` del motor si escribir la salida; si el motor es igual, no escribe.
+4. **Caché de tamaño**: `ViewSizeCache` sobre `Cache3<ProposedViewSize, CGSize>`. La clave es la propuesta exacta (dos `Double?` con bandera de nil), sin redondeo ni cuantización. Vive en el motor, así que reemplazar el motor la invalida.
+5. **Lector explícito**: `LayoutProxy.size(in:)` lee el `LayoutComputer` del hijo con `AGGraphGetInputValue(child, reader, options 0)` fuera de la actualización; la dependencia se registra contra el lector guardado en el proxy.
+6. Medir un tamaño propuesto desde fuera ocurre tras la actualización del grafo, con `GetWeakValue` del `LayoutComputer` raíz (`SizeThatFitsMeasurer`, `ViewGraphGeometryObservers`).
+7. Los offsets de campo (40 sitios) proyectan `ViewSize`/`CGPoint` (tamaños `0x10` y `0x20`) [?] en cuanto a qué campo exacto.
+
+## 3. Decisiones
+- **D1. Computar fuera del grafo**: el grafo solo transporta el objeto `LayoutComputer`; la medición y la colocación son llamadas Swift directas. Así el motor no ve propuestas, solo cambios del objeto.
+- **D2. Identidad, no igualdad estructural**: `LayoutComputer` es un valor con identidad (`AnyObject` o caja con generación). Su `==` compara identidad y generación, igual que Apple (2 palabras). La regla con estado escribe salida solo cuando el motor cambia (`updateIfNotEqual`).
+- **D3. Caché de tamaño por propuesta exacta**: `ViewSizeCache` guarda hasta 3 entradas (`Cache3`, [?] política de reemplazo) y compara la propuesta sin redondear. Se limpia al reemplazar el motor, no por transacción [?].
+- **D4. Lector explícito**: `LayoutProxy` lee el hijo con un lector explícito y opciones 0 fuera de la regla. **Hueco del motor** (ver §4).
+- **D5. Medición exterior**: `SizeThatFitsMeasurer` mide después de `updateOutputs`, leyendo el raíz con débil. **Hueco del motor**: lectura de débil fuera de regla (ver §4).
+- **D6. Protocolo `Layout`**: `makeCache` y `updateCache` por vista, como `AnyLayout.Cache` en Apple. Sin caché global.
+
+## 4. Lo que el motor debe ofrecer
+Ya disponible en `master` [O por la auditoría y el código]: `makeRule` con estado (`StatefulRule`), `makeOffset`/offsets de campo, `mutateBody(of:as:invalidating:)`, `WeakAttribute`, `GetValue` con opciones 0.
+
+Huecos (verificar antes de implementar):
+- **H1. Lector explícito**: `GetInputValue(child, reader, options 0)` fuera de `updateValue`. En SAG la lectura usa el lector implícito de la regla activa. Hay que confirmar si existe `value(of:reader:)` o similar. No aparece en la auditoría [?].
+- **H2. Débil fuera de regla**: SAG exige leer `WeakAttribute` dentro de una regla («can only be read inside a rule»). Apple lo hace fuera (`SizeThatFitsMeasurer`). Hay que decidir si la medición exterior usa `value(of:)` sin regla o un camino intermedio [O en el código de SAG].
+- **H3. `GetInputValue` con lector explícito y `WithUpdate`/`ClearUpdate`**: 10 sitios de `WithUpdate` en el texto. Sin equivalente [?].
+
+Cada hueco se convierte en un escenario del oráculo (`NativeProbe`) antes de la implementación, según la regla de paridad.
+
+## 5. Preguntas abiertas (solo midiendo contra SwiftUI real)
+- ¿Cuántas entradas tiene `Cache3` y qué política de reemplazo usa?
+- ¿La clave es la propuesta sin redondeo? (`0.1 + 0.2` frente a `0.3`)
+- ¿`withMutableEngine` deja la identidad igual y AG no marca cambio? ¿Qué palabra distingue versiones?
+- ¿Qué campo proyecta cada offset `(0, 0x20)`, `(0x20, 0x20)`, `(0x10, 0x10)`?
+- ¿`GetInputValue` con lector explícito crea una arista permanente o temporal?
+- ¿Cuántas llamadas a `sizeThatFits` por frame y cuántas aciertan la caché?
+
+## 6. Pruebas previstas (TDD, en orden)
+1. `LayoutComputer` por identidad y generación; `updateIfNotEqual` no escribe si el motor es igual.
+2. `ViewSizeCache` con clave exacta: hit con la misma propuesta, miss con cualquier cambio (incluido `0.1 + 0.2`).
+3. Reemplazo del motor limpia la caché; mutación en sitio no (según la medida de §5, a confirmar).
+4. `LayoutProxy` lee el hijo con lector explícito (requiere H1 resuelto).
+5. Medición exterior tras actualización (requiere H2 resuelto).
+6. Profundidad: árbol de 20.000 hijos midiendo sin recursión.
