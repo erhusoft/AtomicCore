@@ -1,0 +1,46 @@
+import Testing
+@_spi(Host) import SAGCore
+
+@Suite("LayoutAlgorithmTests")
+struct LayoutAlgorithmTests {
+    final class Recorder { var proposals: [ProposedLayoutSize] = [] }
+
+    private func child(width: Double, height: Double, recorder: Recorder) -> LayoutEngineBox {
+        LayoutEngineBox { proposal in
+            recorder.proposals.append(proposal)
+            return LayoutSize(width: width, height: height)
+        }
+    }
+
+    @Test
+    func paddingAddsInsetsToTheChildAndShrinksTheChildProposal() {
+        let recorder = Recorder()
+        let inner = child(width: 10, height: 20, recorder: recorder)
+        let padded = PaddingLayout.engine(child: inner, insets: LayoutInsets(top: 1, leading: 2, bottom: 3, trailing: 4))
+
+        let unspecified = padded.size(ProposedLayoutSize(width: nil, height: nil))
+        #expect(unspecified == LayoutSize(width: 16, height: 24))
+        #expect(recorder.proposals.last == ProposedLayoutSize(width: nil, height: nil))
+
+        _ = padded.size(ProposedLayoutSize(width: 100, height: 100))
+        #expect(recorder.proposals.last == ProposedLayoutSize(width: 94, height: 96))
+    }
+
+    @Test
+    func fixedFrameReplacesOnlyTheSpecifiedDimensions() {
+        let recorder = Recorder()
+        let inner = child(width: 10, height: 20, recorder: recorder)
+        let framed = FrameLayout.engine(child: inner, width: 50, height: nil)
+
+        #expect(framed.size(ProposedLayoutSize(width: nil, height: nil)) == LayoutSize(width: 50, height: 20))
+    }
+
+    @Test
+    func frameWithNoDimensionsKeepsTheChildSize() {
+        let recorder = Recorder()
+        let inner = child(width: 7, height: 9, recorder: recorder)
+        let framed = FrameLayout.engine(child: inner, width: nil, height: nil)
+
+        #expect(framed.size(ProposedLayoutSize(width: 1, height: 1)) == LayoutSize(width: 7, height: 9))
+    }
+}
