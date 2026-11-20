@@ -53,7 +53,8 @@ import SwiftAttributeGraph
         }
 
         let target = source.value
-        let now = time?.value ?? 0
+        let needsTime = animating || target != lastTarget
+        let now = needsTime ? (time?.value ?? 0) : 0
 
         if current == nil {
             current = target
