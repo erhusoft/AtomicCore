@@ -17,6 +17,7 @@ En `master` (`4925728`), el motor ya incorpora `makeSharedContext()`, `GraphCont
 ## 2. Previstas para siguientes piezas (C1–C10, según `DISENO-FRONTERA-CORE-UI.md` §4 y `CRUCE_CORE_MOTOR_V2.md` §3)
 
 - **`AGSubgraphCreate2(graph, attribute)` y `AGSubgraphAddChild2(parent, child, tag)` (C4, contenedores dinámicos / `ForEach`; C9, gestos):** `makeSubgraph` no asocia atributo propietario y `addChild` no recibe `tag` (`FASE4` §1-2, `V2` #55 y #69).
+- **`AGAttributeTypeFlags` en `Attribute.init(body:value:flags:update:)` (C8/C9, `#0x10` en 73 sitios):** `makeRule` / `makeInput` no reciben flags de tipo de atributo (`FASE3` §1.1, §7, `DISENO-C3` §3). No bloquea C3.
 - **`AGGraphGetValueState` (C2/C10, `updateOutputsAsync` y `changedBodyProperties`):** el motor tiene `hasValue(of:)`, pero no la máscara de bits `AGValueState` (`0x11`, `SelfModified`, etc.; `FASE2` §3.2, `FASE3` §4, `V2` #53).
 - **`AGGraphWithUpdate` (C7, layout de texto `SizeFittingTextLayoutComputer`):** 11 sitios en layout (`FASE2` §3.4, `V2` #50).
 - **`AGCompareValues` modos `0x103` y `0x102` (C5, `EnvironmentKey._valuesEqual`):** 49 sitios en entorno (`FASE5` §3-4, `V2` #28; hoy medido `0x302` con `Comparison.equatableUnlessPOD`).

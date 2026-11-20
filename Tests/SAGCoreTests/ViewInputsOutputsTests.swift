@@ -2,7 +2,8 @@ import Testing
 import SwiftAttributeGraph
 @_spi(Host) @testable import SAGCore
 
-@Suite(.serialized) struct ViewInputsOutputsTests {
+extension GraphHostTests {
+    @Suite(.serialized) struct ViewInputsOutputsTests {
     private enum SummaryOutputKey: ViewOutputKey {
         typealias Value = String
     }
@@ -102,5 +103,69 @@ import SwiftAttributeGraph
         #expect(sharedGraph.nodeCount == baseBeforeHost + 7)
         #expect(sharedGraph.attribute(of: weakOut) == nil)
         #expect(host.rootOutputs[SummaryOutputKey.self] == nil)
+    }
+
+    @Test func step3RenderEvaluatesRootOutputBeforeReadOutputsAndCutsOnEqualRootViewWrite() {
+        let sharedGraph = Graph()
+        let host = GraphHost(sharedGraph: sharedGraph)
+        let rootCounter = Counter()
+
+        var rootViewInput: Attribute<Int>?
+
+        host.onInstantiateOutputs = { host in
+            _ = host.makeRootView(10) { value, _ in
+                rootViewInput = value.value
+                let outRule = host.data.graph.makeRule(
+                    BodyCountRule(input: value.value, counter: rootCounter),
+                    comparison: .equatableUnlessPOD
+                )
+                var outputs = ViewOutputs()
+                outputs[SummaryOutputKey.self] = outRule
+                return outputs
+            }
+        }
+
+        // 1. First render(at:): evaluates root output rule once during updateOutputs(at:) BEFORE readOutputs runs;
+        // inside readOutputs, rootCounter.runs must not increase.
+        var runsBeforeRead1 = -1
+        var runsAfterRead1 = -1
+        let val1: String? = host.render(at: Time(seconds: 1.0)) { host in
+            runsBeforeRead1 = rootCounter.runs
+            let result: String? = host.readRootOutput(for: SummaryOutputKey.self)
+            runsAfterRead1 = rootCounter.runs
+            return result
+        }
+        #expect(val1 == "v=10,run=1")
+        #expect(runsBeforeRead1 == 1, "evaluated during updateOutputs before readOutputs")
+        #expect(runsAfterRead1 == 1, "reading weak root output does not evaluate the rule")
+
+        let viewInput = try! #require(rootViewInput)
+
+        // 2. runTransaction writing a different view value (20) + render: 2 evaluations and new value.
+        var runsBeforeRead2 = -1
+        var runsAfterRead2 = -1
+        host.runTransaction(Transaction(id: 2)) { host in
+            host.data.graph.setValue(20, for: viewInput)
+        }
+        let val2: String? = host.render(at: Time(seconds: 2.0)) { host in
+            runsBeforeRead2 = rootCounter.runs
+            let result: String? = host.readRootOutput(for: SummaryOutputKey.self)
+            runsAfterRead2 = rootCounter.runs
+            return result
+        }
+        #expect(val2 == "v=20,run=2")
+        #expect(runsBeforeRead2 == 2)
+        #expect(runsAfterRead2 == 2)
+
+        // 3. runTransaction writing an equal view value (20) + render: equality cut keeps evaluations at 2.
+        host.runTransaction(Transaction(id: 3)) { host in
+            host.data.graph.setValue(20, for: viewInput)
+        }
+        let val3: String? = host.render(at: Time(seconds: 3.0)) { host in
+            host.readRootOutput(for: SummaryOutputKey.self)
+        }
+        #expect(val3 == "v=20,run=2")
+        #expect(rootCounter.runs == 2, "equal view value is cut at the input")
+    }
     }
 }

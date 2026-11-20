@@ -395,6 +395,18 @@ import SwiftAttributeGraph
         data.graph.value(of: output)
     }
 
+    /// Reads the root output registered for `key` in ``rootOutputs`` via `AGGraphGetWeakValue` (`readWeakRootOutput`)
+    /// [O, FASE2 §3.1, DISENO-C3 §4].
+    ///
+    /// Note on `update(_:flags:)` (`DISENO-C3 §4.4, §7.2`): in `SwiftAttributeGraph`, `AttributeFlags.all` is `0xFF`,
+    /// which updates any attribute whose flags have at least one bit in `0x01...0xFF` (including ``updateOutputsFlag``
+    /// `0x1`) and skips attributes with flags `0` (`(0 & 0xFF) == 0` [O]). Therefore ``updateOutputs(at:)`` and
+    /// ``runTransaction(_:_:)`` already evaluate all `0x1`-flagged root outputs before `readOutputs` runs.
+    @_spi(Host) public func readRootOutput<K: ViewOutputKey>(for key: K.Type) -> K.Value? {
+        guard let weakOutput = rootOutputs[key] else { return nil }
+        return readWeakRootOutput(weakOutput)
+    }
+
     /// Builds the root view input (`External<V>`) and its outputs inside `data.rootSubgraph` following the FASE4 §3
     /// owner-scope pattern (`GraphHost.inScope`), marks all returned output attributes with ``updateOutputsFlag``
     /// (`0x1`, `AGGraphSetFlags(#1)` [O, FASE3 §3]), and stores weak references in ``rootOutputs``
