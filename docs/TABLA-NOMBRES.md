@@ -20,7 +20,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGGraphCreateOffsetAttribute2` | `Graph.makeOffsetFieldAttribute(keyPath:)` / `makeOffsetIndirect` | desplazamientos | `offset-*` (parcial) |
 | `AGGraphSetFlags` / `GetFlags` | `Graph.setFlags(_:for:)` / `Graph.flags(of:)` | filtros de subgrafo | `set-flags-bit3-and-mask`, `set-flags-high-bits` |
 | `AGGraphGetCurrentAttribute` | `Graph.currentAttribute` (estático) | identidad de la regla en curso | `get-current-attribute` |
-| `AGGraphCurrentAttributeWasModified` | `Graph.currentAttributeWasModified` (estático) | detección de escritura en regla | `current-attribute-was-modified`, `…-invalidate` |
+| `AGGraphCurrentAttributeWasModified` | `Graph.currentWasModified` (estático) | detección de escritura en regla | `current-attribute-was-modified`, `…-invalidate` |
 | `AGGraphMutateAttribute` | `Graph.mutateBody(of:as:invalidating:)` | cambio de cuerpo (`PreferenceBridge`) | `mutate-body-and-invalidate-value` |
 | `AGGraphInvalidateValue` | `Graph.invalidateValue(of:)` | invalidación de valor | `invalidate-in-rule` |
 | `AGGraphInvalidateAllValues` | `Graph.invalidateAllValues()` | invalidación de todas las reglas (el valor se conserva) | `invalidate-all-values` |
