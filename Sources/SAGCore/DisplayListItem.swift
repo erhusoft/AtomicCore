@@ -1,0 +1,30 @@
+/// One item of a display list [O, FASE8 §1 `DisplayList.Item`]. Equality compares only `identity` and `version`; the
+/// frame and the payload do not take part [O, FASE8 §1 `Item.==`].
+///
+/// `payload` stands for the item's value (the drawing content). Its real shape is SwiftUI's and is not modelled here [?].
+@_spi(Host) public struct DisplayListItem: Equatable {
+    /// Origin of the item's frame, in its parent's coordinates.
+    @_spi(Host) public var frame: LayoutPoint
+    /// Size of the item's frame.
+    @_spi(Host) public var size: LayoutSize
+    /// The version that produced the item.
+    @_spi(Host) public var version: DisplayVersion
+    /// The identity of the item within its list.
+    @_spi(Host) public var identity: UInt32
+    /// Stand-in for the item's drawing content.
+    @_spi(Host) public var payload: Int
+
+    /// Creates an item.
+    @_spi(Host) public init(frame: LayoutPoint, size: LayoutSize, version: DisplayVersion, identity: UInt32, payload: Int) {
+        self.frame = frame
+        self.size = size
+        self.version = version
+        self.identity = identity
+        self.payload = payload
+    }
+
+    /// Equal when identity and version are equal.
+    @_spi(Host) public static func == (lhs: DisplayListItem, rhs: DisplayListItem) -> Bool {
+        lhs.identity == rhs.identity && lhs.version == rhs.version
+    }
+}
