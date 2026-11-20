@@ -31,6 +31,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGGraphMakeMap` (`map`) | `Graph.makeMap(_:comparison:_:)` / `map` | proyección de atributo (`CachedEnvironment`) | `map-cut-and-change`, `map-and-property-wrappers` |
 | `AGGraphSetNeedsUpdate` | `Graph.setNeedsUpdate()` / `GraphHost.setNeedsUpdate` | invalidación de propiedades | `shared-context-needs-update` |
 | `AGGraphSetInvalidationCallback` | `GraphContext.setInvalidationCallback(_:)` | puente entre contextos | `shared-context-invalidation-callback` |
+| `AGGraphRegisterDependency` | `Graph.registerDependency(on:)` (dependencia sin lectura desde la regla en curso; SwiftUI la llama en 4 sitios con opción 0) | dependencia explícita en reglas | `register-dependency-in-rule` |
 | `AGGraphAddInput` | `Graph.addInput(_:_:)` (dependencia explícita; opciones y token de Apple sin modelar) | dependencia añadida sin leer | `add-input` |
 | `AGGraphCancelUpdate` | `Graph.cancelUpdate()` | cancelación cooperativa de la actualización en curso | `cooperative-cancel*`, `cancel-update-inside` |
 | `AGGraphSetDeadline` (`withDeadline`) | `Graph.withDeadline(_:_:)` (instantes de `ContinuousClock`; Apple usa tics de mach) | plazo de la actualización, anidable | `deadline-nesting` |
@@ -64,7 +65,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 
 ## Huecos abiertos (no en esta tabla todavía)
 
-`AGGraphGetAttributeInfo` (medido: devuelve un descriptor interno de Apple, `AGAttributeType` con `self_id`, `value_id`, vtable y layout; el tipo no es el metadato del valor y el cuerpo no es nulo; sin equivalente; sin implementar), `AGGraphRegisterDependency` (desensamblado: toma la última entrada del nodo en curso y añade una arista con las opciones de `w0`; aborta fuera de una actualización; medido: llamada tras leer una entrada dentro de una regla, con opción 0, aborta con «reading from invalid source attribute: 0»; el efecto de cada opción no está medido). Uso en SwiftUI: el análisis de SwiftUICore (F1) no encuentra ningún sitio que la importe; las 4 referencias en el conteo de stubs no tienen función de origen y apuntan al trap frío compartido. Conclusión provisional: SwiftUI no la llama directamente; no se implementa hasta confirmarlo. La nota de `CANCELLATION_AUDIT.md` que lo asocia al trap nulo de cancelación es dudosa: el desensamblado muestra un camino propio.
+`AGGraphGetAttributeInfo` (medido: devuelve un descriptor interno de Apple, `AGAttributeType` con `self_id`, `value_id`, vtable y layout; el tipo no es el metadato del valor y el cuerpo no es nulo; sin equivalente; sin implementar).
 
 ## SAGCore (lo que usa la UI)
 
