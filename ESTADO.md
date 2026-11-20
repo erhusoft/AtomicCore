@@ -29,7 +29,7 @@
 - **C4** = subgrafos dinámicos y contenedores (`ForEach`, `DynamicContainer`): HECHO (commits 531957e, 56cc0e6, 10f0e34). Diseño en `DISENO-C4-SUBGRAFOS-DINAMICOS.md` (sin seguimiento en git). (Antes C3.)
 - **C5** = entorno + `@State`/`DynamicProperty`: HECHO en 3 pasos (a4457a7, 40a01c5, b54c240) y corregido en 002bbf3 (`StoredLocation.init(initialValue:host:signal:)` con `GraphHost?` y `WeakAttribute<Void>`, medido por desensamblado). Diseño en `DISENO-C5-ENTORNO-ESTADO.md` (commit 445aae2). Pendiente de C5: `DynamicPropertyCache` (dentro de la vista) y el puente de preferencias, que pasan a C6. El modo `equatableAlways` del motor está en `master` (`b655237` / `d0dbc6c`). (Antes C4.)
 - **C6** = preferencias: HECHO (commits e89dc1e para los pasos 1–4 y 6; f3ea729 para el paso 5, callback entre contextos). Diseño en `DISENO-C6-PREFERENCIAS.md` (2645fb1, corregido en 8bcbd13). Tipos: `PreferenceKey`, `PreferenceCombiner`, `PreferenceBridge`, `PreferenceSeedCut`, `PreferenceChangeGate`. La integración con `ViewGraph` queda para C10. (Antes C5.)
-- **C7** = layout: pendiente. (Antes C6.)
+- **C7** = layout: INFRAESTRUCTURA HECHA (commit f7d7a86): `LayoutComputer` por identidad y generación, `ViewSizeCache` (3 entradas, FIFO, [?] política), `LayoutEngineBox`, `LayoutProxy` (lector explícito), `SizeThatFitsMeasurer`. Diseño en `DISENO-C7-LAYOUT.md` (e1a5d22, corregido en d2a620a y 6645a98). Pendiente: algoritmos de layout reales (stacks, frames, padding, colocación) y la prueba de que mutar en sitio no limpia la caché. H3 (`WithUpdate`) aplazado a C10. (Antes C6.)
 - **C8** = display list: pendiente. (Antes C7.)
 - **C9** = animación y gestos: pendiente. (Antes C8.)
 - **C10** = render host abstracto: pendiente. (Antes C9.)
