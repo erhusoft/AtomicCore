@@ -21,3 +21,32 @@ struct AnimatableValueTests {
         #expect(graph.value(of: animated) == 2.0)
     }
 }
+
+@Suite("AnimatableTransactionReadTests")
+struct AnimatableTransactionReadTests {
+    final class Runs { var count = 0 }
+
+    /// C9 step 2 (DISENO-C9-ANIMACION D1): reading the transaction creates no edge, so changing only the transaction
+    /// does not run the rule again.
+    @Test
+    func step2ChangingOnlyTheTransactionDoesNotRerunTheRule() {
+        let graph = Graph()
+        let source = graph.makeInput(1.0)
+        let transaction = graph.makeInput(Transaction())
+        let runs = Runs()
+        let animated = graph.makeStatefulRule(
+            AnimatableValueRule(source: source, transaction: transaction, onUpdate: { runs.count += 1 })
+        )
+
+        #expect(graph.value(of: animated) == 1.0)
+        #expect(runs.count == 1)
+
+        graph.setValue(Transaction(id: 7), for: transaction)
+        #expect(graph.value(of: animated) == 1.0)
+        #expect(runs.count == 1)
+
+        graph.setValue(3.0, for: source)
+        #expect(graph.value(of: animated) == 3.0)
+        #expect(runs.count == 2)
+    }
+}
