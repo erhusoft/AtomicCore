@@ -1,0 +1,41 @@
+# Diseño C9: animación (gestos fuera: van a SAGUI)
+
+Estado: diseño, sin código. Fuentes [O]: `NativeAttributeGraphBackendProbe/core/SWIFTUICORE_FASE9_ANIMACION_GESTOS.md` (desensamblado de SwiftUICore, macOS 15.8, sin ejecutar SwiftUI), `SWIFTUICORE_FASE8_DISPLAY_LIST.md` (§2.2, `InterpolatedDisplayList`). `[?]` = no medido.
+
+## 1. Alcance
+- Dentro: la transacción que lleva la animación, el estado de una animación (`AnimatorState`), el atributo animado (`AnimatableAttribute`), y la lectura de la transacción sin crear arista.
+- Fuera de C9: gestos (`DragGesture`, `TapGesture`, `GestureState`, `onChanged`/`onEnded`). Están en el framework `SwiftUI`, no en `SwiftUICore`; van a SAGUI, según acordamos.
+- Fuera de C9 también: el contenido de transiciones (`ContentTransition`, `InterpolatedDisplayList`) y el grupo interpolador de la lista; se tratan después, cuando C10 tenga el render.
+
+## 2. Qué mide Apple [O]
+1. **La animación entra por la transacción**, no por una llamada directa del grafo. `withAnimation` llama a `withTransaction`; el host ejecuta `runTransaction`, que avanza `transactionSeed`. La transacción lleva el campo `animation: Animation?`.
+2. **`AnimatableAttribute.updateValue`** es una regla con estado: lee el valor de origen con `GetValue` (opciones 0), lee la transacción **sin crear arista** (`ClearUpdate` y `SetUpdate` alrededor de la lectura), y llama a `AnimatorState.init` o `.update`.
+3. **`AnimatorState`** no llama al grafo: es una máquina de estados sobre el valor, la animación y el instante. Avanza con `update(_:at:environment:)` y devuelve si siguió animando.
+4. **Curvas**: `SpringAnimation.animate`, `FluidSpringAnimation.animate`, `DelayAnimation` (símbolos [O]). Las fórmulas exactas no están medidas aquí `[?]`.
+5. **Corte**: la regla no escribe la salida si el valor animado es igual al anterior (`GetOutputValue` antes de `SetOutputValue`) [O por la estructura de `updateValue`].
+
+## 3. Decisiones
+- **D1. Transacción sin arista**: la regla lee la transacción con `clearUpdate`/`setUpdate` alrededor de la lectura, como Apple. Esto ya está medido en SAG (`clear-set-update`, `clear-set-update-nested-reverse`, 96/96).
+- **D2. Estado de animación en el cuerpo de la regla**: `AnimatorState` vive en la regla con estado (`StatefulRule`), no en un global. Así cada animación tiene dueño y muere con su subgrafo (principio 2).
+- **D3. Tiempo desde el host**: el instante llega como atributo de entrada del host, no de un reloj del proceso. El motor no lee el reloj del sistema.
+- **D4. Sin animación = salto**: si la transacción no tiene animación, el valor cambia en el mismo ciclo, sin estado intermedio.
+- **D5. Curvas**: se implementan primero las curvas lineal y de duración fija, que son deterministas y se pueden probar. Los resortes (`Spring`, `FluidSpring`) quedan como `[?]` hasta medirlos.
+
+## 4. Lo que el motor debe ofrecer
+Ya disponible [O por la auditoría y el código]: `clearUpdate`/`setUpdate` (medido), `StatefulRule` con `SetOutputValue`/`GetOutputValue`, `WeakAttribute`, `Equatable` sobre salidas.
+
+Pendiente de confirmar: nada bloquea C9 en el motor. El único hueco de C9 es el significado del bit `0x2` de `GetValue` (ver fase 9, §4) `[?]`, y no se usa en el diseño.
+
+## 5. Preguntas abiertas (solo midiendo SwiftUI real)
+- Forma exacta de la curva de un resorte y de `FluidSpring` (constantes, tiempo de asentamiento).
+- Cuándo termina una animación: umbral de diferencia o tiempo fijo.
+- Si una transacción nueva a mitad de animación reinicia desde el valor actual o desde el origen.
+- Cuántas veces se re-evalúa `AnimatableAttribute.updateValue` durante una animación de 1 segundo.
+
+## 6. Pruebas previstas (TDD, en orden)
+1. Transacción sin animación: el valor salta en el mismo ciclo, sin estado intermedio (D4).
+2. Lectura de la transacción sin arista: cambiar la transacción no re-ejecuta la regla si el valor de origen no cambió (D1).
+3. Animación lineal de duración fija: en la mitad del tiempo el valor es la media (D5).
+4. Al terminar el tiempo, la regla deja de pedir actualizaciones y el valor final es el destino.
+5. Dos animaciones en el mismo grafo no comparten estado (D2).
+6. Profundidad: 20.000 animaciones independientes sin recursión.
