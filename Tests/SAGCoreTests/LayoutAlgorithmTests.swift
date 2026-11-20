@@ -44,3 +44,42 @@ struct LayoutAlgorithmTests {
         #expect(framed.size(ProposedLayoutSize(width: 1, height: 1)) == LayoutSize(width: 7, height: 9))
     }
 }
+
+@Suite("StackLayoutTests")
+struct StackLayoutTests {
+    final class Recorder { var proposals: [ProposedLayoutSize] = [] }
+
+    private func child(width: Double, height: Double, recorder: Recorder) -> LayoutEngineBox {
+        LayoutEngineBox { proposal in
+            recorder.proposals.append(proposal)
+            return LayoutSize(width: width, height: height)
+        }
+    }
+
+    @Test
+    func horizontalStackSumsWidthsWithSpacingAndTakesTheTallestHeight() {
+        let recorder = Recorder()
+        let stack = StackLayout.horizontal(
+            children: [child(width: 10, height: 20, recorder: recorder), child(width: 30, height: 5, recorder: recorder)],
+            spacing: 4
+        )
+        #expect(stack.size(ProposedLayoutSize(width: nil, height: nil)) == LayoutSize(width: 44, height: 20))
+    }
+
+    @Test
+    func horizontalStackSharesAProposedWidthEqually() {
+        let recorder = Recorder()
+        let stack = StackLayout.horizontal(
+            children: [child(width: 10, height: 1, recorder: recorder), child(width: 10, height: 1, recorder: recorder)],
+            spacing: 4
+        )
+        _ = stack.size(ProposedLayoutSize(width: 100, height: nil))
+        #expect(recorder.proposals.map(\.width) == [48, 48])
+    }
+
+    @Test
+    func emptyStackIsZeroSized() {
+        let stack = StackLayout.horizontal(children: [], spacing: 4)
+        #expect(stack.size(ProposedLayoutSize(width: nil, height: nil)) == LayoutSize(width: 0, height: 0))
+    }
+}
