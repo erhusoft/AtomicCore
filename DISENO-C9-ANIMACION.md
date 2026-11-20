@@ -39,3 +39,9 @@ Pendiente de confirmar: nada bloquea C9 en el motor. El único hueco de C9 es el
 4. Al terminar el tiempo, la regla deja de pedir actualizaciones y el valor final es el destino.
 5. Dos animaciones en el mismo grafo no comparten estado (D2).
 6. Profundidad: 20.000 animaciones independientes sin recursión.
+
+## 7. Medidas contra SwiftUI real (2026-11-20, `parity/SwiftUIProbe/animation2.swift`, macOS)
+Método: `AnimatableModifier` que recibe el valor interpolado en cada fotograma. `onGeometryChange` no sirve para esto: no ve los fotogramas intermedios de una animación.
+- **Animación lineal de un segundo (0 → 100)**: lineal y de un segundo. 10 % cada 0,12 s, con 100 alcanzado en 1,02 s desde el primer fotograma. **Coincide con `AnimatableValueRule` (paso 3).**
+- **Reinicio a mitad (0 → 100 a t=0, cambio a 200 a t≈0,5 s, valor 46 en ese momento)**: **no es lineal y no coincide con nuestra regla.** Entre muestras, la velocidad baja de unas 220 unidades/s (justo después del cambio) a unas 100 unidades/s (hacia el final). Llega a 200 en 1,50 s, es decir, unos 1,0 s después del reinicio. La duración se reinicia, pero la forma de la curva no es una interpolación lineal desde el valor actual.
+- **Consecuencia**: el paso 3 sirve para la animación desde reposo. El reinicio con transacción nueva necesita una regla propia (probablemente conservar la velocidad, como en las animaciones interrumpibles de Apple), y eso queda como pendiente de implementar y de medir con más puntos.
