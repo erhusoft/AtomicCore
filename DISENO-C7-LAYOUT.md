@@ -59,3 +59,12 @@ Cada hueco se convierte en un escenario del oráculo (`NativeProbe`) antes de la
   | 200 | 10 | 190 |
   Resultado: el hijo de menor prioridad se queda en su mínimo (10), y el de mayor prioridad recibe el resto, no un reparto igual. Esto contradice el reparto igual de `StackLayout` (que es un marcador provisional) y es la primera pieza que hay que implementar en la prioridad.
 - **No medido todavía**: reglas de propuesta de marcos y la política de caché (`Cache3`, clave exacta con `0.1 + 0.2`). Quedan abiertas.
+- **Propuesta que reciben los marcos** (sonda `parity/SwiftUIProbe/frames.swift`, host de 200×40; cada línea es lo que recibe el hijo, incluidas las sondas de mínimo y máximo que hace SwiftUI):
+  | Modificador | Propuestas al hijo | Tamaño resultante del marco |
+  |---|---|---|
+  | `frame(width: 50)` | (50, 40), (50, 0), (50, ∞) | 50 × 10 |
+  | `frame(maxWidth: 50)` | (50, 40), (0, 0), (50, ∞) | 10 × 10 |
+  | `frame(minWidth: 50)` | (200, 40), (50, 0), (∞, ∞) | 50 × 10 |
+  | `frame(height: 30)` | (200, 30), (0, 30), (∞, 30) | 10 × 30 |
+  Lectura: un marco fijo fuerza su dimensión en la propuesta del hijo y deja pasar la otra; `maxWidth` y `minWidth` proponen el ideal como mínimo de su límite, y SwiftUI prueba siempre el mínimo `(0, 0)` o `(50, 0)` y el máximo `∞`. Esto sustituye la suposición de «propuesta igual» de `FrameLayout` y de la de `maxWidth` en C7.
+- **Política de caché (`0.1 + 0.2`)**: no medida. La sonda no controla con precisión qué propuesta llega al `sizeThatFits` cuando se repite un tamaño, así que queda `[?]`.
