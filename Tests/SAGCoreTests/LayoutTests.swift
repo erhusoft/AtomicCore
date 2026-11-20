@@ -1,0 +1,142 @@
+import Testing
+@_spi(Host) import SAGCore
+import SwiftAttributeGraph
+
+@Suite("LayoutTests")
+struct LayoutTests {
+    final class Counter { var value = 0 }
+
+    @Test
+    func step1ComputerEqualityUsesEngineIdentityAndGeneration() {
+        let engine = LayoutEngineBox { _ in LayoutSize(width: 1, height: 1) }
+        let other = LayoutEngineBox { _ in LayoutSize(width: 1, height: 1) }
+        let first = LayoutComputer(engine: engine, generation: 0)
+
+        #expect(first == LayoutComputer(engine: engine, generation: 0))
+        #expect(first != LayoutComputer(engine: engine, generation: 1))
+        #expect(first != LayoutComputer(engine: other, generation: 0))
+
+        #expect(LayoutComputerGate.shouldWrite(old: first, new: first) == false)
+        #expect(LayoutComputerGate.shouldWrite(old: first, new: LayoutComputer(engine: engine, generation: 1)) == true)
+    }
+
+    @Test
+    func step2SizeCacheKeysAreExactProposals() {
+        let counter = Counter()
+        let engine = LayoutEngineBox { _ in
+            counter.value += 1
+            return LayoutSize(width: 2, height: 2)
+        }
+        let p = ProposedLayoutSize(width: 0.3, height: nil)
+
+        _ = engine.size(p)
+        _ = engine.size(p)
+        #expect(counter.value == 1)
+
+        _ = engine.size(ProposedLayoutSize(width: 0.1 + 0.2, height: nil))
+        #expect(counter.value == 2)
+
+        _ = engine.size(ProposedLayoutSize(width: nil, height: nil))
+        #expect(counter.value == 3)
+    }
+
+    @Test
+    func step2SizeCacheKeepsThreeEntriesFirstInFirstOut() {
+        let counter = Counter()
+        let engine = LayoutEngineBox { _ in
+            counter.value += 1
+            return LayoutSize(width: 0, height: 0)
+        }
+        for width in [1.0, 2.0, 3.0, 4.0] {
+            _ = engine.size(ProposedLayoutSize(width: width, height: nil))
+        }
+        #expect(counter.value == 4)
+        _ = engine.size(ProposedLayoutSize(width: 1.0, height: nil))
+        #expect(counter.value == 5)
+        _ = engine.size(ProposedLayoutSize(width: 4.0, height: nil))
+        #expect(counter.value == 5)
+    }
+
+    @Test
+    func step3ReplacingTheEngineStartsWithAnEmptyCache() {
+        let counter = Counter()
+        let first = LayoutEngineBox { _ in
+            counter.value += 1
+            return LayoutSize(width: 1, height: 1)
+        }
+        let p = ProposedLayoutSize(width: 5, height: 5)
+        _ = first.size(p)
+        _ = first.size(p)
+        #expect(counter.value == 1)
+
+        let replaced = LayoutEngineBox { _ in
+            counter.value += 1
+            return LayoutSize(width: 1, height: 1)
+        }
+        _ = replaced.size(p)
+        #expect(counter.value == 2)
+    }
+
+    @Test
+    func step4ProxyReadsTheChildWithAnExplicitReaderAndRerunsWhenItChanges() {
+        let graph = Graph()
+        let small = LayoutEngineBox { _ in LayoutSize(width: 10, height: 10) }
+        let large = LayoutEngineBox { _ in LayoutSize(width: 40, height: 40) }
+        let child = graph.makeInput(LayoutComputer(engine: small, generation: 0))
+
+        final class Holder { var reader: AnyAttribute? }
+        let holder = Holder()
+        var runs = 0
+        let parent = graph.makeRule {
+            runs += 1
+            let proxy = LayoutProxy(graph: graph, child: child, reader: holder.reader!)
+            return proxy.size(in: ProposedLayoutSize(width: nil, height: nil)).width
+        }
+        holder.reader = parent.erased
+
+        #expect(graph.value(of: parent) == 10)
+        #expect(runs == 1)
+
+        graph.setValue(LayoutComputer(engine: large, generation: 0), for: child)
+        #expect(graph.value(of: parent) == 40)
+        #expect(runs == 2)
+    }
+
+    @Test
+    func step5MeasurerReadsTheRootOutsideAnyRule() {
+        let graph = Graph()
+        let first = LayoutEngineBox { _ in LayoutSize(width: 3, height: 3) }
+        let second = LayoutEngineBox { _ in LayoutSize(width: 7, height: 7) }
+        let root = graph.makeInput(LayoutComputer(engine: first, generation: 0))
+
+        let proposal = ProposedLayoutSize(width: 100, height: 100)
+        #expect(SizeThatFitsMeasurer.measure(root: root, in: graph, proposal: proposal).width == 3)
+
+        graph.setValue(LayoutComputer(engine: second, generation: 0), for: root)
+        #expect(SizeThatFitsMeasurer.measure(root: root, in: graph, proposal: proposal).width == 7)
+    }
+
+    @Test
+    func step6TwentyThousandChildrenAreMeasuredWithoutRecursion() {
+        let graph = Graph()
+        let engine = LayoutEngineBox { _ in LayoutSize(width: 1, height: 1) }
+        var children: [Attribute<LayoutComputer>] = []
+        children.reserveCapacity(20_000)
+        for _ in 0..<20_000 {
+            children.append(graph.makeInput(LayoutComputer(engine: engine, generation: 0)))
+        }
+
+        final class Holder { var reader: AnyAttribute? }
+        let holder = Holder()
+        let total = graph.makeRule {
+            var sum = 0.0
+            for child in children {
+                let proxy = LayoutProxy(graph: graph, child: child, reader: holder.reader!)
+                sum += proxy.size(in: ProposedLayoutSize(width: nil, height: nil)).width
+            }
+            return sum
+        }
+        holder.reader = total.erased
+        #expect(graph.value(of: total) == 20_000)
+    }
+}
