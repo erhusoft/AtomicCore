@@ -64,7 +64,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 
 ## Huecos abiertos (no en esta tabla todavía)
 
-`AGGraphGetAttributeInfo` (medido: devuelve un descriptor interno de Apple, `AGAttributeType` con `self_id`, `value_id`, vtable y layout; el tipo no es el metadato del valor y el cuerpo no es nulo; sin equivalente; sin implementar), `AGGraphRegisterDependency` (desensamblado: añade una arista de entrada desde la regla en curso, con las opciones de `w0`, al último atributo de sus entradas; aborta fuera de una actualización; el efecto de cada flag no está medido; abierto). La nota de `CANCELLATION_AUDIT.md` que lo asocia al trap nulo de cancelación es dudosa: el desensamblado muestra un camino propio.
+`AGGraphGetAttributeInfo` (medido: devuelve un descriptor interno de Apple, `AGAttributeType` con `self_id`, `value_id`, vtable y layout; el tipo no es el metadato del valor y el cuerpo no es nulo; sin equivalente; sin implementar), `AGGraphRegisterDependency` (desensamblado: toma la última entrada del nodo en curso y añade una arista con las opciones de `w0`; aborta fuera de una actualización; medido: llamada tras leer una entrada dentro de una regla, con opción 0, aborta con «reading from invalid source attribute: 0»; el efecto de cada opción no está medido; abierto). La nota de `CANCELLATION_AUDIT.md` que lo asocia al trap nulo de cancelación es dudosa: el desensamblado muestra un camino propio.
 
 ## SAGCore (lo que usa la UI)
 
