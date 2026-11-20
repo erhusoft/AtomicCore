@@ -134,6 +134,10 @@ import SwiftAttributeGraph
     /// [O, FASE4 Resumen #3, §3].
     @_spi(Host) public static let willRemoveAndInvalidateFlags = AttributeFlags(rawValue: 0x6)
 
+    /// Attribute flag mask `0x1` passed to `AGSubgraphUpdate` and `AGSubgraphIsDirty` for root output rules
+    /// (`AGGraphSetFlags(..., #1)` in 37 sites [O, FASE3 §3]).
+    @_spi(Host) public static let updateOutputsFlag = AttributeFlags(rawValue: 0x1)
+
     private struct PendingTransaction {
         let transaction: Transaction
         let mutation: any GraphMutation
@@ -141,6 +145,14 @@ import SwiftAttributeGraph
 
     /// The host's underlying graph data (`GraphHost.Data`).
     @_spi(Host) public private(set) var data: Data
+
+    /// Whether ``instantiateIfNeeded()`` has instantiated the root outputs in `data.rootSubgraph` (`GraphHost.instantiateIfNeeded()`
+    /// [O, FASE2 §3.2, §3.3]). Reset to `false` by ``uninstantiate(immediately:)`` and ``invalidate()``.
+    @_spi(Host) public private(set) var isInstantiated: Bool = false
+
+    /// Hook invoked once by ``instantiateIfNeeded()`` (`instantiateOutputs()` via vtable in Apple's SwiftUICore
+    /// [O, FASE2 §3.3, §4]) to build the root outputs and weak references inside `data.rootSubgraph`.
+    @_spi(Host) public var onInstantiateOutputs: ((GraphHost) -> Void)?
 
     /// Whether ``invalidate()`` has already been executed on this host.
     @_spi(Host) public private(set) var isInvalidated: Bool = false
@@ -213,6 +225,7 @@ import SwiftAttributeGraph
     @_spi(Host) public func invalidate() {
         guard !isInvalidated else { return }
         isInvalidated = true
+        isInstantiated = false
         pendingTransactions.removeAll()
         data.invalidate(
             onWillInvalidateAttribute: onWillInvalidateAttribute,
@@ -226,6 +239,7 @@ import SwiftAttributeGraph
     /// [O, FASE2 §1.4, §4, FASE4 §2, §4]).
     @_spi(Host) public func uninstantiate(immediately: Bool = true) {
         guard !isInvalidated else { return }
+        isInstantiated = false
         let graph = data.graph
         let oldRoot = data.rootSubgraph
         let global = data.globalSubgraph
@@ -323,14 +337,106 @@ import SwiftAttributeGraph
         }
     }
 
-    /// Runs a synchronous transaction: flushes any queued transactions, writes `transaction`, advances
-    /// `transactionSeed` and `updateSeed`, applies `body`, and updates `globalSubgraph`
+    /// Enqueues a continuation action on `Update` (`GraphHost.continueTransaction(_:)`, `0x1e767b550` ->
+    /// `Update.enqueueAction` `0x1e767b77c` [O, FASE2 §2.3]).
+    ///
+    /// When invoked while an update pass (`updateOutputs`) is running, the queued action runs during
+    /// `Update.dispatchActions()` in ``render(at:readOutputs:)`` and, if it dirties any flagged attribute in
+    /// `globalSubgraph`, triggers an immediate retry pass in the same `render` bracket [O, FASE2 §3.1].
+    @_spi(Host) public func continueTransaction(_ action: @escaping (GraphHost) -> Void) {
+        Update.enqueueAction { [weak self] in
+            guard let self, !self.isInvalidated else { return }
+            action(self)
+        }
+    }
+
+    /// Instantiates the root outputs in `data.rootSubgraph` if not already instantiated (`GraphHost.instantiateIfNeeded()`,
+    /// `0x1e7679af0` -> `instantiateOutputs()` [O, FASE2 §3.2, §3.3, §4]).
+    @_spi(Host) public func instantiateIfNeeded() {
+        guard !isInvalidated, !isInstantiated else { return }
+        isInstantiated = true
+        onInstantiateOutputs?(self)
+    }
+
+    /// Writes `time` into the root time input (`ViewGraph.beginNextUpdate(at:)`, `0x1e7a3cd34` [O, FASE2 §3.2]).
+    ///
+    /// In Apple's binary, `beginNextUpdate(at:)` reads/writes time and calls `AGGraphGetCounter` (`0x1e7a3ceb8`, selector [?]).
+    @_spi(Host) public func beginNextUpdate(at time: Time) {
+        let graph = data.graph
+        if graph.value(of: data.time) != time {
+            graph.setValue(time, for: data.time)
+        }
+        _ = graph.counter(for: .updates)
+    }
+
+    /// Runs `beginNextUpdate(at:)` followed by the synchronous output update pass:
+    /// `instantiateIfNeeded()`, advance `updateSeed`, and `AGSubgraphUpdate` on `globalSubgraph`
+    /// (`ViewGraph.updateOutputs(at:)` `0x1e7a36e9c` -> `beginNextUpdate(at:)` + `updateOutputs(async: false)`
+    /// `0x1e7a3cf18` [O, FASE2 §3.2]).
+    @_spi(Host) public func updateOutputs(at time: Time) {
+        beginNextUpdate(at: time)
+        instantiateIfNeeded()
+        let graph = data.graph
+        let nextUpdateSeed = graph.value(of: data.updateSeed).advancing()
+        graph.setValue(nextUpdateSeed, for: data.updateSeed)
+        graph.update(data.globalSubgraph, flags: .all)
+    }
+
+    /// Reads a root output `WeakAttribute` (`AGGraphGetWeakValue`, called at the end of `ViewRendererHost.render` closure #2
+    /// `0x1e7a32d70` after `updateOutputs` [O, FASE2 §3.1]).
+    @_spi(Host) public func readWeakRootOutput<Value>(_ output: WeakAttribute<Value>) -> Value? {
+        data.graph.value(of: output)
+    }
+
+    /// Executes a complete render update transaction following `ViewRendererHost.render(interval:updateDisplayList:targetTimestamp:)`
+    /// (`0x1e7a2fc58`, closures #1 `0x1e7a32720` and #2 `0x1e7a32b90` [O, FASE2 §3.1]):
+    /// 1. `Update.begin()`
+    /// 2. `flushTransactions()`
+    /// 3. `AGGraphClearUpdate()`
+    /// 4. `updateGraph()`: `Update.dispatchActions()`, `updateOutputs(at:)`, `Update.dispatchActions()`; if a dispatched
+    ///    continuation action (`continueTransaction`) dirtied the subgraph (`AGSubgraphIsDirty` / `needsTransaction`),
+    ///    repeats `updateOutputs(at:)` and `Update.dispatchActions()` (bounded iterative loop, [?] exact retry cap in Apple),
+    ///    then reads the root output via `readOutputs` (`AGGraphGetWeakValue` [O, FASE2 §3.1]).
+    /// 5. `AGGraphSetUpdate(token)`
+    /// 6. `Update.end()`
+    @discardableResult
+    @_spi(Host) public func render<Result>(
+        at time: Time,
+        readOutputs: (GraphHost) -> Result
+    ) -> Result {
+        Update.begin()
+        defer { Update.end() }
+
+        flushTransactions()
+
+        let token = Graph.clearUpdate()
+        defer { Graph.setUpdate(token) }
+
+        Update.dispatchActions()
+        updateOutputs(at: time)
+        Update.dispatchActions()
+
+        var retries = 0
+        let maxRetries = 8
+        while needsTransaction && retries < maxRetries {
+            retries += 1
+            flushTransactions()
+            updateOutputs(at: time)
+            Update.dispatchActions()
+        }
+
+        return readOutputs(self)
+    }
+
+    /// Runs a synchronous transaction: flushes any queued transactions, calling `instantiateIfNeeded()`, writes
+    /// `transaction`, advances `transactionSeed` and `updateSeed`, applies `body`, and updates `globalSubgraph`
     /// (`GraphHost.runTransaction(_:do:id:)` / `runTransaction()`, `0x1e767ef4c` / `0x1e767f178` [O, FASE2 §3.3]).
     @_spi(Host) public func runTransaction(
         _ transaction: Transaction = Transaction(),
         _ body: (GraphHost) -> Void = { _ in }
     ) {
         flushTransactions()
+        instantiateIfNeeded()
         let graph = data.graph
         graph.setValue(transaction, for: data.transaction)
         let nextTxSeed = graph.value(of: data.transactionSeed).advancing()

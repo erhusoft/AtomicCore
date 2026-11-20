@@ -307,4 +307,154 @@ import SwiftAttributeGraph
         #expect(sharedGraph.nodeCount == baseNodeCount + 7)
         #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2, "globalSubgraph + recreated child rootSubgraph")
     }
+
+    @Test func renderTransactionBracketSeparatesUpdateOutputsFromWeakRootOutputRead() {
+        let sharedGraph = Graph()
+        let host = GraphHost(sharedGraph: sharedGraph)
+        let data = host.data
+
+        var log: [String] = []
+        let updateObserverToken = Update.addObserver(
+            onBegin: { log.append("Update.begin") },
+            onEnd: { log.append("Update.end") }
+        )
+        defer { Update.removeObserver(updateObserverToken) }
+
+        host.onUpdateCallback = {
+            log.append("updateCallback")
+        }
+
+        var ruleRuns = 0
+        var instantiatedOutput: Attribute<String>?
+        host.onInstantiateOutputs = { host in
+            log.append("instantiateOutputs")
+            let d = host.data
+            let out: Attribute<String> = GraphHost.inScope(of: d.rootSubgraph, in: d.graph) {
+                let r = d.graph.makeRule({
+                    ruleRuns += 1
+                    let t = Int(d.time.value.seconds)
+                    let s = Int(d.environment.value.displayScale)
+                    let u = d.updateSeed.value.value
+                    let ts = d.transactionSeed.value.value
+                    log.append("ruleRun(\(ruleRuns):t=\(t),s=\(s),u=\(u),ts=\(ts))")
+                    return "t=\(t),s=\(s),u=\(u),ts=\(ts)"
+                }, comparison: .equatableUnlessPOD)
+                d.graph.setFlags(GraphHost.updateOutputsFlag, for: r)
+                return r
+            }
+            instantiatedOutput = out
+        }
+
+        // Before updateOutputs: not yet instantiated, no rule runs, no callback drains.
+        #expect(!host.isInstantiated)
+        #expect(ruleRuns == 0)
+
+        // Queue a write via asyncTransaction and raise setNeedsUpdate via renderer property invalidation.
+        host.asyncTransaction(Transaction(id: 1)) { host in
+            log.append("mutation(1)")
+            host.setEnvironment(EnvironmentValues(seed: 1, displayScale: 2.0))
+        }
+        host.setNeedsUpdate(mayDeferUpdate: true, values: [.environment])
+        #expect(host.updateCallbackCount == 0)
+
+        // Run a full render pass at t=10 reading the root output via WeakAttribute AFTER updateOutputs(at:),
+        // inside Update.begin / flushTransactions / ClearUpdate / updateOutputs / GetWeakValue / SetUpdate / Update.end (FASE2 §3.1-3.2).
+        let rendered1: String? = host.render(at: Time(seconds: 10.0)) { host in
+            guard let out = instantiatedOutput else { return nil }
+            let val = host.readWeakRootOutput(WeakAttribute(out))
+            log.append("readWeak(\(val ?? "nil"))")
+            return val
+        }
+
+        #expect(host.isInstantiated)
+        #expect(rendered1 == "t=10,s=2,u=1,ts=1")
+        #expect(ruleRuns == 1, "rule evaluated during AGSubgraphUpdate in updateOutputs; reading weak output afterward does not re-run it")
+        #expect(host.updateCallbackCount == 1, "updateCallback drained exactly once on the weak root output read")
+        #expect(log == [
+            "Update.begin",
+            "mutation(1)",
+            "instantiateOutputs",
+            "ruleRun(1:t=10,s=2,u=1,ts=1)",
+            "updateCallback",
+            "readWeak(t=10,s=2,u=1,ts=1)",
+            "Update.end",
+        ])
+        log.removeAll()
+
+        // Second render pass at t=20 without setNeedsUpdate: instantiateOutputs is not called again, updateCallback does
+        // not fire, updateOutputs advances time & updateSeed and evaluates the rule once, weak read reads cached value.
+        let rendered2: String? = host.render(at: Time(seconds: 20.0)) { host in
+            let val = host.readWeakRootOutput(WeakAttribute(instantiatedOutput!))
+            log.append("readWeak(\(val ?? "nil"))")
+            return val
+        }
+        #expect(rendered2 == "t=20,s=2,u=2,ts=1")
+        #expect(ruleRuns == 2)
+        #expect(host.updateCallbackCount == 1)
+        #expect(log == [
+            "Update.begin",
+            "ruleRun(2:t=20,s=2,u=2,ts=1)",
+            "readWeak(t=20,s=2,u=2,ts=1)",
+            "Update.end",
+        ])
+    }
+
+    @Test func writeEnqueuedDuringUpdateOutputsTriggersImmediateRetryInSameRenderPass() {
+        let sharedGraph = Graph()
+        let host = GraphHost(sharedGraph: sharedGraph)
+        let data = host.data
+
+        var log: [String] = []
+        var ruleRuns = 0
+        var didEnqueueContinuation = false
+
+        let extraInput: Attribute<Int> = GraphHost.inScope(of: data.globalSubgraph, in: sharedGraph) {
+            sharedGraph.makeInput(1)
+        }
+        let rootOutput: Attribute<String> = GraphHost.inScope(of: data.rootSubgraph, in: sharedGraph) {
+            let r = sharedGraph.makeRule({
+                ruleRuns += 1
+                let t = Int(data.time.value.seconds)
+                let u = data.updateSeed.value.value
+                let x = extraInput.value
+                log.append("ruleRun(\(ruleRuns):t=\(t),u=\(u),x=\(x))")
+                if !didEnqueueContinuation {
+                    didEnqueueContinuation = true
+                    // During evaluation, enqueue a continuation write via continueTransaction (Update.enqueueAction)
+                    // that writes extraInput = 10, dirties the flagged rootOutput, and leaves needsTransaction == true (FASE2 §2.3, §3.1).
+                    host.continueTransaction { host in
+                        log.append("continueTransaction(x=10)")
+                        host.data.graph.setValue(10, for: extraInput)
+                    }
+                }
+                return "t=\(t),u=\(u),x=\(x)"
+            }, comparison: .equatableUnlessPOD)
+            sharedGraph.setFlags(GraphHost.updateOutputsFlag, for: r)
+            return r
+        }
+
+        host.setNeedsUpdate(mayDeferUpdate: true, values: [.time])
+        #expect(host.updateCallbackCount == 0)
+
+        let finalValue: String? = host.render(at: Time(seconds: 3.0)) { host in
+            let val = host.readWeakRootOutput(WeakAttribute(rootOutput))
+            log.append("readWeak(\(val ?? "nil"))")
+            return val
+        }
+
+        // First pass runs ruleRun(1) -> enqueues continueTransaction.
+        // Closure #2 of render (FASE2 §3.1) dispatches actions (running continueTransaction, which dirties rootOutput),
+        // sees AGSubgraphIsDirty (needsTransaction == true), and retries beginNextUpdate + updateOutputs -> ruleRun(2)
+        // before reading the weak root output once at the end.
+        #expect(finalValue == "t=3,u=2,x=10")
+        #expect(ruleRuns == 2, "rule ran once in initial pass and once in the retry pass")
+        #expect(host.updateCallbackCount == 1, "updateCallback drained only once across the render pass and retry")
+        #expect(!host.needsTransaction, "subgraph is clean after retry completes")
+        #expect(log == [
+            "ruleRun(1:t=3,u=1,x=1)",
+            "continueTransaction(x=10)",
+            "ruleRun(2:t=3,u=2,x=10)",
+            "readWeak(t=3,u=2,x=10)",
+        ])
+    }
 }
