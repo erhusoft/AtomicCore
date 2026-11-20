@@ -59,7 +59,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 
 ## Huecos abiertos (no en esta tabla todavía)
 
-`AGGraphGetAttributeInfo`, `RegisterDependency`, `AGGraphCancelUpdateIfNeeded` (medido: aborta fuera de una actualización y no cancela dentro de una regla; sin implementar): pendientes de comprobar si ya están cubiertas, igual que las anteriores.
+`AGGraphGetAttributeInfo`, `RegisterDependency`, `AGGraphCancelUpdateIfNeeded` (medido: aborta fuera de una actualización; cancela solo si el plazo de `withDeadline` ya venció, y no cancela con un plazo lejano; depende de plazos, fuera de alcance de C10; sin implementar): pendientes de comprobar si ya están cubiertas, igual que las anteriores.
 
 ## SAGCore (lo que usa la UI)
 
