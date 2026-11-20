@@ -26,3 +26,25 @@ struct RenderHostTests {
         #expect(runs.count == 1)
     }
 }
+
+@Suite("RenderStepTwoTests")
+struct RenderStepTwoTests {
+    /// C10 step 2 (DISENO-C10 §6.2): rendering updates the graph and returns what the reader reads from the host.
+    @Test
+    func step2RenderUpdatesTheGraphAndReturnsTheReadOutput() {
+        let host = GraphHost(sharedGraph: Graph())
+        let renderer = HeadlessViewRenderer(host: host)
+        let graph = host.data.graph
+        let input = GraphHost.inScope(of: host.data.rootSubgraph, in: graph) { graph.makeInput(1) }
+        let output = GraphHost.inScope(of: host.data.rootSubgraph, in: graph) {
+            graph.makeRule { graph.value(of: input) * 10 }
+        }
+
+        let first = renderer.render(at: Time(seconds: 0)) { _ in graph.value(of: output) }
+        #expect(first == 10)
+
+        graph.setValue(4, for: input)
+        let second = renderer.render(at: Time(seconds: 0)) { _ in graph.value(of: output) }
+        #expect(second == 40)
+    }
+}
