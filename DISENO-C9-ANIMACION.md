@@ -53,3 +53,7 @@ Método: `AnimatableModifier` que recibe el valor interpolado en cada fotograma.
   - 0,8 s → 200: error 3,2; ω 0,65; v0 190.
   - 0,5 s → 0: error 5,8; ω 3,3; v0 180.
 - **Conclusión parcial**: para reinicios hacia arriba el resorte describe bien la curva (la regla lineal da un error de 17,7 en el caso 0,5 → 200). No se confirma un modelo único: ω y v0 varían entre casos, la velocidad inicial ajustada no es la velocidad previa de 100/s, y el caso hacia abajo no encaja. **No implementado**: hace falta medir más reinicios, sobre todo hacia abajo, antes de fijar la regla.
+- **Ajuste sobre la rejilla completa del oráculo** (`parity/SwiftUIProbe/out/oracle-run-1.txt`, 20 reinicios: tiempos 0,1 a 0,9 s; destinos 200, 100, 0 y −100). Modelo: resorte críticamente amortiguado con velocidad inicial libre, ajustado por caso.
+  - Destinos 100 y 200: error entre 0,04 y 2,8; ω entre 0,3 y 0,95; v0 entre 105 y 315.
+  - Destinos 0 y −100: error entre 4 y 14; ω llega al tope de la rejilla (2,75). **El modelo no describe los reinicios hacia abajo.**
+  - Conclusión: el resorte no es un modelo único. Con los datos actuales no se puede fijar la regla de reinicio; hace falta otro mecanismo o un modelo con dirección, y eso requiere más medidas hacia abajo.
