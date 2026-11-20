@@ -285,6 +285,7 @@ import SwiftAttributeGraph
         let sharedGraph = Graph()
         let baseNodes = sharedGraph.counter(for: .nodes)
         let baseSubgraphs = sharedGraph.counter(for: .subgraphs)
+        let baseNodeCount = sharedGraph.nodeCount
 
         let host = GraphHost(sharedGraph: sharedGraph)
         let oldRoot = host.data.rootSubgraph
@@ -303,6 +304,7 @@ import SwiftAttributeGraph
         #expect(newRoot != oldRoot)
         #expect(sharedGraph.isAncestor(host.data.globalSubgraph, of: newRoot))
         #expect(sharedGraph.counter(for: .nodes) == baseNodes + 7, "only the 7 global host inputs survive")
+        #expect(sharedGraph.nodeCount == baseNodeCount + 7)
         #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2, "globalSubgraph + recreated child rootSubgraph")
     }
 }
