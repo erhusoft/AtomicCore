@@ -58,7 +58,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 |---|---|
 | `AGSubgraphShouldRecordTree`, `BeginTreeElement`, `EndTreeElement` | Árbol de depuración: fuera de la v1 |
 | `AGGraph…Profil…`, `ArchiveJSON`, `AddNamedTraceEvent` | Trazas y perfiles |
-| `AGMakeUniqueID` | Identidad de vista: política de SAGCore, no del motor |
+| `AGMakeUniqueID` (`makeUniqueID()`) | `makeUniqueID()` (global, process-wide, no cero, consecutivo; registro de grafos bajo su cerrojo) | identidad de vista en SAGCore | `unique-id` |
 | `AGTypeGetKind`, `TupleElementOffset` | Metadatos de tipo: no son del grafo |
 
 ## Huecos abiertos (no en esta tabla todavía)
