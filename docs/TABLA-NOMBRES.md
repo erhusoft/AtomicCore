@@ -31,6 +31,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGGraphMakeMap` (`map`) | `Graph.makeMap(_:comparison:_:)` / `map` | proyección de atributo (`CachedEnvironment`) | `map-cut-and-change`, `map-and-property-wrappers` |
 | `AGGraphSetNeedsUpdate` | `Graph.setNeedsUpdate()` / `GraphHost.setNeedsUpdate` | invalidación de propiedades | `shared-context-needs-update` |
 | `AGGraphSetInvalidationCallback` | `GraphContext.setInvalidationCallback(_:)` | puente entre contextos | `shared-context-invalidation-callback` |
+| `AGGraphAddInput` | `Graph.addInput(_:_:)` (dependencia explícita; opciones y token de Apple sin modelar) | dependencia añadida sin leer | `add-input` |
 | `AGGraphCancelUpdate` | `Graph.cancelUpdate()` | cancelación cooperativa de la actualización en curso | `cooperative-cancel*`, `cancel-update-inside` |
 | `AGGraphSetDeadline` (`withDeadline`) | `Graph.withDeadline(_:_:)` (instantes de `ContinuousClock`; Apple usa tics de mach) | plazo de la actualización, anidable | `deadline-nesting` |
 | `AGGraphHasDeadlinePassed` | `Graph.hasDeadlinePassed` | comprobación de plazo | `deadline-if-needed` |
