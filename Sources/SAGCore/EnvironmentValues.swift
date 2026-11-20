@@ -1,18 +1,61 @@
-/// Minimal environment value container for the root `GraphHost.Data.$environment` input [O, FASE2 §1.1, FASE5 §1-2].
+/// A collection of environment values propagated through the view graph (`SwiftUI.EnvironmentValues`, 1,300 symbols
+/// [O, DISENO-FRONTERA §2, FASE5 §1 #1-6]).
 ///
-/// In Apple's SwiftUICore, `EnvironmentValues` wraps an immutable `PropertyList` and an optional `PropertyList.Tracker`
-/// [O, FASE5 §1]. Until C4 implements `PropertyList` and `Tracker`, this minimal value type holds an integer revision
-/// seed and a display scale for host tests [?].
-public struct EnvironmentValues: Equatable, Sendable {
-    /// Provisional revision counter for C1 host tests [?].
-    @_spi(Host) public var seed: Int
+/// Wraps an immutable ``PropertyList`` and an optional tracker (`PropertyListTracker`, added in step 2) [O, FASE5 §1 #1].
+/// Equality compares `PropertyList` by content (with $O(1)$ identity fast path) so `Comparison.equatableUnlessPOD`
+/// cuts unchanged environments at inputs and `ChildEnvironment` rules [O, DISENO-C5 §5].
+public struct EnvironmentValues: Equatable {
+    private enum SeedKey: EnvironmentKey {
+        static let defaultValue: Int = 0
+    }
 
-    /// Provisional display scale (`DisplayScaleKey` in `CAHostingLayer.updateEnvironment` [O, FASE5 §2]) [?].
-    @_spi(Host) public var displayScale: Double
+    private enum DisplayScaleKey: EnvironmentKey {
+        static let defaultValue: Double = 1.0
+    }
 
-    /// Creates an empty default environment [O, FASE5 §1 `EnvironmentValues.init()`].
+    private var plist: PropertyList
+
+    /// Creates an empty default environment (`EnvironmentValues.init()` [O, FASE5 §1 #2]).
+    public init() {
+        self.plist = PropertyList()
+    }
+
+    /// Convenience initializer preserving C1 host test compatibility.
     public init(seed: Int = 0, displayScale: Double = 1.0) {
-        self.seed = seed
-        self.displayScale = displayScale
+        var list = PropertyList()
+        if seed != 0 {
+            list[SeedKey.self] = seed
+        }
+        if displayScale != 1.0 {
+            list[DisplayScaleKey.self] = displayScale
+        }
+        self.plist = list
+    }
+
+    /// Provisional revision counter for C1 host tests [?].
+    @_spi(Host) public var seed: Int {
+        get { plist[SeedKey.self] }
+        set { plist[SeedKey.self] = newValue }
+    }
+
+    /// Display scale (`DisplayScaleKey` in `CAHostingLayer.updateEnvironment` [O, FASE5 §2]).
+    @_spi(Host) public var displayScale: Double {
+        get { plist[DisplayScaleKey.self] }
+        set { plist[DisplayScaleKey.self] = newValue }
+    }
+
+    /// Accesses the environment value associated with `key` (`EnvironmentValues.subscript` [O, FASE5 §1 #3-4]).
+    public subscript<K: EnvironmentKey>(key: K.Type) -> K.Value {
+        get { plist[key] }
+        set { plist[key] = newValue }
+    }
+
+    /// Exposes the underlying `PropertyList` for `PropertyListTracker` and `ChildEnvironment`.
+    @_spi(Host) public var propertyList: PropertyList {
+        plist
+    }
+
+    public static func == (lhs: EnvironmentValues, rhs: EnvironmentValues) -> Bool {
+        lhs.plist.contentEquals(rhs.plist)
     }
 }
