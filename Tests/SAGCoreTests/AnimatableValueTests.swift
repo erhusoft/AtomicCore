@@ -50,3 +50,33 @@ struct AnimatableTransactionReadTests {
         #expect(runs.count == 2)
     }
 }
+
+@Suite("AnimatableLinearTests")
+struct AnimatableLinearTests {
+    /// C9 step 3 (DISENO-C9-ANIMACION D3, D5): with a fixed-duration animation in the transaction, the value moves
+    /// linearly from its previous value to the target, with time supplied by the host.
+    @Test
+    func step3LinearFixedDurationAnimationInterpolatesWithHostTime() {
+        let graph = Graph()
+        let source = graph.makeInput(0.0)
+        let time = graph.makeInput(0.0)
+        let transaction = graph.makeInput(Transaction(animationDuration: 1.0))
+        let animated = graph.makeStatefulRule(
+            AnimatableValueRule(source: source, transaction: transaction, time: time)
+        )
+
+        #expect(graph.value(of: animated) == 0.0)
+
+        graph.setValue(10.0, for: source)
+        #expect(graph.value(of: animated) == 0.0)
+
+        graph.setValue(0.5, for: time)
+        #expect(graph.value(of: animated) == 5.0)
+
+        graph.setValue(1.0, for: time)
+        #expect(graph.value(of: animated) == 10.0)
+
+        graph.setValue(2.0, for: time)
+        #expect(graph.value(of: animated) == 10.0)
+    }
+}

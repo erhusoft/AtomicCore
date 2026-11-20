@@ -9,9 +9,14 @@ public struct Transaction: Equatable, Sendable {
     /// Whether animations are disabled in this transaction [?].
     public var disablesAnimations: Bool
 
-    /// Creates an empty transaction.
-    public init(id: Int = 0, disablesAnimations: Bool = false) {
+    /// Duration in seconds of the animation this transaction carries, or `nil` for none [?, provisional: Apple stores
+    /// an `Animation?` here, FASE9 §1 #13].
+    public var animationDuration: Double?
+
+    /// Creates a transaction.
+    public init(id: Int = 0, disablesAnimations: Bool = false, animationDuration: Double? = nil) {
         self.id = id
         self.disablesAnimations = disablesAnimations
+        self.animationDuration = animationDuration
     }
 }
