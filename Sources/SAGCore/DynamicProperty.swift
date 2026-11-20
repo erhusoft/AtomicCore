@@ -1,3 +1,4 @@
+import Foundation
 import SwiftAttributeGraph
 
 /// A type that can read and update dynamic graph-backed properties.
@@ -17,46 +18,109 @@ protocol _DynamicPropertyBox {
     mutating func _updateProperty(from cached: Any)
 }
 
-/// Caches resolved `DynamicProperty` boxes for a value using iterative `Mirror` traversal.
-public struct DynamicPropertyCache {
-    private var entries: [(label: String?, value: Any)]
+/// Metadata for a discovered `DynamicProperty` field on a type.
+package struct PropertyField {
+    package let label: String?
+    package let offsetPath: [Int]
+}
 
-    private init(entries: [(label: String?, value: Any)]) {
-        self.entries = entries
+/// Discovers and caches `DynamicProperty` fields once per type using iterative `Mirror` traversal.
+package enum DynamicPropertyCache {
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var cache: [ObjectIdentifier: [PropertyField]] = [:]
+    private nonisolated(unsafe) static var discoveryCount: Int = 0
+
+    package struct Instance {
+        private let hasFields: Bool
+
+        fileprivate init(hasFields: Bool) {
+            self.hasFields = hasFields
+        }
+
+        package func update<Value>(_ value: inout Value) {
+            guard hasFields else { return }
+            if var prop = value as? DynamicProperty {
+                prop.update()
+                if let updated = prop as? Value {
+                    value = updated
+                }
+            }
+        }
     }
 
-    /// Builds a cache by iteratively walking `value` and initializing any `_DynamicPropertyBox` fields.
+    package static var discoveryCountForTesting: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return discoveryCount
+    }
+
+    package static func resetForTesting() {
+        lock.lock()
+        defer { lock.unlock() }
+        cache.removeAll()
+        discoveryCount = 0
+    }
+
+    /// Returns cached `DynamicProperty` fields for `Value`, discovering them once via iterative `Mirror`.
+    package static func fields<Value>(for value: Value) -> [PropertyField] {
+        let key = ObjectIdentifier(Value.self)
+        lock.lock()
+        if let cached = cache[key] {
+            lock.unlock()
+            return cached
+        }
+        lock.unlock()
+
+        let discovered = discoverFields(in: value)
+
+        lock.lock()
+        defer { lock.unlock() }
+        if let existing = cache[key] {
+            return existing
+        }
+        cache[key] = discovered
+        discoveryCount += 1
+        return discovered
+    }
+
+    /// Discovers `DynamicProperty` fields iteratively and initializes any `_DynamicPropertyBox` instances.
     @_spi(Host) public static func make<Value>(
         for value: Value,
         subgraph: Subgraph,
         host: GraphHost
-    ) -> DynamicPropertyCache {
-        var collected: [(label: String?, value: Any)] = []
-        var stack: [(label: String?, value: Any)] = [(nil, value)]
+    ) -> Instance {
+        let discovered = fields(for: value)
+        var stack: [Any] = [value]
+        while let current = stack.popLast() {
+            if var box = current as? _DynamicPropertyBox {
+                box._makeProperty(in: subgraph, host: host)
+                continue
+            }
+            let mirror = Mirror(reflecting: current)
+            for child in mirror.children.reversed() {
+                stack.append(child.value)
+            }
+        }
+        return Instance(hasFields: !discovered.isEmpty)
+    }
+
+    private static func discoverFields(in root: Any) -> [PropertyField] {
+        var fields: [PropertyField] = []
+        var stack: [(label: String?, value: Any, path: [Int])] = [(nil, root, [])]
 
         while let current = stack.popLast() {
-            if var box = current.value as? _DynamicPropertyBox {
-                box._makeProperty(in: subgraph, host: host)
-                collected.append((current.label, box))
+            if current.value is _DynamicPropertyBox {
+                fields.append(PropertyField(label: current.label, offsetPath: current.path))
                 continue
             }
             let mirror = Mirror(reflecting: current.value)
-            for child in mirror.children.reversed() {
-                stack.append((child.label, child.value))
+            let children = Array(mirror.children)
+            for index in stride(from: children.count - 1, through: 0, by: -1) {
+                let child = children[index]
+                stack.append((child.label, child.value, current.path + [index]))
             }
         }
 
-        return DynamicPropertyCache(entries: collected)
-    }
-
-    /// Updates `value` with the cached `DynamicProperty` boxes.
-    public func update<Value>(_ value: inout Value) {
-        if entries.isEmpty { return }
-        if var prop = value as? DynamicProperty {
-            prop.update()
-            if let updated = prop as? Value {
-                value = updated
-            }
-        }
+        return fields
     }
 }
