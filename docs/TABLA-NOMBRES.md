@@ -23,6 +23,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGGraphMutateAttribute` | `Graph.mutateBody(of:as:invalidating:)` | cambio de cuerpo (`PreferenceBridge`) | `mutate-body-and-invalidate-value` |
 | `AGGraphInvalidateValue` | `Graph.invalidateValue(of:)` | invalidación de valor | `invalidate-in-rule` |
 | `AGGraphInvalidateAllValues` | `Graph.invalidateAllValues()` | invalidación de todas las reglas (el valor se conserva) | `invalidate-all-values` |
+| `AGGraphGetValueState` (`AGValueState`) | `Graph.valueState(of:)` → `ValueState` (sucio, pendiente, valor, autoModificado; sin bits de hilo principal) | diagnóstico de estado | `value-state` |
 | `AGGraphAnyInputsChanged` | `Graph.anyInputsChanged(excluding:)` | corte por exclusiones (`DisplayListItemRule`) | `any-inputs-changed*` |
 | `AGGraphCompareValues` / `AGCompareValues` | `Comparison` (`.equatableUnlessPOD`, `.equatableAlways`, …) | política de igualdad | `compare-values-*` |
 | `AGGraphGetCounter` | `Graph.counter(for:)` | contadores de nodos y subgrafos | `get-counter`, `get-counter-context` |
@@ -55,7 +56,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 
 ## Huecos abiertos (no en esta tabla todavía)
 
-`AGGraphGetAttributeInfo`, `RegisterDependency`, `CancelUpdate`, `GetValueState`, `GetAttributeSubgraph`: pendientes de comprobar si ya están cubiertas, igual que las anteriores.
+`AGGraphGetAttributeInfo`, `RegisterDependency`, `CancelUpdate`, `GetAttributeSubgraph`: pendientes de comprobar si ya están cubiertas, igual que las anteriores.
 
 ## SAGCore (lo que usa la UI)
 
