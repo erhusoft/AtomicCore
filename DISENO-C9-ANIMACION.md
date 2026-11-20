@@ -57,3 +57,5 @@ Método: `AnimatableModifier` que recibe el valor interpolado en cada fotograma.
   - Destinos 100 y 200: error entre 0,04 y 2,8; ω entre 0,3 y 0,95; v0 entre 105 y 315.
   - Destinos 0 y −100: error entre 4 y 14; ω llega al tope de la rejilla (2,75). **El modelo no describe los reinicios hacia abajo.**
   - Conclusión: el resorte no es un modelo único. Con los datos actuales no se puede fijar la regla de reinicio; hace falta otro mecanismo o un modelo con dirección, y eso requiere más medidas hacia abajo.
+- **Modelo con dirección distinta (probado y descartado)**: rejilla más amplia de rigidez (0,2 a 8) para los reinicios hacia abajo. El error sigue entre 4 y 10 (0 → 4 a 6; −100 → 8 a 10), y los parámetros no son estables entre tiempos. Un resorte con parámetros por caso no describe la bajada. Hace falta otro mecanismo (por ejemplo, un límite de velocidad o un tratamiento distinto del sobreimpulso), que no está medido.
+- **Estado del oráculo propio**: `OracleAnimationTests` (no commiteado) compara la regla con los 21 escenarios: 15 fallan (todos los reinicios salvo los hacia 100), 6 pasan.
