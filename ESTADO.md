@@ -7,7 +7,7 @@
   - Ciclo de actualización y transacciones: `setNeedsUpdate(mayDeferUpdate:values:)` explícito (único camino que levanta `needsUpdate`, [O] FASE2 §2.1), callback diferido en `GraphContext` drenado al leer una regla raíz (`readRootOutput`), `asyncTransaction` + `flushTransactions` y `runTransaction` ([O] FASE2 §2.3, §3.1, §3.3).
   - Destrucción y desinstanciación: `GraphHost.invalidate()` y `Data.invalidate()` en el orden exacto de FASE2 §1.4 / FASE4 §4 (`forEach(flags: 0x4)` -> `Update.begin()` -> `invalidate(globalSubgraph)` -> `context.context = nil` -> `context.invalidate()` -> `Update.end()`), y `uninstantiate(immediately:)`.
   - Tipos de soporte (1 por archivo, `@_spi(Host) public` / `public`): `Time`, `EnvironmentValues`, `Transaction`, `VersionSeed`, `PreferenceKeys`, `ViewRendererHostProperties`, `GraphMutation` (`EmptyGraphMutation`, `ClosureGraphMutation`), `Update`.
-  - Callback de invalidación entre contextos (`setInvalidationCallback`) omitido en C1 a propósito: solo se dispara entre dos contextos con aristas cruzadas (`LECTURA_CALLBACK_INVALIDACION.md` [O]); se conectará en C5 (`PreferenceBridge`).
+  - Callback de invalidación entre contextos (`setInvalidationCallback`) omitido en C1 a propósito: solo se dispara entre dos contextos con aristas cruzadas (`LECTURA_CALLBACK_INVALIDACION.md` [O]); se conectará en C6 (`PreferenceBridge`; antes C5).
 
 ## 2. Qué se probó (`Tests/SAGCoreTests/GraphHostTests.swift`, 5 tests, EXIT=0)
 1. `creationBuildsContextTwoSubgraphsAndSevenGlobalHostInputsWithFASE4ScopePattern`: contexto compartido, puntero `GraphHost.from(context:)`, `globalSubgraph` + hijo `rootSubgraph`, restauración de `Subgraph.current`, `counter(for: .nodes) == base + 7` y `.subgraphs == base + 2`.
@@ -17,10 +17,19 @@
 5. `uninstantiateFreesChildSubgraphRecreatesItAndPreservesSevenGlobalInputs`: invalida el subgrafo hijo, recrea uno nuevo bajo `globalSubgraph` y conserva los 7 inputs globales.
 
 ## 3. Qué queda en `[?]`
-- Representación interna definitiva de `Time` (`seconds: Double`), `EnvironmentValues` (`PropertyList` + `Tracker` en C4), `Transaction` (`PropertyList` en C4/C8), `PreferenceKeys` (con `PreferenceKey.Type` en C5) y los bits exactos de `ViewRendererHostProperties`.
+- Representación interna definitiva de `Time` (`seconds: Double`), `EnvironmentValues` (`PropertyList` + `Tracker` en C5; antes C4), `Transaction` (`PropertyList` en C5/C9; antes C4/C8), `PreferenceKeys` (con `PreferenceKey.Type` en C6; antes C5) y los bits exactos de `ViewRendererHostProperties`.
 - Si `updateSeed` y `transactionSeed` en `GraphHost.Data` son `VersionSeed` o `UInt32` directo, y si `isHiddenForReuse` es `Bool` ([?] FASE2 §1.1 / FASE5 §2).
 - Qué método concreto de vtable (`+0xc0`) invoca el closure #1 del update callback en Apple ([?] FASE2 §1.3, §6 Q1).
 - Orden padre/hijo en `AGSubgraphApply` nativo frente a `Graph.forEach(in:flags:)` del motor ([?] FASE4 §6).
 
-## 4. Siguiente paso propuesto (según `DISENO-FRONTERA-CORE-UI.md` §4)
-- **C2 (`_makeView`, entradas/salidas y reglas de vista primitivas)** junto con los 12 atributos + 2 offsets de `ViewGraph.init(rootViewType:requestedOutputs:)` (FASE2 §1.2, FASE3 §1-5): `_GraphValue<V>`, `_GraphInputs`, `_ViewInputs`, `_ViewOutputs`, `View`, `EmptyView`, `TupleView`, `ModifiedContent` y `StaticBody`.
+## 4. Pasos (numeración decidida por el dueño)
+- **C1** = host mínimo (creación, actualización básica, destrucción): HECHO.
+- **C2** = ciclo de actualización completo del host (render, transacción, reintento por continuación): HECHO en C2a (commit 44f23d3). Queda fuera a propósito el render asíncrono (`updateOutputsAsync`, `WithMainThreadHandler`, `HasDeadlinePassed`).
+- **C3** = entradas y salidas de vista (`GraphInputs`, `ViewInputs`, `GraphValue`, `ViewOutputs`, `makeRootView`): SIGUIENTE. Diseño en `DISENO-C3-ENTRADAS-SALIDAS-VISTA.md`. (Antes «C2 `_makeView`, entradas/salidas y reglas de vista primitivas», según `DISENO-FRONTERA-CORE-UI.md` §4, junto con los 12 atributos + 2 offsets de `ViewGraph.init(rootViewType:requestedOutputs:)` (FASE2 §1.2, FASE3 §1-5): `_GraphValue<V>`, `_GraphInputs`, `_ViewInputs`, `_ViewOutputs`, `View`, `EmptyView`, `TupleView`, `ModifiedContent` y `StaticBody`.)
+- **C4** = subgrafos dinámicos y contenedores (`ForEach`, `DynamicContainer`): pendiente. (Antes C3.)
+- **C5** = entorno + `@State`/`DynamicProperty`: pendiente. (Antes C4.)
+- **C6** = preferencias: pendiente. (Antes C5.)
+- **C7** = layout: pendiente. (Antes C6.)
+- **C8** = display list: pendiente. (Antes C7.)
+- **C9** = animación y gestos: pendiente. (Antes C8.)
+- **C10** = render host abstracto: pendiente. (Antes C9.)
