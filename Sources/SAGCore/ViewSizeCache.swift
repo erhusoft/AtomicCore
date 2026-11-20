@@ -18,4 +18,9 @@
         entries.append((proposal, value))
         return value
     }
+
+    /// Removes every entry.
+    @_spi(Host) public func clear() {
+        entries.removeAll()
+    }
 }

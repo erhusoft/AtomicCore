@@ -78,6 +78,16 @@ struct LayoutTests {
     }
 
     @Test
+    func step3InPlaceMutationKeepsTheEngineButNeverServesStaleSizes() {
+        let engine = LayoutEngineBox { _ in LayoutSize(width: 1, height: 1) }
+        let p = ProposedLayoutSize(width: 5, height: 5)
+        #expect(engine.size(p).width == 1)
+
+        engine.replaceMeasure { _ in LayoutSize(width: 9, height: 9) }
+        #expect(engine.size(p).width == 9)
+    }
+
+    @Test
     func step4ProxyReadsTheChildWithAnExplicitReaderAndRerunsWhenItChanges() {
         let graph = Graph()
         let small = LayoutEngineBox { _ in LayoutSize(width: 10, height: 10) }
