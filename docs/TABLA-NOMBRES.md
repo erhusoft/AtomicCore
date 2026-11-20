@@ -14,6 +14,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGGraphSetOutputValue` / `GetOutputValue` | `RuleContext.value` / `context.hasValue` (regla con estado) | `StatefulRule` (`DisplayListItemRule`, `AnimatableValueRule`) | `stateful-no-write-cut`, `stateful-has-value-and-revert` |
 | `AGGraphClearUpdate` / `AGGraphSetUpdate` | `Graph.clearUpdate()` / `Graph.setUpdate(_:)` | `GraphHost.withUpdate`, render | `clear-set-update`, `clear-set-update-nested-reverse` |
 | `AGCreateWeakAttribute` | `WeakAttribute(_:)` | `PreferenceCombiner`, `GeometryProxy` | `weak-attribute-in-rule`, `weak-attribute-outside-rule` |
+| `AGCreateWeakAttribute` / `AGWeakAttribute` (`AnyWeakAttribute`) | `AnyWeakAttribute(_:)` (sin tipo) y `WeakAttribute(_:)` (tipado) | referencias débiles sin tipo | `any-weak` |
 | `AGWeakAttributeGetAttribute` | `WeakAttribute.attribute` | resolución de débiles | `weak-*` |
 | `AGGraphGetWeakValue` | `WeakAttribute.value` / `changedValue(options:)` | lectura de débiles | `weak-*` |
 | `AGGraphCreateOffsetAttribute2` | `Graph.makeOffsetFieldAttribute(keyPath:)` / `makeOffsetIndirect` | desplazamientos | `offset-*` (parcial) |
