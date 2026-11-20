@@ -15,7 +15,7 @@ Estado: diseño, sin código. Fuentes [O]: `NativeAttributeGraphBackendProbe/cor
 
 ## 3. Decisiones
 - **D1. Grafo de gestos separado**: `GestureHost` es un `GraphHost` propio, creado con su propio contexto compartido, como en Apple (punto 1). Así un gesto no puede corromper el grafo de vistas.
-- **D2. Padre secundario, no copia**: un envoltorio de gesto se añade a su vista con `addChild` y etiqueta (`tag`). El oráculo ya mide el padre secundario (`subgraph-add-child-secondary-parent`, `subgraph-add-child-secondary-parent-reverse`).
+- **D2. Padre secundario, no copia; corregido con la medida**: un envoltorio de gesto se añade a su vista con `addChild`. El oráculo mide (`subgraph-add-child-secondary-parent` y `-reverse`, `valid=[true, false, false]` en ambos órdenes) que **invalidar cualquiera de los dos padres invalida al hijo**. La versión anterior («válido mientras cualquiera de sus padres lo esté») era incorrecta.
 - **D3. Destrucción con dueño**: el `GestureHost` muere con su `deinit`, y sus nodos y subgrafos vuelven a la base (principio 2 de AGENTS.md).
 - **D4. Composición en el núcleo**: `TapGesture`, `ExclusiveGesture` y `SimultaneousGesture` se implementan como respondedores combinados en SAGCore. Son los que Apple tiene en el núcleo (FASE1 inventario).
 - **D5. Sin reloj del sistema**: el tiempo de un gesto llega del host, igual que en la animación (C9, D3).
