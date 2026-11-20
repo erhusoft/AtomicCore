@@ -1,0 +1,71 @@
+# Tabla de nombres: AttributeGraph de Apple → motor (SAG) → SAGCore → verificación
+
+Para el núcleo (SAGCore) y la UI (SAGUI). Sirve para saber a qué llamada de Apple corresponde cada función nuestra, sin depender de la memoria. Los nombres de Apple son los de `AttributeGraph` en la cabecera nativa; los nuestros son los de `Sources/SwiftAttributeGraph` (verificados contra el código). La columna de verificación es el escenario del oráculo (`NativeProbe/run.py`, 141 escenarios iguales a Apple).
+
+Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta para dar algo por equivalente.
+
+## Grafo (motor)
+
+| Apple (AG) | SAG (motor) | Uso en SAGCore / SAGUI | Verificación |
+|---|---|---|---|
+| `AGGraphGetValue` | `Graph.value(of:)` | lectura de atributos | `direct-edge-*`, `dynamic`, `cut` |
+| `AGGraphSetValue` | `Graph.setValue(_:for:)` | escritura de entradas | `direct-edge-*` |
+| `AGGraphGetInputValue` | `Graph.inputValue(of:for:)` | lector explícito (`LayoutProxy`) | `get-input-value-explicit-reader` |
+| `AGGraphSetOutputValue` / `GetOutputValue` | `RuleContext.value` / `context.hasValue` (regla con estado) | `StatefulRule` (`DisplayListItemRule`, `AnimatableValueRule`) | `stateful-no-write-cut`, `stateful-has-value-and-revert` |
+| `AGGraphClearUpdate` / `AGGraphSetUpdate` | `Graph.clearUpdate()` / `Graph.setUpdate(_:)` | `GraphHost.withUpdate`, render | `clear-set-update`, `clear-set-update-nested-reverse` |
+| `AGCreateWeakAttribute` | `WeakAttribute(_:)` | `PreferenceCombiner`, `GeometryProxy` | `weak-attribute-in-rule`, `weak-attribute-outside-rule` |
+| `AGWeakAttributeGetAttribute` | `WeakAttribute.attribute` | resolución de débiles | `weak-*` |
+| `AGGraphGetWeakValue` | `WeakAttribute.value` / `changedValue(options:)` | lectura de débiles | `weak-*` |
+| `AGGraphCreateOffsetAttribute2` | `Graph.makeOffsetFieldAttribute(keyPath:)` / `makeOffsetIndirect` | desplazamientos | `offset-*` (parcial) |
+| `AGGraphSetFlags` / `GetFlags` | `Graph.setFlags(_:for:)` / `Graph.flags(of:)` | filtros de subgrafo | `set-flags-bit3-and-mask`, `set-flags-high-bits` |
+| `AGGraphGetCurrentAttribute` | `Graph.currentAttribute` (estático) | identidad de la regla en curso | `get-current-attribute` |
+| `AGGraphCurrentAttributeWasModified` | `Graph.currentAttributeWasModified` (estático) | detección de escritura en regla | `current-attribute-was-modified`, `…-invalidate` |
+| `AGGraphMutateAttribute` | `Graph.mutateBody(of:as:invalidating:)` | cambio de cuerpo (`PreferenceBridge`) | `mutate-body-and-invalidate-value` |
+| `AGGraphInvalidateValue` | `Graph.invalidateValue(of:)` | invalidación de valor | `invalidate-in-rule` |
+| `AGGraphAnyInputsChanged` | `Graph.anyInputsChanged(excluding:)` | corte por exclusiones (`DisplayListItemRule`) | `any-inputs-changed*` |
+| `AGGraphCompareValues` / `AGCompareValues` | `Comparison` (`.equatableUnlessPOD`, `.equatableAlways`, …) | política de igualdad | `compare-values-*` |
+| `AGGraphGetCounter` | `Graph.counter(for:)` | contadores de nodos y subgrafos | `get-counter`, `get-counter-context` |
+| `AGGraphMakeMap` (`map`) | `Graph.makeMap(_:comparison:_:)` / `map` | proyección de atributo (`CachedEnvironment`) | `map-cut-and-change`, `map-and-property-wrappers` |
+| `AGGraphSetNeedsUpdate` | `Graph.setNeedsUpdate()` / `GraphHost.setNeedsUpdate` | invalidación de propiedades | `shared-context-needs-update` |
+| `AGGraphSetInvalidationCallback` | `GraphContext.setInvalidationCallback(_:)` | puente entre contextos | `shared-context-invalidation-callback` |
+
+## Subgrafos (motor)
+
+| Apple (AG) | SAG (motor) | Uso | Verificación |
+|---|---|---|---|
+| `AGSubgraphCreate` / `Create2` | `Graph.makeSubgraph(parent:)` | subgrafos de vista y de gestos | `subgraph-*` |
+| `AGSubgraphSetCurrent` / `GetCurrent` | `Graph.withCurrent { … }` / `Subgraph.current` | ámbito de creación | `subgraph-*` |
+| `AGSubgraphAddChild` / `AddChild2` | `Graph.addChild(_:to:)` (con etiqueta) | hijos y padre secundario | `subgraph-add-child-*`, `subgraph-dynamic-reorder` |
+| `AGSubgraphRemoveChild` | `Graph.removeChild(_:from:)` | eliminación de hijos | `subgraph-remove-child`, `subgraph-remove-child-then-update` |
+| `AGSubgraphInvalidate` | `Graph.invalidate(_:)` | invalidación | `invalidate-in-rule` |
+| `AGSubgraphIsValid` | `Graph.isValid(_:)` | validez | `subgraph-*` |
+| `AGSubgraphGetGraph` | `Subgraph.graph` | grafo del subgrafo | `shared-context-subgraphs` |
+| `AGGraphUpdate` (subgraph flags) | `Graph.update(_:flags:)` | actualización por banderas | `is-dirty-partial-and-full-update`, `subgraph-flags-forEach-and-update` |
+
+## Fuera de alcance (sin equivalente, a propósito)
+
+| Apple (AG) | Motivo |
+|---|---|
+| `AGGraphSetDeadline`, `GetDeadline`, `HasDeadlinePassed` | Render asíncrono: fuera de C10 |
+| `AGSubgraphShouldRecordTree`, `BeginTreeElement`, `EndTreeElement` | Árbol de depuración: fuera de la v1 |
+| `AGGraph…Profil…`, `ArchiveJSON`, `AddNamedTraceEvent` | Trazas y perfiles |
+| `AGMakeUniqueID` | Identidad de vista: política de SAGCore, no del motor |
+| `AGTypeGetKind`, `TupleElementOffset` | Metadatos de tipo: no son del grafo |
+
+## Huecos abiertos (no en esta tabla todavía)
+
+`AGGraphGetAttributeInfo`, `RegisterDependency`, `CancelUpdate`, `InvalidateAllValues`, `GetValueState`, `GetAttributeSubgraph`: pendientes de comprobar si ya están cubiertas, igual que las anteriores.
+
+## SAGCore (lo que usa la UI)
+
+| Tipo / función | Qué es | Dónde |
+|---|---|---|
+| `GraphHost` | host del grafo de vista | Host |
+| `ViewRenderer` / `HeadlessViewRenderer` | contrato de render y su versión sin plataforma | Host |
+| `State`, `Binding`, `StoredLocation` | estado y enlace (`@State`) | Views |
+| `EnvironmentValues`, `EnvironmentKey` | entorno | Environment |
+| `PreferenceKey`, `PreferenceCombiner`, `PreferenceBridge` | preferencias | Preferences |
+| `LayoutProxy`, `PrioritizedStack`, `FrameLayout`, `PaddingLayout` | layout | Layout |
+| `DisplayListItem`, `DisplayListItemRule` | lista de dibujo | DisplayList |
+| `AnimatableValueRule` | animación (solo lineal) | Animation |
+| `GestureHost`, `TapRecognizer`, `ExclusiveRecognizer`, `SimultaneousRecognizer` | gestos (motor) | Gestures |
