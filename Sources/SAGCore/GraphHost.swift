@@ -18,6 +18,11 @@ import SwiftAttributeGraph
 ///    ``asyncTransaction(_:mutation:)`` (which appends the mutation to a pending queue and advances `transactionSeed`
 ///    when ``flushTransactions()`` drains it) or synchronously through ``runTransaction(_:_:)`` (which applies the
 ///    mutation, advances `updateSeed`, and updates `globalSubgraph`) [O, FASE2 §2.3, §3.1, §3.3].
+/// 3. **Cross-context invalidation callback** (`AGGraphSetInvalidationCallback`, `GraphContext.setInvalidationCallback`):
+///    Left out in C1 on purpose. `SWIFTUICORE_LECTURA_CALLBACK_INVALIDACION.md` [O, §1-5] proves it only fires when a
+///    dirty propagation crosses between two different contexts of a shared graph (such as `PreferenceBridge` between a
+///    parent host and a child `ViewGraph`), never for single-host state or input writes. It will be wired in C5 when
+///    `PreferenceBridge` connects multiple hosts.
 @_spi(Host) public final class GraphHost {
     /// The graph, context, subgraphs, and seven root input attributes of a `GraphHost` (`SwiftUI.GraphHost.Data`
     /// [O, FASE2 §1.1, §4, FASE5 §2]).
@@ -90,7 +95,44 @@ import SwiftAttributeGraph
             self.hostPreferenceKeys = inputs.6
             self.rootSubgraph = child
         }
+
+        /// Invalidates the host's data following the exact `GraphHost.Data.invalidate()` sequence (`0x1e767d2d4`
+        /// [O, FASE2 §1.4, FASE4 §4]):
+        /// `AGSubgraphApply(0x4)` -> `Update.begin()` -> `AGSubgraphInvalidate(globalSubgraph)` ->
+        /// `AGGraphSetContext(nil)` -> `AGGraphInvalidate(context)` -> `Update.end()`.
+        @_spi(Host) public mutating func invalidate(
+            onWillInvalidateAttribute: ((AnyAttribute) -> Void)? = nil,
+            onDidClearContext: (() -> Void)? = nil,
+            onDidInvalidateGraphContext: (() -> Void)? = nil
+        ) {
+            if graph.isValid(globalSubgraph) {
+                graph.forEach(in: globalSubgraph, flags: GraphHost.willInvalidateFlag) { attribute in
+                    onWillInvalidateAttribute?(attribute)
+                }
+            }
+            Update.begin()
+            if graph.isValid(globalSubgraph) {
+                graph.invalidate(globalSubgraph)
+            }
+            context.context = nil
+            onDidClearContext?()
+            context.invalidate()
+            onDidInvalidateGraphContext?()
+            Update.end()
+        }
     }
+
+    /// Attribute flag mask `0x4` passed to `AGSubgraphApply` before invalidating a subgraph (`willInvalidate(isInserted:)`
+    /// in Apple's SwiftUICore [O, FASE4 Resumen #4, §3, §4]).
+    @_spi(Host) public static let willInvalidateFlag = AttributeFlags(rawValue: 0x4)
+
+    /// Attribute flag mask `0x2` passed to `AGSubgraphApply` when removing or reinserting a child subgraph
+    /// (`willRemove` / `didReinsert` in Apple's SwiftUICore [O, FASE4 Resumen #3, §3]).
+    @_spi(Host) public static let removableFlag = AttributeFlags(rawValue: 0x2)
+
+    /// Combined attribute flag mask `0x6` (`0x2 | 0x4`) passed to `AGSubgraphApply` on immediate removal/invalidation
+    /// [O, FASE4 Resumen #3, §3].
+    @_spi(Host) public static let willRemoveAndInvalidateFlags = AttributeFlags(rawValue: 0x6)
 
     private struct PendingTransaction {
         let transaction: Transaction
@@ -99,6 +141,19 @@ import SwiftAttributeGraph
 
     /// The host's underlying graph data (`GraphHost.Data`).
     @_spi(Host) public private(set) var data: Data
+
+    /// Whether ``invalidate()`` has already been executed on this host.
+    @_spi(Host) public private(set) var isInvalidated: Bool = false
+
+    /// Hook invoked for each attribute matching ``willInvalidateFlag`` (`0x4`) during step 1 (`AGSubgraphApply`) of
+    /// ``invalidate()`` [O, FASE2 §1.4, FASE4 §3-4].
+    package var onWillInvalidateAttribute: ((AnyAttribute) -> Void)?
+
+    /// Hook invoked right after `AGGraphSetContext(nil)` in ``invalidate()`` [O, FASE2 §1.4].
+    package var onDidClearContext: (() -> Void)?
+
+    /// Hook invoked right after `AGGraphInvalidate` (`context.invalidate()`) in ``invalidate()`` [O, FASE2 §1.4].
+    package var onDidInvalidateGraphContext: (() -> Void)?
 
     /// Host properties marked dirty by ``setNeedsUpdate(mayDeferUpdate:values:)`` [O, FASE2 §2.1].
     @_spi(Host) public private(set) var invalidatedProperties: ViewRendererHostProperties = []
@@ -139,6 +194,69 @@ import SwiftAttributeGraph
     /// Convenience initializer that creates a new `Data` on `sharedGraph` and wraps it in a `GraphHost`.
     @_spi(Host) public convenience init(sharedGraph: Graph = Graph()) {
         self.init(data: Data(sharedGraph: sharedGraph))
+    }
+
+    deinit {
+        invalidate()
+    }
+
+    // MARK: - Destruction and Uninstantiation (FASE2 §1.4, FASE4 §4)
+
+    /// Invalidates the host following `GraphHost.invalidate()` (`0x1e767dbc8`, called from `GraphHost.deinit`
+    /// `0x1e767a1ac` [O, FASE2 §1.4, FASE4 §4]):
+    /// 1. `AGSubgraphApply(0x4)` (`forEach(in: globalSubgraph, flags: AttributeFlags(rawValue: 0x4))`)
+    /// 2. `Update.begin()`
+    /// 3. `AGSubgraphInvalidate(globalSubgraph)`
+    /// 4. `AGGraphSetContext(nil)` (`context.context = nil`)
+    /// 5. `AGGraphInvalidate` (`context.invalidate()`)
+    /// 6. `Update.end()`
+    @_spi(Host) public func invalidate() {
+        guard !isInvalidated else { return }
+        isInvalidated = true
+        pendingTransactions.removeAll()
+        data.invalidate(
+            onWillInvalidateAttribute: onWillInvalidateAttribute,
+            onDidClearContext: onDidClearContext,
+            onDidInvalidateGraphContext: onDidInvalidateGraphContext
+        )
+    }
+
+    /// Uninstantiates the child `rootSubgraph` and recreates a fresh child subgraph under `globalSubgraph` so the host
+    /// can be re-instantiated while the 7 global inputs survive (`GraphHost.uninstantiate(immediately:)`, `0x1e767e620`
+    /// [O, FASE2 §1.4, §4, FASE4 §2, §4]).
+    @_spi(Host) public func uninstantiate(immediately: Bool = true) {
+        guard !isInvalidated else { return }
+        let graph = data.graph
+        let oldRoot = data.rootSubgraph
+        let global = data.globalSubgraph
+        let context = data.context
+        guard graph.isValid(global), graph.isValid(oldRoot) else { return }
+
+        graph.forEach(in: oldRoot, flags: GraphHost.removableFlag) { attribute in
+            onWillInvalidateAttribute?(attribute)
+        }
+        graph.removeChild(oldRoot, from: global)
+
+        let finishInvalidation = { [weak self] in
+            guard graph.isValid(oldRoot) else { return }
+            graph.forEach(in: oldRoot, flags: GraphHost.willInvalidateFlag) { attribute in
+                self?.onWillInvalidateAttribute?(attribute)
+            }
+            graph.invalidate(oldRoot)
+        }
+
+        if immediately {
+            finishInvalidation()
+        } else {
+            Update.enqueueAction(finishInvalidation)
+        }
+
+        let newChild = GraphHost.inScope(of: global, in: graph) {
+            let child = context.makeSubgraph(parent: global)
+            graph.addChild(child, to: global)
+            return child
+        }
+        data.rootSubgraph = newChild
     }
 
     /// Recovers the `GraphHost` stored in `context.context` (`AGGraphGetContext` [O, FASE2 §1.3]), or `nil` if cleared.

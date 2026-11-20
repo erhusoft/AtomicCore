@@ -2,7 +2,7 @@ import Testing
 import SwiftAttributeGraph
 @_spi(Host) @testable import SAGCore
 
-@Suite struct GraphHostTests {
+@Suite(.serialized) struct GraphHostTests {
     @Test func creationBuildsContextTwoSubgraphsAndSevenGlobalHostInputsWithFASE4ScopePattern() {
         let sharedGraph = Graph()
         let outerSubgraph = sharedGraph.makeSubgraph(parent: sharedGraph.rootSubgraph)
@@ -157,5 +157,152 @@ import SwiftAttributeGraph
         #expect(host.updateCallbackCount == 1, "no setNeedsUpdate -> no updateCallback")
         #expect(ruleRuns == 3)
         #expect(events == ["mutation(2)", "ruleRun(3)"])
+    }
+
+    @Test func destructionFollowsFASE2OrderAndReturnsNodesAndSubgraphsToBase() {
+        let sharedGraph = Graph()
+        let baseNodes = sharedGraph.counter(for: .nodes)
+        let baseNodeCount = sharedGraph.nodeCount
+        let baseSubgraphs = sharedGraph.counter(for: .subgraphs)
+
+        var log: [String] = []
+        let updateObserverToken = Update.addObserver(
+            onBegin: { log.append("Update.begin") },
+            onEnd: { log.append("Update.end") }
+        )
+        defer { Update.removeObserver(updateObserverToken) }
+
+        let host = GraphHost(sharedGraph: sharedGraph)
+        let data = host.data
+        let globalSubgraph = data.globalSubgraph
+        let rootSubgraph = data.rootSubgraph
+
+        // Create flagged attributes in globalSubgraph and rootSubgraph to verify AGSubgraphApply(0x4) order and mask.
+        let globalFlagged: Attribute<Int> = GraphHost.inScope(of: globalSubgraph, in: sharedGraph) {
+            let attr = sharedGraph.makeInput(10)
+            sharedGraph.setFlags(GraphHost.willInvalidateFlag, for: attr)
+            return attr
+        }
+        let childUnflagged: Attribute<Int> = GraphHost.inScope(of: rootSubgraph, in: sharedGraph) {
+            sharedGraph.makeInput(20)
+        }
+        let childFlagged: Attribute<Int> = GraphHost.inScope(of: rootSubgraph, in: sharedGraph) {
+            let attr = sharedGraph.makeRule { globalFlagged.value + childUnflagged.value }
+            sharedGraph.setFlags(GraphHost.willInvalidateFlag, for: attr)
+            return attr
+        }
+
+        #expect(sharedGraph.value(of: childFlagged) == 30)
+        #expect(sharedGraph.counter(for: .nodes) == baseNodes + 7 + 3)
+        #expect(sharedGraph.nodeCount == baseNodeCount + 7 + 3)
+        #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2)
+
+        host.onWillInvalidateAttribute = { attr in
+            if attr == childFlagged.erased {
+                log.append("apply(childFlagged)")
+            } else if attr == globalFlagged.erased {
+                log.append("apply(globalFlagged)")
+            } else {
+                log.append("apply(unexpected)")
+            }
+        }
+        _ = sharedGraph.observe(globalSubgraph) {
+            log.append("invalidate(globalSubgraph)")
+        }
+        _ = sharedGraph.observe(rootSubgraph) {
+            log.append("invalidate(rootSubgraph)")
+        }
+        host.onDidClearContext = {
+            log.append("clearContext(isNil=\(data.context.context == nil),subgraphs=\(sharedGraph.counter(for: .subgraphs)))")
+        }
+        host.onDidInvalidateGraphContext = {
+            data.context.setNeedsUpdate()
+            log.append("invalidateGraphContext(contextNeedsUpdate=\(data.context.counter(for: .contextNeedsUpdate)))")
+        }
+
+        host.invalidate()
+
+        // Exact FASE2 §1.4 & FASE4 §4 destruction sequence:
+        // 1. AGSubgraphApply(0x4) (`Graph.forEach(in: globalSubgraph, flags: 0x4)`: visits globalSubgraph then child rootSubgraph)
+        // 2. Update.begin()
+        // 3. AGSubgraphInvalidate(globalSubgraph) (notifies parent observer then child observer, frees all 10 nodes & 2 subgraphs)
+        // 4. AGGraphSetContext(nil)
+        // 5. AGGraphInvalidate(context)
+        // 6. Update.end()
+        #expect(log == [
+            "apply(globalFlagged)",
+            "apply(childFlagged)",
+            "Update.begin",
+            "invalidate(globalSubgraph)",
+            "invalidate(rootSubgraph)",
+            "clearContext(isNil=true,subgraphs=\(baseSubgraphs))",
+            "invalidateGraphContext(contextNeedsUpdate=0)",
+            "Update.end",
+        ])
+
+        // Principle 2 of AGENTS.md: live nodes and subgraphs return to the base, nothing persistent leaks.
+        #expect(sharedGraph.counter(for: .nodes) == baseNodes)
+        #expect(sharedGraph.nodeCount == baseNodeCount)
+        #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs)
+        #expect(!sharedGraph.isValid(globalSubgraph))
+        #expect(!sharedGraph.isValid(rootSubgraph))
+        #expect(data.context.context == nil)
+        #expect(GraphHost.from(context: data.context) == nil)
+        #expect(host.isInvalidated)
+
+        // Calling invalidate() a second time is idempotent.
+        log.removeAll()
+        host.invalidate()
+        #expect(log.isEmpty)
+    }
+
+    @Test func deinitInvalidatesHostAndReturnsNodeCountToBase() {
+        let sharedGraph = Graph()
+        let baseNodes = sharedGraph.counter(for: .nodes)
+        let baseNodeCount = sharedGraph.nodeCount
+        let baseSubgraphs = sharedGraph.counter(for: .subgraphs)
+
+        var host: GraphHost? = GraphHost(sharedGraph: sharedGraph)
+        let context = host!.data.context
+        let rootSubgraph = host!.data.rootSubgraph
+        _ = GraphHost.inScope(of: rootSubgraph, in: sharedGraph) {
+            sharedGraph.makeRule { 42 }
+        }
+        #expect(sharedGraph.counter(for: .nodes) == baseNodes + 8)
+        #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2)
+
+        host = nil
+
+        #expect(sharedGraph.counter(for: .nodes) == baseNodes)
+        #expect(sharedGraph.nodeCount == baseNodeCount)
+        #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs)
+        #expect(context.context == nil)
+        context.setNeedsUpdate()
+        #expect(context.counter(for: .contextNeedsUpdate) == 0, "invalidated context ignores setNeedsUpdate")
+    }
+
+    @Test func uninstantiateFreesChildSubgraphRecreatesItAndPreservesSevenGlobalInputs() {
+        let sharedGraph = Graph()
+        let baseNodes = sharedGraph.counter(for: .nodes)
+        let baseSubgraphs = sharedGraph.counter(for: .subgraphs)
+
+        let host = GraphHost(sharedGraph: sharedGraph)
+        let oldRoot = host.data.rootSubgraph
+
+        _ = GraphHost.inScope(of: oldRoot, in: sharedGraph) {
+            sharedGraph.makeRule { 123 }
+        }
+        #expect(sharedGraph.counter(for: .nodes) == baseNodes + 8)
+        #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2)
+
+        host.uninstantiate(immediately: true)
+
+        let newRoot = host.data.rootSubgraph
+        #expect(!sharedGraph.isValid(oldRoot))
+        #expect(sharedGraph.isValid(newRoot))
+        #expect(newRoot != oldRoot)
+        #expect(sharedGraph.isAncestor(host.data.globalSubgraph, of: newRoot))
+        #expect(sharedGraph.counter(for: .nodes) == baseNodes + 7, "only the 7 global host inputs survive")
+        #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2, "globalSubgraph + recreated child rootSubgraph")
     }
 }
