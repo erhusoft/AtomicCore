@@ -115,3 +115,63 @@ struct AnimatableCompletionTests {
         #expect(runs.count == afterSettling)
     }
 }
+
+@Suite("AnimatableIsolationTests")
+struct AnimatableIsolationTests {
+    /// C9 step 5 (DISENO-C9-ANIMACION D2): two animations in the same graph keep their own state.
+    @Test
+    func step5TwoAnimationsDoNotShareState() {
+        let graph = Graph()
+        let sourceA = graph.makeInput(0.0)
+        let sourceB = graph.makeInput(0.0)
+        let time = graph.makeInput(0.0)
+        let animatedTransaction = graph.makeInput(Transaction(animationDuration: 1.0))
+        let plainTransaction = graph.makeInput(Transaction())
+        let animatedA = graph.makeStatefulRule(
+            AnimatableValueRule(source: sourceA, transaction: animatedTransaction, time: time)
+        )
+        let plainB = graph.makeStatefulRule(
+            AnimatableValueRule(source: sourceB, transaction: plainTransaction, time: time)
+        )
+
+        _ = graph.value(of: animatedA)
+        _ = graph.value(of: plainB)
+
+        graph.setValue(10.0, for: sourceA)
+        graph.setValue(10.0, for: sourceB)
+        #expect(graph.value(of: animatedA) == 0.0)
+        #expect(graph.value(of: plainB) == 10.0)
+
+        graph.setValue(0.5, for: time)
+        #expect(graph.value(of: animatedA) == 5.0)
+        #expect(graph.value(of: plainB) == 10.0)
+    }
+}
+
+@Suite("AnimatableDepthTests")
+struct AnimatableDepthTests {
+    /// C9 step 6 (DISENO-C9-ANIMACION §6.6): many independent animations, without recursion.
+    @Test
+    func step6TwentyThousandAnimationsResolveWithoutRecursion() {
+        let graph = Graph()
+        let time = graph.makeInput(0.0)
+        let transaction = graph.makeInput(Transaction(animationDuration: 1.0))
+        var rules: [Attribute<Double>] = []
+        rules.reserveCapacity(20_000)
+        var sources: [Attribute<Double>] = []
+        sources.reserveCapacity(20_000)
+        for _ in 0..<20_000 {
+            let source = graph.makeInput(0.0)
+            sources.append(source)
+            rules.append(graph.makeStatefulRule(
+                AnimatableValueRule(source: source, transaction: transaction, time: time)
+            ))
+        }
+        for rule in rules { _ = graph.value(of: rule) }
+        for source in sources { graph.setValue(10.0, for: source) }
+        for rule in rules { _ = graph.value(of: rule) }
+
+        graph.setValue(1.0, for: time)
+        #expect(graph.value(of: rules[19_999]) == 10.0)
+    }
+}
