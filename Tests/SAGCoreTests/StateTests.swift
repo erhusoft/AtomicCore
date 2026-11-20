@@ -78,4 +78,23 @@ struct StateTests {
         graph.invalidate(subgraph)
         #expect(graph.nodeCount == baseNodes)
     }
+
+    @Test
+    func storedLocationAcceptsOptionalHostAndWeakAttributeSignal() {
+        let graph = Graph()
+        let host = GraphHost(sharedGraph: graph)
+        let subgraph = host.data.context.makeSubgraph(parent: host.data.rootSubgraph)
+        let signal: Attribute<Void> = GraphHost.inScope(of: subgraph, in: graph) {
+            graph.makeRule({ () }, comparison: .stateWrite)
+        }
+        let weakSignal = WeakAttribute(signal)
+
+        let withHost = StoredLocation(initialValue: 1, host: host as GraphHost?, signal: weakSignal)
+        #expect(withHost.get() == 1)
+
+        let withoutHost = StoredLocation(initialValue: 2, host: nil, signal: weakSignal)
+        #expect(withoutHost.get() == 2)
+        withoutHost.set(3)
+        #expect(withoutHost.get() == 3)
+    }
 }

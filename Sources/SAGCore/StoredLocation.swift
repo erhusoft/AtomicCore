@@ -4,19 +4,19 @@ import SwiftAttributeGraph
 public final class StoredLocation<Value> {
     private var _value: Value
     private weak var host: GraphHost?
-    private let signal: Attribute<Void>
+    private let signal: WeakAttribute<Void>
     private let versionAttr: Attribute<UInt64>?
     private var version: UInt64 = 0
 
-    /// Creates a stored location bound to a `GraphHost` and a signal attribute.
-    @_spi(Host) public convenience init(initialValue: Value, host: GraphHost, signal: Attribute<Void>) {
+    /// Creates a stored location bound to an optional `GraphHost` and a weak signal attribute.
+    @_spi(Host) public convenience init(initialValue: Value, host: GraphHost?, signal: WeakAttribute<Void>) {
         self.init(initialValue: initialValue, host: host, signal: signal, versionAttr: nil)
     }
 
     init(
         initialValue: Value,
-        host: GraphHost,
-        signal: Attribute<Void>,
+        host: GraphHost?,
+        signal: WeakAttribute<Void>,
         versionAttr: Attribute<UInt64>?
     ) {
         self._value = initialValue
@@ -28,7 +28,9 @@ public final class StoredLocation<Value> {
     /// Reads the current value, registering a dependency on `signal` when inside a graph evaluation.
     public func get() -> Value {
         if let host {
-            host.data.graph.value(of: signal)
+            if let attr = signal.attribute {
+                host.data.graph.value(of: attr)
+            }
             if let versionAttr {
                 _ = host.data.graph.value(of: versionAttr)
             }
@@ -63,11 +65,13 @@ private struct StoredLocationWrite<Value>: GraphMutation {
     weak var location: StoredLocation<Value>?
     let newValue: Value
     weak var host: GraphHost?
-    let signal: Attribute<Void>
+    let signal: WeakAttribute<Void>
 
     func apply(to host: GraphHost) {
         guard let location else { return }
         location.applyWrite(newValue, on: host)
-        host.data.graph.invalidateValue(of: signal)
+        if let attr = signal.attribute {
+            host.data.graph.invalidateValue(of: attr)
+        }
     }
 }

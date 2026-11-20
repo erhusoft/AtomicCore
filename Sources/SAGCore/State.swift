@@ -46,7 +46,7 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
         storage.location = StoredLocation(
             initialValue: _value,
             host: host,
-            signal: signal,
+            signal: WeakAttribute(signal),
             versionAttr: versionAttr
         )
     }
