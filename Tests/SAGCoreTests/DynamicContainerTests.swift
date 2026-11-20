@@ -60,5 +60,100 @@ extension GraphHostTests {
                 #expect(sharedGraph.value(of: rule) == "item:\(item.id)")
             }
         }
+
+        @Test func step2IdentityReorderingAndImmediateRemovalReturnToBaseAndHandleTwentyThousandItems() {
+            let sharedGraph = Graph()
+            let host = GraphHost(sharedGraph: sharedGraph)
+            let parent = host.data.rootSubgraph
+            let rootInputs = ViewInputs(base: GraphInputs(host: host), owner: parent)
+
+            let baseNodes = sharedGraph.nodeCount
+            let baseSubgraphs = sharedGraph.liveSubgraphCount
+
+            var makeCalls = 0
+            let container = DynamicContainer<String>(
+                graph: sharedGraph,
+                parent: parent,
+                inputs: rootInputs
+            ) { id, _ in
+                makeCalls += 1
+                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .equatableUnlessPOD)
+                sharedGraph.setFlags(GraphHost.willRemoveAndInvalidateFlags, for: rule)
+                var outs = ViewOutputs()
+                outs[ItemOutputKey.self] = rule
+                return outs
+            }
+
+            var applied: [(Subgraph, AttributeFlags)] = []
+            container.onApply = { sg, flags in
+                applied.append((sg, flags))
+            }
+
+            // 1. Initial creation of ["a", "b", "c"].
+            container.update(ids: ["a", "b", "c"])
+            #expect(makeCalls == 3)
+            #expect(sharedGraph.nodeCount == baseNodes + 3)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 3)
+            let sgA = container.items[0].subgraph
+            let sgB = container.items[1].subgraph
+            let sgC = container.items[2].subgraph
+
+            // 2. Reordering to ["c", "a", "b"] keeps the exact same Subgraphs, does not call `make`, and does not change counts.
+            container.update(ids: ["c", "a", "b"])
+            #expect(makeCalls == 3, "reordering must not call make")
+            #expect(container.items.map(\.id) == ["c", "a", "b"])
+            #expect(container.items.map(\.subgraph) == [sgC, sgA, sgB])
+            #expect(sharedGraph.nodeCount == baseNodes + 3)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 3)
+            #expect(applied.isEmpty)
+
+            // 3. Immediate removal of "b" and "c" via update(["a"]): traces onApply with 0x6 for b and c, invalidates them.
+            container.update(ids: ["a"], removal: .immediate)
+            #expect(makeCalls == 3)
+            #expect(container.items.map(\.id) == ["a"])
+            #expect(container.items[0].subgraph == sgA)
+            #expect(sharedGraph.isValid(sgA))
+            #expect(!sharedGraph.isValid(sgB))
+            #expect(!sharedGraph.isValid(sgC))
+            #expect(sharedGraph.nodeCount == baseNodes + 1)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 1)
+            #expect(applied.count == 2)
+            #expect(Set(applied.map(\.0)) == Set([sgB, sgC]))
+            #expect(applied.allSatisfy { $0.1 == GraphHost.willRemoveAndInvalidateFlags })
+            applied.removeAll()
+
+            // 4. Immediate removal of all remaining items via update([]): nodeCount and liveSubgraphCount return to base.
+            container.update(ids: [], removal: .immediate)
+            #expect(container.items.isEmpty)
+            #expect(!sharedGraph.isValid(sgA))
+            #expect(sharedGraph.nodeCount == baseNodes)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs)
+            #expect(applied.count == 1 && applied[0].0 == sgA && applied[0].1 == GraphHost.willRemoveAndInvalidateFlags)
+
+            // 5. 20,000 keys created and removed iteratively without recursion (AGENTS.md §2.1).
+            var bulkMakeCalls = 0
+            let bulkContainer = DynamicContainer<Int>(
+                graph: sharedGraph,
+                parent: parent,
+                inputs: rootInputs
+            ) { id, _ in
+                bulkMakeCalls += 1
+                let rule = sharedGraph.makeRule({ id + 1 }, comparison: .equatableUnlessPOD)
+                var outs = ViewOutputs()
+                outs[ItemOutputKey.self] = sharedGraph.makeRule({ "\(rule.value)" }, comparison: .equatableUnlessPOD)
+                return outs
+            }
+            let twentyThousand = Array(0..<20_000)
+            bulkContainer.update(ids: twentyThousand)
+            #expect(bulkMakeCalls == 20_000)
+            #expect(bulkContainer.items.count == 20_000)
+            #expect(sharedGraph.nodeCount == baseNodes + 40_000)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 20_000)
+
+            bulkContainer.update(ids: [])
+            #expect(bulkContainer.items.isEmpty)
+            #expect(sharedGraph.nodeCount == baseNodes)
+            #expect(sharedGraph.liveSubgraphCount == baseSubgraphs)
+        }
     }
 }

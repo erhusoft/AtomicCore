@@ -16,6 +16,10 @@ import SwiftAttributeGraph
     /// Currently active (`.inserted`) elements in presentation order [O, DISENO-C4 §2-3].
     public private(set) var items: [DynamicItem<ID>] = []
 
+    /// Index of each active `.inserted` key in ``items`` (`[ID: Int]`), rebuilt at the end of every update
+    /// [O, DISENO-C4 §3].
+    private var itemIndexByID: [ID: Int] = [:]
+
     /// Elements detached via `.deferred` removal (`AGSubgraphRemoveChild`), in removal order [O, FASE4 §7.1, DISENO-C4 §2, §4].
     public private(set) var removedItems: [DynamicItem<ID>] = []
 
@@ -40,22 +44,69 @@ import SwiftAttributeGraph
 
     /// Updates the container's elements to match `ids` in order, creating new items, reusing existing ones by `ID`,
     /// reinserting deferred removed items, and removing absent ones according to `removal` [O, FASE4 §2-4, DISENO-C4 §2-4].
+    ///
+    /// Duplicate keys in `ids` are rejected in debug builds (`assert`) and only the first occurrence is kept
+    /// [?, DISENO-C4 §3, §8.3].
     public func update(ids: [ID], removal: DynamicRemoval = .immediate) {
         guard graph.isValid(parent) else { return }
 
         var newItems: [DynamicItem<ID>] = []
         newItems.reserveCapacity(ids.count)
+        var newIndexByID: [ID: Int] = [:]
+        newIndexByID.reserveCapacity(ids.count)
+        var keptOldIndices = Array(repeating: false, count: items.count)
 
         for id in ids {
-            let child = context.makeSubgraph(parent: parent)
-            let outputs = GraphHost.inScope(of: child, in: graph) {
-                make(id, ViewInputs(base: inputs.base, owner: child))
+            if newIndexByID[id] != nil {
+                assert(false, "DynamicContainer.update: duplicate ID '\(id)'")
+                continue
             }
-            newItems.append(DynamicItem(id: id, subgraph: child, outputs: outputs, phase: .inserted))
+
+            let nextIndex = newItems.count
+            if let oldIndex = itemIndexByID[id], oldIndex < items.count {
+                keptOldIndices[oldIndex] = true
+                newItems.append(items[oldIndex])
+                newIndexByID[id] = nextIndex
+            } else {
+                let child = context.makeSubgraph(parent: parent)
+                let outputs = GraphHost.inScope(of: child, in: graph) {
+                    make(id, ViewInputs(base: inputs.base, owner: child))
+                }
+                newItems.append(DynamicItem(id: id, subgraph: child, outputs: outputs, phase: .inserted))
+                newIndexByID[id] = nextIndex
+            }
+        }
+
+        // Process items that disappeared from `ids` in their previous order.
+        for (oldIndex, oldItem) in items.enumerated() where !keptOldIndices[oldIndex] {
+            switch removal {
+            case .immediate:
+                applyAndInvalidate(oldItem.subgraph)
+            case .deferred:
+                applyFlags(GraphHost.removableFlag, to: oldItem.subgraph)
+                if graph.isValid(parent) && graph.isValid(oldItem.subgraph) {
+                    graph.removeChild(oldItem.subgraph, from: parent)
+                }
+                var removed = oldItem
+                removed.phase = .removed
+                removedItems.append(removed)
+            }
         }
 
         items = newItems
-        _ = removal
+        itemIndexByID = newIndexByID
+    }
+
+    private func applyFlags(_ flags: AttributeFlags, to subgraph: Subgraph) {
+        guard graph.isValid(subgraph) else { return }
+        onApply?(subgraph, flags)
+        graph.forEach(in: subgraph, flags: flags) { _ in }
+    }
+
+    private func applyAndInvalidate(_ subgraph: Subgraph) {
+        guard graph.isValid(subgraph) else { return }
+        applyFlags(GraphHost.willRemoveAndInvalidateFlags, to: subgraph)
+        graph.invalidate(subgraph)
     }
 
     /// Reinserts an item currently in ``removedItems`` back into ``items`` [O, FASE4 Resumen #3, §3, DISENO-C4 §2, §4].
