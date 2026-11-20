@@ -75,7 +75,7 @@ struct StateTests {
         #expect(countReads == 3)
         #expect(labelReads == 1)
 
-        graph.invalidate(subgraph)
+        subgraph.invalidate()
         #expect(graph.nodeCount == baseNodes)
     }
 

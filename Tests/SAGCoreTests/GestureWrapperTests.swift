@@ -13,11 +13,11 @@ struct GestureWrapperTests {
         let primary = graph.makeSubgraph()
         let secondary = graph.makeSubgraph()
         let wrapper = graph.makeSubgraph()
-        graph.addChild(wrapper, to: primary)
-        graph.addChild(wrapper, to: secondary)
-        #expect(graph.isValid(wrapper))
+        primary.addChild(wrapper)
+        secondary.addChild(wrapper)
+        #expect(wrapper.isValid)
 
-        graph.invalidate(secondary)
-        #expect(graph.isValid(wrapper) == false)
+        secondary.invalidate()
+        #expect(wrapper.isValid == false)
     }
 }

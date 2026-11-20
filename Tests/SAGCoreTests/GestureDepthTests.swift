@@ -16,13 +16,13 @@ struct GestureDepthTests {
         wrappers.reserveCapacity(2000)
         for _ in 0..<20_000 {
             let wrapper = graph.makeSubgraph()
-            graph.addChild(wrapper, to: parentA)
-            graph.addChild(wrapper, to: parentB)
+            parentA.addChild(wrapper)
+            parentB.addChild(wrapper)
             wrappers.append(wrapper)
         }
         #expect(wrappers.allSatisfy { graph.isValid($0) })
 
-        graph.invalidate(parentB)
+        parentB.invalidate()
         #expect(wrappers.allSatisfy { graph.isValid($0) == false })
     }
 }

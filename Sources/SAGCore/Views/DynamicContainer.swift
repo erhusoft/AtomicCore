@@ -45,7 +45,7 @@ import SwiftAttributeGraph
         self.context = graph.graphContext(of: parent)
         self.inputs = inputs
         self.make = make
-        if graph.isValid(parent) {
+        if parent.isValid {
             self.parentObserverToken = graph.observe(parent) { [weak self] in
                 self?.handleParentInvalidation()
             }
@@ -62,7 +62,7 @@ import SwiftAttributeGraph
     /// Duplicate keys in `ids` are rejected in debug builds (`assert`) and only the first occurrence is kept
     /// [?, DISENO-C4 §3, §8.3].
     public func update(ids: [ID], removal: DynamicRemoval = .immediate) {
-        guard graph.isValid(parent) else { return }
+        guard parent.isValid else { return }
 
         var newItems: [DynamicItem<ID>] = []
         newItems.reserveCapacity(ids.count)
@@ -101,8 +101,8 @@ import SwiftAttributeGraph
                 applyAndInvalidate(oldItem.subgraph)
             case .deferred:
                 applyFlags(GraphHost.removableFlag, to: oldItem.subgraph)
-                if graph.isValid(parent) && graph.isValid(oldItem.subgraph) {
-                    graph.removeChild(oldItem.subgraph, from: parent)
+                if parent.isValid && oldItem.subgraph.isValid {
+                    parent.removeChild(oldItem.subgraph)
                 }
                 var removed = oldItem
                 removed.phase = .removed
@@ -118,7 +118,7 @@ import SwiftAttributeGraph
     /// `AGSubgraphAddChild` + `AGSubgraphApply(0x2)` [O, FASE4 Resumen #3, §3, DISENO-C4 §2, §4]).
     @discardableResult
     public func reinsert(_ id: ID) -> Bool {
-        guard graph.isValid(parent), let reinserted = takeAndReinsertRemovedItem(for: id) else {
+        guard parent.isValid, let reinserted = takeAndReinsertRemovedItem(for: id) else {
             return false
         }
         let nextIndex = items.count
@@ -160,10 +160,10 @@ import SwiftAttributeGraph
             return nil
         }
         var item = removedItems.remove(at: removedIdx)
-        guard graph.isValid(item.subgraph), graph.isValid(parent) else {
+        guard item.subgraph.isValid, parent.isValid else {
             return nil
         }
-        graph.addChild(item.subgraph, to: parent)
+        parent.addChild(item.subgraph)
         applyFlags(GraphHost.removableFlag, to: item.subgraph)
         item.phase = .inserted
         return item
@@ -176,20 +176,20 @@ import SwiftAttributeGraph
         itemIndexByID.removeAll()
         removedItems.removeAll()
 
-        for item in pendingRemoved where graph.isValid(item.subgraph) {
-            graph.invalidate(item.subgraph)
+        for item in pendingRemoved where item.subgraph.isValid {
+            item.subgraph.invalidate()
         }
     }
 
     private func applyFlags(_ flags: AttributeFlags, to subgraph: Subgraph) {
-        guard graph.isValid(subgraph) else { return }
+        guard subgraph.isValid else { return }
         onApply?(subgraph, flags)
         graph.forEach(in: subgraph, flags: flags) { _ in }
     }
 
     private func applyAndInvalidate(_ subgraph: Subgraph) {
-        guard graph.isValid(subgraph) else { return }
+        guard subgraph.isValid else { return }
         applyFlags(GraphHost.willRemoveAndInvalidateFlags, to: subgraph)
-        graph.invalidate(subgraph)
+        subgraph.invalidate()
     }
 }

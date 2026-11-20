@@ -105,14 +105,14 @@ import SwiftAttributeGraph
             onDidClearContext: (() -> Void)? = nil,
             onDidInvalidateGraphContext: (() -> Void)? = nil
         ) {
-            if graph.isValid(globalSubgraph) {
+            if globalSubgraph.isValid {
                 graph.forEach(in: globalSubgraph, flags: GraphHost.willInvalidateFlag) { attribute in
                     onWillInvalidateAttribute?(attribute)
                 }
             }
             Update.begin()
-            if graph.isValid(globalSubgraph) {
-                graph.invalidate(globalSubgraph)
+            if globalSubgraph.isValid {
+                globalSubgraph.invalidate()
             }
             context.context = nil
             onDidClearContext?()
@@ -254,19 +254,19 @@ import SwiftAttributeGraph
         let oldRoot = data.rootSubgraph
         let global = data.globalSubgraph
         let context = data.context
-        guard graph.isValid(global), graph.isValid(oldRoot) else { return }
+        guard global.isValid, oldRoot.isValid else { return }
 
         graph.forEach(in: oldRoot, flags: GraphHost.removableFlag) { attribute in
             onWillInvalidateAttribute?(attribute)
         }
-        graph.removeChild(oldRoot, from: global)
+        global.removeChild(oldRoot)
 
         let finishInvalidation = { [weak self] in
-            guard graph.isValid(oldRoot) else { return }
+            guard oldRoot.isValid else { return }
             graph.forEach(in: oldRoot, flags: GraphHost.willInvalidateFlag) { attribute in
                 self?.onWillInvalidateAttribute?(attribute)
             }
-            graph.invalidate(oldRoot)
+            oldRoot.invalidate()
         }
 
         if immediately {
@@ -277,7 +277,7 @@ import SwiftAttributeGraph
 
         let newChild = GraphHost.inScope(of: global, in: graph) {
             let child = context.makeSubgraph(parent: global)
-            graph.addChild(child, to: global)
+            global.addChild(child)
             return child
         }
         data.rootSubgraph = newChild
@@ -542,7 +542,7 @@ import SwiftAttributeGraph
         let previous = Subgraph.current
         Subgraph.current = subgraph
         defer {
-            if let previous, graph.isValid(previous) {
+            if let previous, previous.isValid {
                 Subgraph.current = previous
             } else {
                 Subgraph.current = graph.rootSubgraph
