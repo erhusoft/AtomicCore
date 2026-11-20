@@ -2,7 +2,7 @@
 ///
 /// The thresholds are provisional [?]: Apple's values are not measured yet. A movement beyond `maximumTravel` cancels the
 /// tap for good.
-@_spi(Host) public struct TapRecognizer: Sendable {
+@_spi(Host) public struct TapRecognizer: GestureRecognizing, Sendable {
     /// Largest distance, in points, the pointer may travel and still be a tap [?].
     @_spi(Host) public var maximumTravel: Double = 10
     /// Longest time, in seconds, between press and release [?].
@@ -11,9 +11,13 @@
     private var pressedAt: LayoutPoint?
     private var pressTime: Double = 0
     private var cancelled = false
+    private var ended = false
 
     /// Whether a tap has been recognized.
     @_spi(Host) public private(set) var recognized = false
+
+    /// Whether the tap can no longer be recognized: it was cancelled, or released without being a tap.
+    @_spi(Host) public var failed: Bool { cancelled || (ended && !recognized) }
 
     /// Creates a tap recognizer.
     @_spi(Host) public init() {}
@@ -28,6 +32,7 @@
             guard let start = pressedAt else { return }
             if distance(start, point) > maximumTravel { cancelled = true }
         case let .up(point, time):
+            ended = true
             guard let start = pressedAt, !cancelled else { return }
             if distance(start, point) <= maximumTravel && time - pressTime <= maximumDuration {
                 recognized = true
