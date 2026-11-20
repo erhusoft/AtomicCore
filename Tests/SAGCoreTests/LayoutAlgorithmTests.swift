@@ -116,3 +116,36 @@ struct VerticalStackLayoutTests {
         #expect(recorder.proposals.map(\.height) == [48, 48])
     }
 }
+
+@Suite("StackPlacementTests")
+struct StackPlacementTests {
+    private func child(width: Double, height: Double) -> LayoutEngineBox {
+        LayoutEngineBox { _ in LayoutSize(width: width, height: height) }
+    }
+
+    @Test
+    func horizontalPlacementAdvancesByWidthAndSpacingAndCentersAcrossTheHeight() {
+        let origins = StackPlacement.horizontal(
+            children: [child(width: 10, height: 20), child(width: 30, height: 5)],
+            spacing: 4,
+            proposal: ProposedLayoutSize(width: nil, height: nil)
+        )
+        #expect(origins == [LayoutPoint(x: 0, y: 0), LayoutPoint(x: 14, y: 7.5)])
+    }
+
+    @Test
+    func verticalPlacementAdvancesByHeightAndSpacingAndCentersAcrossTheWidth() {
+        let origins = StackPlacement.vertical(
+            children: [child(width: 10, height: 20), child(width: 30, height: 5)],
+            spacing: 4,
+            proposal: ProposedLayoutSize(width: nil, height: nil)
+        )
+        #expect(origins == [LayoutPoint(x: 10, y: 0), LayoutPoint(x: 0, y: 24)])
+    }
+
+    @Test
+    func emptyStackHasNoPlacements() {
+        let origins = StackPlacement.horizontal(children: [], spacing: 4, proposal: ProposedLayoutSize(width: nil, height: nil))
+        #expect(origins.isEmpty)
+    }
+}
