@@ -25,9 +25,9 @@
 ## 4. Pasos (numeración decidida por el dueño)
 - **C1** = host mínimo (creación, actualización básica, destrucción): HECHO.
 - **C2** = ciclo de actualización completo del host (render, transacción, reintento por continuación): HECHO en C2a (commit 44f23d3). Queda fuera a propósito el render asíncrono (`updateOutputsAsync`, `WithMainThreadHandler`, `HasDeadlinePassed`).
-- **C3** = entradas y salidas de vista (`GraphInputs`, `ViewInputs`, `GraphValue`, `ViewOutputs`, `makeRootView`): SIGUIENTE. Diseño en `DISENO-C3-ENTRADAS-SALIDAS-VISTA.md`. (Antes «C2 `_makeView`, entradas/salidas y reglas de vista primitivas», según `DISENO-FRONTERA-CORE-UI.md` §4, junto con los 12 atributos + 2 offsets de `ViewGraph.init(rootViewType:requestedOutputs:)` (FASE2 §1.2, FASE3 §1-5): `_GraphValue<V>`, `_GraphInputs`, `_ViewInputs`, `_ViewOutputs`, `View`, `EmptyView`, `TupleView`, `ModifiedContent` y `StaticBody`.)
-- **C4** = subgrafos dinámicos y contenedores (`ForEach`, `DynamicContainer`): pendiente. (Antes C3.)
-- **C5** = entorno + `@State`/`DynamicProperty`: pendiente. (Antes C4.)
+- **C3** = entradas y salidas de vista (`GraphInputs`, `ViewInputs`, `GraphValue`, `ViewOutputs`, `makeRootView`): HECHO (commits cfaedec, c4749a8, c30d7aa). Diseño en `DISENO-C3-ENTRADAS-SALIDAS-VISTA.md` (sin seguimiento en git). (Antes «C2 `_makeView`, entradas/salidas y reglas de vista primitivas», según `DISENO-FRONTERA-CORE-UI.md` §4, junto con los 12 atributos + 2 offsets de `ViewGraph.init(rootViewType:requestedOutputs:)` (FASE2 §1.2, FASE3 §1-5): `_GraphValue<V>`, `_GraphInputs`, `_ViewInputs`, `_ViewOutputs`, `View`, `EmptyView`, `TupleView`, `ModifiedContent` y `StaticBody`.)
+- **C4** = subgrafos dinámicos y contenedores (`ForEach`, `DynamicContainer`): HECHO (commits 531957e, 56cc0e6, 10f0e34). Diseño en `DISENO-C4-SUBGRAFOS-DINAMICOS.md` (sin seguimiento en git). (Antes C3.)
+- **C5** = entorno + `@State`/`DynamicProperty`: HECHO en 3 pasos (a4457a7, 40a01c5, b54c240) y corregido en 002bbf3 (`StoredLocation.init(initialValue:host:signal:)` con `GraphHost?` y `WeakAttribute<Void>`, medido por desensamblado). Diseño en `DISENO-C5-ENTORNO-ESTADO.md` (commit 445aae2). Pendiente de C5: `DynamicPropertyCache` (dentro de la vista) y el puente de preferencias, que pasan a C6. El modo `equatableAlways` del motor está en `master` (`b655237` / `d0dbc6c`). (Antes C4.)
 - **C6** = preferencias: pendiente. (Antes C5.)
 - **C7** = layout: pendiente. (Antes C6.)
 - **C8** = display list: pendiente. (Antes C7.)
