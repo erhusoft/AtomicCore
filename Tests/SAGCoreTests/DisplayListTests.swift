@@ -66,6 +66,191 @@ struct DisplayListTests {
     }
 
     @Test
+    func step5MovingPositionOnlyIncrementsVersionAndPreservesSeed() {
+        let graph = Graph()
+        let versionSource = DisplayVersionSource()
+        let position = graph.makeInput(LayoutPoint(x: 0, y: 0))
+        let containerPosition = graph.makeInput(LayoutPoint(x: 0, y: 0))
+        let view = graph.makeInput(100)
+        let styles = graph.makeInput(1)
+        let size = graph.makeInput(LayoutSize(width: 50, height: 50))
+        let environment = graph.makeInput(EnvironmentValues())
+        let transform = graph.makeInput(0)
+        let insets = graph.makeInput(LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+
+        let rule = DisplayListItemRule(
+            identity: 42,
+            versionSource: versionSource,
+            position: position,
+            containerPosition: containerPosition,
+            view: view,
+            styles: styles,
+            size: size,
+            environment: environment,
+            transform: transform,
+            insets: insets
+        )
+        let itemAttr = graph.makeStatefulRule(rule)
+
+        let first = graph.value(of: itemAttr)
+        #expect(first.identity == 42)
+        #expect(first.version.value == 1)
+        #expect(first.frame == LayoutPoint(x: 0, y: 0))
+        #expect(first.size == LayoutSize(width: 50, height: 50))
+
+        var initialSeed: UInt16 = 0
+        graph.mutateBody(of: itemAttr, as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
+            initialSeed = body.contentSeed
+        }
+        #expect(initialSeed == DisplaySeed.of(version: DisplayVersion(value: 1)))
+
+        // Only moving position
+        graph.setValue(LayoutPoint(x: 10, y: 20), for: position)
+        let second = graph.value(of: itemAttr)
+        #expect(second.version.value == 2)
+        #expect(second.frame == LayoutPoint(x: 10, y: 20))
+
+        // Content seed unchanged!
+        var seedAfterMove: UInt16 = 0
+        graph.mutateBody(of: itemAttr, as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
+            seedAfterMove = body.contentSeed
+        }
+        #expect(seedAfterMove == initialSeed)
+    }
+
+    @Test
+    func step5ChangingStylesChangesContentSeed() {
+        let graph = Graph()
+        let versionSource = DisplayVersionSource()
+        let position = graph.makeInput(LayoutPoint(x: 0, y: 0))
+        let containerPosition = graph.makeInput(LayoutPoint(x: 0, y: 0))
+        let view = graph.makeInput(100)
+        let styles = graph.makeInput(1)
+        let size = graph.makeInput(LayoutSize(width: 50, height: 50))
+        let environment = graph.makeInput(EnvironmentValues())
+        let transform = graph.makeInput(0)
+        let insets = graph.makeInput(LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+
+        let rule = DisplayListItemRule(
+            identity: 42,
+            versionSource: versionSource,
+            position: position,
+            containerPosition: containerPosition,
+            view: view,
+            styles: styles,
+            size: size,
+            environment: environment,
+            transform: transform,
+            insets: insets
+        )
+        let itemAttr = graph.makeStatefulRule(rule)
+
+        _ = graph.value(of: itemAttr)
+        var initialSeed: UInt16 = 0
+        graph.mutateBody(of: itemAttr, as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
+            initialSeed = body.contentSeed
+        }
+
+        // Change styles
+        graph.setValue(2, for: styles)
+        let second = graph.value(of: itemAttr)
+        #expect(second.version.value == 2)
+
+        var seedAfterStyles: UInt16 = 0
+        graph.mutateBody(of: itemAttr, as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
+            seedAfterStyles = body.contentSeed
+        }
+        #expect(seedAfterStyles != initialSeed)
+        #expect(seedAfterStyles == DisplaySeed.of(version: DisplayVersion(value: 2)))
+    }
+
+    @Test
+    func step5TwoDistinctHostsDoNotShareCounter() {
+        let graph1 = Graph()
+        let graph2 = Graph()
+        let source1 = DisplayVersionSource()
+        let source2 = DisplayVersionSource()
+
+        let pos1 = graph1.makeInput(LayoutPoint(x: 0, y: 0))
+        let container1 = graph1.makeInput(LayoutPoint(x: 0, y: 0))
+        let view1 = graph1.makeInput(1)
+        let styles1 = graph1.makeInput(1)
+        let size1 = graph1.makeInput(LayoutSize(width: 10, height: 10))
+        let env1 = graph1.makeInput(EnvironmentValues())
+        let trans1 = graph1.makeInput(0)
+        let insets1 = graph1.makeInput(LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+
+        let rule1 = DisplayListItemRule(
+            identity: 1,
+            versionSource: source1,
+            position: pos1,
+            containerPosition: container1,
+            view: view1,
+            styles: styles1,
+            size: size1,
+            environment: env1,
+            transform: trans1,
+            insets: insets1
+        )
+        let attr1 = graph1.makeStatefulRule(rule1)
+
+        let pos2 = graph2.makeInput(LayoutPoint(x: 0, y: 0))
+        let container2 = graph2.makeInput(LayoutPoint(x: 0, y: 0))
+        let view2 = graph2.makeInput(2)
+        let styles2 = graph2.makeInput(2)
+        let size2 = graph2.makeInput(LayoutSize(width: 20, height: 20))
+        let env2 = graph2.makeInput(EnvironmentValues())
+        let trans2 = graph2.makeInput(0)
+        let insets2 = graph2.makeInput(LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+
+        let rule2 = DisplayListItemRule(
+            identity: 2,
+            versionSource: source2,
+            position: pos2,
+            containerPosition: container2,
+            view: view2,
+            styles: styles2,
+            size: size2,
+            environment: env2,
+            transform: trans2,
+            insets: insets2
+        )
+        let attr2 = graph2.makeStatefulRule(rule2)
+
+        let item1A = graph1.value(of: attr1)
+        #expect(item1A.version.value == 1)
+
+        graph1.setValue(LayoutPoint(x: 1, y: 1), for: pos1)
+        let item1B = graph1.value(of: attr1)
+        #expect(item1B.version.value == 2)
+
+        // Host 2 starts fresh at version 1, independent of Host 1
+        let item2A = graph2.value(of: attr2)
+        #expect(item2A.version.value == 1)
+    }
+
+    @Test
+    func step5CopyOnTranslationDoesNotMutateOriginalList() {
+        let original = DisplayList(items: [
+            item(identity: 1, version: 10, x: 5, payload: 1),
+            item(identity: 2, version: 20, x: 15, payload: 2)
+        ])
+        let translated = original.translated(by: LayoutPoint(x: 10, y: 5), version: DisplayVersion(value: 15))
+
+        // Translated list has moved coordinates and combined versions
+        #expect(translated.items[0].frame == LayoutPoint(x: 15, y: 5))
+        #expect(translated.items[0].version == DisplayVersion(value: 15))
+        #expect(translated.items[1].frame == LayoutPoint(x: 25, y: 5))
+        #expect(translated.items[1].version == DisplayVersion(value: 20))
+
+        // Original list remains completely intact (copy on write)
+        #expect(original.items[0].frame == LayoutPoint(x: 5, y: 0))
+        #expect(original.items[0].version == DisplayVersion(value: 10))
+        #expect(original.items[1].frame == LayoutPoint(x: 15, y: 0))
+        #expect(original.items[1].version == DisplayVersion(value: 20))
+    }
+
+    @Test
     func step6TranslatingTwentyThousandItemsDoesNotRecurse() {
         var items: [DisplayListItem] = []
         items.reserveCapacity(20_000)
