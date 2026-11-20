@@ -89,7 +89,10 @@ import SwiftAttributeGraph
             contentSeed = DisplaySeed.of(version: version)
         }
 
+        // PROVISIONAL [?]: the frame origin is taken as position + container position. Apple's frame rule is not
+        // measured here; see DISENO-C8-DISPLAY-LIST.md §8.
         let combinedOrigin = LayoutPoint(x: pos.x + cPos.x, y: pos.y + cPos.y)
+        // PROVISIONAL [?]: the payload stands in for the item's drawing content, which is not modelled yet.
         context.value = DisplayListItem(
             frame: combinedOrigin,
             size: sz,

@@ -47,3 +47,8 @@ Huecos que no bloquean el diseño pero hay que anotar:
 5. `translate`: suma el desplazamiento y pone la versión al máximo; copia el buffer si no es único.
 6. Profundidad: traslación de una lista de 20.000 ítems sin recursión.
 7. Exclusiones: cambio solo de `position` no cambia la semilla de contenido; cambio de `styles` sí (con `anyInputsChanged(excluding:)`).
+
+## 8. Supuestos provisionales de la regla de ítem (`DisplayListItemRule`)
+- **Origen del marco**: se toma como posición más posición del contenedor. No está medido contra Apple; es una suposición de implementación `[?]`.
+- **Payload**: la semilla de contenido se usa como marcador del contenido del ítem. El contenido real de SwiftUI no está modelado `[?]`.
+- Ambos se corrigen cuando se mida el marco de un ítem y se modele el contenido.
