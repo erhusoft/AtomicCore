@@ -27,12 +27,15 @@ Estado: diseño, sin código. Fuentes [O] medidas por desensamblado (no ejecutad
 ## 4. Lo que el motor debe ofrecer
 Ya disponible en `master` [O por la auditoría y el código]: `WeakAttribute` (lectura con `value(of:)` dentro de regla), `mutateBody(of:as:invalidating:)`, `makeMap`, `makeRule`, contexto compartido y callback de invalidación entre contextos (`88ddc05`).
 
-Pendiente de verificar contra el motor antes de implementar (no listado como escenario propio en la auditoría):
-- Lectura de débil tras invalidar el subgrafo del hijo, dentro de una regla que se re-evalúa.
-- Varios débiles sobre el mismo hijo.
-- Corte por semilla frente a `==` en `updatePreferences`.
+Cubierto por escenarios del oráculo que ya pasan (135/135 en debug y release, ejecución `d0dbc6c`, salida en `native-results-b655237/out`):
+- Lectura de débil tras invalidar el subgrafo del hijo, dentro de una regla que se re-evalúa: `weak-read-after-child-invalidate`.
+- Varios débiles sobre el mismo hijo: `weak-multiple-on-same-child`.
+- Combinador de tres hijos con invalidación del central: `weak-combiner-three-children-invalidate-middle`.
+- Débil leído dentro de una regla y fuera de una regla: `weak-attribute-in-rule`, `weak-attribute-outside-rule`.
 
-Estos tres se añadirían como escenarios del oráculo (`NativeProbe`) antes de la implementación, según la regla de paridad.
+No es un asunto del motor: el corte por semilla frente a `==` en `updatePreferences` es política de SwiftUI (`VersionSeed`), no de AttributeGraph. Se mide en SAGCore con sus propias pruebas, no con el oráculo.
+
+Conclusión: no hace falta añadir escenarios nuevos antes de implementar C6. La versión anterior de esta sección decía lo contrario por no haber comprobado la lista de escenarios.
 
 ## 5. Preguntas abiertas (solo midiendo contra SwiftUI real)
 - ¿Cuántos combinadores se re-evalúan cuando cambia la preferencia de una hoja bajo N niveles de `VStack`?
