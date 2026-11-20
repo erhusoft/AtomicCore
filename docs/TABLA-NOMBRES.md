@@ -33,6 +33,9 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGGraphSetNeedsUpdate` | `Graph.setNeedsUpdate()` / `GraphHost.setNeedsUpdate` | invalidación de propiedades | `shared-context-needs-update` |
 | `AGGraphSetInvalidationCallback` | `GraphContext.setInvalidationCallback(_:)` | puente entre contextos | `shared-context-invalidation-callback` |
 | `AGGraphRegisterDependency` | `Graph.registerDependency(on:)` (dependencia sin lectura desde la regla en curso; SwiftUI la llama en 4 sitios con opción 0) | dependencia explícita en reglas | `register-dependency-in-rule` |
+| `AGComparisonMode` (`ComparisonMode`, 4 modos) | `ComparisonMode` tiene 2 (`equatableUnlessPOD`, `equatableAlways`); `ValuePolicy.comparison(_:)` los envuelve | comparación de valores | `compare-values-*` |
+| `AGComparisonMode` bitwise (0) e indirect (1) | sin modelar: en todas las entradas medidas dan lo mismo que bitwise, así que no se distinguen todavía | pendiente | `compare-mode` (medido en Apple, sin sonda propia aún) |
+| `compareValues(_:_:mode:)` público | sin equivalente público (el motor usa `ValueComparator` interno) | pendiente | medido en Apple: modo 3 con dos `String` iguales da `false`; nuestro `equatableAlways` da `true` en la prueba `EquatableAlwaysTests`: discrepancia abierta |
 | `AGGraphAddInput` | `Graph.addInput(_:_:)` (dependencia explícita; opciones y token de Apple sin modelar) | dependencia añadida sin leer | `add-input` |
 | `AGGraphCancelUpdate` | `Graph.cancelUpdate()` | cancelación cooperativa de la actualización en curso | `cooperative-cancel*`, `cancel-update-inside` |
 | `AGGraphSetDeadline` (`withDeadline`) | `Graph.withDeadline(_:_:)` (instantes de `ContinuousClock`; Apple usa tics de mach) | plazo de la actualización, anidable | `deadline-nesting` |
