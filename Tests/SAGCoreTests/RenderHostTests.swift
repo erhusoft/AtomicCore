@@ -48,3 +48,29 @@ struct RenderStepTwoTests {
         #expect(second == 40)
     }
 }
+
+@Suite("WithUpdateTests")
+struct WithUpdateTests {
+    final class Runs { var count = 0 }
+
+    /// C10 step 3 (DISENO-C10 D3): reading inside `withUpdate` creates no dependency edge, as the C9 transaction read.
+    @Test
+    func step3ReadingInsideWithUpdateCreatesNoEdge() {
+        let graph = Graph()
+        let input = graph.makeInput(1)
+        let other = graph.makeInput(0)
+        let runs = Runs()
+        let rule = graph.makeRule {
+            runs.count += 1
+            _ = graph.value(of: other)
+            return GraphHost.withUpdate { graph.value(of: input) }
+        }
+
+        #expect(graph.value(of: rule) == 1)
+        #expect(runs.count == 1)
+
+        graph.setValue(9, for: input)
+        #expect(graph.value(of: rule) == 1)
+        #expect(runs.count == 1)
+    }
+}
