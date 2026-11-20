@@ -29,7 +29,7 @@ Ya disponible en `master` [O por la auditoría y el código]: `makeRule` con est
 Huecos (verificar antes de implementar):
 - **H1. Lector explícito: RESUELTO**. El motor tiene `Graph.inputValue(of:for:)`, que registra la dependencia contra el lector explícito. Medido en el oráculo: `get-input-value-explicit-reader` (100/100 trazas iguales en debug y release) y `get-input-value-dup-prune` / `get-input-value-non-rule-reader` (102/102) [O, `docs/AUDITORIA-PARIDAD-MOTOR.md`].
 - **H2. Débil fuera de regla: RESUELTO**. `WeakAttribute.value` fuera de una regla actualiza el objetivo si está sucio y devuelve el valor sin registrar dependencia [O, comentario en `Identity/WeakAttribute.swift`]. Medido en el oráculo: `weak-attribute-outside-rule` (en `SCENARIOS`). La medición exterior de `SizeThatFitsMeasurer` puede usar `value` directamente. La nota anterior de «solo dentro de una regla» era incorrecta.
-- **H3. `WithUpdate` / `ClearUpdate`: ABIERTO**. El motor tiene `setUpdate` / `clearUpdate` (usados por `GraphHost.inScope`), pero no `WithUpdate` de Apple (10 sitios en el texto de layout). Hay que decidir si el texto lo necesita en C7 o puede esperar a C10 [?].
+- **H3. `WithUpdate` / `ClearUpdate`: APLAZADO a C10**. El motor tiene `setUpdate` / `clearUpdate` (usados por `GraphHost.inScope`), pero no `WithUpdate` de Apple. Solo lo usa el motor de medida de texto (10 sitios), que está fuera de C7. Se decide y se mide cuando se implemente el texto, en C10 [?].
 
 Cada hueco se convierte en un escenario del oráculo (`NativeProbe`) antes de la implementación, según la regla de paridad.
 
