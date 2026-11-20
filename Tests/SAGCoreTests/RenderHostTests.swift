@@ -100,3 +100,39 @@ struct HeadlessEndToEndTests {
         #expect(graph.nodeCount == baseNodes)
     }
 }
+
+@Suite("HeadlessDepthTests")
+struct HeadlessDepthTests {
+    /// C10 step 6 (DISENO-C10 §6.6): a headless render of 20.000 sibling views, without recursion. The views are flat
+    /// siblings under the root subgraph, so the test checks the breadth of a tree of 20.000 leaves.
+    @Test
+    func step6RenderingTwentyThousandViewsDoesNotRecurse() {
+        let graph = Graph()
+        let host = GraphHost(sharedGraph: graph)
+        let renderer = HeadlessViewRenderer(host: host)
+        let root = host.data.rootSubgraph
+
+        var inputs: [Attribute<Int>] = []
+        var views: [Attribute<Int>] = []
+        inputs.reserveCapacity(20_000)
+        views.reserveCapacity(20_000)
+        GraphHost.inScope(of: root, in: graph) {
+            for index in 0..<20_000 {
+                let input = graph.makeInput(index)
+                inputs.append(input)
+                views.append(graph.makeRule { graph.value(of: input) + 1 })
+            }
+        }
+
+        let total = renderer.render(at: Time(seconds: 0)) { _ in
+            views.reduce(0) { $0 + graph.value(of: $1) }
+        }
+        #expect(total == (1...20_000).reduce(0, +))
+
+        graph.setValue(100, for: inputs[19_999])
+        let updated = renderer.render(at: Time(seconds: 0)) { _ in
+            graph.value(of: views[19_999])
+        }
+        #expect(updated == 101)
+    }
+}
