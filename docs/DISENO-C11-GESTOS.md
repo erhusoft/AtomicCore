@@ -44,3 +44,8 @@ Medido con eventos reales de ratón sobre una ventana activa, con el bucle de `N
 - **Toque y arrastre simultáneos** (`simultaneousGesture` con `DragGesture`): en un **clic sin movimiento**, `drag.ended` y después `tap` llegan con el mismo instante (orden: arrastre terminado, luego toque). En un **arrastre con movimiento**, `drag.ended` llega y **no hay toque**. El toque se cancela por el movimiento.
 - **Límite**: el umbral de movimiento que cancela el toque no está medido; solo se sabe que un arrastre de unos 60 a 120 puntos lo cancela. Este dato confirma la forma de `TapRecognizer` (cancelado por movimiento), pero no fija el umbral de 10 puntos, que sigue siendo provisional.
 - **Pendiente**: cancelación de un gesto ya empezado y orden entre gestos exclusivos (no medido en esta sesión).
+
+## 8. Límites conocidos (cierre de C11)
+- **Umbral del toque**: el movimiento que cancela el toque está entre 10 y 60 puntos. Sesgo conocido: 60 cancela (medido manualmente); 10 es provisional en `TapRecognizer`. No se pudo barrer con inyección: los eventos sintéticos no llegan a los reconocedores de SwiftUI en este entorno.
+- **Cancelación de un gesto ya empezado** y **orden entre gestos exclusivos**: sin medir.
+- **Gestos concretos** (`DragGesture`, `LongPressGesture`, `SequenceGesture`): van a SAGUI, no a SAGCore.
