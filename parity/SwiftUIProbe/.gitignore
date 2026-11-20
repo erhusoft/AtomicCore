@@ -2,3 +2,6 @@ out/
 oracle-binary
 fine-*
 *.bin
+gesture-live
+gesture-sweep
+gestures
