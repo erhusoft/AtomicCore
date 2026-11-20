@@ -36,3 +36,11 @@ Huecos: ninguno nuevo en el motor para el diseño. Lo que no está medido es el 
 ## 6. Preguntas abiertas (solo medir SwiftUI real)
 - Orden de entrega de eventos entre gestos concurrentes.
 - Cuándo se cancela un gesto que ya empezó (`[?]`).
+
+## 7. Medidas de gestos contra SwiftUI real (2026-11-20, `parity/SwiftUIProbe/gesture-live.swift`, interacción manual)
+Medido con eventos reales de ratón sobre una ventana activa, con el bucle de `NSApplication` (el bucle de `RunLoop` no entrega los eventos; ver el commit de la sonda).
+- **Toque solo** (`onTapGesture`): un clic produce un `tap` (5 de 5 clics).
+- **Arrastre solo** (`DragGesture(minimumDistance: 0)`): `changed` llega en ráfagas cada ~8 ms durante el movimiento y `ended` al soltar.
+- **Toque y arrastre simultáneos** (`simultaneousGesture` con `DragGesture`): en un **clic sin movimiento**, `drag.ended` y después `tap` llegan con el mismo instante (orden: arrastre terminado, luego toque). En un **arrastre con movimiento**, `drag.ended` llega y **no hay toque**. El toque se cancela por el movimiento.
+- **Límite**: el umbral de movimiento que cancela el toque no está medido; solo se sabe que un arrastre de unos 60 a 120 puntos lo cancela. Este dato confirma la forma de `TapRecognizer` (cancelado por movimiento), pero no fija el umbral de 10 puntos, que sigue siendo provisional.
+- **Pendiente**: cancelación de un gesto ya empezado y orden entre gestos exclusivos (no medido en esta sesión).
