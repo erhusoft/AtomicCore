@@ -45,7 +45,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | Apple (AG) | SAG (motor) | Uso | Verificación |
 |---|---|---|---|
 | `AGSubgraphCreate` | `Graph.makeSubgraph(parent:)` | subgrafos de vista y de gestos | `subgraph-*` |
-| `AGSubgraphCreate2` (`Subgraph(graph:attribute:)`) | sin equivalente: el motor no recibe el atributo dueño | pendiente | medido en Apple (desensamblado: guarda el ID del atributo como dueño del subgrafo; sin efecto observable: `owns` falso, invalidar el atributo o el contenedor no invalida el subgrafo, invalidar el subgrafo no marca como sucia la regla dueña: 1 ejecución antes y después, bits 8); sin oráculo, decisión pendiente |
+| `AGSubgraphCreate2` (`Subgraph(graph:attribute:)`) | fuera del motor, por decisión: el atributo dueño no tiene efecto observable medido | ninguno hoy | SwiftUI lo llama en 6 sitios (creación de elementos de `ForEach`, `LazyLayout`, `Table` y rotores de accesibilidad). Medido en Apple: guarda el ID del atributo como dueño; `owns` falso; invalidar el atributo o su contenedor no invalida el subgrafo; invalidar el subgrafo no marca como sucia la regla dueña. Reabrir cuando SAGCore implemente `ForEach` o `Lazy`: medir la destrucción del dueño antes de modelarlo. |
 | `AGSubgraphSetCurrent` / `GetCurrent` | `Graph.withCurrent { … }` / `Subgraph.current` | ámbito de creación | `subgraph-*` |
 | `AGSubgraphAddChild` / `AddChild2` | `Graph.addChild(_:to:)` (con etiqueta) | hijos y padre secundario | `subgraph-add-child-*`, `subgraph-dynamic-reorder` |
 | `AGSubgraphRemoveChild` | `Graph.removeChild(_:from:)` | eliminación de hijos | `subgraph-remove-child`, `subgraph-remove-child-then-update` |
