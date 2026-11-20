@@ -31,6 +31,8 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGGraphMakeMap` (`map`) | `Graph.makeMap(_:comparison:_:)` / `map` | proyección de atributo (`CachedEnvironment`) | `map-cut-and-change`, `map-and-property-wrappers` |
 | `AGGraphSetNeedsUpdate` | `Graph.setNeedsUpdate()` / `GraphHost.setNeedsUpdate` | invalidación de propiedades | `shared-context-needs-update` |
 | `AGGraphSetInvalidationCallback` | `GraphContext.setInvalidationCallback(_:)` | puente entre contextos | `shared-context-invalidation-callback` |
+| `AGGraphCancelUpdate` | `Graph.cancelUpdate()` | cancelación cooperativa de la actualización en curso | `cooperative-cancel*`, `cancel-update-inside` |
+| `AGGraphUpdateWasCancelled` | `Graph.updateWasCancelled` | lectura de cancelación dentro de la regla | `cancel-update-inside` |
 
 ## Subgrafos (motor)
 
@@ -57,7 +59,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 
 ## Huecos abiertos (no en esta tabla todavía)
 
-`AGGraphGetAttributeInfo`, `RegisterDependency`, `CancelUpdate`: pendientes de comprobar si ya están cubiertas, igual que las anteriores.
+`AGGraphGetAttributeInfo`, `RegisterDependency`, `AGGraphCancelUpdateIfNeeded` (medido: aborta fuera de una actualización y no cancela dentro de una regla; sin implementar): pendientes de comprobar si ya están cubiertas, igual que las anteriores.
 
 ## SAGCore (lo que usa la UI)
 
