@@ -92,5 +92,95 @@ extension GraphHostTests {
             #expect(!listA.isIdentical(to: listC))
             #expect(listA.contentEquals(listC))
         }
+
+        private enum SchemeKey: EnvironmentKey {
+            static let defaultValue: Int = 0
+        }
+
+        private enum NameKey: EnvironmentKey {
+            static let defaultValue: String = "a"
+        }
+
+        @Test func step2PropertyListTrackerEnvironmentWrapperAndCachedEnvironmentCutByKey() {
+            let sharedGraph = Graph()
+            let host = GraphHost(sharedGraph: sharedGraph)
+
+            final class Counts { var rule = 0, body = 0, consumer = 0 }
+
+            func makeTrackedReader<K: EnvironmentKey>(
+                _ key: K.Type,
+                _ counts: Counts,
+                transform: @escaping (K.Value) -> Int
+            ) -> Attribute<Int> {
+                let tracker = PropertyListTracker()
+                var cachedResult = 0
+                var hasCached = false
+                return GraphHost.inScope(of: host.data.rootSubgraph, in: sharedGraph) {
+                    let reader = sharedGraph.makeRule({ () -> Int in
+                        counts.rule += 1
+                        let env = host.data.environment.value.withTracker(tracker)
+                        if !hasCached || tracker.hasDifferentUsedValues(env.propertyList) {
+                            tracker.reset()
+                            let trackedEnv = env.withTracker(tracker)
+                            let val = trackedEnv[key]
+                            cachedResult = transform(val)
+                            hasCached = true
+                        }
+                        return cachedResult
+                    }, comparison: .equatableUnlessPOD)
+                    return sharedGraph.makeRule({
+                        counts.consumer += 1
+                        return reader.value + 1
+                    }, comparison: .equatableUnlessPOD)
+                }
+            }
+
+            let cScale = Counts(), cScheme = Counts(), cName = Counts()
+            let rScale = makeTrackedReader(ScaleKey.self, cScale) { cScale.body += 1; return $0 * 10 }
+            let rScheme = makeTrackedReader(SchemeKey.self, cScheme) { cScheme.body += 1; return $0 + 100 }
+            let rName = makeTrackedReader(NameKey.self, cName) { cName.body += 1; return $0.count }
+
+            func readAll() {
+                _ = sharedGraph.value(of: rScale)
+                _ = sharedGraph.value(of: rScheme)
+                _ = sharedGraph.value(of: rName)
+            }
+            func snapshot() -> [Int] {
+                [cScale, cScheme, cName].flatMap { [$0.rule, $0.body, $0.consumer] }
+            }
+
+            readAll()
+            #expect(snapshot() == [1, 1, 1, 1, 1, 1, 1, 1, 1])
+
+            // Changing ScaleKey re-runs the cheap check on all 3 readers, but only ScaleKey's body & consumer run.
+            var env1 = EnvironmentValues()
+            env1[ScaleKey.self] = 2
+            host.setEnvironment(env1)
+            readAll()
+            #expect(snapshot() == [2, 2, 2, 2, 1, 1, 2, 1, 1])
+
+            // Changing NameKey only runs NameKey's body & consumer.
+            var env2 = env1
+            env2[NameKey.self] = "abc"
+            host.setEnvironment(env2)
+            readAll()
+            #expect(snapshot() == [3, 2, 2, 3, 1, 1, 3, 2, 2])
+
+            // CachedEnvironment reuses the same Map attribute for the same ID and cuts downstream when projection A is equal.
+            let cache = CachedEnvironment(environment: host.data.environment)
+            let mapID = ObjectIdentifier(ScaleKey.self)
+            let mapped1: Attribute<Int> = GraphHost.inScope(of: host.data.rootSubgraph, in: sharedGraph) {
+                cache.attribute(id: mapID) { $0[ScaleKey.self] }
+            }
+            let mapped2: Attribute<Int> = GraphHost.inScope(of: host.data.rootSubgraph, in: sharedGraph) {
+                cache.attribute(id: mapID) { $0[ScaleKey.self] }
+            }
+            #expect(mapped1 == mapped2)
+            #expect(sharedGraph.value(of: mapped1) == 2)
+
+            // Environment<Value> property wrapper reads from EnvironmentValues via KeyPath.
+            let envWrapper = Environment<Double>(\.displayScale)
+            #expect(envWrapper.wrappedValue == 1.0)
+        }
     }
 }

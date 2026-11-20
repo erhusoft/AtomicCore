@@ -14,10 +14,12 @@ public struct EnvironmentValues: Equatable {
     }
 
     private var plist: PropertyList
+    private var tracker: PropertyListTracker?
 
     /// Creates an empty default environment (`EnvironmentValues.init()` [O, FASE5 §1 #2]).
     public init() {
         self.plist = PropertyList()
+        self.tracker = nil
     }
 
     /// Convenience initializer preserving C1 host test compatibility.
@@ -46,13 +48,32 @@ public struct EnvironmentValues: Equatable {
 
     /// Accesses the environment value associated with `key` (`EnvironmentValues.subscript` [O, FASE5 §1 #3-4]).
     public subscript<K: EnvironmentKey>(key: K.Type) -> K.Value {
-        get { plist[key] }
+        get {
+            if let tracker {
+                return tracker.value(for: key, in: plist)
+            }
+            return plist[key]
+        }
         set { plist[key] = newValue }
     }
 
     /// Exposes the underlying `PropertyList` for `PropertyListTracker` and `ChildEnvironment`.
     @_spi(Host) public var propertyList: PropertyList {
         plist
+    }
+
+    /// Returns a copy of `self` attached to `tracker` (`EnvironmentValues.init(_:tracker:)` [O, FASE5 §1 #1]).
+    @_spi(Host) public func withTracker(_ tracker: PropertyListTracker?) -> EnvironmentValues {
+        var copy = self
+        copy.tracker = tracker
+        return copy
+    }
+
+    /// Returns a copy of `self` with any tracker removed (`EnvironmentValues.removingTracker()` [O, FASE1_INV #4]).
+    @_spi(Host) public func removingTracker() -> EnvironmentValues {
+        var copy = self
+        copy.tracker = nil
+        return copy
     }
 
     public static func == (lhs: EnvironmentValues, rhs: EnvironmentValues) -> Bool {
