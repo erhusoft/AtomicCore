@@ -21,7 +21,7 @@ Leyenda: **Cubierta** = hay escenario del oráculo que la compara con Apple. **P
 | `makeSubgraph`, `addChild` | `GraphHost.rootSubgraph`, `DynamicContainer` (C4) | FASE4 §2-3 | `subgraph-add-child-owner`, `subgraph-add-child-secondary-parent`, `subgraph-add-child-secondary-parent-reverse` | **Parcial** (sin el caso de hijos dinámicos en diferido) |
 | `removeChild` y eliminación diferida | `DynamicContainer` (C4) | FASE4 §5 | Escenario `subgraph-remove-child` (validez del hijo tras quitarlo e invalidar al padre), native y propio iguales, 136 trazas en 6 pasadas. Cubre solo la validez; no el orden de eliminación en la actualización | **Parcial** (un escenario) |
 | `update(subgraph, flags:)` | `GraphHost.updateOutputs` (C2, C10) | FASE2 §3.2 | `is-dirty-partial-and-full-update`, `is-dirty-flags-*`, `subgraph-remove-child-then-update` | **Cubierta** |
-| `setNeedsUpdate` | `GraphHost.setNeedsUpdate` (C2), `HeadlessViewRenderer` (C10) | FASE2 §2.1 | `shared-context-needs-update` | **Parcial** |
+| `setNeedsUpdate` | `GraphHost.setNeedsUpdate` (C2), `HeadlessViewRenderer` (C10) | FASE2 §2.1 | `shared-context-needs-update`, `shared-context-update-callback`, `context-update-callback`, `context-update-callback-on-write` | **Cubierta** |
 
 ## Lectura
 - **Cubiertas (la mayoría del motor que usa el núcleo)**: lecturas, escrituras, reglas con estado, invalidación, mutación de cuerpo, `clearUpdate`/`setUpdate`, `anyInputsChanged`, lector explícito, débiles, callback entre contextos y contadores.
