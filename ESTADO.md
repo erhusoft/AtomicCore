@@ -1,0 +1,26 @@
+# Estado de `SAGCore`
+
+## 1. Qué hay construido
+- **Esqueleto del paquete (`Package.swift`)**: Swift 6.2, sin `unsafeFlags`, dependencia local a `../SwiftAttributeGraph` (`master`, `4925728`), librería `SAGCore` y suite `SAGCoreTests` (`swift-testing`).
+- **C1 Host mínimo (`Sources/SAGCore/`)**:
+  - `GraphHost` y `GraphHost.Data` ([GraphHost.swift](file:///Users/erhusoft/SwiftUICore/Sources/SAGCore/GraphHost.swift)): contexto compartido (`makeSharedContext()`), puntero opaco al host (`context.context`), `globalSubgraph`, subgrafo hijo `rootSubgraph` (`makeSubgraph` + `addChild`), y los 7 atributos raíz en `globalSubgraph` con `GraphHost.inScope` (`ClearUpdate; GetCurrent; SetCurrent; crear; restaurar; SetUpdate`, [O] FASE2 §1.1, FASE4 §2-3, FASE5 §2).
+  - Ciclo de actualización y transacciones: `setNeedsUpdate(mayDeferUpdate:values:)` explícito (único camino que levanta `needsUpdate`, [O] FASE2 §2.1), callback diferido en `GraphContext` drenado al leer una regla raíz (`readRootOutput`), `asyncTransaction` + `flushTransactions` y `runTransaction` ([O] FASE2 §2.3, §3.1, §3.3).
+  - Destrucción y desinstanciación: `GraphHost.invalidate()` y `Data.invalidate()` en el orden exacto de FASE2 §1.4 / FASE4 §4 (`forEach(flags: 0x4)` -> `Update.begin()` -> `invalidate(globalSubgraph)` -> `context.context = nil` -> `context.invalidate()` -> `Update.end()`), y `uninstantiate(immediately:)`.
+  - Tipos de soporte (1 por archivo, `@_spi(Host) public` / `public`): `Time`, `EnvironmentValues`, `Transaction`, `VersionSeed`, `PreferenceKeys`, `ViewRendererHostProperties`, `GraphMutation` (`EmptyGraphMutation`, `ClosureGraphMutation`), `Update`.
+  - Callback de invalidación entre contextos (`setInvalidationCallback`) omitido en C1 a propósito: solo se dispara entre dos contextos con aristas cruzadas (`LECTURA_CALLBACK_INVALIDACION.md` [O]); se conectará en C5 (`PreferenceBridge`).
+
+## 2. Qué se probó (`Tests/SAGCoreTests/GraphHostTests.swift`, 5 tests, EXIT=0)
+1. `creationBuildsContextTwoSubgraphsAndSevenGlobalHostInputsWithFASE4ScopePattern`: contexto compartido, puntero `GraphHost.from(context:)`, `globalSubgraph` + hijo `rootSubgraph`, restauración de `Subgraph.current`, `counter(for: .nodes) == base + 7` y `.subgraphs == base + 2`.
+2. `updateCycleWithExplicitSetNeedsUpdateDeferredCallbackTransactionAndRootRuleRead`: `asyncTransaction` + `setNeedsUpdate` + `flushTransactions`; lectura de input no drena callback (`0`); primera lectura de regla raíz drena callback (`1`) antes de evaluar la regla y baja `needsUpdate` a `0`; `runTransaction` actualiza sin disparar callback.
+3. `destructionFollowsFASE2OrderAndReturnsNodesAndSubgraphsToBase`: verifica el orden exacto `apply(0x4)` -> `Update.begin` -> `invalidate(globalSubgraph)` -> `invalidate(rootSubgraph)` -> `clearContext` -> `invalidateGraphContext` -> `Update.end`, y que `counter(for: .nodes)`, `nodeCount` y `.subgraphs` vuelven a la base.
+4. `deinitInvalidatesHostAndReturnsNodeCountToBase`: al liberar `GraphHost`, `deinit` ejecuta `invalidate()` y devuelve nodos y subgrafos a la base.
+5. `uninstantiateFreesChildSubgraphRecreatesItAndPreservesSevenGlobalInputs`: invalida el subgrafo hijo, recrea uno nuevo bajo `globalSubgraph` y conserva los 7 inputs globales.
+
+## 3. Qué queda en `[?]`
+- Representación interna definitiva de `Time` (`seconds: Double`), `EnvironmentValues` (`PropertyList` + `Tracker` en C4), `Transaction` (`PropertyList` en C4/C8), `PreferenceKeys` (con `PreferenceKey.Type` en C5) y los bits exactos de `ViewRendererHostProperties`.
+- Si `updateSeed` y `transactionSeed` en `GraphHost.Data` son `VersionSeed` o `UInt32` directo, y si `isHiddenForReuse` es `Bool` ([?] FASE2 §1.1 / FASE5 §2).
+- Qué método concreto de vtable (`+0xc0`) invoca el closure #1 del update callback en Apple ([?] FASE2 §1.3, §6 Q1).
+- Orden padre/hijo en `AGSubgraphApply` nativo frente a `Graph.forEach(in:flags:)` del motor ([?] FASE4 §6).
+
+## 4. Siguiente paso propuesto (según `DISENO-FRONTERA-CORE-UI.md` §4)
+- **C2 (`_makeView`, entradas/salidas y reglas de vista primitivas)** junto con los 12 atributos + 2 offsets de `ViewGraph.init(rootViewType:requestedOutputs:)` (FASE2 §1.2, FASE3 §1-5): `_GraphValue<V>`, `_GraphInputs`, `_ViewInputs`, `_ViewOutputs`, `View`, `EmptyView`, `TupleView`, `ModifiedContent` y `StaticBody`.
