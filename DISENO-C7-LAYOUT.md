@@ -27,9 +27,9 @@ Estado: diseño, sin código. Fuente [O]: `NativeAttributeGraphBackendProbe/core
 Ya disponible en `master` [O por la auditoría y el código]: `makeRule` con estado (`StatefulRule`), `makeOffset`/offsets de campo, `mutateBody(of:as:invalidating:)`, `WeakAttribute`, `GetValue` con opciones 0.
 
 Huecos (verificar antes de implementar):
-- **H1. Lector explícito**: `GetInputValue(child, reader, options 0)` fuera de `updateValue`. En SAG la lectura usa el lector implícito de la regla activa. Hay que confirmar si existe `value(of:reader:)` o similar. No aparece en la auditoría [?].
-- **H2. Débil fuera de regla**: SAG exige leer `WeakAttribute` dentro de una regla («can only be read inside a rule»). Apple lo hace fuera (`SizeThatFitsMeasurer`). Hay que decidir si la medición exterior usa `value(of:)` sin regla o un camino intermedio [O en el código de SAG].
-- **H3. `GetInputValue` con lector explícito y `WithUpdate`/`ClearUpdate`**: 10 sitios de `WithUpdate` en el texto. Sin equivalente [?].
+- **H1. Lector explícito: RESUELTO**. El motor tiene `Graph.inputValue(of:for:)`, que registra la dependencia contra el lector explícito. Medido en el oráculo: `get-input-value-explicit-reader` (100/100 trazas iguales en debug y release) y `get-input-value-dup-prune` / `get-input-value-non-rule-reader` (102/102) [O, `docs/AUDITORIA-PARIDAD-MOTOR.md`].
+- **H2. Débil fuera de regla: RESUELTO**. `WeakAttribute.value` fuera de una regla actualiza el objetivo si está sucio y devuelve el valor sin registrar dependencia [O, comentario en `Identity/WeakAttribute.swift`]. Medido en el oráculo: `weak-attribute-outside-rule` (en `SCENARIOS`). La medición exterior de `SizeThatFitsMeasurer` puede usar `value` directamente. La nota anterior de «solo dentro de una regla» era incorrecta.
+- **H3. `WithUpdate` / `ClearUpdate`: ABIERTO**. El motor tiene `setUpdate` / `clearUpdate` (usados por `GraphHost.inScope`), pero no `WithUpdate` de Apple (10 sitios en el texto de layout). Hay que decidir si el texto lo necesita en C7 o puede esperar a C10 [?].
 
 Cada hueco se convierte en un escenario del oráculo (`NativeProbe`) antes de la implementación, según la regla de paridad.
 
