@@ -73,13 +73,13 @@ import SwiftAttributeGraph
             self.globalSubgraph = global
 
             let (inputs, child) = GraphHost.inScope(of: global, in: sharedGraph) {
-                let time = sharedGraph.makeInput(Time.zero, comparison: .equatableUnlessPOD)
-                let environment = sharedGraph.makeInput(EnvironmentValues(), comparison: .equatableUnlessPOD)
-                let transaction = sharedGraph.makeInput(Transaction(), comparison: .equatableUnlessPOD)
-                let updateSeed = sharedGraph.makeInput(VersionSeed.zero, comparison: .equatableUnlessPOD)
-                let transactionSeed = sharedGraph.makeInput(VersionSeed.zero, comparison: .equatableUnlessPOD)
-                let isHiddenForReuse = sharedGraph.makeInput(false, comparison: .equatableUnlessPOD)
-                let hostPreferenceKeys = sharedGraph.makeInput(PreferenceKeys(), comparison: .equatableUnlessPOD)
+                let time = sharedGraph.makeInput(Time.zero, comparison: .comparison(.equatableUnlessPOD))
+                let environment = sharedGraph.makeInput(EnvironmentValues(), comparison: .comparison(.equatableUnlessPOD))
+                let transaction = sharedGraph.makeInput(Transaction(), comparison: .comparison(.equatableUnlessPOD))
+                let updateSeed = sharedGraph.makeInput(VersionSeed.zero, comparison: .comparison(.equatableUnlessPOD))
+                let transactionSeed = sharedGraph.makeInput(VersionSeed.zero, comparison: .comparison(.equatableUnlessPOD))
+                let isHiddenForReuse = sharedGraph.makeInput(false, comparison: .comparison(.equatableUnlessPOD))
+                let hostPreferenceKeys = sharedGraph.makeInput(PreferenceKeys(), comparison: .comparison(.equatableUnlessPOD))
 
                 let child = context.makeSubgraph(parent: global)
                 (global).addChild(child)
@@ -422,7 +422,7 @@ import SwiftAttributeGraph
         let graph = data.graph
         let rootSubgraph = data.rootSubgraph
         return GraphHost.inScope(of: rootSubgraph, in: graph) {
-            let input = graph.makeInput(view, comparison: .equatableUnlessPOD)
+            let input = graph.makeInput(view, comparison: .comparison(.equatableUnlessPOD))
             let inputs = ViewInputs(base: GraphInputs(host: self), owner: rootSubgraph)
             let outputs = make(GraphValue(value: input), inputs)
             for attribute in outputs.all {

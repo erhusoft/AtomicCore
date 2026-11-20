@@ -41,7 +41,7 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
             host.data.graph.makeRule({ () }, comparison: .stateWrite)
         }
         let versionAttr: Attribute<UInt64> = GraphHost.inScope(of: subgraph, in: host.data.graph) {
-            host.data.graph.makeInput(0 as UInt64, comparison: .equatableAlways)
+            host.data.graph.makeInput(0 as UInt64, comparison: .comparison(.equatableAlways))
         }
         storage.location = StoredLocation(
             initialValue: _value,

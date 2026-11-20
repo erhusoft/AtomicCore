@@ -2,7 +2,7 @@
 /// [O, DISENO-FRONTERA §2, FASE5 §1 #1-6]).
 ///
 /// Wraps an immutable ``PropertyList`` and an optional tracker (`PropertyListTracker`, added in step 2) [O, FASE5 §1 #1].
-/// Equality compares `PropertyList` by content (with $O(1)$ identity fast path) so `Comparison.equatableUnlessPOD`
+/// Equality compares `PropertyList` by content (with $O(1)$ identity fast path) so `ValuePolicy.comparison(.equatableUnlessPOD)`
 /// cuts unchanged environments at inputs and `ChildEnvironment` rules [O, DISENO-C5 §5].
 public struct EnvironmentValues: Equatable {
     private enum SeedKey: EnvironmentKey {

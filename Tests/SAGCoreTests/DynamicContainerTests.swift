@@ -33,7 +33,7 @@ extension GraphHostTests {
                 #expect(itemInputs.base.time == host.data.time)
                 #expect(itemInputs.base.environment == host.data.environment)
                 #expect(itemInputs.base.transaction == host.data.transaction)
-                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .equatableUnlessPOD)
+                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .comparison(.equatableUnlessPOD))
                 sharedGraph.setFlags(ProbeFlag.marker, for: rule)
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = rule
@@ -77,7 +77,7 @@ extension GraphHostTests {
                 inputs: rootInputs
             ) { id, _ in
                 makeCalls += 1
-                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .equatableUnlessPOD)
+                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .comparison(.equatableUnlessPOD))
                 sharedGraph.setFlags(GraphHost.willRemoveAndInvalidateFlags, for: rule)
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = rule
@@ -138,9 +138,9 @@ extension GraphHostTests {
                 inputs: rootInputs
             ) { id, _ in
                 bulkMakeCalls += 1
-                let rule = sharedGraph.makeRule({ id + 1 }, comparison: .equatableUnlessPOD)
+                let rule = sharedGraph.makeRule({ id + 1 }, comparison: .comparison(.equatableUnlessPOD))
                 var outs = ViewOutputs()
-                outs[ItemOutputKey.self] = sharedGraph.makeRule({ "\(rule.value)" }, comparison: .equatableUnlessPOD)
+                outs[ItemOutputKey.self] = sharedGraph.makeRule({ "\(rule.value)" }, comparison: .comparison(.equatableUnlessPOD))
                 return outs
             }
             let twentyThousand = Array(0..<20_000)
@@ -172,7 +172,7 @@ extension GraphHostTests {
                 inputs: rootInputs
             ) { id, _ in
                 makeCalls += 1
-                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .equatableUnlessPOD)
+                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .comparison(.equatableUnlessPOD))
                 sharedGraph.setFlags(GraphHost.willRemoveAndInvalidateFlags, for: rule)
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = rule
@@ -250,9 +250,9 @@ extension GraphHostTests {
                 parent: subParent,
                 inputs: subInputs
             ) { id, _ in
-                let r = sharedGraph.makeRule({ id * 10 }, comparison: .equatableUnlessPOD)
+                let r = sharedGraph.makeRule({ id * 10 }, comparison: .comparison(.equatableUnlessPOD))
                 var outs = ViewOutputs()
-                outs[ItemOutputKey.self] = sharedGraph.makeRule({ "\(r.value)" }, comparison: .equatableUnlessPOD)
+                outs[ItemOutputKey.self] = sharedGraph.makeRule({ "\(r.value)" }, comparison: .comparison(.equatableUnlessPOD))
                 return outs
             }
             subContainer.update(ids: [1, 2, 3])
@@ -279,16 +279,16 @@ extension GraphHostTests {
                 parent: parent,
                 inputs: rootInputs
             ) { id, _ in
-                let r = sharedGraph.makeRule({ "ruleItem:\(id)" }, comparison: .equatableUnlessPOD)
+                let r = sharedGraph.makeRule({ "ruleItem:\(id)" }, comparison: .comparison(.equatableUnlessPOD))
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = r
                 return outs
             }
             let idsInput: Attribute<[Int]> = GraphHost.inScope(of: parent, in: sharedGraph) {
-                sharedGraph.makeInput([10, 20, 30], comparison: .equatableUnlessPOD)
+                sharedGraph.makeInput([10, 20, 30], comparison: .comparison(.equatableUnlessPOD))
             }
             let driverRule: Attribute<Int> = GraphHost.inScope(of: parent, in: sharedGraph) {
-                sharedGraph.makeStatefulRule(initialValue: 0, comparison: .equatableUnlessPOD) { ctx in
+                sharedGraph.makeStatefulRule(initialValue: 0, comparison: .comparison(.equatableUnlessPOD)) { ctx in
                     let currentIDs = idsInput.value
                     ruleContainer.update(ids: currentIDs, removal: .immediate)
                     ctx.value = ruleContainer.items.count

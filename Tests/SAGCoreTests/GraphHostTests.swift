@@ -94,7 +94,7 @@ import SwiftAttributeGraph
                 let keys = data.hostPreferenceKeys.value.count
                 events.append("ruleRun(\(ruleRuns))")
                 return "t=\(Int(t)),s=\(Int(scale)),tx=\(tx),u=\(uSeed),ts=\(tSeed),h=\(hidden),k=\(keys)"
-            }, comparison: .equatableUnlessPOD)
+            }, comparison: .comparison(.equatableUnlessPOD))
         }
 
         // Initial read evaluates the rule once; no setNeedsUpdate was called, so updateCallback does not fire.
@@ -338,7 +338,7 @@ import SwiftAttributeGraph
                     let ts = d.transactionSeed.value.value
                     log.append("ruleRun(\(ruleRuns):t=\(t),s=\(s),u=\(u),ts=\(ts))")
                     return "t=\(t),s=\(s),u=\(u),ts=\(ts)"
-                }, comparison: .equatableUnlessPOD)
+                }, comparison: .comparison(.equatableUnlessPOD))
                 d.graph.setFlags(GraphHost.updateOutputsFlag, for: r)
                 return r
             }
@@ -428,7 +428,7 @@ import SwiftAttributeGraph
                     }
                 }
                 return "t=\(t),u=\(u),x=\(x)"
-            }, comparison: .equatableUnlessPOD)
+            }, comparison: .comparison(.equatableUnlessPOD))
             sharedGraph.setFlags(GraphHost.updateOutputsFlag, for: r)
             return r
         }

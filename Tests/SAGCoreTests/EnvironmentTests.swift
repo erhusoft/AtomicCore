@@ -35,7 +35,7 @@ extension GraphHostTests {
                         childRuns += 1
                         env[LabelKey.self] = "child"
                     },
-                    comparison: .equatableUnlessPOD
+                    comparison: .comparison(.equatableUnlessPOD)
                 )
             }
 
@@ -45,7 +45,7 @@ extension GraphHostTests {
                     consumerRuns += 1
                     let env = childEnv.value
                     return "\(env[ScaleKey.self]):\(env[LabelKey.self])"
-                }, comparison: .equatableUnlessPOD)
+                }, comparison: .comparison(.equatableUnlessPOD))
             }
 
             // Initial read: default ScaleKey (1) + overridden LabelKey ("child").
@@ -76,7 +76,7 @@ extension GraphHostTests {
             #expect(childRuns == 2)
             #expect(consumerRuns == 2)
 
-            // EnvironmentKey._valuesEqual uses == for Equatable (mode 0x103 / Comparison.equatableAlways).
+            // EnvironmentKey._valuesEqual uses == for Equatable (mode 0x103 / ValuePolicy.comparison(.equatableAlways)).
             #expect(CustomEqKey._valuesEqual(IgnoredTagValue(primary: 5, tag: 1), IgnoredTagValue(primary: 5, tag: 99)))
             #expect(!CustomEqKey._valuesEqual(IgnoredTagValue(primary: 5, tag: 1), IgnoredTagValue(primary: 6, tag: 1)))
 
@@ -127,11 +127,11 @@ extension GraphHostTests {
                             hasCached = true
                         }
                         return cachedResult
-                    }, comparison: .equatableUnlessPOD)
+                    }, comparison: .comparison(.equatableUnlessPOD))
                     return sharedGraph.makeRule({
                         counts.consumer += 1
                         return reader.value + 1
-                    }, comparison: .equatableUnlessPOD)
+                    }, comparison: .comparison(.equatableUnlessPOD))
                 }
             }
 

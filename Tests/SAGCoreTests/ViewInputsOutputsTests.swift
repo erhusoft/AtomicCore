@@ -35,7 +35,7 @@ extension GraphHostTests {
 
         host.onInstantiateOutputs = { host in
             GraphHost.inScope(of: host.data.rootSubgraph, in: host.data.graph) {
-                let input = host.data.graph.makeInput(42, comparison: .equatableUnlessPOD)
+                let input = host.data.graph.makeInput(42, comparison: .comparison(.equatableUnlessPOD))
                 let inputs = ViewInputs(base: GraphInputs(host: host), owner: host.data.rootSubgraph)
                 capturedValue = GraphValue(value: input)
                 capturedInputs = inputs
@@ -73,7 +73,7 @@ extension GraphHostTests {
                 #expect(inputs.owner == host.data.rootSubgraph)
                 let rule = host.data.graph.makeRule(
                     BodyCountRule(input: value.value, counter: counter),
-                    comparison: .equatableUnlessPOD
+                    comparison: .comparison(.equatableUnlessPOD)
                 )
                 builtRule = rule
                 var outputs = ViewOutputs()
@@ -117,7 +117,7 @@ extension GraphHostTests {
                 rootViewInput = value.value
                 let outRule = host.data.graph.makeRule(
                     BodyCountRule(input: value.value, counter: rootCounter),
-                    comparison: .equatableUnlessPOD
+                    comparison: .comparison(.equatableUnlessPOD)
                 )
                 var outputs = ViewOutputs()
                 outputs[SummaryOutputKey.self] = outRule

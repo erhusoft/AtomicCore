@@ -15,7 +15,7 @@ import SwiftAttributeGraph
     /// (`CachedEnvironment.attribute(id:_:)` [O, FASE5 §1 #18]).
     public func attribute<A>(
         id: ObjectIdentifier,
-        comparison: Comparison = .equatableUnlessPOD,
+        comparison: ValuePolicy = .comparison(.equatableUnlessPOD),
         _ transform: @escaping (EnvironmentValues) -> A
     ) -> Attribute<A> {
         for entry in entries where entry.id == id {

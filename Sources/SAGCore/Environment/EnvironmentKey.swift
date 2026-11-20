@@ -9,13 +9,13 @@ public protocol EnvironmentKey {
 
     /// Compares two values of this key for equality (`EnvironmentKey._valuesEqual` [O, FASE5 §1 #8, §3]).
     ///
-    /// Uses `Comparison.equatableAlways` semantics (mode `0x103`, measured in `NativeProbe` [O]): `==` when `Value`
+    /// Uses `ValuePolicy.comparison(.equatableAlways)` semantics (mode `0x103`, measured in `NativeProbe` [O]): `==` when `Value`
     /// conforms to `Equatable` (including POD structs).
     static func _valuesEqual(_ lhs: Self.Value, _ rhs: Self.Value) -> Bool
 }
 
 extension EnvironmentKey where Value: Equatable {
-    /// Default equality implementation using `Equatable.==` (`0x103` / `Comparison.equatableAlways` [O]).
+    /// Default equality implementation using `Equatable.==` (`0x103` / `ValuePolicy.comparison(.equatableAlways)` [O]).
     public static func _valuesEqual(_ lhs: Self.Value, _ rhs: Self.Value) -> Bool {
         lhs == rhs
     }
