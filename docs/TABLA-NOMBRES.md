@@ -44,7 +44,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGGraphGetAttributeSubgraph2` (`subgraphOrNil`) | `Graph.subgraphOrNil(of:)` (nil si el subgrafo se liberó) | subgrafo opcional de un atributo | `subgraph-or-nil` |
 | `AGGraphCreateIndirectAttribute` (`createIndirect(self:)`) | `Attribute.createIndirect()` (= `Graph.makeIndirect`); la variante con tamaño (`createIndirect(self:size:)`) sin implementar | atributo indirecto | `indirect-*` (vía `IndirectHandle`), `CreateIndirectTests` |
 | `AGSubgraphGetCurrentGraphContext` (`currentGraphContext`) | sin implementar todavía | contexto del subgrafo actual | medido en parte: fuera de un subgrafo devuelve nil; dentro de una regla la sonda aborta (causa no resuelta) |
-| `AGGraphPrefetchValue` (`prefetchValue`) | sin implementar todavía | precarga de valor | pendiente de medir |
+| `AGGraphPrefetchValue` (`prefetchValue`) | `Attribute.prefetchValue()` (ejecuta la regla sucia ahora; la lectura siguiente no la repite) | precarga de valor | `prefetch`, `PrefetchValueTests` |
 | `AGGraphVerifyType` / `verify` | sin implementar todavía | verificación de tipo | pendiente de medir |
 | `AGGraphInit(shared:)` (`Graph(shared:)`) | sin implementar todavía | grafo compartido | pendiente de medir |
 | `AGGraphAddInput` | `Graph.addInput(_:_:)` (dependencia explícita; opciones y token de Apple sin modelar) | dependencia añadida sin leer | `add-input` |
