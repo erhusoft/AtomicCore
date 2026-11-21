@@ -20,4 +20,20 @@ struct ViewRecordTests {
         #expect(record.matches(Button.self))
         #expect(!record.matches(Toggle.self))
     }
+
+    /// C12 step 2 (§5 test 2): the stored properties of the view are enumerated in declaration order, and computed
+    /// properties are not included.
+    @Test
+    func metaPropertiesListsStoredPropertiesInDeclarationOrderWithoutComputedOnes() {
+        struct Form: Equatable {
+            var title: String
+            var isOn: Bool
+            var summary: String { title }
+        }
+        let graph = Graph()
+        let body = graph.makeInput(0)
+        let record = ViewRecord(view: Form(title: "A", isOn: true), body: body.erased)
+
+        #expect(record.metaPropertyNames == ["title", "isOn"])
+    }
 }
