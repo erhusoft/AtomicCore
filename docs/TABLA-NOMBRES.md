@@ -67,6 +67,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 
 | Apple (AG) | Motivo |
 |---|---|
+| `AGComparisonState` (`ComparisonState`) | fuera de alcance: solo aparece como argumento del callback de traza `compare_failed` (`AGTraceCallbacks`), y las trazas están fuera de la v1 | sin equivalente, a propósito | cabecera `AGTrace.h` |
 | `AGSubgraphShouldRecordTree`, `BeginTreeElement`, `EndTreeElement` | Árbol de depuración: fuera de la v1 |
 | `AGGraph…Profil…`, `ArchiveJSON`, `AddNamedTraceEvent` | Trazas y perfiles |
 | `AGMakeUniqueID` (`makeUniqueID()`) | `makeUniqueID()` (global, process-wide, no cero, consecutivo; registro de grafos bajo su cerrojo) | identidad de vista en SAGCore | `unique-id` |
