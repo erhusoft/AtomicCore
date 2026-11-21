@@ -99,3 +99,12 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `DisplayListItem`, `DisplayListItemRule` | lista de dibujo | DisplayList |
 | `AnimatableValueRule` | animación (solo lineal) | Animation |
 | `GestureHost`, `TapRecognizer`, `ExclusiveRecognizer`, `SimultaneousRecognizer` | gestos (motor) | Gestures |
+
+## Llamadores de la creación de indirectos en SwiftUI y SwiftUICore (2026-11-20)
+
+- `AGGraphCreateIndirectAttribute2` (con tamaño): **ningún llamador** en SwiftUI ni en SwiftUICore (ni como importación ni en el desensamblado).
+- `AGGraphCreateIndirectAttribute` (sin tamaño): SwiftUI la importa y la llama en **un** sitio, `AnySource.makeReusable(indirectMap:)`.
+- SwiftUICore: no la llama.
+
+Conclusión: en macOS 15.8, el uso real del motor en SwiftUI es la versión sin tamaño. La variante con tamaño no tiene
+llamador en los binarios que tenemos, así que su aborto deja de ser prioritario.
