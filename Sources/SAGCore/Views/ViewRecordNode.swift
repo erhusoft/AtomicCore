@@ -7,6 +7,8 @@ public final class ViewRecordNode {
     public let identifier: Int
     public var children: [ViewRecordNode] = []
     public var isRemoved = false
+    /// Called once, before the subgraph frees the record's body (C12 step 6).
+    public var willRemove: (() -> Void)?
 
     public init(record: ViewRecord, identifier: Int) {
         self.record = record
@@ -16,7 +18,11 @@ public final class ViewRecordNode {
     /// Ties this node's lifetime to `subgraph`: when the subgraph is invalidated, the node is marked removed, so searches
     /// skip it (C12 step 4). The body attribute of `record` is freed by the same invalidation.
     public func attach(to subgraph: Subgraph) {
-        _ = subgraph.addObserver { [weak self] in self?.isRemoved = true }
+        _ = subgraph.addObserver { [weak self] in
+            guard let self, !self.isRemoved else { return }
+            self.willRemove?()
+            self.isRemoved = true
+        }
     }
 
     /// The first live node, starting at `self`, whose record matches `viewType` and whose identifier is `identifier`.

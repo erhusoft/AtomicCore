@@ -26,4 +26,29 @@ struct ViewRecordLifetimeTests {
         #expect(graph.nodeCount == base)
         #expect(node.isRemoved)
     }
+
+    /// C12 step 6 (§5 test 6): `willRemove` runs once, before the subgraph frees the record's body.
+    @Test
+    func willRemoveRunsOnceBeforeTheBodyIsFreed() {
+        let graph = Graph()
+        let base = graph.nodeCount
+        let subgraph = graph.makeSubgraph()
+        let body = GraphHost.inScope(of: subgraph, in: graph) {
+            graph.makeInput(Button(title: "OK"))
+        }
+        let node = ViewRecordNode(record: ViewRecord(view: Button(title: "OK"), body: body.erased), identifier: 1)
+        var calls = 0
+        var nodeCountDuringWillRemove = -1
+        node.willRemove = {
+            calls += 1
+            nodeCountDuringWillRemove = graph.nodeCount
+        }
+        node.attach(to: subgraph)
+
+        subgraph.invalidate()
+
+        #expect(calls == 1)
+        #expect(nodeCountDuringWillRemove == base + 1)
+        #expect(graph.nodeCount == base)
+    }
 }
