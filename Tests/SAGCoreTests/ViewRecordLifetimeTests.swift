@@ -4,7 +4,8 @@ import SwiftAttributeGraph
 
 @Suite("ViewRecordLifetimeTests")
 struct ViewRecordLifetimeTests {
-    private struct Button: Equatable { var title: String }
+    private struct Button: Equatable, ViewRecordable {
+        static var recordedPropertyNames: [String] { ["title"] }; var title: String }
 
     /// C12 step 4 (§5 test 4): a record lives with its subgraph. Invalidating the subgraph frees the body attribute, returns
     /// the graph's node count to its base, and marks the record removed so searches skip it.
@@ -16,7 +17,7 @@ struct ViewRecordLifetimeTests {
         let body = GraphHost.inScope(of: subgraph, in: graph) {
             graph.makeInput(Button(title: "OK"))
         }
-        let node = ViewRecordNode(record: ViewRecord(view: Button(title: "OK"), body: body.erased), identifier: 1)
+        let node = ViewRecordNode(record: ViewRecord(view: Button.self, body: body.erased), identifier: 1)
         node.attach(to: subgraph)
         #expect(graph.nodeCount == base + 1)
         #expect(!node.isRemoved)
@@ -36,7 +37,7 @@ struct ViewRecordLifetimeTests {
         let body = GraphHost.inScope(of: subgraph, in: graph) {
             graph.makeInput(Button(title: "OK"))
         }
-        let node = ViewRecordNode(record: ViewRecord(view: Button(title: "OK"), body: body.erased), identifier: 1)
+        let node = ViewRecordNode(record: ViewRecord(view: Button.self, body: body.erased), identifier: 1)
         var calls = 0
         var nodeCountDuringWillRemove = -1
         node.willRemove = {

@@ -4,7 +4,8 @@ import SwiftAttributeGraph
 
 @Suite("ViewRecordDepthTests")
 struct ViewRecordDepthTests {
-    private struct Leaf: Equatable { var level: Int }
+    private struct Leaf: Equatable, ViewRecordable {
+        static var recordedPropertyNames: [String] { ["level"] }; var level: Int }
 
     /// C12 step 5 (§5 test 5): a search through 20,000 nested levels works without recursion.
     @Test
@@ -12,10 +13,10 @@ struct ViewRecordDepthTests {
         let graph = Graph()
         let body = graph.makeInput(0).erased
         let depth = 20_000
-        let root = ViewRecordNode(record: ViewRecord(view: Leaf(level: 0), body: body), identifier: 0)
+        let root = ViewRecordNode(record: ViewRecord(view: Leaf.self, body: body), identifier: 0)
         var tail = root
         for level in 1...depth {
-            let next = ViewRecordNode(record: ViewRecord(view: Leaf(level: level), body: body), identifier: level)
+            let next = ViewRecordNode(record: ViewRecord(view: Leaf.self, body: body), identifier: level)
             tail.children = [next]
             tail = next
         }

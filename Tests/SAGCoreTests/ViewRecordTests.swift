@@ -4,8 +4,10 @@ import SwiftAttributeGraph
 
 @Suite("ViewRecordTests")
 struct ViewRecordTests {
-    private struct Button: Equatable { var title: String }
-    private struct Toggle: Equatable { var isOn: Bool }
+    private struct Button: Equatable, ViewRecordable {
+        static var recordedPropertyNames: [String] { ["title"] }; var title: String }
+    private struct Toggle: Equatable, ViewRecordable {
+        static var recordedPropertyNames: [String] { ["isOn"] }; var isOn: Bool }
 
     /// C12 step 1 (DISENO-C12-REGISTRO-TIPO-VISTA §5): a record keeps the view type and the attribute of its body, and a
     /// type predicate matches only the record's own type.
@@ -25,14 +27,15 @@ struct ViewRecordTests {
     /// properties are not included.
     @Test
     func metaPropertiesListsStoredPropertiesInDeclarationOrderWithoutComputedOnes() {
-        struct Form: Equatable {
+        struct Form: Equatable, ViewRecordable {
+        static var recordedPropertyNames: [String] { ["title", "isOn"] };
             var title: String
             var isOn: Bool
             var summary: String { title }
         }
         let graph = Graph()
         let body = graph.makeInput(0)
-        let record = ViewRecord(view: Form(title: "A", isOn: true), body: body.erased)
+        let record = ViewRecord(view: Form.self, body: body.erased)
 
         #expect(record.metaPropertyNames == ["title", "isOn"])
     }

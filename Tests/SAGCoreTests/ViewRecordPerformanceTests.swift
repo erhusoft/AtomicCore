@@ -3,12 +3,14 @@ import Foundation
 @_spi(Host) import SAGCore
 import SwiftAttributeGraph
 
-/// C12 measurement: the cost of building a `ViewRecord` from a view value with `Mirror`, in release.
+/// C12 measurement: the cost of building a `ViewRecord` from a `ViewRecordable` type, in release.
 /// Run with: swift test -c release -Xswiftc -enable-testing --filter ViewRecordPerformance
 @Suite("ViewRecordPerformance")
 struct ViewRecordPerformanceTests {
-    private struct Button: Equatable { var title: String; var isEnabled: Bool; var tint: Int }
-    private struct Toggle: Equatable { var isOn: Bool; var label: String }
+    private struct Button: Equatable, ViewRecordable {
+        static var recordedPropertyNames: [String] { ["title", "isEnabled", "tint"] }; var title: String; var isEnabled: Bool; var tint: Int }
+    private struct Toggle: Equatable, ViewRecordable {
+        static var recordedPropertyNames: [String] { ["isOn", "label"] }; var isOn: Bool; var label: String }
 
     @Test
     func measureRecordCreationFromViewValues() {
@@ -19,14 +21,14 @@ struct ViewRecordPerformanceTests {
 
         let start = ContinuousClock.now
         for i in 0..<count {
-            let record = ViewRecord(view: Button(title: "b", isEnabled: i.isMultiple(of: 2), tint: i), body: body)
+            let record = ViewRecord(view: Button.self, body: body)
             checksum &+= record.metaPropertyNames.count
         }
         let buttonTime = start.duration(to: ContinuousClock.now)
 
         let start2 = ContinuousClock.now
         for i in 0..<count {
-            let record = ViewRecord(view: Toggle(isOn: i.isMultiple(of: 2), label: "t"), body: body)
+            let record = ViewRecord(view: Toggle.self, body: body)
             checksum &+= record.metaPropertyNames.count
         }
         let toggleTime = start2.duration(to: ContinuousClock.now)
