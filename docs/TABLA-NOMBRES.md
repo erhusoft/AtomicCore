@@ -43,6 +43,10 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGComparisonOptions` (`ComparisonOptions`) | `ComparisonOptions` con los bits de Apple (`copyOnWrite` 1<<8, `fetchLayoutsSynchronously` 1<<9, `traceCompareFailed` 1<<31) y `mode` (byte bajo). Medido: el bit 9 cambia el modo 3 con `String` (`0x303` por `==`; `0x103` por bytes hasta que el layout está listo) y no cambia el modo 2. Pendiente: `compareValues(_:_:options:)` público, porque sin el bit 9 Apple compara la primera vez por bytes y no lo reproducimos. | `ComparisonOptionsTests`, `compare-options` (medido) |
 | `AGGraphGetAttributeSubgraph2` (`subgraphOrNil`) | `Graph.subgraphOrNil(of:)` (nil si el subgrafo se liberó) | subgrafo opcional de un atributo | `subgraph-or-nil` |
 | `AGGraphCreateIndirectAttribute` (`createIndirect(self:)`) | `Attribute.createIndirect()` (= `Graph.makeIndirect`); la variante con tamaño (`createIndirect(self:size:)`) sin implementar | atributo indirecto | `indirect-*` (vía `IndirectHandle`), `CreateIndirectTests` |
+| `AGSubgraphGetCurrentGraphContext` (`currentGraphContext`) | sin implementar todavía | contexto del subgrafo actual | medido en parte: fuera de un subgrafo devuelve nil; dentro de una regla la sonda aborta (causa no resuelta) |
+| `AGGraphPrefetchValue` (`prefetchValue`) | sin implementar todavía | precarga de valor | pendiente de medir |
+| `AGGraphVerifyType` / `verify` | sin implementar todavía | verificación de tipo | pendiente de medir |
+| `AGGraphInit(shared:)` (`Graph(shared:)`) | sin implementar todavía | grafo compartido | pendiente de medir |
 | `AGGraphAddInput` | `Graph.addInput(_:_:)` (dependencia explícita; opciones y token de Apple sin modelar) | dependencia añadida sin leer | `add-input` |
 | `AGGraphCancelUpdate` | `Graph.cancelUpdate()` | cancelación cooperativa de la actualización en curso | `cooperative-cancel*`, `cancel-update-inside` |
 | `AGGraphSetDeadline` (`withDeadline`) | `Graph.withDeadline(_:_:)` (instantes de `ContinuousClock`; Apple usa tics de mach) | plazo de la actualización, anidable | `deadline-nesting` |
