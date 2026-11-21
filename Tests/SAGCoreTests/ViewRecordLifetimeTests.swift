@@ -1,0 +1,29 @@
+import Testing
+@_spi(Host) import SAGCore
+import SwiftAttributeGraph
+
+@Suite("ViewRecordLifetimeTests")
+struct ViewRecordLifetimeTests {
+    private struct Button: Equatable { var title: String }
+
+    /// C12 step 4 (§5 test 4): a record lives with its subgraph. Invalidating the subgraph frees the body attribute, returns
+    /// the graph's node count to its base, and marks the record removed so searches skip it.
+    @Test
+    func invalidatingTheSubgraphFreesTheRecordAndItsBody() {
+        let graph = Graph()
+        let base = graph.nodeCount
+        let subgraph = graph.makeSubgraph()
+        let body = GraphHost.inScope(of: subgraph, in: graph) {
+            graph.makeInput(Button(title: "OK"))
+        }
+        let node = ViewRecordNode(record: ViewRecord(view: Button(title: "OK"), body: body.erased), identifier: 1)
+        node.attach(to: subgraph)
+        #expect(graph.nodeCount == base + 1)
+        #expect(!node.isRemoved)
+
+        subgraph.invalidate()
+
+        #expect(graph.nodeCount == base)
+        #expect(node.isRemoved)
+    }
+}

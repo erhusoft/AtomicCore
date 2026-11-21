@@ -13,6 +13,12 @@ public final class ViewRecordNode {
         self.identifier = identifier
     }
 
+    /// Ties this node's lifetime to `subgraph`: when the subgraph is invalidated, the node is marked removed, so searches
+    /// skip it (C12 step 4). The body attribute of `record` is freed by the same invalidation.
+    public func attach(to subgraph: Subgraph) {
+        _ = subgraph.addObserver { [weak self] in self?.isRemoved = true }
+    }
+
     /// The first live node, starting at `self`, whose record matches `viewType` and whose identifier is `identifier`.
     /// The walk uses an explicit stack, so depth does not depend on recursion.
     public func find<V>(matching viewType: V.Type, identifier: Int) -> ViewRecordNode? {
