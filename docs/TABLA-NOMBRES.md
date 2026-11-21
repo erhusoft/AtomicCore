@@ -47,6 +47,7 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 | `AGGraphPrefetchValue` (`prefetchValue`) | `Attribute.prefetchValue()` (ejecuta la regla sucia ahora; la lectura siguiente no la repite) | precarga de valor | `prefetch`, `PrefetchValueTests` |
 | `AGGraphVerifyType` / `verify` | sin implementar todavía | verificación de tipo | pendiente de medir |
 | `AGGraphInit(shared:)` (`Graph(shared:)`) | sin implementar todavía | grafo compartido | pendiente de medir |
+| `AGGraphCreateShared` (`Graph(shared:)`) | sin implementar: decisión de diseño pendiente (una referencia nueva que comparte estado, no la misma identidad) | grafo compartido | medido en Apple (sonda nativa, 2026-11-20): una regla de un grafo compartido lee una entrada del primer grafo (valor 7); la referencia devuelta no es la misma (`sameGraphPointer=false`); el contexto actual dentro de la regla sigue siendo nil. Implementarlo exige que dos `Graph` compartan el estado de tablas, lo que cambia el modelo de un grafo por hilo. | pendiente |
 | `AGGraphAddInput` | `Graph.addInput(_:_:)` (dependencia explícita; opciones y token de Apple sin modelar) | dependencia añadida sin leer | `add-input` |
 | `AGGraphCancelUpdate` | `Graph.cancelUpdate()` | cancelación cooperativa de la actualización en curso | `cooperative-cancel*`, `cancel-update-inside` |
 | `AGGraphSetDeadline` (`withDeadline`) | `Graph.withDeadline(_:_:)` (instantes de `ContinuousClock`; Apple usa tics de mach) | plazo de la actualización, anidable | `deadline-nesting` |
