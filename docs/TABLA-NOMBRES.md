@@ -108,3 +108,5 @@ Regla: se compara **comportamiento**, no nombres. Un nombre distinto nunca basta
 
 Conclusión: en macOS 15.8, el uso real del motor en SwiftUI es la versión sin tamaño. La variante con tamaño no tiene
 llamador en los binarios que tenemos, así que su aborto deja de ser prioritario.
+
+**Aclaración (desensamblado de AttributeGraph):** `AGGraphCreateIndirectAttribute` y `AGGraphCreateIndirectAttribute2` son envoltorios de una sola función interna, `create_indirect_attribute(attribute, size: optional)`. La versión sin tamaño pasa el opcional vacío; la versión con tamaño pasa el opcional con valor. No hay una implementación vieja ni una nueva: es la misma ruta con un parámetro distinto, y el aborto medido con tamaño está dentro de esa ruta.
