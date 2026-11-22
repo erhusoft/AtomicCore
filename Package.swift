@@ -8,13 +8,13 @@ let package = Package(
         .library(name: "SAGCore", targets: ["SAGCore"]),
     ],
     dependencies: [
-        .package(path: "../SwiftAttributeGraph"),
+        .package(path: "../AttributeGraph"),
     ],
     targets: [
         .target(
             name: "SAGCore",
             dependencies: [
-                .product(name: "SwiftAttributeGraph", package: "SwiftAttributeGraph"),
+                .product(name: "SwiftAttributeGraph", package: "AttributeGraph"),
             ]
         ),
         .testTarget(
