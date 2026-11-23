@@ -1,0 +1,190 @@
+import SwiftAttributeGraph
+
+/// A modifier that positions this view within an invisible frame with the specified size (`SwiftUI._FrameLayout` [O, FASE7 §1]).
+public struct _FrameLayout: ViewModifier, Equatable, Sendable {
+    public var width: Double?
+    public var height: Double?
+    public var alignment: Alignment
+
+    public init(width: Double? = nil, height: Double? = nil, alignment: Alignment = .center) {
+        self.width = width
+        self.height = height
+        self.alignment = alignment
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+/// A modifier that positions this view within an invisible frame with constraints (`SwiftUI._FlexFrameLayout` [O, FASE7 §1]).
+public struct _FlexFrameLayout: ViewModifier, Equatable, Sendable {
+    public var minWidth: Double?
+    public var idealWidth: Double?
+    public var maxWidth: Double?
+    public var minHeight: Double?
+    public var idealHeight: Double?
+    public var maxHeight: Double?
+    public var alignment: Alignment
+
+    public init(
+        minWidth: Double? = nil,
+        idealWidth: Double? = nil,
+        maxWidth: Double? = nil,
+        minHeight: Double? = nil,
+        idealHeight: Double? = nil,
+        maxHeight: Double? = nil,
+        alignment: Alignment = .center
+    ) {
+        self.minWidth = minWidth
+        self.idealWidth = idealWidth
+        self.maxWidth = maxWidth
+        self.minHeight = minHeight
+        self.idealHeight = idealHeight
+        self.maxHeight = maxHeight
+        self.alignment = alignment
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+/// A modifier that pads this view using the specified edge insets (`SwiftUI._PaddingLayout` [O, FASE7 §1]).
+public struct _PaddingLayout: ViewModifier, Equatable, Sendable {
+    public var edges: Edge.Set
+    public var insets: EdgeInsets?
+
+    public init(edges: Edge.Set = .all, insets: EdgeInsets? = nil) {
+        self.edges = edges
+        self.insets = insets
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+/// A modifier that sets an environment value for a key path (`SwiftUI._EnvironmentKeyWritingModifier` [O, FASE5 §1]).
+public struct _EnvironmentKeyWritingModifier<Value>: ViewModifier {
+    public var keyPath: WritableKeyPath<EnvironmentValues, Value>
+    public var value: Value
+
+    public init(keyPath: WritableKeyPath<EnvironmentValues, Value>, value: Value) {
+        self.keyPath = keyPath
+        self.value = value
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+/// A modifier that sets a preference value (`SwiftUI._PreferenceWritingModifier` [O, FASE6 §1]).
+public struct _PreferenceWritingModifier<K: PreferenceKey>: ViewModifier {
+    public var key: K.Type
+    public var value: K.Value
+
+    public init(key: K.Type, value: K.Value) {
+        self.key = key
+        self.value = value
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+/// A modifier that applies an animation to the child view (`SwiftUI._AnimationModifier` [O, FASE9 §1]).
+public struct _AnimationModifier: ViewModifier, Equatable, Sendable {
+    public var animation: Animation?
+
+    public init(animation: Animation?) {
+        self.animation = animation
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+// MARK: - View Extension
+
+extension View {
+    /// Positions this view within an invisible frame with the specified size (`SwiftUI.View.frame(width:height:alignment:)`).
+    @inlinable nonisolated public func frame(
+        width: Double? = nil,
+        height: Double? = nil,
+        alignment: Alignment = .center
+    ) -> ModifiedContent<Self, _FrameLayout> {
+        modifier(_FrameLayout(width: width, height: height, alignment: alignment))
+    }
+
+    /// Positions this view within an invisible frame with flexible constraints (`SwiftUI.View.frame(minWidth:maxWidth:...)`).
+    @inlinable nonisolated public func frame(
+        minWidth: Double? = nil,
+        idealWidth: Double? = nil,
+        maxWidth: Double? = nil,
+        minHeight: Double? = nil,
+        idealHeight: Double? = nil,
+        maxHeight: Double? = nil,
+        alignment: Alignment = .center
+    ) -> ModifiedContent<Self, _FlexFrameLayout> {
+        modifier(_FlexFrameLayout(
+            minWidth: minWidth,
+            idealWidth: idealWidth,
+            maxWidth: maxWidth,
+            minHeight: minHeight,
+            idealHeight: idealHeight,
+            maxHeight: maxHeight,
+            alignment: alignment
+        ))
+    }
+
+    /// Pads this view using the specified edge insets (`SwiftUI.View.padding(_:)`).
+    @inlinable nonisolated public func padding(_ insets: EdgeInsets) -> ModifiedContent<Self, _PaddingLayout> {
+        modifier(_PaddingLayout(edges: .all, insets: insets))
+    }
+
+    /// Pads this view along the specified edges by the specified amount (`SwiftUI.View.padding(_:_:)`).
+    @inlinable nonisolated public func padding(
+        _ edges: Edge.Set = .all,
+        _ length: Double? = nil
+    ) -> ModifiedContent<Self, _PaddingLayout> {
+        let defaultPadding = 16.0
+        let len = length ?? defaultPadding
+        let insets = EdgeInsets(
+            top: edges.contains(.top) ? len : 0,
+            leading: edges.contains(.leading) ? len : 0,
+            bottom: edges.contains(.bottom) ? len : 0,
+            trailing: edges.contains(.trailing) ? len : 0
+        )
+        return modifier(_PaddingLayout(edges: edges, insets: insets))
+    }
+
+    /// Pads this view by the specified amount on all edges (`SwiftUI.View.padding(_:)`).
+    @inlinable nonisolated public func padding(_ length: Double) -> ModifiedContent<Self, _PaddingLayout> {
+        padding(.all, length)
+    }
+
+    /// Sets the environment value of the specified key path to the given value (`SwiftUI.View.environment(_:_:)`).
+    @inlinable nonisolated public func environment<V>(
+        _ keyPath: WritableKeyPath<EnvironmentValues, V>,
+        _ value: V
+    ) -> ModifiedContent<Self, _EnvironmentKeyWritingModifier<V>> {
+        modifier(_EnvironmentKeyWritingModifier(keyPath: keyPath, value: value))
+    }
+
+    /// Sets a value for the given preference key (`SwiftUI.View.preference(key:value:)`).
+    @inlinable nonisolated public func preference<K: PreferenceKey>(
+        key: K.Type,
+        value: K.Value
+    ) -> ModifiedContent<Self, _PreferenceWritingModifier<K>> {
+        modifier(_PreferenceWritingModifier(key: key, value: value))
+    }
+
+    /// Applies the given animation to this view (`SwiftUI.View.animation(_:)`).
+    @inlinable nonisolated public func animation(_ animation: Animation?) -> ModifiedContent<Self, _AnimationModifier> {
+        modifier(_AnimationModifier(animation: animation))
+    }
+}
