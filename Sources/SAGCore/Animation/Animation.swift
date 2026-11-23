@@ -111,3 +111,15 @@ public enum AnimationCurve: Hashable, Sendable {
         }
     }
 }
+
+extension Animation {
+    /// Default spring animation.
+    public static var spring: Animation {
+        .spring(Spring())
+    }
+
+    /// Spring animation with optional parameters.
+    public static func spring(response: Double = 0.55, dampingRatio: Double = 0.825, blendDuration: Double = 0) -> Animation {
+        .spring(Spring(mass: 1.0, stiffness: 100.0, damping: 10.0))
+    }
+}
