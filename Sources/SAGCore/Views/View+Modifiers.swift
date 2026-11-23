@@ -136,6 +136,32 @@ public struct _EnvironmentKeyWritingModifier<Value>: ViewModifier {
     public func body(content: Content) -> some View {
         content
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_EnvironmentKeyWritingModifier<Value>>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        let graph = inputs.owner.graph
+        let parentEnv = inputs.base.environment
+        let mod = graph.value(of: modifier.value)
+        let keyPath = mod.keyPath
+        let val = mod.value
+
+        let childEnvAttr = graph.makeRule(
+            ChildEnvironment(parent: parentEnv) { env in
+                env[keyPath: keyPath] = val
+            }
+        )
+
+        var childInputs = inputs
+        childInputs.base = GraphInputs(
+            time: inputs.base.time,
+            environment: childEnvAttr,
+            transaction: inputs.base.transaction
+        )
+        return body(_Graph(), childInputs)
+    }
 }
 
 /// A modifier that sets a preference value (`SwiftUI._PreferenceWritingModifier` [O, FASE6 §1]).

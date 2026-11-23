@@ -22,4 +22,11 @@ import SwiftAttributeGraph
         self.environment = host.data.environment
         self.transaction = host.data.transaction
     }
+
+    /// Creates `GraphInputs` with explicit attribute handles.
+    @_spi(Host) public init(time: Attribute<Time>, environment: Attribute<EnvironmentValues>, transaction: Attribute<Transaction>) {
+        self.time = time
+        self.environment = environment
+        self.transaction = transaction
+    }
 }

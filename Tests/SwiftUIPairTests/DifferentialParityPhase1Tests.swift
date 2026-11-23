@@ -25,6 +25,26 @@ struct DifferentialParityPhase1Tests {
     }
 
     @MainActor
+    @Test func executeEnvironmentPropagationDifferential() async throws {
+        let scenario = EnvironmentPropagationDifferentialScenario()
+        let report = DifferentialHarness.run(scenario: scenario, iterations: 10, warmupIterations: 2)
+
+        print("""
+        ===============================================================
+        DIFFERENTIAL REPORT: \(report.scenarioName)
+        Classification: \(report.classification.rawValue)
+        Success: \(report.isSuccess)
+        Native Duration (avg): \(report.timings.nativeCalculation)
+        Custom Duration (avg): \(report.timings.customCalculation)
+        Summary:
+        \(report.diffSummary)
+        ===============================================================
+        """)
+
+        #expect(report.isSuccess, "Environment propagation must match exact criteria")
+    }
+
+    @MainActor
     @Test func executeForEachLifecycleDifferential() async throws {
         let scenario = ForEachLifecycleDifferentialScenario()
         let report = DifferentialHarness.run(scenario: scenario, iterations: 10, warmupIterations: 2)
