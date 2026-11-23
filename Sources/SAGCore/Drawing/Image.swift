@@ -70,6 +70,20 @@ public struct Image: View, Equatable, Sendable {
         _ViewListOutputs()
     }
 
+    /// Calculates the size of this image given a proposed size and intrinsic image metrics.
+    public func sizeThatFits(
+        proposal: ProposedLayoutSize,
+        intrinsicSize: LayoutSize = LayoutSize(width: 24, height: 24)
+    ) -> LayoutSize {
+        if isResizable {
+            return LayoutSize(
+                width: proposal.width ?? intrinsicSize.width,
+                height: proposal.height ?? intrinsicSize.height
+            )
+        }
+        return intrinsicSize
+    }
+
     public func resizable(
         capInsets: EdgeInsets = EdgeInsets(),
         resizingMode: ResizingMode = .stretch

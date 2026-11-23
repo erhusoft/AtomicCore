@@ -1,0 +1,41 @@
+import Testing
+import SwiftAttributeGraph
+@_spi(Host) import SAGCore
+
+@Suite("PlatformTextAndImageMeasurementTests")
+struct PlatformTextAndImageMeasurementTests {
+
+    @Test func defaultTextMeasurerProportionalSizing() {
+        let text = Text("Hello World")
+        let measurer = DefaultTextMeasurer()
+
+        let unconstrained = text.sizeThatFits(proposal: ProposedLayoutSize.unspecified, measurer: measurer)
+        #expect(unconstrained.width == 11.0 * 8.0) // 11 chars * 8pt
+        #expect(unconstrained.height == 20.0)
+
+        let constrained = text.sizeThatFits(proposal: ProposedLayoutSize(width: 50.0, height: 100.0), measurer: measurer)
+        #expect(constrained.width == 50.0)
+        #expect(constrained.height == 20.0)
+    }
+
+    @Test func combinedTextMeasurement() {
+        let t1 = Text("Hello")
+        let t2 = Text(" World")
+        let combined = t1 + t2
+        let measurer = DefaultTextMeasurer()
+
+        let size = combined.sizeThatFits(proposal: ProposedLayoutSize.unspecified, measurer: measurer)
+        #expect(size.width == (5.0 * 8.0) + (6.0 * 8.0))
+        #expect(size.height == 20.0)
+    }
+
+    @Test func imageSizingResizableVsFixed() {
+        let fixedImg = Image(systemName: "star")
+        let fixedSize = fixedImg.sizeThatFits(proposal: ProposedLayoutSize(width: 200, height: 200))
+        #expect(fixedSize == LayoutSize(width: 24, height: 24))
+
+        let resizableImg = fixedImg.resizable()
+        let expandedSize = resizableImg.sizeThatFits(proposal: ProposedLayoutSize(width: 150, height: 80))
+        #expect(expandedSize == LayoutSize(width: 150, height: 80))
+    }
+}

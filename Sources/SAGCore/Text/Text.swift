@@ -56,6 +56,14 @@ public struct Text: View, Equatable, Sendable {
         _ViewOutputs()
     }
 
+    /// Measures this text using the provided measurer and proposed size.
+    public func sizeThatFits(
+        proposal: ProposedLayoutSize,
+        measurer: PlatformTextMeasurer = DefaultTextMeasurer()
+    ) -> LayoutSize {
+        measurer.size(of: self, proposal: proposal)
+    }
+
     nonisolated public static func _makeViewList(
         view: _GraphValue<Text>,
         inputs: _ViewListInputs
