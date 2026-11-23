@@ -103,4 +103,24 @@ struct DifferentialParityPhase1Tests {
 
         #expect(report.isSuccess, "Spring interruption must preserve velocity continuity and meet analytical bounds")
     }
+
+    @MainActor
+    @Test func executeGestureCompositionDifferential() async throws {
+        let scenario = GestureCompositionDifferentialScenario()
+        let report = DifferentialHarness.run(scenario: scenario, iterations: 10, warmupIterations: 2)
+
+        print("""
+        ===============================================================
+        DIFFERENTIAL REPORT: \(report.scenarioName)
+        Classification: \(report.classification.rawValue)
+        Success: \(report.isSuccess)
+        Native Duration (avg): \(report.timings.nativeCalculation)
+        Custom Duration (avg): \(report.timings.customCalculation)
+        Summary:
+        \(report.diffSummary)
+        ===============================================================
+        """)
+
+        #expect(report.isSuccess, "Gesture composition arbitration must meet functional parity")
+    }
 }
