@@ -1,0 +1,53 @@
+/// Base class for type-erased view storage (`SwiftUI.AnyViewStorageBase` in Apple's SwiftUICore).
+@usableFromInline
+internal class AnyViewStorageBase {
+    @usableFromInline
+    var childType: ObjectIdentifier {
+        fatalError("AnyViewStorageBase.childType must be overridden")
+    }
+
+    @usableFromInline
+    var content: Any {
+        fatalError("AnyViewStorageBase.content must be overridden")
+    }
+
+    @usableFromInline
+    init() {}
+}
+
+internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
+    let view: V
+
+    init(view: V) {
+        self.view = view
+        super.init()
+    }
+
+    override var childType: ObjectIdentifier {
+        ObjectIdentifier(V.self)
+    }
+
+    override var content: Any {
+        view
+    }
+}
+
+/// A type-erased view (`SwiftUI.AnyView` in Apple's SwiftUICore).
+@frozen public struct AnyView: View {
+    @usableFromInline
+    internal var storage: AnyViewStorageBase
+
+    public init<V: View>(_ view: V) {
+        self.storage = AnyViewStorage(view: view)
+    }
+
+    @_alwaysEmitIntoClient public init<V: View>(erasing view: V) {
+        self.init(view)
+    }
+
+    public typealias Body = Never
+
+    public var body: Never {
+        fatalError("AnyView.body cannot be evaluated directly")
+    }
+}
