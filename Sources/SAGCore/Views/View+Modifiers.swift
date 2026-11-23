@@ -187,4 +187,63 @@ extension View {
     @inlinable nonisolated public func animation(_ animation: Animation?) -> ModifiedContent<Self, _AnimationModifier> {
         modifier(_AnimationModifier(animation: animation))
     }
+
+    /// Sets the transparency of this view (`SwiftUI.View.opacity(_:)`).
+    @inlinable nonisolated public func opacity(_ opacity: Double) -> ModifiedContent<Self, _OpacityModifier> {
+        modifier(_OpacityModifier(opacity: opacity))
+    }
+
+    /// Hides this view conditionally (`SwiftUI.View.hidden(_:)`).
+    @inlinable nonisolated public func hidden(_ isHidden: Bool = true) -> ModifiedContent<Self, _HiddenModifier> {
+        modifier(_HiddenModifier(isHidden: isHidden))
+    }
+
+    /// Offsets this view by the specified horizontal and vertical amounts (`SwiftUI.View.offset(x:y:)`).
+    @inlinable nonisolated public func offset(x: Double = 0, y: Double = 0) -> ModifiedContent<Self, _OffsetEffect> {
+        modifier(_OffsetEffect(offset: LayoutSize(width: x, height: y)))
+    }
+
+    /// Offsets this view by the specified size amount (`SwiftUI.View.offset(_:)`).
+    @inlinable nonisolated public func offset(_ offset: LayoutSize) -> ModifiedContent<Self, _OffsetEffect> {
+        modifier(_OffsetEffect(offset: offset))
+    }
+}
+
+/// A modifier that applies an opacity transformation (`SwiftUI._OpacityModifier`).
+public struct _OpacityModifier: ViewModifier, Equatable, Sendable {
+    public var opacity: Double
+
+    public init(opacity: Double) {
+        self.opacity = opacity
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+/// A modifier that hides a view (`SwiftUI._HiddenModifier`).
+public struct _HiddenModifier: ViewModifier, Equatable, Sendable {
+    public var isHidden: Bool
+
+    public init(isHidden: Bool = true) {
+        self.isHidden = isHidden
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+/// A modifier that offsets a view (`SwiftUI._OffsetEffect`).
+public struct _OffsetEffect: ViewModifier, Equatable, Sendable {
+    public var offset: LayoutSize
+
+    public init(offset: LayoutSize) {
+        self.offset = offset
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
 }

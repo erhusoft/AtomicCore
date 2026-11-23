@@ -1,0 +1,89 @@
+import SwiftAttributeGraph
+
+/// A view that displays an image (`SwiftUI.Image`).
+public struct Image: View, Equatable, Sendable {
+    public enum Storage: Equatable, Sendable {
+        case named(String, bundle: String?)
+        case system(String)
+    }
+
+    public enum Scale: Equatable, Sendable {
+        case small
+        case medium
+        case large
+    }
+
+    public enum ResizingMode: Equatable, Sendable {
+        case stretch
+        case tile
+    }
+
+    public var storage: Storage
+    public var label: Text?
+    public var isResizable: Bool
+    public var capInsets: EdgeInsets
+    public var resizingMode: ResizingMode
+    public var scale: Scale
+
+    public init(_ name: String, bundle: String? = nil) {
+        self.storage = .named(name, bundle: bundle)
+        self.label = Text(name)
+        self.isResizable = false
+        self.capInsets = EdgeInsets()
+        self.resizingMode = .stretch
+        self.scale = .medium
+    }
+
+    public init(systemName: String) {
+        self.storage = .system(systemName)
+        self.label = Text(systemName)
+        self.isResizable = false
+        self.capInsets = EdgeInsets()
+        self.resizingMode = .stretch
+        self.scale = .medium
+    }
+
+    public init(decorative name: String, bundle: String? = nil) {
+        self.storage = .named(name, bundle: bundle)
+        self.label = nil
+        self.isResizable = false
+        self.capInsets = EdgeInsets()
+        self.resizingMode = .stretch
+        self.scale = .medium
+    }
+
+    public var body: Never {
+        fatalError("Image is a primitive View")
+    }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<Image>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        _ViewOutputs()
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<Image>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
+    }
+
+    public func resizable(
+        capInsets: EdgeInsets = EdgeInsets(),
+        resizingMode: ResizingMode = .stretch
+    ) -> Image {
+        var copy = self
+        copy.isResizable = true
+        copy.capInsets = capInsets
+        copy.resizingMode = resizingMode
+        return copy
+    }
+
+    public func imageScale(_ scale: Scale) -> Image {
+        var copy = self
+        copy.scale = scale
+        return copy
+    }
+}
