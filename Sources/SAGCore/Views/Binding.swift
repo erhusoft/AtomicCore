@@ -21,3 +21,10 @@ public struct Binding<Value> {
         self
     }
 }
+
+extension Binding {
+    /// Creates a binding with an immutable value.
+    public static func constant(_ value: Value) -> Binding<Value> {
+        Binding(get: { value }, set: { _ in })
+    }
+}
