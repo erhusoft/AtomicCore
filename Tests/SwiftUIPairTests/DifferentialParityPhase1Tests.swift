@@ -1,0 +1,46 @@
+import Testing
+import Foundation
+
+@Suite("DifferentialParityPhase1Tests")
+struct DifferentialParityPhase1Tests {
+
+    @MainActor
+    @Test func executePrioritizedStackDifferential() async throws {
+        let scenario = PrioritizedStackDifferentialScenario(tolerance: 1.0)
+        let report = DifferentialHarness.run(scenario: scenario, iterations: 10, warmupIterations: 2)
+
+        print("""
+        ===============================================================
+        DIFFERENTIAL REPORT: \(report.scenarioName)
+        Classification: \(report.classification.rawValue)
+        Success: \(report.isSuccess)
+        Native Duration (avg): \(report.timings.nativeCalculation)
+        Custom Duration (avg): \(report.timings.customCalculation)
+        Summary:
+        \(report.diffSummary)
+        ===============================================================
+        """)
+
+        #expect(report.isSuccess, "Prioritized stack layout must meet differential tolerance criteria")
+    }
+
+    @MainActor
+    @Test func executeSpringInterruptionDifferential() async throws {
+        let scenario = SpringInterruptionDifferentialScenario(tolerance: 2.0)
+        let report = DifferentialHarness.run(scenario: scenario, iterations: 10, warmupIterations: 2)
+
+        print("""
+        ===============================================================
+        DIFFERENTIAL REPORT: \(report.scenarioName)
+        Classification: \(report.classification.rawValue)
+        Success: \(report.isSuccess)
+        Native Duration (avg): \(report.timings.nativeCalculation)
+        Custom Duration (avg): \(report.timings.customCalculation)
+        Summary:
+        \(report.diffSummary)
+        ===============================================================
+        """)
+
+        #expect(report.isSuccess, "Spring interruption must preserve velocity continuity and meet analytical bounds")
+    }
+}

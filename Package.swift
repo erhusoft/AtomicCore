@@ -21,5 +21,9 @@ let package = Package(
             name: "SAGCoreTests",
             dependencies: ["SAGCore"]
         ),
+        .testTarget(
+            name: "SwiftUIPairTests",
+            dependencies: ["SAGCore"]
+        ),
     ]
 )
