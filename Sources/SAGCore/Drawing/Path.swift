@@ -86,3 +86,10 @@ public struct Path: Equatable, Sendable {
         elements.append(contentsOf: ellipse.elements)
     }
 }
+
+extension Path {
+    /// A Boolean value indicating whether the path contains no elements.
+    public var isEmpty: Bool {
+        elements.isEmpty
+    }
+}
