@@ -122,3 +122,12 @@ public struct Text: View, Equatable, Sendable {
         return copy
     }
 }
+
+extension Text {
+    /// The truncation mode for text that is too long to fit in the available space (`SwiftUI.Text.TruncationMode`).
+    public enum TruncationMode: Hashable, CaseIterable, Sendable {
+        case head
+        case middle
+        case tail
+    }
+}
