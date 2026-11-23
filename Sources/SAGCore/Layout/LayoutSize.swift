@@ -1,12 +1,12 @@
-/// A measured size in points [O, FASE7 §1 `CGSize` results of `sizeThatFits`]. Foundation is not used.
-@_spi(Host) public struct LayoutSize: Equatable, Sendable {
+/// A measured size in points (`SwiftUI.CGSize` equivalent [O, FASE7 §1 `CGSize` results of `sizeThatFits`]).
+public struct LayoutSize: Equatable, Hashable, Sendable {
     /// Width in points.
-    @_spi(Host) public var width: Double
+    public var width: Double
     /// Height in points.
-    @_spi(Host) public var height: Double
+    public var height: Double
 
     /// Creates a size.
-    @_spi(Host) public init(width: Double, height: Double) {
+    public init(width: Double = 0, height: Double = 0) {
         self.width = width
         self.height = height
     }

@@ -1,12 +1,12 @@
-/// A point in a parent's coordinate space, in points [O, FASE7 §1 `ViewGeometry` origin].
-@_spi(Host) public struct LayoutPoint: Equatable, Sendable {
+/// A point in a coordinate space, in points (`SwiftUI.CGPoint` equivalent [O, FASE7 §1 `ViewGeometry` origin]).
+public struct LayoutPoint: Equatable, Hashable, Sendable {
     /// Horizontal position.
-    @_spi(Host) public var x: Double
+    public var x: Double
     /// Vertical position.
-    @_spi(Host) public var y: Double
+    public var y: Double
 
     /// Creates a point.
-    @_spi(Host) public init(x: Double, y: Double) {
+    public init(x: Double = 0, y: Double = 0) {
         self.x = x
         self.y = y
     }

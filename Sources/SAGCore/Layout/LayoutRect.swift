@@ -1,0 +1,34 @@
+/// A 2D rectangle defined by an origin and a size (`SwiftUI.CGRect` equivalent in pure Core).
+public struct LayoutRect: Equatable, Hashable, Sendable {
+    public var origin: LayoutPoint
+    public var size: LayoutSize
+
+    public init(origin: LayoutPoint = LayoutPoint(x: 0, y: 0), size: LayoutSize) {
+        self.origin = origin
+        self.size = size
+    }
+
+    public init(x: Double, y: Double, width: Double, height: Double) {
+        self.origin = LayoutPoint(x: x, y: y)
+        self.size = LayoutSize(width: width, height: height)
+    }
+
+    public static let zero = LayoutRect(origin: .zero, size: .zero)
+
+    public var minX: Double { origin.x }
+    public var minY: Double { origin.y }
+    public var maxX: Double { origin.x + size.width }
+    public var maxY: Double { origin.y + size.height }
+    public var midX: Double { origin.x + size.width / 2 }
+    public var midY: Double { origin.y + size.height / 2 }
+    public var width: Double { size.width }
+    public var height: Double { size.height }
+}
+
+extension LayoutPoint {
+    public static let zero = LayoutPoint(x: 0, y: 0)
+}
+
+extension LayoutSize {
+    public static let zero = LayoutSize(width: 0, height: 0)
+}
