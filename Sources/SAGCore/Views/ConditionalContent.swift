@@ -23,7 +23,20 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
         view: _GraphValue<_ConditionalContent<TrueContent, FalseContent>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        let graph = inputs.owner.graph
+        let conditional = graph.value(of: view.value)
+        switch conditional.storage {
+        case .trueContent(let trueView):
+            return TrueContent._makeView(
+                view: _GraphValue(value: graph.makeInput(trueView)),
+                inputs: inputs
+            )
+        case .falseContent(let falseView):
+            return FalseContent._makeView(
+                view: _GraphValue(value: graph.makeInput(falseView)),
+                inputs: inputs
+            )
+        }
     }
 
     nonisolated public static func _makeViewList(

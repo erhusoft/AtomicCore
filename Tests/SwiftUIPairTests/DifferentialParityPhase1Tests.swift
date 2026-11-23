@@ -25,6 +25,26 @@ struct DifferentialParityPhase1Tests {
     }
 
     @MainActor
+    @Test func executeConditionalBranchDifferential() async throws {
+        let scenario = ConditionalBranchDifferentialScenario()
+        let report = DifferentialHarness.run(scenario: scenario, iterations: 10, warmupIterations: 2)
+
+        print("""
+        ===============================================================
+        DIFFERENTIAL REPORT: \(report.scenarioName)
+        Classification: \(report.classification.rawValue)
+        Success: \(report.isSuccess)
+        Native Duration (avg): \(report.timings.nativeCalculation)
+        Custom Duration (avg): \(report.timings.customCalculation)
+        Summary:
+        \(report.diffSummary)
+        ===============================================================
+        """)
+
+        #expect(report.isSuccess, "Conditional branch evaluation must match exact branch cutting criteria")
+    }
+
+    @MainActor
     @Test func executeSpringInterruptionDifferential() async throws {
         let scenario = SpringInterruptionDifferentialScenario(tolerance: 2.0)
         let report = DifferentialHarness.run(scenario: scenario, iterations: 10, warmupIterations: 2)
