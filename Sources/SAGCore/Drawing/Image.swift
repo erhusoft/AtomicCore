@@ -60,7 +60,24 @@ public struct Image: View, Equatable, Sendable {
         view: _GraphValue<Image>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        var outputs = _ViewOutputs()
+        let graph = inputs.owner.graph
+
+        let engine = LayoutEngineBox { proposal in
+            let img = graph.value(of: view.value)
+            return img.sizeThatFits(proposal: proposal)
+        }
+        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+
+        let item = DisplayListItem(
+            frame: LayoutPoint(x: 0, y: 0),
+            size: engine.size(ProposedLayoutSize.unspecified),
+            version: DisplayVersion(value: 1),
+            identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
+            payload: 2
+        )
+        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        return outputs
     }
 
     nonisolated public static func _makeViewList(

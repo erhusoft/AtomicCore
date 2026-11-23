@@ -65,6 +65,6 @@ struct TextAndFontTests {
         }
         host.instantiateIfNeeded()
         #expect(capturedOutputs != nil)
-        #expect(capturedOutputs?.all.isEmpty == true)
+        #expect(capturedOutputs?[DisplayListOutputKey.self] != nil)
     }
 }

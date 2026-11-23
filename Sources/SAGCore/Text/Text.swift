@@ -53,7 +53,26 @@ public struct Text: View, Equatable, Sendable {
         view: _GraphValue<Text>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        var outputs = _ViewOutputs()
+        let graph = inputs.owner.graph
+
+        // Provide layout computer
+        let engine = LayoutEngineBox { proposal in
+            let text = graph.value(of: view.value)
+            return text.sizeThatFits(proposal: proposal)
+        }
+        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+
+        // Provide display list item
+        let item = DisplayListItem(
+            frame: LayoutPoint(x: 0, y: 0),
+            size: engine.size(ProposedLayoutSize.unspecified),
+            version: DisplayVersion(value: 1),
+            identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
+            payload: 1
+        )
+        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        return outputs
     }
 
     /// Measures this text using the provided measurer and proposed size.
