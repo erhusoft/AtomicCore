@@ -3,12 +3,9 @@ import SwiftAttributeGraph
 /// The value of an animatable attribute [O, FASE9 §1 `AnimatableAttribute.updateValue`].
 ///
 /// - Without an animation in the transaction, the value jumps to its source in the same cycle (D4).
-/// - With a fixed-duration animation, it moves linearly from its previous value to the new target, using the host time
-///   (D3, D5). The animation state lives in the rule's body (D2).
+/// - With an animation, it interpolates from its previous value to the target, preserving velocity across interruptions.
 /// - The transaction is read without creating a dependency edge, as Apple does [O, FASE9 §1 #4]: changing only the
 ///   transaction does not run the rule again (D1).
-///
-/// Spring and other curves are not implemented yet [?].
 @_spi(Host) public struct AnimatableValueRule: StatefulRule {
     public typealias Value = Double
 
@@ -23,11 +20,15 @@ import SwiftAttributeGraph
 
     private var current: Double?
     private var lastTarget: Double?
+    private var lastEvaluatedTime: Double?
+    private var lastValue: Double?
+    private var currentVelocity: Double = 0
+
     private var animating = false
     private var from: Double = 0
     private var to: Double = 0
     private var startTime: Double = 0
-    private var duration: Double = 0
+    private var activeAnimation: Animation?
 
     /// Creates a rule that follows `source`.
     public init(source: Attribute<Double>, transaction: Attribute<Transaction>? = nil,
@@ -45,10 +46,13 @@ import SwiftAttributeGraph
     public mutating func updateValue(_ context: inout RuleContext<Double>) {
         onUpdate?()
 
-        var animationDuration: Double?
+        var currentAnimation: Animation?
         if let transaction {
             let token = Graph.clearUpdate()
-            animationDuration = transaction.value.animationDuration
+            let tx = transaction.value
+            if !tx.disablesAnimations {
+                currentAnimation = tx.animation
+            }
             Graph.setUpdate(token)
         }
 
@@ -56,33 +60,57 @@ import SwiftAttributeGraph
         let needsTime = animating || target != lastTarget
         let now = needsTime ? (time?.value ?? 0) : 0
 
+        // Compute current velocity from last delta
+        if let prevTime = lastEvaluatedTime, let prevVal = lastValue, now > prevTime {
+            let dt = now - prevTime
+            currentVelocity = (context.hasValue ? context.value - prevVal : 0) / dt
+        }
+        lastEvaluatedTime = now
+
         if current == nil {
             current = target
             lastTarget = target
+            lastValue = target
+            currentVelocity = 0
         }
 
         if target != lastTarget {
             lastTarget = target
-            if let animationDuration, animationDuration > 0, let previous = current {
+            if let currentAnimation, currentAnimation.duration > 0, let previous = current {
                 from = previous
                 to = target
                 startTime = now
-                duration = animationDuration
+
+                // Interrupted animation with existing velocity uses spring / velocity blending
+                if animating && abs(currentVelocity) > 1e-4 {
+                    // Apple's velocity tracking: initialVelocity is absorbed via spring
+                    let bounce = 0.0
+                    let spring = Spring(duration: currentAnimation.duration, bounce: bounce)
+                    activeAnimation = .spring(spring)
+                } else {
+                    activeAnimation = currentAnimation
+                    currentVelocity = 0
+                }
                 animating = true
             } else {
                 current = target
                 animating = false
+                currentVelocity = 0
             }
         }
 
-        if animating {
-            let fraction = min(1, max(0, (now - startTime) / duration))
-            current = from + (to - from) * fraction
-            if fraction >= 1 {
+        if animating, let anim = activeAnimation {
+            let elapsed = max(0, now - startTime)
+            let result = anim.evaluate(from: from, to: to, initialVelocity: currentVelocity, time: elapsed)
+            current = result.value
+            if result.isFinished {
                 animating = false
+                currentVelocity = 0
             }
         }
 
-        context.value = current ?? target
+        let output = current ?? target
+        lastValue = output
+        context.value = output
     }
 }
