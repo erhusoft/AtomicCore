@@ -15,6 +15,23 @@ public struct _FrameLayout: ViewModifier, Equatable, Sendable {
     public func body(content: Content) -> some View {
         content
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_FrameLayout>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var contentOutputs = body(_Graph(), inputs)
+        let graph = inputs.owner.graph
+        let childComputer = contentOutputs[LayoutOutputKey.self]
+        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let w = graph.value(of: modifier[\.width].value)
+        let h = graph.value(of: modifier[\.height].value)
+        let engine = FrameLayout.engine(child: childEngine, width: w, height: h)
+        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        contentOutputs[LayoutOutputKey.self] = computer
+        return contentOutputs
+    }
 }
 
 /// A modifier that positions this view within an invisible frame with constraints (`SwiftUI._FlexFrameLayout` [O, FASE7 §1]).
@@ -48,6 +65,25 @@ public struct _FlexFrameLayout: ViewModifier, Equatable, Sendable {
     public func body(content: Content) -> some View {
         content
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_FlexFrameLayout>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var contentOutputs = body(_Graph(), inputs)
+        let graph = inputs.owner.graph
+        let childComputer = contentOutputs[LayoutOutputKey.self]
+        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let minW = graph.value(of: modifier[\.minWidth].value)
+        let maxW = graph.value(of: modifier[\.maxWidth].value)
+        let minH = graph.value(of: modifier[\.minHeight].value)
+        let maxH = graph.value(of: modifier[\.maxHeight].value)
+        let engine = FrameLayout.constrained(child: childEngine, minWidth: minW, maxWidth: maxW, minHeight: minH, maxHeight: maxH)
+        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        contentOutputs[LayoutOutputKey.self] = computer
+        return contentOutputs
+    }
 }
 
 /// A modifier that pads this view using the specified edge insets (`SwiftUI._PaddingLayout` [O, FASE7 §1]).
@@ -62,6 +98,28 @@ public struct _PaddingLayout: ViewModifier, Equatable, Sendable {
 
     public func body(content: Content) -> some View {
         content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_PaddingLayout>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var contentOutputs = body(_Graph(), inputs)
+        let graph = inputs.owner.graph
+        let childComputer = contentOutputs[LayoutOutputKey.self]
+        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let insets = graph.value(of: modifier[\.insets].value) ?? EdgeInsets()
+        let layoutInsets = LayoutInsets(
+            top: insets.top,
+            leading: insets.leading,
+            bottom: insets.bottom,
+            trailing: insets.trailing
+        )
+        let engine = PaddingLayout.engine(child: childEngine, insets: layoutInsets)
+        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        contentOutputs[LayoutOutputKey.self] = computer
+        return contentOutputs
     }
 }
 
