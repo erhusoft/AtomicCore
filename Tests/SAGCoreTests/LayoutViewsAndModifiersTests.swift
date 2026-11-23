@@ -37,7 +37,7 @@ struct LayoutViewsAndModifiersTests {
         }
         host.instantiateIfNeeded()
         #expect(capturedOutputs != nil)
-        #expect(capturedOutputs?.all.isEmpty == true)
+        #expect(capturedOutputs?[LayoutOutputKey.self] != nil)
     }
 
     @Test
