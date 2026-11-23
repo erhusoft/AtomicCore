@@ -28,6 +28,9 @@ import SwiftAttributeGraph
     /// Elements detached via `.deferred` removal (`AGSubgraphRemoveChild`), in removal order [O, FASE4 §7.1, DISENO-C4 §2, §4].
     public private(set) var removedItems: [DynamicItem<ID>] = []
 
+    /// O(1) index of each deferred-removed key in ``removedItems`` (`[ID: Int]`), matching Apple's `indexMap` design.
+    private var removedIndexByID: [ID: Int] = [:]
+
     /// Trace hook invoked whenever `forEach(in:flags:)` (`AGSubgraphApply`) runs on a child subgraph before removal,
     /// reinsertion, or invalidation [O, FASE4 §3-4, DISENO-C4 §2].
     package var onApply: ((Subgraph, AttributeFlags) -> Void)?
@@ -106,6 +109,7 @@ import SwiftAttributeGraph
                 }
                 var removed = oldItem
                 removed.phase = .removed
+                removedIndexByID[removed.id] = removedItems.count
                 removedItems.append(removed)
             }
         }
@@ -128,9 +132,9 @@ import SwiftAttributeGraph
     }
 
     /// Finalizes the removal of an item in ``removedItems`` by running `AGSubgraphApply(0x6)` and invalidating its
-    /// subgraph [O, FASE4 §3-4, DISENO-C4 §2, §4].
+    /// subgraph in O(1) [O, FASE4 §3-4, DISENO-C4 §2, §4].
     public func finishRemoval(_ id: ID) {
-        guard let idx = removedItems.firstIndex(where: { $0.id == id }) else { return }
+        guard let idx = removeDeferredItemIndex(for: id) else { return }
         let removed = removedItems.remove(at: idx)
         applyAndInvalidate(removed.subgraph)
     }
@@ -146,6 +150,7 @@ import SwiftAttributeGraph
         items.removeAll()
         itemIndexByID.removeAll()
         removedItems.removeAll()
+        removedIndexByID.removeAll()
 
         for item in currentItems {
             applyAndInvalidate(item.subgraph)
@@ -155,8 +160,19 @@ import SwiftAttributeGraph
         }
     }
 
+    private func removeDeferredItemIndex(for id: ID) -> Int? {
+        guard let idx = removedIndexByID.removeValue(forKey: id) else {
+            return nil
+        }
+        // Update indices of all subsequent items
+        for i in (idx + 1)..<removedItems.count {
+            removedIndexByID[removedItems[i].id] = i - 1
+        }
+        return idx
+    }
+
     private func takeAndReinsertRemovedItem(for id: ID) -> DynamicItem<ID>? {
-        guard let removedIdx = removedItems.firstIndex(where: { $0.id == id }) else {
+        guard let removedIdx = removeDeferredItemIndex(for: id) else {
             return nil
         }
         var item = removedItems.remove(at: removedIdx)
@@ -175,6 +191,7 @@ import SwiftAttributeGraph
         items.removeAll()
         itemIndexByID.removeAll()
         removedItems.removeAll()
+        removedIndexByID.removeAll()
 
         for item in pendingRemoved where item.subgraph.isValid {
             item.subgraph.invalidate()
