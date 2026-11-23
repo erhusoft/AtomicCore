@@ -1,6 +1,6 @@
 import Testing
-@testable import SAGCore
 import SwiftAttributeGraph
+@_spi(Host) @testable import SAGCore
 
 @Suite struct ViewCompositionTests {
     struct SampleLeafView: View, Equatable {
@@ -11,6 +11,20 @@ import SwiftAttributeGraph
     struct OtherLeafView: View, Equatable {
         let value: Int
         var body: Never { fatalError() }
+    }
+
+    struct CompositeView: View, Equatable {
+        let text: String
+        var body: SampleLeafView {
+            SampleLeafView(title: text)
+        }
+    }
+
+    struct TestModifier: ViewModifier, Equatable {
+        let tag: Int
+        func body(content: Content) -> some View {
+            content
+        }
     }
 
     @Test func tupleViewStorageAndTypes() {
@@ -45,7 +59,7 @@ import SwiftAttributeGraph
 
     @Test func viewBuilderEmptyAndSingleBlock() {
         let empty = ViewBuilder.buildBlock()
-        #expect(empty is EmptyView)
+        #expect(type(of: empty) == EmptyView.self)
 
         let single = ViewBuilder.buildBlock(SampleLeafView(title: "Single"))
         #expect(single.title == "Single")
@@ -76,5 +90,56 @@ import SwiftAttributeGraph
         #expect(anyView.storage.childType == ObjectIdentifier(SampleLeafView.self))
         let extracted = anyView.storage.content as? SampleLeafView
         #expect(extracted?.title == "Erased")
+    }
+
+    @Test func modifiedContentViewAndModifier() {
+        let leaf = SampleLeafView(title: "Base")
+        let modifier = TestModifier(tag: 7)
+        let modified = leaf.modifier(modifier)
+
+        #expect(modified.content == leaf)
+        #expect(modified.modifier == modifier)
+
+        let empty = EmptyModifier()
+        let modifiedEmpty = leaf.modifier(empty)
+        #expect(modifiedEmpty.content == leaf)
+        #expect(type(of: modifiedEmpty.modifier) == EmptyModifier.self)
+    }
+
+    @Test func makeViewDefaultBodyRuleEvaluation() {
+        let graph = Graph()
+        let host = GraphHost(sharedGraph: graph)
+
+        var capturedOutputs: ViewOutputs?
+        host.onInstantiateOutputs = { h in
+            capturedOutputs = h.makeRootView(CompositeView(text: "Hello Graph")) { value, inputs in
+                CompositeView._makeView(view: value, inputs: inputs)
+            }
+        }
+        host.instantiateIfNeeded()
+
+        #expect(capturedOutputs != nil)
+        #expect(capturedOutputs?.all.isEmpty == true)
+    }
+
+    @Test func graphValueKeyPathProjection() {
+        let graph = Graph()
+        let host = GraphHost(sharedGraph: graph)
+
+        host.onInstantiateOutputs = { h in
+            GraphHost.inScope(of: h.data.rootSubgraph, in: h.data.graph) {
+                let input = h.data.graph.makeInput(
+                    ModifiedContent(content: SampleLeafView(title: "Inner"), modifier: TestModifier(tag: 42)),
+                    comparison: .comparison(.equatableUnlessPOD)
+                )
+                let gv = GraphValue(value: input)
+                let contentGv = gv[\.content]
+                let modifierGv = gv[\.modifier]
+
+                #expect(h.data.graph.value(of: contentGv.value).title == "Inner")
+                #expect(h.data.graph.value(of: modifierGv.value).tag == 42)
+            }
+        }
+        host.instantiateIfNeeded()
     }
 }

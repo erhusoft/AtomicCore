@@ -50,4 +50,18 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
     public var body: Never {
         fatalError("AnyView.body cannot be evaluated directly")
     }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<AnyView>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        _ViewOutputs()
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<AnyView>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
+    }
 }

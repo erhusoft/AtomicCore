@@ -11,4 +11,18 @@
     public var body: Never {
         fatalError("TupleView.body cannot be evaluated directly")
     }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<TupleView<T>>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        _ViewOutputs()
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<TupleView<T>>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
+    }
 }

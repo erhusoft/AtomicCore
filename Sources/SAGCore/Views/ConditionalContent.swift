@@ -18,4 +18,18 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
     public var body: Never {
         fatalError("_ConditionalContent.body cannot be evaluated directly")
     }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<_ConditionalContent<TrueContent, FalseContent>>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        _ViewOutputs()
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<_ConditionalContent<TrueContent, FalseContent>>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
+    }
 }

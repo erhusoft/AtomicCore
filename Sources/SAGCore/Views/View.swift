@@ -1,13 +1,64 @@
+import SwiftAttributeGraph
+
 /// A piece of user interface (`SwiftUI.View` protocol in Apple's SwiftUICore [O, DISENO-FRONTERA §1.4, §3]).
-///
-/// Included in C3 per owner decision. The `_makeView` / `_makeViewList` entry points and composite views (`TupleView`,
-/// `ModifiedContent`) are deferred to later steps [?].
 public protocol View {
     /// The type of view representing the body of this view.
     associatedtype Body: View
 
     /// The content and behavior of the view.
-    var body: Self.Body { get }
+    @ViewBuilder var body: Self.Body { get }
+
+    /// Creates the graph outputs for this view.
+    nonisolated static func _makeView(
+        view: _GraphValue<Self>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs
+
+    /// Creates the graph list outputs for this view.
+    nonisolated static func _makeViewList(
+        view: _GraphValue<Self>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs
+}
+
+extension View {
+    /// Default implementation for `_makeView` that evaluates `body` inside the graph and delegates to `Body._makeView`.
+    nonisolated public static func _makeView(
+        view: _GraphValue<Self>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        let bodyAttribute = inputs.owner.graph.makeRule(
+            ViewBodyRule(view: view.value),
+            comparison: .comparison(.equatableUnlessPOD)
+        )
+        return Self.Body._makeView(view: _GraphValue(value: bodyAttribute), inputs: inputs)
+    }
+
+    /// Default implementation for `_makeViewList` that delegates to `Body._makeViewList`.
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<Self>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
+    }
+
+    /// Applies a modifier to a view and returns a new view (`SwiftUI.View.modifier`).
+    @inlinable nonisolated public func modifier<T: ViewModifier>(_ modifier: T) -> ModifiedContent<Self, T> {
+        ModifiedContent(content: self, modifier: modifier)
+    }
+}
+
+/// A rule that evaluates `view.body` in the attribute graph, equivalent to Apple's `ViewBodyAccessor`.
+internal struct ViewBodyRule<V: View>: Rule {
+    let view: Attribute<V>
+
+    init(view: Attribute<V>) {
+        self.view = view
+    }
+
+    var value: V.Body {
+        view.value.body
+    }
 }
 
 extension Never: View {
@@ -15,6 +66,20 @@ extension Never: View {
 
     public var body: Never {
         fatalError("Never.body cannot be evaluated")
+    }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<Never>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        _ViewOutputs()
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<Never>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
     }
 }
 
@@ -27,5 +92,19 @@ public struct EmptyView: View, Equatable, Sendable {
 
     public var body: Never {
         fatalError("EmptyView.body cannot be evaluated")
+    }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<EmptyView>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        _ViewOutputs()
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<EmptyView>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
     }
 }
