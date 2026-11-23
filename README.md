@@ -1,6 +1,6 @@
 # SwiftUICore (nuestro equivalente)
 
-Capa intermedia del proyecto, hecha desde cero. No reutiliza el proyecto SwiftGraph anterior.
+Capa intermedia del proyecto, hecha desde cero.
 
 Dependencias, de abajo hacia arriba:
 
