@@ -123,4 +123,24 @@ struct DifferentialParityPhase1Tests {
 
         #expect(report.isSuccess, "Gesture composition arbitration must meet functional parity")
     }
+
+    @MainActor
+    @Test func executeTextStylingDifferential() async throws {
+        let scenario = TextStylingDifferentialScenario()
+        let report = DifferentialHarness.run(scenario: scenario, iterations: 10, warmupIterations: 2)
+
+        print("""
+        ===============================================================
+        DIFFERENTIAL REPORT: \(report.scenarioName)
+        Classification: \(report.classification.rawValue)
+        Success: \(report.isSuccess)
+        Native Duration (avg): \(report.timings.nativeCalculation)
+        Custom Duration (avg): \(report.timings.customCalculation)
+        Summary:
+        \(report.diffSummary)
+        ===============================================================
+        """)
+
+        #expect(report.isSuccess, "Text concatenation and styling semantics must match differential criteria")
+    }
 }
