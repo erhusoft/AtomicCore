@@ -273,8 +273,8 @@ extension View {
     }
 
     /// Sets the transparency of this view (`SwiftUI.View.opacity(_:)`).
-    @inlinable nonisolated public func opacity(_ opacity: Double) -> ModifiedContent<Self, _OpacityModifier> {
-        modifier(_OpacityModifier(opacity: opacity))
+    @inlinable nonisolated public func opacity(_ opacity: Double) -> ModifiedContent<Self, _OpacityEffect> {
+        modifier(_OpacityEffect(opacity: opacity))
     }
 
     /// Hides this view conditionally (`SwiftUI.View.hidden(_:)`).
@@ -294,17 +294,7 @@ extension View {
 }
 
 /// A modifier that applies an opacity transformation (`SwiftUI._OpacityModifier`).
-public struct _OpacityModifier: ViewModifier, Equatable, Sendable {
-    public var opacity: Double
-
-    public init(opacity: Double) {
-        self.opacity = opacity
-    }
-
-    public func body(content: Content) -> some View {
-        content
-    }
-}
+public typealias _OpacityModifier = _OpacityEffect
 
 /// A modifier that hides a view (`SwiftUI._HiddenModifier`).
 public struct _HiddenModifier: ViewModifier, Equatable, Sendable {

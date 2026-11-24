@@ -1,7 +1,7 @@
 import SwiftAttributeGraph
 
 /// A 2D shape that can be used to draw paths and views (`SwiftUI.Shape` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
-public protocol Shape: View {
+public protocol Shape: Animatable, View {
     /// Describes this shape as a path within a rectangular frame of reference.
     func path(in rect: LayoutRect) -> Path
 
