@@ -85,6 +85,10 @@ public struct Path: Equatable, Sendable {
         let ellipse = Path(ellipseIn: rect)
         elements.append(contentsOf: ellipse.elements)
     }
+
+    public mutating func addPath(_ other: Path) {
+        elements.append(contentsOf: other.elements)
+    }
 }
 
 extension Path {
