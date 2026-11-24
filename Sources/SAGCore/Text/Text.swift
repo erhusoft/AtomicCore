@@ -164,4 +164,30 @@ extension Text {
             lines[position]
         }
     }
+
+    /// A style for text lines such as underline or strikethrough (`SwiftUI.Text.LineStyle`).
+    public struct LineStyle: Hashable, Sendable {
+        public struct Pattern: Hashable, Sendable {
+            public static let solid = Pattern(rawValue: 1)
+            public static let dot = Pattern(rawValue: 2)
+            public static let dash = Pattern(rawValue: 3)
+            public static let dashDot = Pattern(rawValue: 4)
+            public static let dashDotDot = Pattern(rawValue: 5)
+
+            public let rawValue: Int
+            public init(rawValue: Int) {
+                self.rawValue = rawValue
+            }
+        }
+
+        public var pattern: Pattern
+        public var color: Color?
+
+        public init(pattern: Pattern = .solid, color: Color? = nil) {
+            self.pattern = pattern
+            self.color = color
+        }
+
+        public static let single = LineStyle(pattern: .solid)
+    }
 }
