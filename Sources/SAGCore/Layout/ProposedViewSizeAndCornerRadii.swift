@@ -1,0 +1,94 @@
+import Foundation
+import CoreGraphics
+
+/// A proposed size for a view hierarchy (`SwiftUI.ProposedViewSize`).
+public struct ProposedViewSize: Equatable, Hashable, Sendable {
+    public var width: Double?
+    public var height: Double?
+
+    public init(width: Double?, height: Double?) {
+        self.width = width
+        self.height = height
+    }
+
+    public init(size: CGSize) {
+        self.width = size.width
+        self.height = size.height
+    }
+
+    public init(_ size: LayoutSize) {
+        self.width = size.width
+        self.height = size.height
+    }
+
+    public static let zero = ProposedViewSize(width: 0, height: 0)
+    public static let infinity = ProposedViewSize(width: .infinity, height: .infinity)
+    public static let unspecified = ProposedViewSize(width: nil, height: nil)
+}
+
+/// The corner radii for the four corners of a rectangle (`SwiftUI.RectangleCornerRadii`).
+public struct RectangleCornerRadii: Equatable, Hashable, Sendable {
+    public var topLeading: Double
+    public var bottomLeading: Double
+    public var bottomTrailing: Double
+    public var topTrailing: Double
+
+    public init(
+        topLeading: Double = 0,
+        bottomLeading: Double = 0,
+        bottomTrailing: Double = 0,
+        topTrailing: Double = 0
+    ) {
+        self.topLeading = topLeading
+        self.bottomLeading = bottomLeading
+        self.bottomTrailing = bottomTrailing
+        self.topTrailing = topTrailing
+    }
+}
+
+/// The corner insets for the four corners of a rectangle (`SwiftUI.RectangleCornerInsets`).
+public struct RectangleCornerInsets: Equatable, Hashable, Sendable {
+    public var topLeading: Double
+    public var bottomLeading: Double
+    public var bottomTrailing: Double
+    public var topTrailing: Double
+
+    public init(
+        topLeading: Double = 0,
+        bottomLeading: Double = 0,
+        bottomTrailing: Double = 0,
+        topTrailing: Double = 0
+    ) {
+        self.topLeading = topLeading
+        self.bottomLeading = bottomLeading
+        self.bottomTrailing = bottomTrailing
+        self.topTrailing = topTrailing
+    }
+}
+
+/// A transition that pushes a view from a specific edge (`SwiftUI.PushTransition`).
+public struct PushTransition: Equatable, Sendable {
+    public var edge: Edge
+
+    public init(edge: Edge) {
+        self.edge = edge
+    }
+}
+
+/// A placeholder view used when configuring container content (`SwiftUI.PlaceholderContentView`).
+public struct PlaceholderContentView<V: View>: View {
+    public typealias Body = Never
+
+    public init() {}
+
+    public var body: Never {
+        fatalError("PlaceholderContentView.body cannot be evaluated directly")
+    }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<Self>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        _ViewOutputs()
+    }
+}
