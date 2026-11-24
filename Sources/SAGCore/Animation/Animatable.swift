@@ -66,6 +66,7 @@ extension Float: VectorArithmetic, Animatable {
     }
 }
 
+#if canImport(Darwin)
 extension CGFloat: VectorArithmetic, Animatable {
     public var animatableData: CGFloat {
         get { self }
@@ -80,6 +81,7 @@ extension CGFloat: VectorArithmetic, Animatable {
         Double(self * self)
     }
 }
+#endif
 
 /// An empty animatable data type (`SwiftUI.EmptyAnimatableData`).
 public struct EmptyAnimatableData: VectorArithmetic, Equatable, Sendable {
