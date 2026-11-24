@@ -108,3 +108,47 @@ public struct EmptyView: View, Equatable, Sendable {
         _ViewListOutputs()
     }
 }
+
+extension Optional: View where Wrapped: View {
+    public typealias Body = Never
+
+    public var body: Never {
+        fatalError("Optional.body cannot be evaluated directly")
+    }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<Optional<Wrapped>>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        if let val = view.value.value {
+            let wrappedAttr = inputs.owner.graph.makeRule(
+                OptionalUnwrapRule(view: view.value),
+                comparison: .comparison(.equatableUnlessPOD)
+            )
+            return Wrapped._makeView(view: _GraphValue(value: wrappedAttr), inputs: inputs)
+        }
+        return _ViewOutputs()
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<Optional<Wrapped>>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
+    }
+}
+
+internal struct OptionalUnwrapRule<V: View>: Rule {
+    let view: Attribute<V?>
+
+    init(view: Attribute<V?>) {
+        self.view = view
+    }
+
+    var value: V {
+        guard let unwrapped = view.value else {
+            fatalError("OptionalUnwrapRule evaluated with nil value")
+        }
+        return unwrapped
+    }
+}
