@@ -1,4 +1,6 @@
 import SwiftAttributeGraph
+import Foundation
+import CoreFoundation
 
 /// A color gradient represented as an array of color stops (`SwiftUI.Gradient`).
 public struct Gradient: Equatable, Hashable, Sendable {
@@ -82,9 +84,16 @@ public struct LinearGradient: View, ShapeStyle, Equatable, Sendable {
 }
 
 /// A normalized 2D point in the unit square (`SwiftUI.UnitPoint`).
-public struct UnitPoint: Equatable, Hashable, Sendable {
+public struct UnitPoint: Equatable, Hashable, Sendable, Animatable {
     public var x: Double
     public var y: Double
+
+    public typealias AnimatableData = AnimatablePair<CGFloat, CGFloat>
+
+    public var animatableData: AnimatableData {
+        get { AnimatablePair(first: CGFloat(x), second: CGFloat(y)) }
+        set { x = Double(newValue.first); y = Double(newValue.second) }
+    }
 
     public init(x: Double, y: Double) {
         self.x = x

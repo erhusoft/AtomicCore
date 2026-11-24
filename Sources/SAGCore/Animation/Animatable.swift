@@ -38,6 +38,16 @@ extension Float: VectorArithmetic {
     }
 }
 
+extension CGFloat: VectorArithmetic {
+    public mutating func scale(by rhs: Double) {
+        self *= CGFloat(rhs)
+    }
+
+    public var magnitudeSquared: Double {
+        Double(self * self)
+    }
+}
+
 /// An empty animatable data type (`SwiftUI.EmptyAnimatableData`).
 public struct EmptyAnimatableData: VectorArithmetic, Equatable, Sendable {
     public static var zero: EmptyAnimatableData { EmptyAnimatableData() }
