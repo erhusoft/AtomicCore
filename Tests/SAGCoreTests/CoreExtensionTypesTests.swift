@@ -45,7 +45,7 @@ struct CoreExtensionTypesTests {
 
     @Test("Test Attribute Scopes, Attributes, and Proxies")
     func testAttributesAndProxies() {
-        #expect(AttributeScopes.swiftUI == AttributeScopes.SwiftUIAttributes.self)
+        #expect(AttributeScopes.swiftUI == AttributeScopes.SwiftUIAttributes())
 
         let proxy = AttributeContainerProxy(count: 3)
         #expect(proxy.count == 3)

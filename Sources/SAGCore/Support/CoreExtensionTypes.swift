@@ -71,7 +71,7 @@ public enum Corner: Sendable, Hashable {
 // MARK: - Attributed String Keys & Scopes
 
 extension AttributeScopes {
-    public struct SwiftUIAttributes: Sendable {
+    public struct SwiftUIAttributes: Sendable, Equatable {
         public enum BackgroundColorAttribute: Sendable, Hashable {
             case color(Color)
         }
@@ -83,8 +83,8 @@ extension AttributeScopes {
         public init() {}
     }
 
-    public static var swiftUI: SwiftUIAttributes.Type {
-        SwiftUIAttributes.self
+    public static var swiftUI: SwiftUIAttributes {
+        SwiftUIAttributes()
     }
 }
 

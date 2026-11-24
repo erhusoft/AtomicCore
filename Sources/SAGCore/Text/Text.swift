@@ -51,6 +51,21 @@ public struct Text: View, Equatable, Sendable {
         Text(lhs, rhs)
     }
 
+    public var rawString: String {
+        switch storage {
+        case .verbatim(let str): return str
+        case .combined(let t1, let t2): return t1.rawString + t2.rawString
+        }
+    }
+
+    public var isBold: Bool {
+        modifiers.contains(where: { $0.bold })
+    }
+
+    public var isItalic: Bool {
+        modifiers.contains(where: { $0.italic })
+    }
+
     public var body: Never {
         fatalError("Text.body cannot be evaluated directly")
     }
@@ -69,13 +84,25 @@ public struct Text: View, Equatable, Sendable {
         }
         outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
 
-        // Provide display list item
+        // Provide display list item with typed content
+        let textVal = graph.value(of: view.value)
         let item = DisplayListItem(
             frame: LayoutPoint(x: 0, y: 0),
             size: engine.size(ProposedLayoutSize.unspecified),
             version: DisplayVersion(value: 1),
             identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
-            payload: 1
+            payload: 1,
+            content: .text(
+                string: textVal.rawString,
+                fontName: "Segoe UI Variable",
+                fontSize: 16.0,
+                isBold: textVal.isBold,
+                isItalic: textVal.isItalic,
+                colorRed: 1.0,
+                colorGreen: 1.0,
+                colorBlue: 1.0,
+                colorAlpha: 1.0
+            )
         )
         outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
         return outputs

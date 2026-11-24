@@ -280,4 +280,159 @@ struct DisplayListTests {
         graph.setValue(2, for: styles)
         #expect(graph.value(of: rule) == true)
     }
+
+    @Test
+    func step8StructuredContentInDisplayListItem() {
+        let textContent: DisplayListContent = .text(
+            string: "Structured SwiftUI",
+            fontName: "Segoe UI Variable",
+            fontSize: 18.0,
+            isBold: true,
+            isItalic: false,
+            colorRed: 0.1,
+            colorGreen: 0.2,
+            colorBlue: 0.3,
+            colorAlpha: 1.0
+        )
+        let rectContent: DisplayListContent = .roundedRect(
+            cornerRadius: 12.0,
+            colorRed: 1.0,
+            colorGreen: 0.5,
+            colorBlue: 0.0,
+            colorAlpha: 0.9
+        )
+        let imgContent: DisplayListContent = .image(name: "app_logo", bundle: "com.apple", isSystem: false)
+        let ellipseContent: DisplayListContent = .ellipse(colorRed: 0.0, colorGreen: 1.0, colorBlue: 0.0, colorAlpha: 1.0)
+        let capsuleContent: DisplayListContent = .capsule(colorRed: 0.0, colorGreen: 0.0, colorBlue: 1.0, colorAlpha: 1.0)
+
+        let i1 = DisplayListItem(
+            frame: LayoutPoint(x: 10, y: 10),
+            size: LayoutSize(width: 200, height: 40),
+            version: DisplayVersion(value: 1),
+            identity: 101,
+            payload: 1,
+            content: textContent
+        )
+        let i2 = DisplayListItem(
+            frame: LayoutPoint(x: 10, y: 60),
+            size: LayoutSize(width: 100, height: 100),
+            version: DisplayVersion(value: 1),
+            identity: 102,
+            payload: 2,
+            content: rectContent
+        )
+        let i3 = DisplayListItem(
+            frame: LayoutPoint(x: 10, y: 170),
+            size: LayoutSize(width: 50, height: 50),
+            version: DisplayVersion(value: 1),
+            identity: 103,
+            payload: 3,
+            content: imgContent
+        )
+
+        let list = DisplayList(items: [i1, i2, i3])
+        #expect(list.items.count == 3)
+        #expect(list.items[0].content == textContent)
+        #expect(list.items[1].content == rectContent)
+        #expect(list.items[2].content == imgContent)
+        #expect(ellipseContent != capsuleContent)
+
+        // Verificamos que la copia por traslación preserve el contenido estructurado
+        let translated = list.translated(by: LayoutPoint(x: 5, y: 5), version: DisplayVersion(value: 2))
+        #expect(translated.items[0].content == textContent)
+        #expect(translated.items[0].frame.x == 15)
+        #expect(translated.items[0].frame.y == 15)
+    }
+
+    @Test
+    func step9ViewOutputProducesTypedDisplayListContent() {
+        let graph = Graph()
+        let host = GraphHost(sharedGraph: graph)
+
+        var capturedOutputs: ViewOutputs?
+        host.onInstantiateOutputs = { h in
+            let text = Text("Hello DisplayList")
+            capturedOutputs = h.makeRootView(text) { val, inputs in
+                Text._makeView(view: val, inputs: inputs)
+            }
+        }
+        host.instantiateIfNeeded()
+        
+        guard let outputs = capturedOutputs,
+              let displayListAttr = outputs[DisplayListOutputKey.self] else {
+            Issue.record("DisplayListOutputKey not produced by Text")
+            return
+        }
+        let list = graph.value(of: displayListAttr)
+        #expect(!list.items.isEmpty)
+        let first = list.items[0]
+        #expect(first.content != nil)
+        if case .text(let str, let fontName, let sz, _, _, _, _, _, _) = first.content {
+            #expect(str == "Hello DisplayList")
+            #expect(fontName == "Segoe UI Variable")
+            #expect(sz == 16.0)
+        } else {
+            Issue.record("Expected .text DisplayListContent")
+        }
+
+        // Test _ShapeView<Rectangle, ForegroundStyle> produces .fillRect
+        let shapeView = _ShapeView(shape: Rectangle(), style: ForegroundStyle())
+        let rectHost = GraphHost(sharedGraph: graph)
+        var rectOutputs: ViewOutputs?
+        rectHost.onInstantiateOutputs = { h in
+            rectOutputs = h.makeRootView(shapeView) { val, inputs in
+                _ShapeView<Rectangle, ForegroundStyle>._makeView(view: val, inputs: inputs)
+            }
+        }
+        rectHost.instantiateIfNeeded()
+
+        guard let rOutputs = rectOutputs,
+              let rectListAttr = rOutputs[DisplayListOutputKey.self] else {
+            Issue.record("DisplayListOutputKey not produced by _ShapeView<Rectangle, ForegroundStyle>")
+            return
+        }
+        let rectList = graph.value(of: rectListAttr)
+        #expect(!rectList.items.isEmpty)
+        #expect(rectList.items[0].content == DisplayListContent.fillRect(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0))
+
+        // Test _ShapeView<Circle, ForegroundStyle> produces .ellipse
+        let circleView = _ShapeView(shape: Circle(), style: ForegroundStyle())
+        let circleHost = GraphHost(sharedGraph: graph)
+        var circleOutputs: ViewOutputs?
+        circleHost.onInstantiateOutputs = { h in
+            circleOutputs = h.makeRootView(circleView) { val, inputs in
+                _ShapeView<Circle, ForegroundStyle>._makeView(view: val, inputs: inputs)
+            }
+        }
+        circleHost.instantiateIfNeeded()
+
+        guard let cOutputs = circleOutputs,
+              let circleListAttr = cOutputs[DisplayListOutputKey.self] else {
+            Issue.record("DisplayListOutputKey not produced by _ShapeView<Circle, ForegroundStyle>")
+            return
+        }
+        let circleList = graph.value(of: circleListAttr)
+        #expect(!circleList.items.isEmpty)
+        #expect(circleList.items[0].content == DisplayListContent.ellipse(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0))
+
+        // Test _ShapeView<RoundedRectangle, ForegroundStyle> produces .roundedRect
+        let roundedView = _ShapeView(shape: RoundedRectangle(cornerRadius: 8.0), style: ForegroundStyle())
+        let roundedHost = GraphHost(sharedGraph: graph)
+        var roundedOutputs: ViewOutputs?
+        roundedHost.onInstantiateOutputs = { h in
+            roundedOutputs = h.makeRootView(roundedView) { val, inputs in
+                _ShapeView<RoundedRectangle, ForegroundStyle>._makeView(view: val, inputs: inputs)
+            }
+        }
+        roundedHost.instantiateIfNeeded()
+
+        guard let rndOutputs = roundedOutputs,
+              let roundedListAttr = rndOutputs[DisplayListOutputKey.self] else {
+            Issue.record("DisplayListOutputKey not produced by _ShapeView<RoundedRectangle, ForegroundStyle>")
+            return
+        }
+        let roundedList = graph.value(of: roundedListAttr)
+        #expect(!roundedList.items.isEmpty)
+        #expect(roundedList.items[0].content == DisplayListContent.roundedRect(cornerRadius: 8.0, colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0))
+    }
 }

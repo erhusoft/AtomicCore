@@ -89,10 +89,7 @@ public struct Path: Equatable, Sendable {
     public mutating func addPath(_ other: Path) {
         elements.append(contentsOf: other.elements)
     }
-}
 
-extension Path {
-    /// A Boolean value indicating whether the path contains no elements.
     public var isEmpty: Bool {
         elements.isEmpty
     }
@@ -126,5 +123,61 @@ extension Path {
         }
         guard minX.isFinite, minY.isFinite, maxX.isFinite, maxY.isFinite else { return .zero }
         return LayoutRect(x: minX, y: minY, width: max(0, maxX - minX), height: max(0, maxY - minY))
+    }
+}
+
+extension Path: View {
+    public typealias Body = Never
+
+    public var body: Never {
+        fatalError("Path.body cannot be evaluated directly")
+    }
+
+    public var displayListContent: DisplayListContent {
+        .path(
+            description: "Path(\(elements.count) elements)",
+            colorRed: 1.0,
+            colorGreen: 1.0,
+            colorBlue: 1.0,
+            colorAlpha: 1.0,
+            isStroke: false,
+            lineWidth: 1.0
+        )
+    }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<Path>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        var outputs = _ViewOutputs()
+        let graph = inputs.owner.graph
+
+        let path = graph.value(of: view.value)
+        let bounds = path.boundingRect
+        let engine = LayoutEngineBox { proposal in
+            LayoutSize(
+                width: proposal.width ?? bounds.size.width,
+                height: proposal.height ?? bounds.size.height
+            )
+        }
+        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+
+        let item = DisplayListItem(
+            frame: LayoutPoint(x: bounds.origin.x, y: bounds.origin.y),
+            size: bounds.size,
+            version: DisplayVersion(value: 1),
+            identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
+            payload: 5,
+            content: path.displayListContent
+        )
+        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        return outputs
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<Path>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
     }
 }

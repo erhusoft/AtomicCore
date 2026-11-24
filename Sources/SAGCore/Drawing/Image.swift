@@ -69,12 +69,21 @@ public struct Image: View, Equatable, Sendable {
         }
         outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
 
+        let img = graph.value(of: view.value)
         let item = DisplayListItem(
             frame: LayoutPoint(x: 0, y: 0),
             size: engine.size(ProposedLayoutSize.unspecified),
             version: DisplayVersion(value: 1),
             identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
-            payload: 2
+            payload: 2,
+            content: {
+                switch img.storage {
+                case .named(let name, let bundle):
+                    return .image(name: name, bundle: bundle, isSystem: false)
+                case .system(let name):
+                    return .image(name: name, bundle: nil, isSystem: true)
+                }
+            }()
         )
         outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
         return outputs

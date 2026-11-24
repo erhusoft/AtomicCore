@@ -1,0 +1,34 @@
+import Foundation
+
+/// Structured visual representation for a display list item (`SwiftUICore.DisplayListContent`).
+public enum DisplayListContent: Equatable, Sendable {
+    /// Solid filled rectangle with RGBA color.
+    case fillRect(colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double)
+    
+    /// Stroked rectangle outline with RGBA color and stroke line width.
+    case strokeRect(colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, lineWidth: Double)
+    
+    /// Rounded rectangle with corner radius and RGBA fill.
+    case roundedRect(cornerRadius: Double, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double)
+    
+    /// Ellipse or circle within the bounding rectangle with RGBA fill.
+    case ellipse(colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double)
+    
+    /// Capsule (pill shape) with RGBA fill.
+    case capsule(colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double)
+    
+    /// Vector path geometry description with RGBA fill or stroke.
+    case path(description: String, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, isStroke: Bool, lineWidth: Double)
+    
+    /// Formatted text string with font name, size, weight, alignment and RGBA color.
+    case text(string: String, fontName: String, fontSize: Double, isBold: Bool, isItalic: Bool, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double)
+    
+    /// Image reference, destination mode and bundle identifier.
+    case image(name: String, bundle: String?, isSystem: Bool)
+    
+    /// Linear gradient across start and end points with color stop descriptions.
+    case linearGradient(startX: Double, startY: Double, endX: Double, endY: Double, stopCount: Int)
+    
+    /// Visual modifier layer applied to items (clip, opacity, or transform).
+    case layer(opacity: Double, clipCornerRadius: Double?)
+}

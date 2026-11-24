@@ -5,6 +5,10 @@ import CoreGraphics
 public struct ForegroundStyle: ShapeStyle, Sendable {
     public let style: AnyShapeStyle
 
+    public init() {
+        self.style = AnyShapeStyle(Color.black)
+    }
+
     public init<S: ShapeStyle>(_ style: S) {
         self.style = AnyShapeStyle(style)
     }

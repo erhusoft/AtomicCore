@@ -13,14 +13,24 @@
     @_spi(Host) public var identity: UInt32
     /// Stand-in for the item's drawing content.
     @_spi(Host) public var payload: Int
+    /// Optional structured graphics primitive for direct backend rasterization.
+    @_spi(Host) public var content: DisplayListContent?
 
     /// Creates an item.
-    @_spi(Host) public init(frame: LayoutPoint, size: LayoutSize, version: DisplayVersion, identity: UInt32, payload: Int) {
+    @_spi(Host) public init(
+        frame: LayoutPoint,
+        size: LayoutSize,
+        version: DisplayVersion,
+        identity: UInt32,
+        payload: Int,
+        content: DisplayListContent? = nil
+    ) {
         self.frame = frame
         self.size = size
         self.version = version
         self.identity = identity
         self.payload = payload
+        self.content = content
     }
 
     /// Equal when identity and version are equal.

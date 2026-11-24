@@ -38,6 +38,10 @@ public struct StrokeStyle: Equatable, Sendable {
 public struct Capsule: Shape, Equatable, Sendable {
     public init() {}
 
+    public var displayListContent: DisplayListContent {
+        .capsule(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
+    }
+
     public func path(in rect: LayoutRect) -> Path {
         let cornerRadius = min(rect.size.width, rect.size.height) / 2
         return RoundedRectangle(cornerRadius: cornerRadius).path(in: rect)
@@ -66,7 +70,25 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        var outputs = _ViewOutputs()
+        let graph = inputs.owner.graph
+
+        let shapeView = graph.value(of: view.value)
+        let engine = LayoutEngineBox { proposal in
+            return shapeView.shape.sizeThatFits(proposal)
+        }
+        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+
+        let item = DisplayListItem(
+            frame: LayoutPoint(x: 0, y: 0),
+            size: engine.size(ProposedLayoutSize.unspecified),
+            version: DisplayVersion(value: 1),
+            identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
+            payload: 4,
+            content: shapeView.shape.displayListContent
+        )
+        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        return outputs
     }
 }
 
@@ -92,7 +114,25 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Placeholder: Vi
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        var outputs = _ViewOutputs()
+        let graph = inputs.owner.graph
+
+        let shapeView = graph.value(of: view.value)
+        let engine = LayoutEngineBox { proposal in
+            return shapeView.shape.sizeThatFits(proposal)
+        }
+        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+
+        let item = DisplayListItem(
+            frame: LayoutPoint(x: 0, y: 0),
+            size: engine.size(ProposedLayoutSize.unspecified),
+            version: DisplayVersion(value: 1),
+            identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
+            payload: 4,
+            content: shapeView.shape.displayListContent
+        )
+        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        return outputs
     }
 }
 
@@ -118,7 +158,25 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        var outputs = _ViewOutputs()
+        let graph = inputs.owner.graph
+
+        let shapeView = graph.value(of: view.value)
+        let engine = LayoutEngineBox { proposal in
+            return shapeView.shape.sizeThatFits(proposal)
+        }
+        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+
+        let item = DisplayListItem(
+            frame: LayoutPoint(x: 0, y: 0),
+            size: engine.size(ProposedLayoutSize.unspecified),
+            version: DisplayVersion(value: 1),
+            identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
+            payload: 4,
+            content: shapeView.shape.displayListContent
+        )
+        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        return outputs
     }
 }
 

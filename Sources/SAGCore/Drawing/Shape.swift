@@ -7,10 +7,17 @@ public protocol Shape: Animatable, View {
 
     /// Proposes a size for this shape.
     func sizeThatFits(_ proposal: ProposedLayoutSize) -> LayoutSize
+
+    /// Produces the structured display list content for this shape.
+    var displayListContent: DisplayListContent { get }
 }
 
 extension Shape {
     public typealias Body = Never
+
+    public var displayListContent: DisplayListContent {
+        .fillRect(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
+    }
 
     public func sizeThatFits(_ proposal: ProposedLayoutSize) -> LayoutSize {
         LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10)
@@ -39,6 +46,10 @@ extension Shape {
 public struct Rectangle: Shape, Equatable, Sendable {
     public init() {}
 
+    public var displayListContent: DisplayListContent {
+        .fillRect(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
+    }
+
     public func path(in rect: LayoutRect) -> Path {
         Path(rect)
     }
@@ -47,6 +58,10 @@ public struct Rectangle: Shape, Equatable, Sendable {
 /// A circular shape (`SwiftUI.Circle` [O, DISENO-FRONTERA §1.4]).
 public struct Circle: Shape, Equatable, Sendable {
     public init() {}
+
+    public var displayListContent: DisplayListContent {
+        .ellipse(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
+    }
 
     public func path(in rect: LayoutRect) -> Path {
         let side = min(rect.size.width, rect.size.height)
@@ -61,6 +76,10 @@ public struct Circle: Shape, Equatable, Sendable {
 /// An ellipse shape (`SwiftUI.Ellipse` [O, DISENO-FRONTERA §1.4]).
 public struct Ellipse: Shape, Equatable, Sendable {
     public init() {}
+
+    public var displayListContent: DisplayListContent {
+        .ellipse(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
+    }
 
     public func path(in rect: LayoutRect) -> Path {
         Path(ellipseIn: rect)
@@ -77,6 +96,10 @@ public struct RoundedRectangle: Shape, Equatable, Sendable {
 
     public init(cornerRadius: Double) {
         self.cornerSize = LayoutSize(width: cornerRadius, height: cornerRadius)
+    }
+
+    public var displayListContent: DisplayListContent {
+        .roundedRect(cornerRadius: cornerSize.width, colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
     }
 
     public func path(in rect: LayoutRect) -> Path {
