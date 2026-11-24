@@ -1,0 +1,100 @@
+import Foundation
+
+// MARK: - _IgnoredByLayoutEffect
+
+/// An internal view modifier allowing a view to be ignored by its parent layout.
+public struct _IgnoredByLayoutEffect: ViewModifier, Equatable, Sendable {
+    public init() {}
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+// MARK: - _ImplicitShapeStyle
+
+/// An internal shape style representing the implicit foreground style context.
+public struct _ImplicitShapeStyle: ShapeStyle, Equatable, Sendable {
+    public init() {}
+}
+
+// MARK: - _InsetViewModifier
+
+/// An internal view modifier applying edge insets.
+public struct _InsetViewModifier: ViewModifier, Equatable, Sendable {
+    public var insets: EdgeInsets
+
+    public init(insets: EdgeInsets) {
+        self.insets = insets
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+// MARK: - _MaskAlignmentEffect
+
+/// An internal view modifier aligning a mask relative to content.
+public struct _MaskAlignmentEffect: ViewModifier, Equatable, Sendable {
+    public var alignment: Alignment
+
+    public init(alignment: Alignment) {
+        self.alignment = alignment
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+// MARK: - _PositionLayout
+
+/// An internal view modifier positioning content at absolute coordinates.
+public struct _PositionLayout: ViewModifier, Equatable, Sendable {
+    public var position: CGPoint
+
+    public init(position: CGPoint) {
+        self.position = position
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+// MARK: - _OpacityShapeStyle
+
+/// An internal shape style wrapping another style with an opacity value.
+public struct _OpacityShapeStyle<Style: ShapeStyle>: ShapeStyle, Sendable where Style: Sendable {
+    public var style: Style
+    public var opacity: Double
+
+    public init(style: Style, opacity: Double) {
+        self.style = style
+        self.opacity = opacity
+    }
+}
+
+extension _OpacityShapeStyle: Equatable where Style: Equatable {}
+
+// MARK: - _ShadowShapeStyle
+
+/// An internal shape style augmenting another style with shadow parameters.
+public struct _ShadowShapeStyle<Style: ShapeStyle>: ShapeStyle, Sendable where Style: Sendable {
+    public var style: Style
+    public var color: Color
+    public var radius: CGFloat
+    public var x: CGFloat
+    public var y: CGFloat
+
+    public init(style: Style, color: Color = Color.black, radius: CGFloat = 3.0, x: CGFloat = 0.0, y: CGFloat = 0.0) {
+        self.style = style
+        self.color = color
+        self.radius = radius
+        self.x = x
+        self.y = y
+    }
+}
+
+extension _ShadowShapeStyle: Equatable where Style: Equatable {}
