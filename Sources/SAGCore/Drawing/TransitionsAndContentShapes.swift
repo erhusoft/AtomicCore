@@ -79,12 +79,18 @@ extension View {
     }
 }
 
-private struct _ContentShapeModifier: ViewModifier {
-    let shape: AnyShape
-    let eoFill: Bool
-    let kind: ContentShapeKinds
+public struct _ContentShapeModifier: ViewModifier, Sendable {
+    public let shape: AnyShape
+    public let eoFill: Bool
+    public let kind: ContentShapeKinds
 
-    func body(content: Content) -> some View {
+    public init(shape: AnyShape, eoFill: Bool, kind: ContentShapeKinds = .interaction) {
+        self.shape = shape
+        self.eoFill = eoFill
+        self.kind = kind
+    }
+
+    public func body(content: Content) -> some View {
         content
     }
 }
