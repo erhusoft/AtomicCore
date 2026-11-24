@@ -18,6 +18,24 @@ public protocol VectorArithmetic: AdditiveArithmetic {
     var magnitudeSquared: Double { get }
 }
 
+extension VectorArithmetic {
+    /// Returns a copy of the vector multiplied by the given scalar.
+    @inlinable
+    public func scaled(by rhs: Double) -> Self {
+        var result = self
+        result.scale(by: rhs)
+        return result
+    }
+
+    /// Interpolates this value towards another value by the given fraction.
+    @inlinable
+    public mutating func interpolate(towards other: Self, amount: Double) {
+        var delta = other - self
+        delta.scale(by: amount)
+        self += delta
+    }
+}
+
 extension Double: VectorArithmetic, Animatable {
     public var animatableData: Double {
         get { self }
