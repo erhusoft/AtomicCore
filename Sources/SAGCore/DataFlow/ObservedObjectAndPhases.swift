@@ -45,7 +45,7 @@ public struct OpenURLAction: Sendable {
 }
 
 /// A timeline schedule that updates at regular intervals (`SwiftUI.PeriodicTimelineSchedule`).
-public struct PeriodicTimelineSchedule: Sendable {
+public struct PeriodicTimelineSchedule: TimelineSchedule, Sendable {
     public var interval: TimeInterval
 
     public init(from startDate: Date = Date(), by interval: TimeInterval) {

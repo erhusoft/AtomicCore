@@ -1,4 +1,5 @@
 import SwiftAttributeGraph
+import CoreGraphics
 
 /// A view that displays one or more lines of text (`SwiftUI.Text` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
 public struct Text: View, Equatable, Sendable {
@@ -134,5 +135,33 @@ extension Text {
         case head
         case middle
         case tail
+    }
+
+    /// A multi-line rendered layout of text lines and glyph runs (`SwiftUI.Text.Layout`).
+    public struct Layout: RandomAccessCollection, Equatable, @unchecked Sendable {
+        public struct Line: Equatable, Sendable {
+            public var text: String
+            public var size: CGSize
+
+            public init(text: String = "", size: CGSize = .zero) {
+                self.text = text
+                self.size = size
+            }
+        }
+
+        public var lines: [Line]
+        public var isTruncated: Bool
+
+        public init(lines: [Line] = [], isTruncated: Bool = false) {
+            self.lines = lines
+            self.isTruncated = isTruncated
+        }
+
+        public var startIndex: Int { 0 }
+        public var endIndex: Int { lines.count }
+
+        public subscript(position: Int) -> Line {
+            lines[position]
+        }
     }
 }

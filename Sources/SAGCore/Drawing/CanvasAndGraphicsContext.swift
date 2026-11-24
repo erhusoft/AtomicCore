@@ -33,7 +33,7 @@ extension ShapeStyle where Self == HierarchicalShapeStyle {
 }
 
 /// A schedule that updates once every minute at the start of the minute (`SwiftUI.EveryMinuteTimelineSchedule`).
-public struct EveryMinuteTimelineSchedule: Sendable {
+public struct EveryMinuteTimelineSchedule: TimelineSchedule, Sendable {
     public init() {}
 
     public func entries(from startDate: Date, mode: TimelineScheduleMode = .normal) -> [Date] {
@@ -51,11 +51,15 @@ public struct EveryMinuteTimelineSchedule: Sendable {
 }
 
 /// A schedule that updates at explicitly specified points in time (`SwiftUI.ExplicitTimelineSchedule`).
-public struct ExplicitTimelineSchedule<Entries: Sequence>: Sendable where Entries.Element == Date, Entries: Sendable {
+public struct ExplicitTimelineSchedule<Entries: Sequence>: TimelineSchedule, Sendable where Entries.Element == Date, Entries: Sendable {
     public let entries: Entries
 
     public init(_ entries: Entries) {
         self.entries = entries
+    }
+
+    public func entries(from startDate: Date, mode: TimelineScheduleMode = .normal) -> [Date] {
+        entries.filter { $0 >= startDate }
     }
 }
 
