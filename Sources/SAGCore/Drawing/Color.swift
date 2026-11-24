@@ -49,7 +49,25 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
         view: _GraphValue<Color>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        var outputs = _ViewOutputs()
+        let graph = inputs.owner.graph
+        let color = graph.value(of: view.value)
+        
+        let engine = LayoutEngineBox { proposal in
+            LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+        }
+        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        
+        let item = DisplayListItem(
+            frame: LayoutPoint(x: 0, y: 0),
+            size: LayoutSize(width: 0, height: 0),
+            version: DisplayVersion(value: 1),
+            identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
+            payload: 2,
+            content: .fillRect(colorRed: color.red, colorGreen: color.green, colorBlue: color.blue, colorAlpha: color.opacity)
+        )
+        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        return outputs
     }
 
     nonisolated public static func _makeViewList(
