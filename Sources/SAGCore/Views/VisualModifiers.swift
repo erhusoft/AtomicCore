@@ -154,6 +154,43 @@ import Foundation
     public static func == (lhs: _OpacityEffect, rhs: _OpacityEffect) -> Bool {
         lhs.opacity == rhs.opacity
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_OpacityEffect>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var contentOutputs = body(_Graph(), inputs)
+        let graph = inputs.owner.graph
+        let opacityVal = graph.value(of: modifier[\.opacity].value)
+
+        if opacityVal < 1.0, let dlAttr = contentOutputs[DisplayListOutputKey.self] {
+            let dl: DisplayList = graph.value(of: dlAttr)
+            var updatedItems: [DisplayListItem] = []
+            for var item in dl.items {
+                if let content = item.content {
+                    switch content {
+                    case .fillRect(let r, let g, let b, let a):
+                        item.content = .fillRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
+                    case .ellipse(let r, let g, let b, let a):
+                        item.content = .ellipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
+                    case .capsule(let r, let g, let b, let a):
+                        item.content = .capsule(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
+                    case .roundedRect(let cr, let r, let g, let b, let a):
+                        item.content = .roundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
+                    case .text(let str, let fn, let fs, let bold, let italic, let r, let g, let b, let a):
+                        item.content = .text(string: str, fontName: fn, fontSize: fs, isBold: bold, isItalic: italic, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
+                    default:
+                        break
+                    }
+                }
+                updatedItems.append(item)
+            }
+            contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: updatedItems))
+        }
+
+        return contentOutputs
+    }
 }
 
 /// A modifier that clips a view to a shape.
