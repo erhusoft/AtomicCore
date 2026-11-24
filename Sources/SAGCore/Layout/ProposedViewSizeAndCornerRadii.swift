@@ -76,7 +76,7 @@ public struct PushTransition: Equatable, Sendable {
 }
 
 /// A placeholder view used when configuring container content (`SwiftUI.PlaceholderContentView`).
-public struct PlaceholderContentView<V: View>: View {
+public struct PlaceholderContentView<V>: View {
     public typealias Body = Never
 
     public init() {}
