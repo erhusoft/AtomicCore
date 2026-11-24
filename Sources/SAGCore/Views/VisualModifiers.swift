@@ -1,7 +1,7 @@
 import Foundation
 
 /// A modifier that layers a secondary view behind a primary view.
-@frozen public struct _BackgroundModifier<Background: View>: ViewModifier, Equatable where Background: Equatable {
+@frozen public struct _BackgroundModifier<Background: View>: ViewModifier {
     public typealias Body = Never
 
     public var background: Background
@@ -10,10 +10,6 @@ import Foundation
     @inlinable public init(background: Background, alignment: Alignment = .center) {
         self.background = background
         self.alignment = alignment
-    }
-
-    public static func == (lhs: _BackgroundModifier<Background>, rhs: _BackgroundModifier<Background>) -> Bool {
-        lhs.background == rhs.background && lhs.alignment == rhs.alignment
     }
 
     nonisolated public static func _makeView(
