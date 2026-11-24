@@ -36,6 +36,11 @@ public struct Text: View, Equatable, Sendable {
         self.modifiers = []
     }
 
+    public init(_ key: LocalizedStringKey) {
+        self.storage = .verbatim(key.key)
+        self.modifiers = []
+    }
+
     public init(_ first: Text, _ second: Text) {
         self.storage = .combined(first, second)
         self.modifiers = []
