@@ -38,7 +38,7 @@ public struct ViewDimensions: Equatable, Sendable {
 }
 
 /// A set of keyboard and pointer modifier keys (`SwiftUI.EventModifiers`).
-public struct EventModifiers: OptionSet, Sendable {
+public struct EventModifiers: OptionSet, Sendable, Hashable {
     public let rawValue: Int32
 
     public init(rawValue: Int32) {
