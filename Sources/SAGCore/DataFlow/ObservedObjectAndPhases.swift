@@ -1,0 +1,116 @@
+import Foundation
+import CoreGraphics
+
+/// A property wrapper that subscribes to an observable object and invalidates a view when the object changes (`SwiftUI.ObservedObject`).
+@propertyWrapper
+public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty {
+    public var wrappedValue: ObjectType
+
+    public init(wrappedValue: ObjectType) {
+        self.wrappedValue = wrappedValue
+    }
+
+    public var projectedValue: Binding<ObjectType> {
+        let object = self.wrappedValue
+        return Binding(
+            get: { object },
+            set: { _ in }
+        )
+    }
+}
+
+/// A transition that animates opacity changes during view insertions and removals (`SwiftUI.OpacityTransition`).
+public struct OpacityTransition: Equatable, Sendable {
+    public init() {}
+}
+
+/// An action that opens a URL (`SwiftUI.OpenURLAction`).
+public struct OpenURLAction: Sendable {
+    public enum Result: Sendable {
+        case handled
+        case discarded
+        case systemAction
+        case customAction(URL)
+    }
+
+    private let handler: @Sendable (URL) -> Result
+
+    public init(handler: @escaping @Sendable (URL) -> Result) {
+        self.handler = handler
+    }
+
+    public func callAsFunction(_ url: URL) -> Result {
+        handler(url)
+    }
+}
+
+/// A timeline schedule that updates at regular intervals (`SwiftUI.PeriodicTimelineSchedule`).
+public struct PeriodicTimelineSchedule: Sendable {
+    public var interval: TimeInterval
+
+    public init(from startDate: Date = Date(), by interval: TimeInterval) {
+        self.interval = max(0.001, interval)
+    }
+
+    public func entries(from startDate: Date, mode: TimelineScheduleMode = .normal) -> [Date] {
+        (0..<5).map { index in
+            startDate.addingTimeInterval(Double(index) * interval)
+        }
+    }
+}
+
+/// A shape representing concentric rectangles with inner and outer dimensions (`SwiftUI.ConcentricRectangle`).
+public struct ConcentricRectangle: Shape, Equatable, Sendable {
+    public var inset: Double
+
+    public init(inset: Double = 0) {
+        self.inset = inset
+    }
+
+    public func path(in rect: LayoutRect) -> Path {
+        let insetRect = LayoutRect(
+            origin: LayoutPoint(x: rect.origin.x + inset, y: rect.origin.y + inset),
+            size: LayoutSize(width: max(0, rect.size.width - inset * 2), height: max(0, rect.size.height - inset * 2))
+        )
+        return Rectangle().path(in: insetRect)
+    }
+}
+
+/// A view that animates its content through an array of phases (`SwiftUI.PhaseAnimator`).
+public struct PhaseAnimator<Phase: Equatable, Content: View>: View {
+    public typealias Body = Never
+
+    private let phases: [Phase]
+    private let content: (Phase) -> Content
+
+    public init(
+        _ phases: [Phase],
+        @ViewBuilder content: @escaping (Phase) -> Content
+    ) {
+        self.phases = phases
+        self.content = content
+    }
+
+    public var body: Never {
+        fatalError("PhaseAnimator.body cannot be evaluated directly")
+    }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<Self>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        _ViewOutputs()
+    }
+}
+
+extension EnvironmentValues {
+    private struct OpenURLActionKey: EnvironmentKey {
+        static let defaultValue = OpenURLAction { _ in .systemAction }
+    }
+
+    /// The action used to open URLs in this environment.
+    public var openURL: OpenURLAction {
+        get { self[OpenURLActionKey.self] }
+        set { self[OpenURLActionKey.self] = newValue }
+    }
+}
