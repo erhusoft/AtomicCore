@@ -30,6 +30,23 @@ public struct _FrameLayout: ViewModifier, Equatable, Sendable {
         let engine = FrameLayout.engine(child: childEngine, width: w, height: h)
         let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
         contentOutputs[LayoutOutputKey.self] = computer
+
+        // Propagate explicit frame width and height to child DisplayList items if their size is zero or unassigned
+        if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
+            let dl: DisplayList = graph.value(of: dlAttr)
+            var updatedItems: [DisplayListItem] = []
+            for var item in dl.items {
+                if let w, item.size.width <= 0 {
+                    item.size.width = w
+                }
+                if let h, item.size.height <= 0 {
+                    item.size.height = h
+                }
+                updatedItems.append(item)
+            }
+            contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: updatedItems))
+        }
+
         return contentOutputs
     }
 }

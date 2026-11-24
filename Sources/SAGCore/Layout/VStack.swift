@@ -37,6 +37,23 @@ public struct VStack<Content: View>: View {
         let engine = StackLayout.vertical(children: [childEngine], spacing: spacing)
         let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
         contentOutputs[LayoutOutputKey.self] = computer
+
+        // Layout items vertically along y-axis
+        if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
+            let dl: DisplayList = graph.value(of: dlAttr)
+            var currentY: Double = 0
+            var positionedItems: [DisplayListItem] = []
+            for var item in dl.items {
+                item.frame.y += currentY
+                let itemHeight = item.size.height > 0 ? item.size.height : 0
+                if itemHeight > 0 {
+                    currentY += itemHeight + spacing
+                }
+                positionedItems.append(item)
+            }
+            contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: positionedItems))
+        }
+
         return contentOutputs
     }
 

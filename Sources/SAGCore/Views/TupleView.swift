@@ -93,7 +93,7 @@ private func _combineViewOutputs(_ o1: _ViewOutputs, _ o2: _ViewOutputs, graph: 
     if let lAttr1 = o1[LayoutOutputKey.self], let lAttr2 = o2[LayoutOutputKey.self] {
         let engine1 = graph.value(of: lAttr1).engine
         let engine2 = graph.value(of: lAttr2).engine
-        let combinedEngine = StackLayout.vertical(children: [engine1, engine2], spacing: 8.0)
+        let combinedEngine = StackLayout.vertical(children: [engine1, engine2], spacing: 0.0)
         combined[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: combinedEngine, generation: 1))
     } else if let lAttr2 = o2[LayoutOutputKey.self] {
         combined[LayoutOutputKey.self] = lAttr2

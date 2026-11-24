@@ -31,8 +31,34 @@ import Foundation
         )
 
         // Combine DisplayLists: background items first, then content items
-        let bgDisplayList: [DisplayListItem] = bgOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
+        var bgDisplayList: [DisplayListItem] = bgOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
         let contentDisplayList: [DisplayListItem] = contentOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
+
+        // If background items have size 0, adopt the bounding size of content items or layout engine
+        var contentWidth: Double = 0
+        var contentHeight: Double = 0
+        for item in contentDisplayList {
+            contentWidth = max(contentWidth, item.frame.x + item.size.width)
+            contentHeight = max(contentHeight, item.frame.y + item.size.height)
+        }
+        if contentWidth == 0 || contentHeight == 0 {
+            if let lAttr = contentOutputs[LayoutOutputKey.self] {
+                let comp = graph.value(of: lAttr)
+                let sz = comp.engine.size(ProposedLayoutSize.unspecified)
+                contentWidth = max(contentWidth, sz.width)
+                contentHeight = max(contentHeight, sz.height)
+            }
+        }
+        if contentWidth > 0 || contentHeight > 0 {
+            for i in 0..<bgDisplayList.count {
+                if bgDisplayList[i].size.width <= 0 {
+                    bgDisplayList[i].size.width = contentWidth > 0 ? contentWidth : 800
+                }
+                if bgDisplayList[i].size.height <= 0 {
+                    bgDisplayList[i].size.height = contentHeight > 0 ? contentHeight : 38
+                }
+            }
+        }
 
         let combinedItems = bgDisplayList + contentDisplayList
         contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: combinedItems))

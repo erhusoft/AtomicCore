@@ -37,6 +37,23 @@ public struct HStack<Content: View>: View {
         let engine = StackLayout.horizontal(children: [childEngine], spacing: spacing)
         let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
         contentOutputs[LayoutOutputKey.self] = computer
+
+        // Layout items horizontally along x-axis
+        if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
+            let dl: DisplayList = graph.value(of: dlAttr)
+            var currentX: Double = 0
+            var positionedItems: [DisplayListItem] = []
+            for var item in dl.items {
+                item.frame.x += currentX
+                let itemWidth = item.size.width > 0 ? item.size.width : 0
+                if itemWidth > 0 {
+                    currentX += itemWidth + spacing
+                }
+                positionedItems.append(item)
+            }
+            contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: positionedItems))
+        }
+
         return contentOutputs
     }
 
