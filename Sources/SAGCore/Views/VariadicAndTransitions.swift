@@ -180,7 +180,50 @@ extension _VariadicView_Root {
 }
 
 /// A variadic view root that produces views.
-public protocol _VariadicView_ViewRoot: _VariadicView_Root {}
+public protocol _VariadicView_ViewRoot: _VariadicView_Root {
+    associatedtype Body: View = Never
+
+    @ViewBuilder
+    @MainActor
+    func body(children: _VariadicView.Children) -> Self.Body
+
+    static func _makeView(
+        root: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: (_Graph, _ViewInputs) -> _ViewListOutputs
+    ) -> _ViewOutputs
+
+    static func _makeViewList(
+        root: _GraphValue<Self>,
+        inputs: _ViewListInputs,
+        body: @escaping (_Graph, _ViewListInputs) -> _ViewListOutputs
+    ) -> _ViewListOutputs
+}
+
+extension _VariadicView_ViewRoot {
+    public static func _makeView(
+        root: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: (_Graph, _ViewInputs) -> _ViewListOutputs
+    ) -> _ViewOutputs {
+        _ViewOutputs()
+    }
+
+    public static func _makeViewList(
+        root: _GraphValue<Self>,
+        inputs: _ViewListInputs,
+        body: @escaping (_Graph, _ViewListInputs) -> _ViewListOutputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
+    }
+}
+
+extension _VariadicView_ViewRoot where Self.Body == Never {
+    @MainActor
+    public func body(children: _VariadicView.Children) -> Never {
+        fatalError("Primitive _VariadicView_ViewRoot cannot evaluate body directly")
+    }
+}
 
 /// A unary variadic view root.
 public protocol _VariadicView_UnaryViewRoot: _VariadicView_ViewRoot {}

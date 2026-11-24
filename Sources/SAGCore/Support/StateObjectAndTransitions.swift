@@ -84,17 +84,21 @@ extension EnvironmentValues {
 
 // MARK: - HierarchicalShapeStyleModifier
 
-/// A view modifier that applies a hierarchical shape style level (`SwiftUI.HierarchicalShapeStyleModifier`).
-public struct HierarchicalShapeStyleModifier: ViewModifier {
-    public typealias Body = Never
+/// A shape style modifier that applies a hierarchical level (`SwiftUI.HierarchicalShapeStyleModifier`).
+@frozen
+public struct HierarchicalShapeStyleModifier<Base: ShapeStyle>: ShapeStyle, Sendable where Base: Sendable {
+    public var base: Base
+    public var level: Int
 
-    public var style: HierarchicalShapeStyle
-
-    public init(style: HierarchicalShapeStyle) {
-        self.style = style
+    public init(base: Base, level: Int) {
+        self.base = base
+        self.level = level
     }
 
-    public func body(content: Content) -> Never {
-        fatalError("HierarchicalShapeStyleModifier.body cannot be evaluated directly")
-    }
+    public typealias Resolved = Never
+
+    public func _apply(to shape: inout _ShapeStyle_Shape) {}
+    public static func _apply(to type: inout _ShapeStyle_ShapeType) {}
 }
+
+extension HierarchicalShapeStyleModifier: Equatable where Base: Equatable {}

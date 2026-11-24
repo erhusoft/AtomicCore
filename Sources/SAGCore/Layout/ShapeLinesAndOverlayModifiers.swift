@@ -40,30 +40,19 @@ public struct _ShapeLineSubtraction<S1: Shape, S2: Shape>: Shape, Sendable where
 
 extension _ShapeLineSubtraction: Equatable where S1: Equatable, S2: Equatable {}
 
-// MARK: - _ShapeStyle_Shape
+// MARK: - _ShapeStyle_Shape & _ShapeStyle_ShapeType
 
-/// An internal shape style wrapping a concrete shape.
-public struct _ShapeStyle_Shape<S: Shape>: ShapeStyle, Shape, Sendable where S: Sendable {
-    public var shape: S
-
-    public init(shape: S) {
-        self.shape = shape
-    }
-
-    public func path(in rect: LayoutRect) -> Path {
-        shape.path(in: rect)
-    }
-}
-
-extension _ShapeStyle_Shape: Equatable where S: Equatable {}
-
-// MARK: - _ShapeStyle_ShapeType
-
-/// An internal shape style representing a shape type reference.
-public struct _ShapeStyle_ShapeType<S: Shape>: ShapeStyle, Sendable where S: Sendable {
+/// An internal shape style representation used by the rendering engine (`SwiftUI._ShapeStyle_Shape`).
+public struct _ShapeStyle_Shape: Sendable {
     public init() {}
 }
 
+/// An internal shape style type representation used by the rendering engine (`SwiftUI._ShapeStyle_ShapeType`).
+public struct _ShapeStyle_ShapeType: Sendable {
+    public init() {}
+}
+
+extension _ShapeStyle_Shape: Equatable {}
 extension _ShapeStyle_ShapeType: Equatable {}
 
 // MARK: - _OverlayStyleModifier

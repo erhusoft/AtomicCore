@@ -56,10 +56,8 @@ struct StateObjectAndTransitionTests {
 
     @Test
     func testHierarchicalShapeStyleModifier() {
-        let modifier = HierarchicalShapeStyleModifier(style: .secondary)
-        #expect(modifier.style.level == .secondary)
-
-        let view = Text("Styled Text").modifier(modifier)
-        #expect(view != nil)
+        let modifier = HierarchicalShapeStyleModifier(base: Color.blue, level: 1)
+        #expect(modifier.level == 1)
+        #expect(modifier.base == Color.blue)
     }
 }

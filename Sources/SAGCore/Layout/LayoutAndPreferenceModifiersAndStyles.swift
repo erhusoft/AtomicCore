@@ -95,6 +95,14 @@ public struct _ShadowShapeStyle<Style: ShapeStyle>: ShapeStyle, Sendable where S
         self.x = x
         self.y = y
     }
+
+    public init(style: Style, shadowStyle: ShadowStyle) {
+        self.style = style
+        self.color = shadowStyle.color
+        self.radius = shadowStyle.radius
+        self.x = shadowStyle.x
+        self.y = shadowStyle.y
+    }
 }
 
 extension _ShadowShapeStyle: Equatable where Style: Equatable {}

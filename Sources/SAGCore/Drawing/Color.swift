@@ -12,6 +12,11 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
     public var green: Double
     public var blue: Double
     public var opacity: Double
+
+    /// Returns a new Color with modified opacity.
+    public func opacity(_ opacity: Double) -> Color {
+        Color(red: red, green: green, blue: blue, opacity: self.opacity * opacity)
+    }
     public var colorSpace: RGBColorSpace
 
     public init(

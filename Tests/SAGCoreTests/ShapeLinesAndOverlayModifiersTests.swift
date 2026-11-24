@@ -27,19 +27,16 @@ struct ShapeLinesAndOverlayModifiersTests {
         #expect(lineSubtraction.shape2 == c)
     }
 
-    @Test("_ShapeStyle_Shape path and style")
+    @Test("_ShapeStyle_Shape creation")
     func shapeStyleShapeBasics() {
-        let shape = Circle()
-        let wrapper = _ShapeStyle_Shape(shape: shape)
-        let path = wrapper.path(in: LayoutRect(origin: .zero, size: LayoutSize(width: 80, height: 80)))
-        #expect(!path.isEmpty)
-        #expect(wrapper.shape == shape)
+        let wrapper = _ShapeStyle_Shape()
+        #expect(type(of: wrapper) == _ShapeStyle_Shape.self)
     }
 
     @Test("_ShapeStyle_ShapeType creation")
     func shapeStyleShapeTypeBasics() {
-        let shapeType = _ShapeStyle_ShapeType<Circle>()
-        #expect(type(of: shapeType) == _ShapeStyle_ShapeType<Circle>.self)
+        let shapeType = _ShapeStyle_ShapeType()
+        #expect(type(of: shapeType) == _ShapeStyle_ShapeType.self)
     }
 
     @Test("_OverlayStyleModifier style and alignment")
