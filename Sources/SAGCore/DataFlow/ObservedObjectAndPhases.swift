@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(CoreGraphics)
 import CoreGraphics
+#elseif canImport(WinCoreGraphics)
+import WinCoreGraphics
+#endif
 
 /// A property wrapper that subscribes to an observable object and invalidates a view when the object changes (`SwiftUI.ObservedObject`).
 @propertyWrapper

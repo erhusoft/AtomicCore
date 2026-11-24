@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(CoreGraphics)
 import CoreGraphics
+#elseif canImport(WinCoreGraphics)
+import WinCoreGraphics
+#endif
 
 /// A composite transition with different insertion and removal behaviors (`SwiftUI.AsymmetricTransition`).
 public struct AsymmetricTransition: Equatable, Sendable {

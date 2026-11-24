@@ -2,7 +2,11 @@ import Foundation
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
+#if canImport(CoreGraphics)
 import CoreGraphics
+#elseif canImport(WinCoreGraphics)
+import WinCoreGraphics
+#endif
 import SwiftAttributeGraph
 @_spi(Host) import SAGCore
 

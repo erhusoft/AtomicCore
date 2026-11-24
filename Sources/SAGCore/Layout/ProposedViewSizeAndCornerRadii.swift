@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(CoreGraphics)
 import CoreGraphics
+#elseif canImport(WinCoreGraphics)
+import WinCoreGraphics
+#endif
 
 /// A proposed size for a view hierarchy (`SwiftUI.ProposedViewSize`).
 public struct ProposedViewSize: Equatable, Hashable, Sendable {

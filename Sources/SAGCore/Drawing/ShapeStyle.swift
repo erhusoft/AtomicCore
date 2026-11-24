@@ -1,5 +1,9 @@
 import Foundation
+#if canImport(CoreGraphics)
 import CoreGraphics
+#elseif canImport(WinCoreGraphics)
+import WinCoreGraphics
+#endif
 import SwiftAttributeGraph
 
 /// A shape style that can be used to paint a shape or view (`SwiftUI.ShapeStyle`).

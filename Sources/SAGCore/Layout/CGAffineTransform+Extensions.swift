@@ -2,7 +2,11 @@ import Foundation
 import CoreFoundation
 
 #if canImport(CoreGraphics)
+#if canImport(CoreGraphics)
 import CoreGraphics
+#elseif canImport(WinCoreGraphics)
+import WinCoreGraphics
+#endif
 #endif
 
 extension CGAffineTransform {
