@@ -39,3 +39,33 @@ public struct Transaction: Equatable, Sendable {
         }
     }
 }
+
+// MARK: - Global Transaction & Animation Functions
+
+private final class TransactionContext: @unchecked Sendable {
+    static let shared = TransactionContext()
+    var currentTransaction: Transaction?
+}
+
+/// Executes a closure within the context of a given transaction (`SwiftUI.withTransaction`).
+public func withTransaction<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
+    let previous = TransactionContext.shared.currentTransaction
+    TransactionContext.shared.currentTransaction = transaction
+    defer {
+        TransactionContext.shared.currentTransaction = previous
+    }
+    return try body()
+}
+
+/// Returns the current active transaction in the calling context, or a default transaction if none is active.
+public var _currentTransaction: Transaction {
+    TransactionContext.shared.currentTransaction ?? Transaction()
+}
+
+/// Executes a closure with an animation (`SwiftUI.withAnimation`).
+public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result {
+    var transaction = Transaction()
+    transaction.animation = animation
+    return try withTransaction(transaction, body)
+}
+
