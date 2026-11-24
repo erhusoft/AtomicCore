@@ -1,0 +1,65 @@
+import Foundation
+
+/// The color scheme of the user interface (`SwiftUI.ColorScheme`).
+public enum ColorScheme: CaseIterable, Hashable, Sendable {
+    /// The light color scheme.
+    case light
+
+    /// The dark color scheme.
+    case dark
+}
+
+/// The contrast between the app's colors and the background (`SwiftUI.ColorSchemeContrast`).
+public enum ColorSchemeContrast: CaseIterable, Hashable, Sendable {
+    /// Standard contrast.
+    case standard
+
+    /// Increased contrast for better legibility.
+    case increased
+}
+
+extension EnvironmentValues {
+    private struct ColorSchemeKey: EnvironmentKey {
+        static let defaultValue: ColorScheme = .light
+    }
+
+    private struct ColorSchemeContrastKey: EnvironmentKey {
+        static let defaultValue: ColorSchemeContrast = .standard
+    }
+
+    /// The color scheme of the environment.
+    public var colorScheme: ColorScheme {
+        get { self[ColorSchemeKey.self] }
+        set { self[ColorSchemeKey.self] = newValue }
+    }
+
+    /// The color scheme contrast of the environment.
+    public var colorSchemeContrast: ColorSchemeContrast {
+        get { self[ColorSchemeContrastKey.self] }
+        set { self[ColorSchemeContrastKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Sets the color scheme for this view and its child hierarchy.
+    public func colorScheme(_ colorScheme: ColorScheme) -> some View {
+        environment(\.colorScheme, colorScheme)
+    }
+
+    /// Sets the user's preferred color scheme for this view hierarchy.
+    public func preferredColorScheme(_ colorScheme: ColorScheme?) -> some View {
+        modifier(_PreferredColorSchemeModifier(colorScheme: colorScheme))
+    }
+}
+
+private struct _PreferredColorSchemeModifier: ViewModifier {
+    let colorScheme: ColorScheme?
+
+    func body(content: Content) -> some View {
+        if let colorScheme = colorScheme {
+            content.environment(\.colorScheme, colorScheme)
+        } else {
+            content
+        }
+    }
+}
