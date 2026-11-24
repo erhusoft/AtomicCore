@@ -1,0 +1,155 @@
+import Foundation
+import CoreGraphics
+
+// MARK: - CustomAnimation
+
+/// A custom animation that calculates value and velocity progression over time.
+public protocol CustomAnimation: Hashable, Sendable {
+    /// Calculates the animated value at a given elapsed time.
+    func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V?
+
+    /// Calculates the current velocity vector at a given elapsed time.
+    func velocity<V: VectorArithmetic>(value: V, time: TimeInterval, context: AnimationContext<V>) -> V?
+
+    /// Determines whether this animation can be merged with a previous in-flight animation.
+    func shouldMerge<V: VectorArithmetic>(previous: Animation, value: V, time: TimeInterval, context: inout AnimationContext<V>) -> Bool
+}
+
+extension CustomAnimation {
+    public func velocity<V: VectorArithmetic>(value: V, time: TimeInterval, context: AnimationContext<V>) -> V? {
+        nil
+    }
+
+    public func shouldMerge<V: VectorArithmetic>(previous: Animation, value: V, time: TimeInterval, context: inout AnimationContext<V>) -> Bool {
+        false
+    }
+}
+
+// MARK: - InsettableShape
+
+/// A shape type that can be inset by a specific metric inset amount.
+public protocol InsettableShape: Shape {
+    /// The shape type produced when insetting this shape.
+    associatedtype InsetShape: InsettableShape
+
+    /// Insets this shape by the given amount.
+    func inset(by amount: CGFloat) -> Self.InsetShape
+}
+
+/// An inset shape wrapping any base shape with an inset distance.
+public struct InsetShape<S: Shape>: InsettableShape, Sendable, Equatable where S: Sendable, S: Equatable {
+    public var shape: S
+    public var amount: CGFloat
+
+    public init(shape: S, amount: CGFloat) {
+        self.shape = shape
+        self.amount = amount
+    }
+
+    public func path(in rect: LayoutRect) -> Path {
+        let insetRect = rect.insetBy(dx: amount, dy: amount)
+        return shape.path(in: insetRect)
+    }
+
+    public func inset(by amount: CGFloat) -> InsetShape<S> {
+        InsetShape(shape: shape, amount: self.amount + amount)
+    }
+}
+
+extension InsettableShape {
+    /// Renders a bordered stroke along the inside edge of this insettable shape.
+    public func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokeBorderShapeView<Self, S, EmptyView> {
+        StrokeBorderShapeView(shape: self, style: content, strokeStyle: style)
+    }
+
+    /// Renders a bordered stroke of the given style along the inside edge.
+    public func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> StrokeBorderShapeView<Self, Color, EmptyView> {
+        StrokeBorderShapeView(shape: self, style: Color.black, strokeStyle: style)
+    }
+
+    /// Renders a bordered stroke with a given line width and content along the inside edge.
+    public func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokeBorderShapeView<Self, S, EmptyView> {
+        strokeBorder(content, style: StrokeStyle(lineWidth: lineWidth), antialiased: antialiased)
+    }
+}
+
+extension Rectangle: InsettableShape {
+    public func inset(by amount: CGFloat) -> InsetShape<Rectangle> {
+        InsetShape(shape: self, amount: amount)
+    }
+}
+
+extension Circle: InsettableShape {
+    public func inset(by amount: CGFloat) -> InsetShape<Circle> {
+        InsetShape(shape: self, amount: amount)
+    }
+}
+
+// MARK: - DynamicViewContent
+
+/// A view that generates dynamic subviews from an underlying collection of data.
+public protocol DynamicViewContent: View {
+    /// The collection of data backing this view.
+    associatedtype Data: Collection
+
+    /// The collection of data items.
+    var data: Self.Data { get }
+}
+
+extension ForEach: DynamicViewContent {
+    // ForEach inherently provides `data: Data`
+}
+
+extension ModifiedContent: DynamicViewContent where Content: DynamicViewContent, Modifier: ViewModifier {
+    public typealias Data = Content.Data
+
+    public var data: Content.Data {
+        content.data
+    }
+}
+
+// MARK: - EnvironmentalModifier
+
+/// A view modifier that resolves its effective modifier from the current environment values.
+public protocol EnvironmentalModifier: ViewModifier where Self.Body == Never {
+    /// The concrete modifier type created after resolving environment values.
+    associatedtype ResolvedModifier: ViewModifier
+
+    /// Resolves this modifier into a concrete modifier instance in the given environment.
+    func resolve(in environment: EnvironmentValues) -> Self.ResolvedModifier
+
+    /// Whether this modifier requires main thread execution.
+    static var _requiresMainThread: Bool { get }
+
+    /// Whether this modifier tracks fine-grained environment dependencies.
+    static var _tracksEnvironmentDependencies: Bool { get }
+}
+
+extension EnvironmentalModifier {
+    public static var _requiresMainThread: Bool { true }
+    public static var _tracksEnvironmentDependencies: Bool { true }
+}
+
+// MARK: - AnimationStateKey
+
+/// A key for storing and retrieving typed animation state during an ongoing animation.
+public protocol AnimationStateKey {
+    /// The value type associated with this animation state key.
+    associatedtype Value
+
+    /// The default value returned when no value is currently stored.
+    static var defaultValue: Self.Value { get }
+}
+
+extension AnimationState {
+    /// Accesses custom animation state by key.
+    public subscript<K: AnimationStateKey>(key: K.Type) -> K.Value {
+        get {
+            // Default placeholder storage in cross-platform core
+            K.defaultValue
+        }
+        set {
+            // Placeholder setter for custom animation state
+        }
+    }
+}

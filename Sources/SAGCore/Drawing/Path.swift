@@ -92,4 +92,35 @@ extension Path {
     public var isEmpty: Bool {
         elements.isEmpty
     }
+
+    /// The bounding box containing all points of the path.
+    public var boundingRect: LayoutRect {
+        guard !elements.isEmpty else { return .zero }
+        var minX = Double.infinity
+        var minY = Double.infinity
+        var maxX = -Double.infinity
+        var maxY = -Double.infinity
+
+        for el in elements {
+            let pts: [LayoutPoint]
+            switch el {
+            case .move(to: let pt), .line(to: let pt):
+                pts = [pt]
+            case .quadCurve(to: let pt, control: let c):
+                pts = [pt, c]
+            case .curve(to: let pt, control1: let c1, control2: let c2):
+                pts = [pt, c1, c2]
+            case .closeSubpath:
+                pts = []
+            }
+            for p in pts {
+                minX = min(minX, p.x)
+                minY = min(minY, p.y)
+                maxX = max(maxX, p.x)
+                maxY = max(maxY, p.y)
+            }
+        }
+        guard minX.isFinite, minY.isFinite, maxX.isFinite, maxY.isFinite else { return .zero }
+        return LayoutRect(x: minX, y: minY, width: max(0, maxX - minX), height: max(0, maxY - minY))
+    }
 }

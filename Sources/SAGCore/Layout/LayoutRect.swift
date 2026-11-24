@@ -23,6 +23,16 @@ public struct LayoutRect: Equatable, Hashable, Sendable {
     public var midY: Double { origin.y + size.height / 2 }
     public var width: Double { size.width }
     public var height: Double { size.height }
+
+    /// Returns a rectangle with its edges adjusted inwards by the specified amounts.
+    public func insetBy(dx: Double, dy: Double) -> LayoutRect {
+        LayoutRect(
+            x: origin.x + dx,
+            y: origin.y + dy,
+            width: max(0, size.width - 2 * dx),
+            height: max(0, size.height - 2 * dy)
+        )
+    }
 }
 
 extension LayoutPoint {

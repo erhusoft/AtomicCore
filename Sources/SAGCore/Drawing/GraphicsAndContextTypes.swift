@@ -130,12 +130,22 @@ public struct AlignmentKey: Hashable, Sendable {
 }
 
 /// Context information during animation evaluation (`SwiftUI.AnimationContext`).
-public struct AnimationContext: @unchecked Sendable {
-    public var isIdentity: Bool
+public struct AnimationContext<Value: VectorArithmetic>: @unchecked Sendable {
+    public var state: AnimationState<Value>
+    public var isLogicallyComplete: Bool
     public var environment: EnvironmentValues
 
-    public init(isIdentity: Bool = false, environment: EnvironmentValues = EnvironmentValues()) {
-        self.isIdentity = isIdentity
+    public init(
+        state: AnimationState<Value> = AnimationState<Value>(value: .zero),
+        isLogicallyComplete: Bool = false,
+        environment: EnvironmentValues = EnvironmentValues()
+    ) {
+        self.state = state
+        self.isLogicallyComplete = isLogicallyComplete
         self.environment = environment
+    }
+
+    public func withState<T: VectorArithmetic>(_ state: AnimationState<T>) -> AnimationContext<T> {
+        AnimationContext<T>(state: state, isLogicallyComplete: isLogicallyComplete, environment: environment)
     }
 }

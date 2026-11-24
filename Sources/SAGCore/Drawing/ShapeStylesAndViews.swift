@@ -159,10 +159,5 @@ extension Shape {
     public func trim(from startFraction: Double = 0, to endFraction: Double = 1) -> _TrimmedShape<Self> {
         _TrimmedShape(shape: self, startFraction: startFraction, endFraction: endFraction)
     }
-
-    /// Strokes the inside border of this shape.
-    public func strokeBorder<S: ShapeStyle>(_ style: S, lineWidth: Double = 1) -> StrokeBorderShapeView<Self, S, EmptyView> {
-        StrokeBorderShapeView(shape: self, style: style, strokeStyle: StrokeStyle(lineWidth: lineWidth))
-    }
 }
 

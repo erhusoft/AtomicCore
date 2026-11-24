@@ -39,7 +39,7 @@ struct GraphicsAndContextTypesTests {
         let key2 = AlignmentKey(SampleCustomAlignment.self)
         #expect(key == key2)
 
-        let context = AnimationContext(isIdentity: true)
-        #expect(context.isIdentity)
+        let context = AnimationContext<Double>(isLogicallyComplete: false)
+        #expect(!context.isLogicallyComplete)
     }
 }
