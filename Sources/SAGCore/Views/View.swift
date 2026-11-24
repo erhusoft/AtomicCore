@@ -132,7 +132,7 @@ extension Optional: View where Wrapped: View {
         view: _GraphValue<Optional<Wrapped>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        if let val = view.value.value {
+        if let _ = inputs.owner.graph.value(of: view.value) {
             let wrappedAttr = inputs.owner.graph.makeRule(
                 OptionalUnwrapRule(view: view.value),
                 comparison: .comparison(.equatableUnlessPOD)
