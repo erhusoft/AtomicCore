@@ -1,7 +1,9 @@
 import Foundation
 import SwiftAttributeGraph
-#if os(Windows)
+#if canImport(WinCoreGraphics)
 import WinCoreGraphics
+#endif
+#if canImport(WinCoreText)
 import WinCoreText
 #endif
 
@@ -62,7 +64,7 @@ public struct DirectWriteTextMeasurer: PlatformTextMeasurer {
         of text: Text,
         proposal: ProposedLayoutSize
     ) -> LayoutSize {
-        #if os(Windows)
+        #if os(Windows) && canImport(WinCoreText)
         let str: String
         switch text.storage {
         case .verbatim(let s): str = s
