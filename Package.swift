@@ -9,12 +9,14 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../AttributeGraph"),
+        .package(path: "../CoreGraphics"),
     ],
     targets: [
         .target(
             name: "SAGCore",
             dependencies: [
                 .product(name: "SwiftAttributeGraph", package: "AttributeGraph"),
+                .product(name: "WinCoreGraphics", package: "CoreGraphics"),
             ]
         ),
         .testTarget(
