@@ -42,12 +42,36 @@ public protocol _TupleViewElementProtocol {
 
 // MARK: - Tuple Conformances for View Pairs, Triples, etc.
 
+extension TupleView {
+    public func _unpackOutputs(inputs: _ViewInputs) -> _ViewOutputs {
+        let mirror = Mirror(reflecting: value)
+        let views = mirror.children.compactMap { $0.value as? any View }
+        guard !views.isEmpty else { return _ViewOutputs() }
+
+        var currentOutputs: _ViewOutputs?
+        let graph = inputs.owner.graph
+
+        for v in views {
+            let out = _makeDynamicView(v, inputs: inputs)
+            if let prev = currentOutputs {
+                currentOutputs = _combineViewOutputs(prev, out, graph: graph)
+            } else {
+                currentOutputs = out
+            }
+        }
+        return currentOutputs ?? _ViewOutputs()
+    }
+}
+
+private func _makeDynamicView<V: View>(_ view: V, inputs: _ViewInputs) -> _ViewOutputs {
+    let graph = inputs.owner.graph
+    let input = graph.makeInput(view, comparison: .comparison(.equatableUnlessPOD))
+    return V._makeView(view: _GraphValue(value: input), inputs: inputs)
+}
+
 extension TupleView: _TupleViewElementProtocol {
     public func _makeElementViewOutputs(inputs: _ViewInputs) -> _ViewOutputs {
-        if let unpacker = value as? _TupleViewElementProtocol {
-            return unpacker._makeElementViewOutputs(inputs: inputs)
-        }
-        return _ViewOutputs()
+        _unpackOutputs(inputs: inputs)
     }
 }
 
