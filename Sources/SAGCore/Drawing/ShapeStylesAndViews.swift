@@ -79,13 +79,29 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
         }
         outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
 
+        var resolvedContent = shapeView.shape.displayListContent
+        if let colorStyle = shapeView.style as? Color {
+            switch resolvedContent {
+            case .ellipse:
+                resolvedContent = .ellipse(colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            case .capsule:
+                resolvedContent = .capsule(colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            case .roundedRect(let cr, _, _, _, _):
+                resolvedContent = .roundedRect(cornerRadius: cr, colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            case .fillRect:
+                resolvedContent = .fillRect(colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            default:
+                break
+            }
+        }
+
         let item = DisplayListItem(
             frame: LayoutPoint(x: 0, y: 0),
             size: engine.size(ProposedLayoutSize.unspecified),
             version: DisplayVersion(value: 1),
             identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
             payload: 4,
-            content: shapeView.shape.displayListContent
+            content: resolvedContent
         )
         outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
         return outputs
@@ -123,13 +139,29 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Placeholder: Vi
         }
         outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
 
+        var resolvedContent = shapeView.shape.displayListContent
+        if let colorStyle = shapeView.style as? Color {
+            switch resolvedContent {
+            case .ellipse:
+                resolvedContent = .ellipse(colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            case .capsule:
+                resolvedContent = .capsule(colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            case .roundedRect(let cr, _, _, _, _):
+                resolvedContent = .roundedRect(cornerRadius: cr, colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            case .fillRect:
+                resolvedContent = .fillRect(colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            default:
+                break
+            }
+        }
+
         let item = DisplayListItem(
             frame: LayoutPoint(x: 0, y: 0),
             size: engine.size(ProposedLayoutSize.unspecified),
             version: DisplayVersion(value: 1),
             identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
             payload: 4,
-            content: shapeView.shape.displayListContent
+            content: resolvedContent
         )
         outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
         return outputs
@@ -167,13 +199,29 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
         }
         outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
 
+        var resolvedContent = shapeView.shape.displayListContent
+        if let colorStyle = shapeView.style as? Color {
+            switch resolvedContent {
+            case .ellipse:
+                resolvedContent = .ellipse(colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            case .capsule:
+                resolvedContent = .capsule(colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            case .roundedRect(let cr, _, _, _, _):
+                resolvedContent = .roundedRect(cornerRadius: cr, colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            case .fillRect:
+                resolvedContent = .fillRect(colorRed: colorStyle.red, colorGreen: colorStyle.green, colorBlue: colorStyle.blue, colorAlpha: colorStyle.opacity)
+            default:
+                break
+            }
+        }
+
         let item = DisplayListItem(
             frame: LayoutPoint(x: 0, y: 0),
             size: engine.size(ProposedLayoutSize.unspecified),
             version: DisplayVersion(value: 1),
             identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
             payload: 4,
-            content: shapeView.shape.displayListContent
+            content: resolvedContent
         )
         outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
         return outputs
