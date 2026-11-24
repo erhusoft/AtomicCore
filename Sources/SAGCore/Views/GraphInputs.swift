@@ -15,18 +15,23 @@ import SwiftAttributeGraph
     /// Root transaction attribute (`GraphHost.Data.transaction` [O, FASE5 §2]).
     public let transaction: Attribute<Transaction>
 
+    /// Weak reference to the originating GraphHost [DISENO-C3 §2].
+    @_spi(Host) public weak var host: GraphHost?
+
     /// Creates `GraphInputs` copying the attribute handles from `host.data` without allocating new graph nodes
     /// [?, DISENO-C3 §2, §6.1].
     @_spi(Host) public init(host: GraphHost) {
         self.time = host.data.time
         self.environment = host.data.environment
         self.transaction = host.data.transaction
+        self.host = host
     }
 
     /// Creates `GraphInputs` with explicit attribute handles.
-    @_spi(Host) public init(time: Attribute<Time>, environment: Attribute<EnvironmentValues>, transaction: Attribute<Transaction>) {
+    @_spi(Host) public init(time: Attribute<Time>, environment: Attribute<EnvironmentValues>, transaction: Attribute<Transaction>, host: GraphHost? = nil) {
         self.time = time
         self.environment = environment
         self.transaction = transaction
+        self.host = host
     }
 }

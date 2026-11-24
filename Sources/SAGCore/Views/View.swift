@@ -27,8 +27,8 @@ extension View {
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let bodyAttribute = inputs.owner.graph.makeRule(
-            ViewBodyRule(view: view.value),
+        let bodyAttribute = inputs.owner.graph.makeStatefulRule(
+            ViewBodyRule(view: view.value, host: inputs.base.host, subgraph: inputs.owner),
             comparison: .comparison(.equatableUnlessPOD)
         )
         return Self.Body._makeView(view: _GraphValue(value: bodyAttribute), inputs: inputs)
@@ -49,15 +49,27 @@ extension View {
 }
 
 /// A rule that evaluates `view.body` in the attribute graph, equivalent to Apple's `ViewBodyAccessor`.
-internal struct ViewBodyRule<V: View>: Rule {
-    let view: Attribute<V>
+internal struct ViewBodyRule<V: View>: StatefulRule {
+    typealias Value = V.Body
 
-    init(view: Attribute<V>) {
+    let view: Attribute<V>
+    weak var host: GraphHost?
+    let subgraph: Subgraph?
+    private var isInitialized: Bool = false
+
+    init(view: Attribute<V>, host: GraphHost? = nil, subgraph: Subgraph? = nil) {
         self.view = view
+        self.host = host
+        self.subgraph = subgraph
     }
 
-    var value: V.Body {
-        view.value.body
+    mutating func updateValue(_ context: inout RuleContext<V.Body>) {
+        let v = view.value
+        if !isInitialized, let host, let subgraph {
+            isInitialized = true
+            _ = DynamicPropertyCache.make(for: v, subgraph: subgraph, host: host)
+        }
+        context.value = v.body
     }
 }
 
