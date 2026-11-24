@@ -18,7 +18,12 @@ public protocol VectorArithmetic: AdditiveArithmetic {
     var magnitudeSquared: Double { get }
 }
 
-extension Double: VectorArithmetic {
+extension Double: VectorArithmetic, Animatable {
+    public var animatableData: Double {
+        get { self }
+        set { self = newValue }
+    }
+
     public mutating func scale(by rhs: Double) {
         self *= rhs
     }
@@ -28,7 +33,12 @@ extension Double: VectorArithmetic {
     }
 }
 
-extension Float: VectorArithmetic {
+extension Float: VectorArithmetic, Animatable {
+    public var animatableData: Float {
+        get { self }
+        set { self = newValue }
+    }
+
     public mutating func scale(by rhs: Double) {
         self *= Float(rhs)
     }
@@ -38,7 +48,12 @@ extension Float: VectorArithmetic {
     }
 }
 
-extension CGFloat: VectorArithmetic {
+extension CGFloat: VectorArithmetic, Animatable {
+    public var animatableData: CGFloat {
+        get { self }
+        set { self = newValue }
+    }
+
     public mutating func scale(by rhs: Double) {
         self *= CGFloat(rhs)
     }
