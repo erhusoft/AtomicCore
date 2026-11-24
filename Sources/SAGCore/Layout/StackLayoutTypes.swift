@@ -1,5 +1,7 @@
 import Foundation
+#if canImport(CoreFoundation)
 import CoreFoundation
+#endif
 
 /// The layout cache for stack layouts (`SwiftUI._StackLayoutCache`).
 public struct _StackLayoutCache: Sendable {

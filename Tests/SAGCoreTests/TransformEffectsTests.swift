@@ -1,6 +1,8 @@
 import Testing
 import Foundation
+#if canImport(CoreFoundation)
 import CoreFoundation
+#endif
 @testable import SAGCore
 
 @Suite("TransformEffectsTests")
