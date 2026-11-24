@@ -1,0 +1,150 @@
+import Foundation
+
+// MARK: - _SafeAreaIgnoringLayout
+
+/// An internal view modifier configuring safe area edge insets ignoring behavior.
+public struct _SafeAreaIgnoringLayout: ViewModifier, Equatable, Sendable {
+    public var edges: Edge.Set
+
+    public init(edges: Edge.Set = .all) {
+        self.edges = edges
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+// MARK: - _SafeAreaRegionsIgnoringLayout
+
+/// An internal view modifier configuring safe area regions and edges to ignore.
+public struct _SafeAreaRegionsIgnoringLayout: ViewModifier, Equatable, Sendable {
+    public var regions: SafeAreaRegions
+    public var edges: Edge.Set
+
+    public init(regions: SafeAreaRegions = .all, edges: Edge.Set = .all) {
+        self.regions = regions
+        self.edges = edges
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+// MARK: - _ScrollLayout
+
+/// An internal view modifier configuring scroll axis layouts.
+public struct _ScrollLayout: ViewModifier, Equatable, Sendable {
+    public var axes: Axis.Set
+
+    public init(axes: Axis.Set = .vertical) {
+        self.axes = axes
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+// MARK: - _LayoutRoot
+
+/// An internal view modifier marking the root of a layout evaluation hierarchy.
+public struct _LayoutRoot: ViewModifier, Equatable, Sendable {
+    public init() {}
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+// MARK: - _LayoutTrait & _LayoutTraits
+
+/// An internal descriptor representing an individual layout trait key-value pair.
+public struct _LayoutTrait: Equatable, Sendable {
+    public var name: String
+    public var value: Double
+
+    public init(name: String, value: Double) {
+        self.name = name
+        self.value = value
+    }
+}
+
+/// An internal collection of layout traits.
+public struct _LayoutTraits: Equatable, Sendable {
+    public var traits: [_LayoutTrait]
+
+    public init(traits: [_LayoutTrait] = []) {
+        self.traits = traits
+    }
+
+    public var count: Int {
+        traits.count
+    }
+
+    public mutating func append(_ trait: _LayoutTrait) {
+        traits.append(trait)
+    }
+}
+
+// MARK: - _TagTraitWritingModifier
+
+/// An internal view modifier writing tag values to layout trait storage.
+public struct _TagTraitWritingModifier<V: Hashable & Sendable>: ViewModifier, Equatable, Sendable {
+    public var tag: V
+
+    public init(tag: V) {
+        self.tag = tag
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+// MARK: - _ValueActionModifier
+
+/// An internal view modifier performing an action when a value changes or is emitted.
+public struct _ValueActionModifier<Value: Sendable>: ViewModifier {
+    public var value: Value
+    public var action: (Value) -> Void
+
+    public init(value: Value, action: @escaping (Value) -> Void) {
+        self.value = value
+        self.action = action
+    }
+
+    public func perform() {
+        action(value)
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+extension _ValueActionModifier: @unchecked Sendable {}
+
+// MARK: - _ValueTransactionModifier
+
+/// An internal view modifier applying transaction mutations conditioned on a value.
+public struct _ValueTransactionModifier<Value: Sendable>: ViewModifier {
+    public var value: Value
+    public var transform: (Value, inout Transaction) -> Void
+
+    public init(value: Value, transform: @escaping (Value, inout Transaction) -> Void) {
+        self.value = value
+        self.transform = transform
+    }
+
+    public func apply(to transaction: inout Transaction) {
+        transform(value, &transaction)
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+}
+
+extension _ValueTransactionModifier: @unchecked Sendable {}
