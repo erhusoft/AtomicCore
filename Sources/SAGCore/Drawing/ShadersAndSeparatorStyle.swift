@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#elseif canImport(WinCoreGraphics)
+import WinCoreGraphics
+#endif
 
 /// A shape style that represents a separator or divider line.
 public struct SeparatorShapeStyle: ShapeStyle, Sendable, Equatable {
