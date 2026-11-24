@@ -15,6 +15,29 @@ import Foundation
     public static func == (lhs: _BackgroundModifier<Background>, rhs: _BackgroundModifier<Background>) -> Bool {
         lhs.background == rhs.background && lhs.alignment == rhs.alignment
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_BackgroundModifier<Background>>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var contentOutputs = body(_Graph(), inputs)
+        let graph = inputs.owner.graph
+
+        // Evaluate background view
+        let bgOutputs = Background._makeView(
+            view: modifier[\.background],
+            inputs: inputs
+        )
+
+        // Combine DisplayLists: background items first, then content items
+        let bgDisplayList: [DisplayListItem] = bgOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
+        let contentDisplayList: [DisplayListItem] = contentOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
+
+        let combinedItems = bgDisplayList + contentDisplayList
+        contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: combinedItems))
+        return contentOutputs
+    }
 }
 
 /// A modifier that layers a secondary view in front of a primary view.
@@ -31,6 +54,29 @@ import Foundation
 
     public static func == (lhs: _OverlayModifier<Overlay>, rhs: _OverlayModifier<Overlay>) -> Bool {
         lhs.overlay == rhs.overlay && lhs.alignment == rhs.alignment
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_OverlayModifier<Overlay>>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var contentOutputs = body(_Graph(), inputs)
+        let graph = inputs.owner.graph
+
+        // Evaluate overlay view
+        let overlayOutputs = Overlay._makeView(
+            view: modifier[\.overlay],
+            inputs: inputs
+        )
+
+        // Combine DisplayLists: content items first, then overlay items on top
+        let contentDisplayList: [DisplayListItem] = contentOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
+        let overlayDisplayList: [DisplayListItem] = overlayOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
+
+        let combinedItems = contentDisplayList + overlayDisplayList
+        contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: combinedItems))
+        return contentOutputs
     }
 }
 
