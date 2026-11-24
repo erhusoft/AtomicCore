@@ -74,9 +74,17 @@ public struct AnimationState<Value: VectorArithmetic>: @unchecked Sendable {
 
 /// A result builder for composing keyframe sequences (`SwiftUI.KeyframesBuilder`).
 @resultBuilder
-public struct KeyframesBuilder {
+public struct KeyframesBuilder<Value> {
+    public static func buildBlock() -> [Any] {
+        []
+    }
+
     public static func buildBlock<K>(_ components: K...) -> [K] {
         components
+    }
+
+    public static func buildBlock<K>(_ component: K) -> K {
+        component
     }
 
     public static func buildOptional<K>(_ component: [K]?) -> [K] {

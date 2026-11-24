@@ -41,7 +41,7 @@ struct MaterialAndMatchedGeometryTests {
 
     @Test
     func testKeyframesBuilder() {
-        let frames = KeyframesBuilder.buildBlock(
+        let frames = KeyframesBuilder<Double>.buildBlock(
             LinearKeyframe(1.0, duration: 0.2),
             LinearKeyframe(2.0, duration: 0.3)
         )
