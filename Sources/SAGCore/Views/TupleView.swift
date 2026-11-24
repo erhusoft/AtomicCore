@@ -1,3 +1,12 @@
+import SwiftAttributeGraph
+
+public typealias AGGraph = Graph
+
+/// Internal protocol for types that can unpack their child views and aggregate their graph outputs.
+public protocol _TupleViewElementProtocol {
+    func _makeElementViewOutputs(inputs: _ViewInputs) -> _ViewOutputs
+}
+
 /// A view created from a tuple of view values (`SwiftUI.TupleView` in Apple's SwiftUICore).
 @frozen public struct TupleView<T>: View {
     public var value: T
@@ -16,7 +25,11 @@
         view: _GraphValue<TupleView<T>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        let tupleVal = inputs.owner.graph.value(of: view.value)
+        if let elementUnpacker = tupleVal as? _TupleViewElementProtocol {
+            return elementUnpacker._makeElementViewOutputs(inputs: inputs)
+        }
+        return _ViewOutputs()
     }
 
     nonisolated public static func _makeViewList(
@@ -24,5 +37,117 @@
         inputs: _ViewListInputs
     ) -> _ViewListOutputs {
         _ViewListOutputs()
+    }
+}
+
+// MARK: - Tuple Conformances for View Pairs, Triples, etc.
+
+extension TupleView: _TupleViewElementProtocol {
+    public func _makeElementViewOutputs(inputs: _ViewInputs) -> _ViewOutputs {
+        if let unpacker = value as? _TupleViewElementProtocol {
+            return unpacker._makeElementViewOutputs(inputs: inputs)
+        }
+        return _ViewOutputs()
+    }
+}
+
+private func _combineViewOutputs(_ o1: _ViewOutputs, _ o2: _ViewOutputs, graph: Graph) -> _ViewOutputs {
+    var combined = o1
+
+    // Combine DisplayList outputs if both present
+    if let dlAttr1 = o1[DisplayListOutputKey.self], let dlAttr2 = o2[DisplayListOutputKey.self] {
+        let dl1: DisplayList = graph.value(of: dlAttr1)
+        let dl2: DisplayList = graph.value(of: dlAttr2)
+        var mergedItems = dl1.items
+        mergedItems.append(contentsOf: dl2.items)
+        combined[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: mergedItems))
+    } else if let dlAttr2 = o2[DisplayListOutputKey.self] {
+        combined[DisplayListOutputKey.self] = dlAttr2
+    }
+
+    // Combine LayoutEngine if both present
+    if let lAttr1 = o1[LayoutOutputKey.self], let lAttr2 = o2[LayoutOutputKey.self] {
+        let engine1 = graph.value(of: lAttr1).engine
+        let engine2 = graph.value(of: lAttr2).engine
+        let combinedEngine = StackLayout.vertical(children: [engine1, engine2], spacing: 8.0)
+        combined[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: combinedEngine, generation: 1))
+    } else if let lAttr2 = o2[LayoutOutputKey.self] {
+        combined[LayoutOutputKey.self] = lAttr2
+    }
+
+    return combined
+}
+
+extension TupleView {
+    nonisolated public static func _makeView<C0: View, C1: View>(
+        view: _GraphValue<TupleView<(C0, C1)>>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs where T == (C0, C1) {
+        let tupleVal = inputs.owner.graph.value(of: view.value)
+        return _makeTupleOutputs(tupleVal.value.0, tupleVal.value.1, inputs: inputs)
+    }
+
+    nonisolated public static func _makeView<C0: View, C1: View, C2: View>(
+        view: _GraphValue<TupleView<(C0, C1, C2)>>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs where T == (C0, C1, C2) {
+        let tupleVal = inputs.owner.graph.value(of: view.value)
+        return _makeTupleOutputs(tupleVal.value.0, tupleVal.value.1, tupleVal.value.2, inputs: inputs)
+    }
+
+    nonisolated public static func _makeView<C0: View, C1: View, C2: View, C3: View>(
+        view: _GraphValue<TupleView<(C0, C1, C2, C3)>>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs where T == (C0, C1, C2, C3) {
+        let tupleVal = inputs.owner.graph.value(of: view.value)
+        return _makeTupleOutputs(tupleVal.value.0, tupleVal.value.1, tupleVal.value.2, tupleVal.value.3, inputs: inputs)
+    }
+}
+
+extension TupleView {
+    public static func _makeTupleOutputs<C0: View, C1: View>(
+        _ v0: C0,
+        _ v1: C1,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        let graph = inputs.owner.graph
+        let in0 = graph.makeInput(v0, comparison: .comparison(.equatableUnlessPOD))
+        let out0 = C0._makeView(view: _GraphValue(value: in0), inputs: inputs)
+
+        let in1 = graph.makeInput(v1, comparison: .comparison(.equatableUnlessPOD))
+        let out1 = C1._makeView(view: _GraphValue(value: in1), inputs: inputs)
+
+        return _combineViewOutputs(out0, out1, graph: graph)
+    }
+
+    public static func _makeTupleOutputs<C0: View, C1: View, C2: View>(
+        _ v0: C0,
+        _ v1: C1,
+        _ v2: C2,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        let graph = inputs.owner.graph
+        let out01 = _makeTupleOutputs(v0, v1, inputs: inputs)
+
+        let in2 = graph.makeInput(v2, comparison: .comparison(.equatableUnlessPOD))
+        let out2 = C2._makeView(view: _GraphValue(value: in2), inputs: inputs)
+
+        return _combineViewOutputs(out01, out2, graph: graph)
+    }
+
+    public static func _makeTupleOutputs<C0: View, C1: View, C2: View, C3: View>(
+        _ v0: C0,
+        _ v1: C1,
+        _ v2: C2,
+        _ v3: C3,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        let graph = inputs.owner.graph
+        let out012 = _makeTupleOutputs(v0, v1, v2, inputs: inputs)
+
+        let in3 = graph.makeInput(v3, comparison: .comparison(.equatableUnlessPOD))
+        let out3 = C3._makeView(view: _GraphValue(value: in3), inputs: inputs)
+
+        return _combineViewOutputs(out012, out3, graph: graph)
     }
 }

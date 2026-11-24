@@ -12,6 +12,11 @@ internal class AnyViewStorageBase {
     }
 
     @usableFromInline
+    func makeView(inputs: _ViewInputs) -> _ViewOutputs {
+        fatalError("AnyViewStorageBase.makeView must be overridden")
+    }
+
+    @usableFromInline
     init() {}
 }
 
@@ -29,6 +34,12 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
 
     override var content: Any {
         view
+    }
+
+    override func makeView(inputs: _ViewInputs) -> _ViewOutputs {
+        let graph = inputs.owner.graph
+        let input = graph.makeInput(view, comparison: .comparison(.equatableUnlessPOD))
+        return V._makeView(view: _GraphValue(value: input), inputs: inputs)
     }
 }
 
@@ -55,7 +66,8 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
         view: _GraphValue<AnyView>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        let anyView = inputs.owner.graph.value(of: view.value)
+        return anyView.storage.makeView(inputs: inputs)
     }
 
     nonisolated public static func _makeViewList(
