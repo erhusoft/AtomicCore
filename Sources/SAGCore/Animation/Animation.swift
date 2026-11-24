@@ -20,6 +20,9 @@ public enum AnimationCurve: Hashable, Sendable {
         self.duration = max(0, duration)
     }
 
+    /// The default animation.
+    public static let `default`: Animation = .easeInOut
+
     /// Linear animation of given duration.
     public static func linear(duration: TimeInterval = 0.35) -> Animation {
         Animation(curve: .linear, duration: duration)
