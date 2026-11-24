@@ -102,9 +102,9 @@ public struct Text: View, Equatable, Sendable {
                 fontSize: 16.0,
                 isBold: textVal.isBold,
                 isItalic: textVal.isItalic,
-                colorRed: 1.0,
-                colorGreen: 1.0,
-                colorBlue: 1.0,
+                colorRed: 0.0,
+                colorGreen: 0.0,
+                colorBlue: 0.0,
                 colorAlpha: 1.0
             )
         )
