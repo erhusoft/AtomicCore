@@ -24,6 +24,10 @@ public struct LayoutRect: Equatable, Hashable, Sendable {
     public var width: Double { size.width }
     public var height: Double { size.height }
 
+    public var isEmpty: Bool {
+        size.width <= 0 || size.height <= 0
+    }
+
     /// Returns a rectangle with its edges adjusted inwards by the specified amounts.
     public func insetBy(dx: Double, dy: Double) -> LayoutRect {
         LayoutRect(
