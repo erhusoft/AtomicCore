@@ -63,7 +63,7 @@ import Foundation
 }
 
 /// A modifier that layers a secondary view in front of a primary view.
-@frozen public struct _OverlayModifier<Overlay: View>: ViewModifier, Equatable where Overlay: Equatable {
+@frozen public struct _OverlayModifier<Overlay: View>: ViewModifier {
     public typealias Body = Never
 
     public var overlay: Overlay
@@ -72,10 +72,6 @@ import Foundation
     @inlinable public init(overlay: Overlay, alignment: Alignment = .center) {
         self.overlay = overlay
         self.alignment = alignment
-    }
-
-    public static func == (lhs: _OverlayModifier<Overlay>, rhs: _OverlayModifier<Overlay>) -> Bool {
-        lhs.overlay == rhs.overlay && lhs.alignment == rhs.alignment
     }
 
     nonisolated public static func _makeView(
