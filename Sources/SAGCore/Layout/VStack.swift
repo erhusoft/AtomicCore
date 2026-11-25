@@ -45,10 +45,8 @@ public struct VStack<Content: View>: View {
             var positionedItems: [DisplayListItem] = []
             for var item in dl.items {
                 item.frame.y += currentY
-                let itemHeight = item.size.height > 0 ? item.size.height : 0
-                if itemHeight > 0 {
-                    currentY += itemHeight + spacing
-                }
+                let itemHeight = item.size.height > 0 ? item.size.height : 22.0
+                currentY += itemHeight + spacing
                 positionedItems.append(item)
             }
             contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: positionedItems))

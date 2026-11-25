@@ -26,35 +26,37 @@ public struct HStack<Content: View>: View {
         view: _GraphValue<HStack<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        var contentOutputs = Content._makeView(
+        let graph = inputs.owner.graph
+        let spacing = graph.value(of: view[\.spacing].value) ?? 8.0
+
+        // If content has child views, unpack and lay them out horizontally
+        let contentVal = graph.value(of: view[\.content].value)
+        let mirror = Mirror(reflecting: contentVal)
+        let tupleChildren = mirror.children.compactMap { $0.value }
+        
+        let innerTuple = tupleChildren.first ?? contentVal
+        let innerMirror = Mirror(reflecting: innerTuple)
+        let subviews = innerMirror.children.compactMap { $0.value as? any View }
+
+        if subviews.count > 1 {
+            var combined: _ViewOutputs?
+            for v in subviews {
+                let out = _makeDynamicHStackChild(v, inputs: inputs)
+                if let prev = combined {
+                    combined = _combineHorizontalViewOutputs(prev, out, spacing: spacing, graph: graph)
+                } else {
+                    combined = out
+                }
+            }
+            if let result = combined {
+                return result
+            }
+        }
+
+        return Content._makeView(
             view: view[\.content],
             inputs: inputs
         )
-        let graph = inputs.owner.graph
-        let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-        let spacing = graph.value(of: view[\.spacing].value) ?? 8.0
-        let engine = StackLayout.horizontal(children: [childEngine], spacing: spacing)
-        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
-        contentOutputs[LayoutOutputKey.self] = computer
-
-        // Layout items horizontally along x-axis
-        if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            let dl: DisplayList = graph.value(of: dlAttr)
-            var currentX: Double = 0
-            var positionedItems: [DisplayListItem] = []
-            for var item in dl.items {
-                item.frame.x += currentX
-                let itemWidth = item.size.width > 0 ? item.size.width : 0
-                if itemWidth > 0 {
-                    currentX += itemWidth + spacing
-                }
-                positionedItems.append(item)
-            }
-            contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: positionedItems))
-        }
-
-        return contentOutputs
     }
 
     nonisolated public static func _makeViewList(
@@ -66,4 +68,10 @@ public struct HStack<Content: View>: View {
             inputs: inputs
         )
     }
+}
+
+private func _makeDynamicHStackChild<V: View>(_ view: V, inputs: _ViewInputs) -> _ViewOutputs {
+    let graph = inputs.owner.graph
+    let input = graph.makeInput(view, comparison: .comparison(.equatableUnlessPOD))
+    return V._makeView(view: _GraphValue(value: input), inputs: inputs)
 }

@@ -136,6 +136,19 @@ public struct _PaddingLayout: ViewModifier, Equatable, Sendable {
         let engine = PaddingLayout.engine(child: childEngine, insets: layoutInsets)
         let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
         contentOutputs[LayoutOutputKey.self] = computer
+
+        // Apply insets translation to child DisplayList items
+        if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
+            let dl: DisplayList = graph.value(of: dlAttr)
+            var translatedItems: [DisplayListItem] = []
+            for var item in dl.items {
+                item.frame.x += layoutInsets.leading
+                item.frame.y += layoutInsets.top
+                translatedItems.append(item)
+            }
+            contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: translatedItems))
+        }
+
         return contentOutputs
     }
 }
