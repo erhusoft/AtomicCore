@@ -89,4 +89,5 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
     public static let purple = Color(red: 0.686, green: 0.322, blue: 0.871)
     public static let pink = Color(red: 1, green: 0.176, blue: 0.333)
     public static let gray = Color(white: 0.6)
+    public static let accentColor = Color(red: 0, green: 0.478, blue: 1)
 }

@@ -103,6 +103,13 @@ public struct _TagTraitWritingModifier<V: Hashable & Sendable>: ViewModifier, Eq
     }
 }
 
+extension View {
+    /// Binds a tag to the view, for use with selection-based controls like `Picker`.
+    public func tag<V: Hashable & Sendable>(_ tag: V) -> ModifiedContent<Self, _TagTraitWritingModifier<V>> {
+        modifier(_TagTraitWritingModifier(tag: tag))
+    }
+}
+
 // MARK: - _ValueActionModifier
 
 /// An internal view modifier performing an action when a value changes or is emitted.
