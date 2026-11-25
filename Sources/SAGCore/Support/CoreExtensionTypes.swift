@@ -75,7 +75,7 @@ public enum Corner: Sendable, Hashable {
 // MARK: - Attributed String Keys & Scopes
 
 extension AttributeScopes {
-    public struct SwiftUIAttributes: Sendable, Equatable {
+    public struct SAGSwiftUIAttributes: Sendable, Equatable {
         public enum BackgroundColorAttribute: Sendable, Hashable {
             case color(Color)
         }
@@ -87,13 +87,13 @@ extension AttributeScopes {
         public init() {}
     }
 
-    public static var swiftUI: SwiftUIAttributes {
-        SwiftUIAttributes()
+    public static var swiftUI: SAGSwiftUIAttributes {
+        SAGSwiftUIAttributes()
     }
 }
 
-public typealias BackgroundColorAttribute = AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute
-public typealias AdaptiveImageGlyphAttribute = AttributeScopes.SwiftUIAttributes.AdaptiveImageGlyphAttribute
+public typealias BackgroundColorAttribute = AttributeScopes.SAGSwiftUIAttributes.BackgroundColorAttribute
+public typealias AdaptiveImageGlyphAttribute = AttributeScopes.SAGSwiftUIAttributes.AdaptiveImageGlyphAttribute
 
 /// Attribute container proxy (`SwiftUICore.AttributeContainerProxy`).
 public struct AttributeContainerProxy: Sendable {

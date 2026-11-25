@@ -120,7 +120,7 @@ public struct IDView<Content: View, ID: Hashable>: View {
 }
 extension IDView: Sendable where Content: Sendable, ID: Sendable {}
 
-extension AttributeScopes.SwiftUIAttributes {
+extension AttributeScopes.SAGSwiftUIAttributes {
     /// Font attribute key for attributed strings (`SwiftUICore.FontAttribute`).
     public enum FontAttribute: Sendable, Hashable {
         case font(Font)
@@ -132,5 +132,5 @@ extension AttributeScopes.SwiftUIAttributes {
     }
 }
 
-public typealias FontAttribute = AttributeScopes.SwiftUIAttributes.FontAttribute
-public typealias ForegroundColorAttribute = AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute
+public typealias FontAttribute = AttributeScopes.SAGSwiftUIAttributes.FontAttribute
+public typealias ForegroundColorAttribute = AttributeScopes.SAGSwiftUIAttributes.ForegroundColorAttribute

@@ -64,9 +64,6 @@ public struct RunSlice: Sendable, Equatable {
 /// Strikethrough style attribute key (`SwiftUICore.StrikethroughStyleAttribute`).
 public enum StrikethroughStyleAttribute: Sendable {}
 
-/// Namespace for SwiftUI attribute scopes (`SwiftUICore.SwiftUIAttributes`).
-public enum SwiftUIAttributes: Sendable {}
-
 /// String interpolation wrapper (`SwiftUICore.StringInterpolation`).
 public struct StringInterpolation: Sendable {
     public var literalCapacity: Int

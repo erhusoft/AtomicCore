@@ -31,7 +31,7 @@ final class CoreExtensionTypesBatch68Tests: XCTestCase {
         XCTAssertEqual(slice.endIndex, 5)
 
         XCTAssertNotNil(StrikethroughStyleAttribute.self)
-        XCTAssertNotNil(SwiftUIAttributes.self)
+        XCTAssertNotNil(AttributeScopes.SAGSwiftUIAttributes.self)
         let _ = StringInterpolation(literalCapacity: 10, interpolationCount: 1)
         let _ = TextStyle(font: nil)
     }
