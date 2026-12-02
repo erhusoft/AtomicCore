@@ -27,5 +27,10 @@ let package = Package(
             name: "SwiftUIPairTests",
             dependencies: ["SAGCore"]
         ),
+        .executableTarget(
+            name: "EnvironmentStateWarmingProbe",
+            dependencies: ["SAGCore"],
+            path: "Tests/EnvironmentStateWarmingProbe"
+        ),
     ]
 )

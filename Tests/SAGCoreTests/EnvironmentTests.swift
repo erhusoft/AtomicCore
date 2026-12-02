@@ -68,12 +68,13 @@ extension GraphHostTests {
             #expect(childRuns == 2)
             #expect(consumerRuns == 2)
 
-            // Writing a new EnvironmentValues with the same ScaleKey = 3 cuts at the input.
+            // Writing a new EnvironmentValues instance with the same ScaleKey = 3 propagates at the root input
+            // (re-evaluating ChildEnvironment), while the downstream consumer still cuts unchanged content.
             var equalUpdatedRoot = EnvironmentValues()
             equalUpdatedRoot[ScaleKey.self] = 3
             host.setEnvironment(equalUpdatedRoot)
             #expect(sharedGraph.value(of: consumer) == "3:child")
-            #expect(childRuns == 2)
+            #expect(childRuns == 3)
             #expect(consumerRuns == 2)
 
             // EnvironmentKey._valuesEqual uses == for Equatable (mode 0x103 / ValuePolicy.comparison(.equatableAlways)).

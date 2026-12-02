@@ -28,7 +28,12 @@ extension View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let bodyAttribute = inputs.owner.graph.makeStatefulRule(
-            ViewBodyRule(view: view.value, host: inputs.base.host, subgraph: inputs.owner),
+            ViewBodyRule(
+                view: view.value,
+                host: inputs.base.host,
+                subgraph: inputs.owner,
+                environment: inputs.base.environment
+            ),
             comparison: .comparison(.equatableUnlessPOD)
         )
         return Self.Body._makeView(view: _GraphValue(value: bodyAttribute), inputs: inputs)
@@ -55,21 +60,33 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
     let view: Attribute<V>
     weak var host: GraphHost?
     let subgraph: Subgraph?
-    private var isInitialized: Bool = false
+    let environment: Attribute<EnvironmentValues>?
+    private var propertyCache: DynamicPropertyCache.Instance?
 
-    init(view: Attribute<V>, host: GraphHost? = nil, subgraph: Subgraph? = nil) {
+    init(
+        view: Attribute<V>,
+        host: GraphHost? = nil,
+        subgraph: Subgraph? = nil,
+        environment: Attribute<EnvironmentValues>? = nil
+    ) {
         self.view = view
         self.host = host
         self.subgraph = subgraph
+        self.environment = environment
     }
 
-    mutating func updateValue(_ context: inout RuleContext<V.Body>) {
-        let v = view.value
-        if !isInitialized, let host, let subgraph {
-            isInitialized = true
-            _ = DynamicPropertyCache.make(for: v, subgraph: subgraph, host: host)
+    mutating func updateValue() {
+        var v = view.value
+        if propertyCache == nil, let host, let subgraph {
+            propertyCache = DynamicPropertyCache.make(
+                for: v,
+                subgraph: subgraph,
+                host: host,
+                environment: environment
+            )
         }
-        context.value = v.body
+        propertyCache?.update(&v)
+        value = v.body
     }
 }
 

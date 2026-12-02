@@ -52,12 +52,15 @@ public final class StoredLocation<Value> {
         ))
     }
 
-    fileprivate func applyWrite(_ newValue: Value, on host: GraphHost) {
+    fileprivate func applyWrite(_ newValue: Value, on host: GraphHost) -> Bool {
+        let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
+        guard !compareValues(_value, newValue, options: options) else { return false }
         _value = newValue
         version &+= 1
         if let versionAttr {
             host.data.graph.setValue(version, for: versionAttr)
         }
+        return true
     }
 }
 
@@ -69,7 +72,7 @@ private struct StoredLocationWrite<Value>: GraphMutation {
 
     func apply(to host: GraphHost) {
         guard let location else { return }
-        location.applyWrite(newValue, on: host)
+        guard location.applyWrite(newValue, on: host) else { return }
         if let attr = signal.attribute {
             host.data.graph.invalidateValue(of: attr)
         }

@@ -74,7 +74,7 @@ import SwiftAttributeGraph
 
             let (inputs, child) = GraphHost.inScope(of: global, in: sharedGraph) {
                 let time = sharedGraph.makeInput(Time.zero, comparison: .comparison(.equatableUnlessPOD))
-                let environment = sharedGraph.makeInput(EnvironmentValues(), comparison: .comparison(.equatableUnlessPOD))
+                let environment = sharedGraph.makeInput(EnvironmentValues(), comparison: .comparison(.bitwise))
                 let transaction = sharedGraph.makeInput(Transaction(), comparison: .comparison(.equatableUnlessPOD))
                 let updateSeed = sharedGraph.makeInput(VersionSeed.zero, comparison: .comparison(.equatableUnlessPOD))
                 let transactionSeed = sharedGraph.makeInput(VersionSeed.zero, comparison: .comparison(.equatableUnlessPOD))
@@ -513,7 +513,7 @@ import SwiftAttributeGraph
     /// Writes `environment` into the root `data.environment` input (`GraphHost.setEnvironment(_:)`, `0x1e767ad30`
     /// [O, FASE5 §2]).
     @_spi(Host) public func setEnvironment(_ environment: EnvironmentValues) {
-        data.graph.setValue(environment, for: data.environment)
+        data.graph.setValue(environment.removingTracker(), for: data.environment)
     }
 
     /// Writes `isHidden` into the root `data.isHiddenForReuse` input [O, FASE5 §2].

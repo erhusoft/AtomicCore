@@ -43,7 +43,7 @@ import SwiftAttributeGraph
     public static var initialValue: Double? { nil }
 
     /// Updates the value for the current source, transaction and time.
-    public mutating func updateValue(_ context: inout RuleContext<Double>) {
+    public mutating func updateValue() {
         onUpdate?()
 
         var currentAnimation: Animation?
@@ -63,7 +63,7 @@ import SwiftAttributeGraph
         // Compute current velocity from last delta
         if let prevTime = lastEvaluatedTime, let prevVal = lastValue, now > prevTime {
             let dt = now - prevTime
-            currentVelocity = (context.hasValue ? context.value - prevVal : 0) / dt
+            currentVelocity = (hasValue ? value - prevVal : 0) / dt
         }
         lastEvaluatedTime = now
 
@@ -111,6 +111,6 @@ import SwiftAttributeGraph
 
         let output = current ?? target
         lastValue = output
-        context.value = output
+        value = output
     }
 }

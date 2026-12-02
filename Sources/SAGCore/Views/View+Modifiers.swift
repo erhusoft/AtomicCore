@@ -174,21 +174,22 @@ public struct _EnvironmentKeyWritingModifier<Value>: ViewModifier {
     ) -> _ViewOutputs {
         let graph = inputs.owner.graph
         let parentEnv = inputs.base.environment
-        let mod = graph.value(of: modifier.value)
-        let keyPath = mod.keyPath
-        let val = mod.value
+        let modifierAttr = modifier.value
 
         let childEnvAttr = graph.makeRule(
             ChildEnvironment(parent: parentEnv) { env in
-                env[keyPath: keyPath] = val
-            }
+                let mod = modifierAttr.value
+                env[keyPath: mod.keyPath] = mod.value
+            },
+            comparison: .comparison(.equatableUnlessPOD)
         )
 
         var childInputs = inputs
         childInputs.base = GraphInputs(
             time: inputs.base.time,
             environment: childEnvAttr,
-            transaction: inputs.base.transaction
+            transaction: inputs.base.transaction,
+            host: inputs.base.host
         )
         return body(_Graph(), childInputs)
     }

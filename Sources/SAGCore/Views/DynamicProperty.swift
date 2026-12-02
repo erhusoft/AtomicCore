@@ -18,6 +18,11 @@ protocol _DynamicPropertyBox {
     mutating func _updateProperty(from cached: Any)
 }
 
+/// Internal protocol for `DynamicProperty` boxes that also bind an environment attribute.
+protocol _EnvironmentPropertyBox: _DynamicPropertyBox {
+    mutating func _makeEnvironmentProperty(environment: Attribute<EnvironmentValues>?)
+}
+
 /// Metadata for a discovered `DynamicProperty` field on a type.
 package struct PropertyField {
     package let label: String?
@@ -32,13 +37,32 @@ package enum DynamicPropertyCache {
 
     package struct Instance {
         private let hasFields: Bool
+        private let cachedBoxes: [Any]
 
-        fileprivate init(hasFields: Bool) {
+        fileprivate init(hasFields: Bool, cachedBoxes: [Any] = []) {
             self.hasFields = hasFields
+            self.cachedBoxes = cachedBoxes
         }
 
         package func update<Value>(_ value: inout Value) {
             guard hasFields else { return }
+            if !cachedBoxes.isEmpty {
+                var boxIndex = 0
+                var stack: [Any] = [value]
+                while let current = stack.popLast() {
+                    if var box = current as? _DynamicPropertyBox {
+                        if boxIndex < cachedBoxes.count {
+                            box._updateProperty(from: cachedBoxes[boxIndex])
+                        }
+                        boxIndex += 1
+                        continue
+                    }
+                    let mirror = Mirror(reflecting: current)
+                    for child in mirror.children.reversed() {
+                        stack.append(child.value)
+                    }
+                }
+            }
             if var prop = value as? DynamicProperty {
                 prop.update()
                 if let updated = prop as? Value {
@@ -87,13 +111,22 @@ package enum DynamicPropertyCache {
     @_spi(Host) public static func make<Value>(
         for value: Value,
         subgraph: Subgraph,
-        host: GraphHost
+        host: GraphHost,
+        environment: Attribute<EnvironmentValues>? = nil
     ) -> Instance {
         let discovered = fields(for: value)
+        var boxes: [Any] = []
         var stack: [Any] = [value]
         while let current = stack.popLast() {
+            if var envBox = current as? _EnvironmentPropertyBox {
+                envBox._makeEnvironmentProperty(environment: environment ?? host.data.environment)
+                envBox._makeProperty(in: subgraph, host: host)
+                boxes.append(envBox)
+                continue
+            }
             if var box = current as? _DynamicPropertyBox {
                 box._makeProperty(in: subgraph, host: host)
+                boxes.append(box)
                 continue
             }
             let mirror = Mirror(reflecting: current)
@@ -101,7 +134,7 @@ package enum DynamicPropertyCache {
                 stack.append(child.value)
             }
         }
-        return Instance(hasFields: !discovered.isEmpty)
+        return Instance(hasFields: !discovered.isEmpty, cachedBoxes: boxes)
     }
 
     private static func discoverFields(in root: Any) -> [PropertyField] {

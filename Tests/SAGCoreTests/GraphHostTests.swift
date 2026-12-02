@@ -369,13 +369,14 @@ import SwiftAttributeGraph
         #expect(host.isInstantiated)
         #expect(rendered1 == "t=10,s=2,u=1,ts=1")
         #expect(ruleRuns == 1, "rule evaluated during AGSubgraphUpdate in updateOutputs; reading weak output afterward does not re-run it")
-        #expect(host.updateCallbackCount == 1, "updateCallback drained exactly once on the weak root output read")
+        #expect(host.updateCallbackCount == 1, "updateCallback is delivered once before flagged output rules run")
+        // Native AG::Subgraph::update delivers the pending callback before traversing attributes (HALLAZGOS-VALUES.md §34).
         #expect(log == [
             "Update.begin",
             "mutation(1)",
             "instantiateOutputs",
-            "ruleRun(1:t=10,s=2,u=1,ts=1)",
             "updateCallback",
+            "ruleRun(1:t=10,s=2,u=1,ts=1)",
             "readWeak(t=10,s=2,u=1,ts=1)",
             "Update.end",
         ])

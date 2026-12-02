@@ -67,7 +67,7 @@ import SwiftAttributeGraph
         self.insets = insets
     }
 
-    public mutating func updateValue(_ context: inout RuleContext<DisplayListItem>) {
+    public mutating func updateValue() {
         let version = versionSource.next()
 
         let pos = position.value
@@ -93,7 +93,7 @@ import SwiftAttributeGraph
         // measured here; see DISENO-C8-DISPLAY-LIST.md §8.
         let combinedOrigin = LayoutPoint(x: pos.x + cPos.x, y: pos.y + cPos.y)
         // PROVISIONAL [?]: the payload stands in for the item's drawing content, which is not modelled yet.
-        context.value = DisplayListItem(
+        value = DisplayListItem(
             frame: combinedOrigin,
             size: sz,
             version: version,
