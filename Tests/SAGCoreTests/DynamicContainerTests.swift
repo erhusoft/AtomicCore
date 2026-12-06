@@ -302,6 +302,8 @@ extension GraphHostTests {
 
             sharedGraph.setValue([], for: idsInput)
             #expect(sharedGraph.value(of: driverRule) == 0)
+            // Native 15.8.3 flushes deferred subgraph invalidations when an update pass ends, not on a bare read.
+            parent.update(flags: .all)
             #expect(sharedGraph.nodeCount == baseWithDriver)
             #expect(sharedGraph.liveSubgraphCount == baseSubgraphs)
         }

@@ -30,6 +30,9 @@ import SwiftAttributeGraph
         /// The underlying attribute graph.
         @_spi(Host) public let graph: Graph
 
+        /// Shared graph handle owning `context` (`AGGraphCreateShared` [O, FASE2 §1.1]).
+        private let contextGraph: Graph
+
         /// The graph context created for this host (`AGGraphCreateShared` [O, FASE2 §1.1]).
         @_spi(Host) public let context: GraphContext
 
@@ -66,22 +69,25 @@ import SwiftAttributeGraph
         /// (`ClearUpdate; GetCurrent; SetCurrent; create; SetCurrent(previous); SetUpdate`).
         @_spi(Host) public init(sharedGraph: Graph = Graph()) {
             self.graph = sharedGraph
-            let context = sharedGraph.makeSharedContext()
+            let contextGraph = Graph(shared: sharedGraph)
+            self.contextGraph = contextGraph
+            let context = contextGraph.currentContext
             self.context = context
 
-            let global = context.makeSubgraph(parent: sharedGraph.rootSubgraph)
+            let global = Subgraph(graph: contextGraph)
             self.globalSubgraph = global
 
             let (inputs, child) = GraphHost.inScope(of: global, in: sharedGraph) {
-                let time = sharedGraph.makeInput(Time.zero, comparison: .comparison(.equatableUnlessPOD))
-                let environment = sharedGraph.makeInput(EnvironmentValues(), comparison: .comparison(.bitwise))
-                let transaction = sharedGraph.makeInput(Transaction(), comparison: .comparison(.equatableUnlessPOD))
-                let updateSeed = sharedGraph.makeInput(VersionSeed.zero, comparison: .comparison(.equatableUnlessPOD))
-                let transactionSeed = sharedGraph.makeInput(VersionSeed.zero, comparison: .comparison(.equatableUnlessPOD))
-                let isHiddenForReuse = sharedGraph.makeInput(false, comparison: .comparison(.equatableUnlessPOD))
-                let hostPreferenceKeys = sharedGraph.makeInput(PreferenceKeys(), comparison: .comparison(.equatableUnlessPOD))
+                let time = Attribute(value: Time.zero)
+                let environment = Attribute(value: EnvironmentValues())
+                let transaction = Attribute(value: Transaction())
+                let updateSeed = Attribute(value: VersionSeed.zero)
+                let transactionSeed = Attribute(value: VersionSeed.zero)
+                let isHiddenForReuse = Attribute(value: false)
+                let hostPreferenceKeys = Attribute(value: PreferenceKeys())
 
-                let child = context.makeSubgraph(parent: global)
+                let child = Subgraph(graph: contextGraph)
+                global.addChild(child)
                 return ((time, environment, transaction, updateSeed, transactionSeed, isHiddenForReuse, hostPreferenceKeys), child)
             }
 
@@ -95,6 +101,15 @@ import SwiftAttributeGraph
             self.rootSubgraph = child
         }
 
+        /// Creates a child subgraph in this host's context linked under `parent`.
+        func makeChildSubgraph(parent: Subgraph) -> Subgraph {
+            let child = Subgraph(graph: contextGraph)
+            if parent != contextGraph.rootSubgraph {
+                parent.addChild(child)
+            }
+            return child
+        }
+
         /// Invalidates the host's data following the exact `GraphHost.Data.invalidate()` sequence (`0x1e767d2d4`
         /// [O, FASE2 §1.4, FASE4 §4]):
         /// `AGSubgraphApply(0x4)` -> `Update.begin()` -> `AGSubgraphInvalidate(globalSubgraph)` ->
@@ -105,7 +120,7 @@ import SwiftAttributeGraph
             onDidInvalidateGraphContext: (() -> Void)? = nil
         ) {
             if globalSubgraph.isValid {
-                graph.forEach(in: globalSubgraph, flags: GraphHost.willInvalidateFlag) { attribute in
+                globalSubgraph.forEach(GraphHost.willInvalidateFlag) { attribute in
                     onWillInvalidateAttribute?(attribute)
                 }
             }
@@ -115,7 +130,7 @@ import SwiftAttributeGraph
             }
             context.context = nil
             onDidClearContext?()
-            context.invalidate()
+            contextGraph.invalidate()
             onDidInvalidateGraphContext?()
             Update.end()
         }
@@ -195,7 +210,7 @@ import SwiftAttributeGraph
     /// Whether `globalSubgraph` or any of its descendants has dirty flagged attributes (`GraphHost.needsTransaction`,
     /// `AGSubgraphIsDirty` [O, FASE2 §3.3, FASE4 §1]).
     @_spi(Host) public var needsTransaction: Bool {
-        data.graph.isDirty(data.globalSubgraph, flags: .all)
+        data.globalSubgraph.isDirty(flags: .all)
     }
 
     /// Creates a `GraphHost` over `data`, registering the update callback (`AGGraphSetUpdateCallback`, closure #1 with
@@ -252,17 +267,16 @@ import SwiftAttributeGraph
         let graph = data.graph
         let oldRoot = data.rootSubgraph
         let global = data.globalSubgraph
-        let context = data.context
         guard global.isValid, oldRoot.isValid else { return }
 
-        graph.forEach(in: oldRoot, flags: GraphHost.removableFlag) { attribute in
+        oldRoot.forEach(GraphHost.removableFlag) { attribute in
             onWillInvalidateAttribute?(attribute)
         }
         global.removeChild(oldRoot)
 
         let finishInvalidation = { [weak self] in
             guard oldRoot.isValid else { return }
-            graph.forEach(in: oldRoot, flags: GraphHost.willInvalidateFlag) { attribute in
+            oldRoot.forEach(GraphHost.willInvalidateFlag) { attribute in
                 self?.onWillInvalidateAttribute?(attribute)
             }
             oldRoot.invalidate()
@@ -275,8 +289,7 @@ import SwiftAttributeGraph
         }
 
         let newChild = GraphHost.inScope(of: global, in: graph) {
-            let child = context.makeSubgraph(parent: global)
-            return child
+            data.makeChildSubgraph(parent: global)
         }
         data.rootSubgraph = newChild
     }
@@ -336,11 +349,10 @@ import SwiftAttributeGraph
         guard !pendingTransactions.isEmpty else { return }
         let queued = pendingTransactions
         pendingTransactions.removeAll(keepingCapacity: true)
-        let graph = data.graph
         for entry in queued {
-            graph.setValue(entry.transaction, for: data.transaction)
-            let nextTxSeed = graph.value(of: data.transactionSeed).advancing()
-            graph.setValue(nextTxSeed, for: data.transactionSeed)
+            data.transaction.value = entry.transaction
+            let nextTxSeed = data.transactionSeed.value.advancing()
+            data.transactionSeed.value = nextTxSeed
             entry.mutation.apply(to: self)
         }
     }
@@ -370,11 +382,10 @@ import SwiftAttributeGraph
     ///
     /// In Apple's binary, `beginNextUpdate(at:)` reads/writes time and calls `AGGraphGetCounter` (`0x1e7a3ceb8`, selector [?]).
     @_spi(Host) public func beginNextUpdate(at time: Time) {
-        let graph = data.graph
-        if graph.value(of: data.time) != time {
-            graph.setValue(time, for: data.time)
+        if data.time.value != time {
+            data.time.value = time
         }
-        _ = graph.counter(for: .updates)
+        _ = data.graph.counter(for: .updates)
     }
 
     /// Runs `beginNextUpdate(at:)` followed by the synchronous output update pass:
@@ -384,16 +395,15 @@ import SwiftAttributeGraph
     @_spi(Host) public func updateOutputs(at time: Time) {
         beginNextUpdate(at: time)
         instantiateIfNeeded()
-        let graph = data.graph
-        let nextUpdateSeed = graph.value(of: data.updateSeed).advancing()
-        graph.setValue(nextUpdateSeed, for: data.updateSeed)
-        graph.update(data.globalSubgraph, flags: .all)
+        let nextUpdateSeed = data.updateSeed.value.advancing()
+        data.updateSeed.value = nextUpdateSeed
+        data.globalSubgraph.update(flags: .all)
     }
 
     /// Reads a root output `WeakAttribute` (`AGGraphGetWeakValue`, called at the end of `ViewRendererHost.render` closure #2
     /// `0x1e7a32d70` after `updateOutputs` [O, FASE2 §3.1]).
     @_spi(Host) public func readWeakRootOutput<Value>(_ output: WeakAttribute<Value>) -> Value? {
-        data.graph.value(of: output)
+        output.value
     }
 
     /// Reads the root output registered for `key` in ``rootOutputs`` via `AGGraphGetWeakValue` (`readWeakRootOutput`)
@@ -420,11 +430,11 @@ import SwiftAttributeGraph
         let graph = data.graph
         let rootSubgraph = data.rootSubgraph
         return GraphHost.inScope(of: rootSubgraph, in: graph) {
-            let input = graph.makeInput(view, comparison: .comparison(.equatableUnlessPOD))
+            let input = Attribute(value: view)
             let inputs = ViewInputs(base: GraphInputs(host: self), owner: rootSubgraph)
             let outputs = make(GraphValue(value: input), inputs)
             for attribute in outputs.all {
-                graph.setFlags(GraphHost.updateOutputsFlag, for: attribute)
+                attribute.flags = GraphHost.updateOutputsFlag
             }
             self.rootOutputs = outputs.mapToWeak()
             return outputs
@@ -480,14 +490,13 @@ import SwiftAttributeGraph
     ) {
         flushTransactions()
         instantiateIfNeeded()
-        let graph = data.graph
-        graph.setValue(transaction, for: data.transaction)
-        let nextTxSeed = graph.value(of: data.transactionSeed).advancing()
-        graph.setValue(nextTxSeed, for: data.transactionSeed)
+        data.transaction.value = transaction
+        let nextTxSeed = data.transactionSeed.value.advancing()
+        data.transactionSeed.value = nextTxSeed
         body(self)
-        let nextUpdateSeed = graph.value(of: data.updateSeed).advancing()
-        graph.setValue(nextUpdateSeed, for: data.updateSeed)
-        graph.update(data.globalSubgraph, flags: .all)
+        let nextUpdateSeed = data.updateSeed.value.advancing()
+        data.updateSeed.value = nextUpdateSeed
+        data.globalSubgraph.update(flags: .all)
     }
 
     /// Reads a root output attribute inside the `ClearUpdate` / `SetUpdate` outer render bracket after flushing queued
@@ -500,31 +509,39 @@ import SwiftAttributeGraph
         flushTransactions()
         let token = Graph.clearUpdate()
         defer { Graph.setUpdate(token) }
-        return data.graph.value(of: output)
+        return output.value
     }
 
     // MARK: - Root Input Setters (FASE2 §3.2, FASE5 §2)
 
     /// Writes `time` into the root `data.time` input (`ViewGraph.beginNextUpdate(at:)` [O, FASE2 §3.2]).
     @_spi(Host) public func setTime(_ time: Time) {
-        data.graph.setValue(time, for: data.time)
+        data.time.value = time
     }
 
     /// Writes `environment` into the root `data.environment` input (`GraphHost.setEnvironment(_:)`, `0x1e767ad30`
     /// [O, FASE5 §2]).
     @_spi(Host) public func setEnvironment(_ environment: EnvironmentValues) {
-        data.graph.setValue(environment.removingTracker(), for: data.environment)
+        let cleaned = environment.removingTracker()
+        let current = data.environment.value
+        guard !current.propertyList.isIdentical(to: cleaned.propertyList) else { return }
+        if !data.environment.setValue(cleaned) {
+            var sentinel = EnvironmentValues()
+            sentinel.seed = (cleaned.seed == Int.min) ? 0 : Int.min
+            _ = data.environment.setValue(sentinel)
+            _ = data.environment.setValue(cleaned)
+        }
     }
 
     /// Writes `isHidden` into the root `data.isHiddenForReuse` input [O, FASE5 §2].
     @_spi(Host) public func setHiddenForReuse(_ isHidden: Bool) {
-        data.graph.setValue(isHidden, for: data.isHiddenForReuse)
+        data.isHiddenForReuse.value = isHidden
     }
 
     /// Writes `keys` into the root `data.hostPreferenceKeys` input (`GraphHost.addPreference` / `removePreference`
     /// [O, FASE2 §3.3]).
     @_spi(Host) public func setHostPreferenceKeys(_ keys: PreferenceKeys) {
-        data.graph.setValue(keys, for: data.hostPreferenceKeys)
+        data.hostPreferenceKeys.value = keys
     }
 
     // MARK: - Subgraph Scope Pattern (FASE4 §2/§3)

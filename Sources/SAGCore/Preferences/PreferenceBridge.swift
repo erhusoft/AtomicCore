@@ -14,17 +14,18 @@ import SwiftAttributeGraph
     @_spi(Host) public init(graph: Graph, onInvalidate: @escaping () -> Void) {
         self.graph = graph
         self.onInvalidate = onInvalidate
-        self.combiner = graph.makeRule(PreferenceCombiner<Key>(attributes: []))
+        let makeCombiner = { Attribute(PreferenceCombiner<Key>(attributes: [])) }
+        self.combiner = Subgraph.current != nil ? makeCombiner() : graph.rootSubgraph.apply(makeCombiner)
     }
 
     /// The combined value, bringing it up to date first if needed.
     @_spi(Host) public var value: Key.Value {
-        graph.value(of: combiner)
+        combiner.value
     }
 
     /// Adds `child` to the children and invalidates the combiner [O, FASE6 §4 `addValue`].
     @_spi(Host) public func addChild(_ child: Attribute<Key.Value>) {
-        graph.mutateBody(of: combiner, as: PreferenceCombiner<Key>.self, invalidating: true) { body in
+        combiner.mutateBody(as: PreferenceCombiner<Key>.self, invalidating: true) { body in
             body.attributes.append(WeakAttribute(child))
         }
         onInvalidate()
@@ -32,7 +33,7 @@ import SwiftAttributeGraph
 
     /// Removes `child` from the children and invalidates the combiner [O, FASE6 §4 `removeValue`].
     @_spi(Host) public func removeChild(_ child: Attribute<Key.Value>) {
-        graph.mutateBody(of: combiner, as: PreferenceCombiner<Key>.self, invalidating: true) { body in
+        combiner.mutateBody(as: PreferenceCombiner<Key>.self, invalidating: true) { body in
             body.attributes.removeAll { $0.id == child.id }
         }
         onInvalidate()

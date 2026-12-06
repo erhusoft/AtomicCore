@@ -1,3 +1,5 @@
+import SwiftAttributeGraph
+
 /// A 2D geometric path (`SwiftUI.Path` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
 public struct Path: Equatable, Sendable {
     /// An element in a 2D path.
@@ -150,9 +152,8 @@ extension Path: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var outputs = _ViewOutputs()
-        let graph = inputs.owner.graph
 
-        let path = graph.value(of: view.value)
+        let path = view.value.value
         let bounds = path.boundingRect
         let engine = LayoutEngineBox { proposal in
             LayoutSize(
@@ -160,7 +161,7 @@ extension Path: View {
                 height: proposal.height ?? bounds.size.height
             )
         }
-        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
 
         let item = DisplayListItem(
             frame: LayoutPoint(x: bounds.origin.x, y: bounds.origin.y),
@@ -170,7 +171,7 @@ extension Path: View {
             payload: 5,
             content: path.displayListContent
         )
-        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        outputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: [item])) }
         return outputs
     }
 

@@ -30,21 +30,20 @@ public struct Grid<Content: View>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let contentOutputs = Content._makeView(
-            view: _GraphValue(value: inputs.owner.graph.makeRule(GridContentRule(grid: view.value))),
+            view: _GraphValue(value: inputs.owner.apply { Attribute(GridContentRule(grid: view.value)) }),
             inputs: inputs
         )
 
         var outputs = contentOutputs
-        let graph = inputs.owner.graph
 
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
 
         // Grid combines row and column calculations
         let engine = LayoutEngineBox { proposal in
             childEngine.size(proposal)
         }
-        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         outputs[LayoutOutputKey.self] = computer
         return outputs
     }

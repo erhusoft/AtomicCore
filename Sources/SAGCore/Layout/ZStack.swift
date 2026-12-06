@@ -27,13 +27,12 @@ public struct ZStack<Content: View>: View {
             view: view[\.content],
             inputs: inputs
         )
-        let graph = inputs.owner.graph
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
         let engine = LayoutEngineBox { proposal in
             childEngine.size(proposal)
         }
-        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         contentOutputs[LayoutOutputKey.self] = computer
         return contentOutputs
     }

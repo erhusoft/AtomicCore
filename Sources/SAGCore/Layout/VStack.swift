@@ -30,17 +30,16 @@ public struct VStack<Content: View>: View {
             view: view[\.content],
             inputs: inputs
         )
-        let graph = inputs.owner.graph
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-        let spacing = graph.value(of: view[\.spacing].value) ?? 8.0
+        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let spacing = view[\.spacing].value.value ?? 8.0
         let engine = StackLayout.vertical(children: [childEngine], spacing: spacing)
-        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         contentOutputs[LayoutOutputKey.self] = computer
 
         // Layout items vertically along y-axis
         if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            let dl: DisplayList = graph.value(of: dlAttr)
+            let dl: DisplayList = dlAttr.value
             var currentY: Double = 0
             var positionedItems: [DisplayListItem] = []
             for var item in dl.items {
@@ -49,7 +48,7 @@ public struct VStack<Content: View>: View {
                 currentY += itemHeight + spacing
                 positionedItems.append(item)
             }
-            contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: positionedItems))
+            contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: positionedItems)) }
         }
 
         return contentOutputs

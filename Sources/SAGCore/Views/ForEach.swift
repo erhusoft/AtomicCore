@@ -28,7 +28,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let graph = inputs.owner.graph
-        let forEach = graph.value(of: view.value)
+        let forEach = view.value.value
         let outputs = _ViewOutputs()
 
         let container = DynamicContainer<ID>(
@@ -41,8 +41,9 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
                 return currentID == id
             }) {
                 let childView = forEach.content(element)
+                let attr = childInputs.owner.apply { Attribute(value: childView) }
                 return Content._makeView(
-                    view: _GraphValue(value: graph.makeInput(childView)),
+                    view: _GraphValue(value: attr),
                     inputs: childInputs
                 )
             }

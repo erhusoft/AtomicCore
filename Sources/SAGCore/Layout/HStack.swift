@@ -27,13 +27,13 @@ public struct HStack<Content: View>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let graph = inputs.owner.graph
-        let spacing = graph.value(of: view[\.spacing].value) ?? 8.0
+        let spacing = view[\.spacing].value.value ?? 8.0
 
         // If content has child views, unpack and lay them out horizontally
-        let contentVal = graph.value(of: view[\.content].value)
+        let contentVal = view[\.content].value.value
         let mirror = Mirror(reflecting: contentVal)
         let tupleChildren = mirror.children.compactMap { $0.value }
-        
+
         let innerTuple = tupleChildren.first ?? contentVal
         let innerMirror = Mirror(reflecting: innerTuple)
         let subviews = innerMirror.children.compactMap { $0.value as? any View }
@@ -43,7 +43,7 @@ public struct HStack<Content: View>: View {
             for v in subviews {
                 let out = _makeDynamicHStackChild(v, inputs: inputs)
                 if let prev = combined {
-                    combined = _combineHorizontalViewOutputs(prev, out, spacing: spacing, graph: graph)
+                    combined = inputs.owner.apply { _combineHorizontalViewOutputs(prev, out, spacing: spacing, graph: graph) }
                 } else {
                     combined = out
                 }
@@ -71,7 +71,6 @@ public struct HStack<Content: View>: View {
 }
 
 private func _makeDynamicHStackChild<V: View>(_ view: V, inputs: _ViewInputs) -> _ViewOutputs {
-    let graph = inputs.owner.graph
-    let input = graph.makeInput(view, comparison: .comparison(.equatableUnlessPOD))
+    let input = inputs.owner.apply { Attribute(value: view) }
     return V._makeView(view: _GraphValue(value: input), inputs: inputs)
 }

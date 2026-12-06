@@ -13,15 +13,14 @@ struct DynamicPropertyCacheTests {
             var plainText: String = "ignored"
         }
 
-        DynamicPropertyCache.resetForTesting()
         let first = DynamicPropertyCache.fields(for: SampleModel())
         #expect(first.count == 1)
         #expect(first.first?.label == "_count")
-        #expect(DynamicPropertyCache.discoveryCountForTesting == 1)
+        #expect(DynamicPropertyCache.discoveryCountForTesting(of: SampleModel.self) == 1)
 
         let second = DynamicPropertyCache.fields(for: SampleModel())
         #expect(second.count == 1)
-        #expect(DynamicPropertyCache.discoveryCountForTesting == 1)
+        #expect(DynamicPropertyCache.discoveryCountForTesting(of: SampleModel.self) == 1)
     }
 
     @Test

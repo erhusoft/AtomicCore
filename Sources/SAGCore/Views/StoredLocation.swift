@@ -27,12 +27,12 @@ public final class StoredLocation<Value> {
 
     /// Reads the current value, registering a dependency on `signal` when inside a graph evaluation.
     public func get() -> Value {
-        if let host {
+        if host != nil {
             if let attr = signal.attribute {
-                host.data.graph.value(of: attr)
+                _ = attr.value
             }
             if let versionAttr {
-                _ = host.data.graph.value(of: versionAttr)
+                _ = versionAttr.value
             }
         }
         return _value
@@ -58,7 +58,7 @@ public final class StoredLocation<Value> {
         _value = newValue
         version &+= 1
         if let versionAttr {
-            host.data.graph.setValue(version, for: versionAttr)
+            versionAttr.value = version
         }
         return true
     }
@@ -74,7 +74,7 @@ private struct StoredLocationWrite<Value>: GraphMutation {
         guard let location else { return }
         guard location.applyWrite(newValue, on: host) else { return }
         if let attr = signal.attribute {
-            host.data.graph.invalidateValue(of: attr)
+            attr.invalidateValue()
         }
     }
 }

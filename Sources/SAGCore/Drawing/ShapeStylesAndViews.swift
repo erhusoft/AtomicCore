@@ -71,13 +71,12 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var outputs = _ViewOutputs()
-        let graph = inputs.owner.graph
 
-        let shapeView = graph.value(of: view.value)
+        let shapeView = view.value.value
         let engine = LayoutEngineBox { proposal in
             return shapeView.shape.sizeThatFits(proposal)
         }
-        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
 
         var resolvedContent = shapeView.shape.displayListContent
         if let colorStyle = shapeView.style as? Color {
@@ -103,7 +102,7 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
             payload: 4,
             content: resolvedContent
         )
-        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        outputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: [item])) }
         return outputs
     }
 }
@@ -131,13 +130,12 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Placeholder: Vi
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var outputs = _ViewOutputs()
-        let graph = inputs.owner.graph
 
-        let shapeView = graph.value(of: view.value)
+        let shapeView = view.value.value
         let engine = LayoutEngineBox { proposal in
             return shapeView.shape.sizeThatFits(proposal)
         }
-        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
 
         var resolvedContent = shapeView.shape.displayListContent
         if let colorStyle = shapeView.style as? Color {
@@ -163,7 +161,7 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Placeholder: Vi
             payload: 4,
             content: resolvedContent
         )
-        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        outputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: [item])) }
         return outputs
     }
 }
@@ -191,13 +189,12 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var outputs = _ViewOutputs()
-        let graph = inputs.owner.graph
 
-        let shapeView = graph.value(of: view.value)
+        let shapeView = view.value.value
         let engine = LayoutEngineBox { proposal in
             return shapeView.shape.sizeThatFits(proposal)
         }
-        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
 
         var resolvedContent = shapeView.shape.displayListContent
         if let colorStyle = shapeView.style as? Color {
@@ -223,7 +220,7 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
             payload: 4,
             content: resolvedContent
         )
-        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        outputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: [item])) }
         return outputs
     }
 }

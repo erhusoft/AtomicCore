@@ -79,17 +79,16 @@ public struct Text: View, Equatable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var outputs = _ViewOutputs()
-        let graph = inputs.owner.graph
 
         // Provide layout computer
         let engine = LayoutEngineBox { proposal in
-            let text = graph.value(of: view.value)
+            let text = view.value.value
             return text.sizeThatFits(proposal: proposal)
         }
-        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
 
         // Provide display list item with typed content
-        let textVal = graph.value(of: view.value)
+        let textVal = view.value.value
         let item = DisplayListItem(
             frame: LayoutPoint(x: 0, y: 0),
             size: engine.size(ProposedLayoutSize.unspecified),
@@ -108,7 +107,7 @@ public struct Text: View, Equatable, Sendable {
                 colorAlpha: 1.0
             )
         )
-        outputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: [item]))
+        outputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: [item])) }
         return outputs
     }
 

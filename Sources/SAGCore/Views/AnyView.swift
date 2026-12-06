@@ -1,3 +1,5 @@
+import SwiftAttributeGraph
+
 /// Base class for type-erased view storage (`SwiftUI.AnyViewStorageBase` in Apple's SwiftUICore).
 @usableFromInline
 internal class AnyViewStorageBase {
@@ -37,8 +39,7 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
     }
 
     override func makeView(inputs: _ViewInputs) -> _ViewOutputs {
-        let graph = inputs.owner.graph
-        let input = graph.makeInput(view, comparison: .comparison(.equatableUnlessPOD))
+        let input = inputs.owner.apply { Attribute(value: view) }
         return V._makeView(view: _GraphValue(value: input), inputs: inputs)
     }
 }
@@ -66,7 +67,7 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
         view: _GraphValue<AnyView>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let anyView = inputs.owner.graph.value(of: view.value)
+        let anyView = view.value.value
         return anyView.storage.makeView(inputs: inputs)
     }
 

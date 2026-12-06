@@ -35,13 +35,15 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
         )
     }
 
+    private struct SignalRule: Rule {
+        static var comparisonMode: ComparisonMode { .equatableAlways }
+        var value: Void { () }
+    }
+
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
         guard storage.location == nil else { return }
-        let signal: Attribute<Void> = GraphHost.inScope(of: subgraph, in: host.data.graph) {
-            host.data.graph.makeRule({ () }, comparison: .stateWrite)
-        }
-        let versionAttr: Attribute<UInt64> = GraphHost.inScope(of: subgraph, in: host.data.graph) {
-            host.data.graph.makeInput(0 as UInt64, comparison: .comparison(.equatableAlways))
+        let (signal, versionAttr): (Attribute<Void>, Attribute<UInt64>) = GraphHost.inScope(of: subgraph, in: host.data.graph) {
+            (Attribute(SignalRule()), Attribute(value: 0 as UInt64))
         }
         storage.location = StoredLocation(
             initialValue: _value,

@@ -66,12 +66,11 @@ public struct GeometryProxy: Sendable {
         view: _GraphValue<GeometryReader<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let graph = inputs.owner.graph
         let proxy = GeometryProxy(size: LayoutSize(width: 100, height: 100))
-        let child = graph.value(of: view.value).content(proxy)
+        let child = view.value.value.content(proxy)
 
         let childOutputs = Content._makeView(
-            view: _GraphValue(value: graph.makeRule(GeometryReaderContentRule(child: child))),
+            view: _GraphValue(value: inputs.owner.apply { Attribute(GeometryReaderContentRule(child: child)) }),
             inputs: inputs
         )
         return childOutputs

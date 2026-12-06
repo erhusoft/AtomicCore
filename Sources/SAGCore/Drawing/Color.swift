@@ -1,3 +1,5 @@
+import SwiftAttributeGraph
+
 /// A color representation in RGBA (`SwiftUI.Color` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
 public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
     public typealias Body = Never
@@ -50,25 +52,12 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var outputs = _ViewOutputs()
-        let graph = inputs.owner.graph
 
         let engine = LayoutEngineBox { proposal in
             LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
         }
-        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
-
-        outputs[DisplayListOutputKey.self] = graph.makeRule {
-            let color = graph.value(of: view.value)
-            let item = DisplayListItem(
-                frame: LayoutPoint(x: 0, y: 0),
-                size: LayoutSize(width: 0, height: 0),
-                version: DisplayVersion(value: 1),
-                identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
-                payload: 2,
-                content: .fillRect(colorRed: color.red, colorGreen: color.green, colorBlue: color.blue, colorAlpha: color.opacity)
-            )
-            return DisplayList(items: [item])
-        }
+        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
+        outputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(ColorDisplayListRule(color: view.value)) }
         return outputs
     }
 
@@ -92,4 +81,26 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
     public static let pink = Color(red: 1, green: 0.176, blue: 0.333)
     public static let gray = Color(white: 0.6)
     public static let accentColor = Color(red: 0, green: 0.478, blue: 1)
+}
+
+private struct ColorDisplayListRule: Rule {
+    let color: Attribute<Color>
+
+    var value: DisplayList {
+        let colorValue = color.value
+        let item = DisplayListItem(
+            frame: LayoutPoint(x: 0, y: 0),
+            size: LayoutSize(width: 0, height: 0),
+            version: DisplayVersion(value: 1),
+            identity: UInt32(truncatingIfNeeded: color.id.rawValue),
+            payload: 2,
+            content: .fillRect(
+                colorRed: colorValue.red,
+                colorGreen: colorValue.green,
+                colorBlue: colorValue.blue,
+                colorAlpha: colorValue.opacity
+            )
+        )
+        return DisplayList(items: [item])
+    }
 }

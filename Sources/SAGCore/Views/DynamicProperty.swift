@@ -34,6 +34,7 @@ package enum DynamicPropertyCache {
     private static let lock = NSLock()
     private nonisolated(unsafe) static var cache: [ObjectIdentifier: [PropertyField]] = [:]
     private nonisolated(unsafe) static var discoveryCount: Int = 0
+    private nonisolated(unsafe) static var discoveryCountsByType: [ObjectIdentifier: Int] = [:]
 
     package struct Instance {
         private let hasFields: Bool
@@ -78,11 +79,18 @@ package enum DynamicPropertyCache {
         return discoveryCount
     }
 
+    package static func discoveryCountForTesting<Value>(of _: Value.Type) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return discoveryCountsByType[ObjectIdentifier(Value.self), default: 0]
+    }
+
     package static func resetForTesting() {
         lock.lock()
         defer { lock.unlock() }
         cache.removeAll()
         discoveryCount = 0
+        discoveryCountsByType.removeAll()
     }
 
     /// Returns cached `DynamicProperty` fields for `Value`, discovering them once via iterative `Mirror`.
@@ -104,6 +112,7 @@ package enum DynamicPropertyCache {
         }
         cache[key] = discovered
         discoveryCount += 1
+        discoveryCountsByType[key, default: 0] += 1
         return discovered
     }
 

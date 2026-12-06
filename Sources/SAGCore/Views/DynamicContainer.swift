@@ -13,10 +13,9 @@ import SwiftAttributeGraph
 @_spi(Host) public final class DynamicContainer<ID: Hashable> {
     private let graph: Graph
     private let parent: Subgraph
-    private let context: GraphContext
     private let inputs: ViewInputs
     private let make: (ID, ViewInputs) -> ViewOutputs
-    private var parentObserverToken: SubgraphObservationToken?
+    private var parentObserverID: ObserverID?
 
     /// Currently active (`.inserted`) elements in presentation order [O, DISENO-C4 §2-3].
     public private(set) var items: [DynamicItem<ID>] = []
@@ -45,18 +44,19 @@ import SwiftAttributeGraph
     ) {
         self.graph = graph
         self.parent = parent
-        self.context = graph.graphContext(of: parent)
         self.inputs = inputs
         self.make = make
         if parent.isValid {
-            self.parentObserverToken = graph.observe(parent) { [weak self] in
+            self.parentObserverID = parent.addObserver { [weak self] in
                 self?.handleParentInvalidation()
             }
         }
     }
 
     deinit {
-        parentObserverToken?.cancel()
+        if let id = parentObserverID, parent.isValid {
+            parent.removeObserver(id)
+        }
     }
 
     /// Updates the container's elements to match `ids` in order, creating new items, reusing existing ones by `ID`,
@@ -88,7 +88,11 @@ import SwiftAttributeGraph
                 newItems.append(reinserted)
                 newIndexByID[id] = nextIndex
             } else {
-                let child = context.makeSubgraph(parent: parent)
+                let parentGraph = parent.graph
+                let child = Subgraph(graph: parentGraph)
+                if parent != parentGraph.rootSubgraph {
+                    parent.addChild(child)
+                }
                 let outputs = GraphHost.inScope(of: child, in: graph) {
                     make(id, ViewInputs(base: inputs.base, owner: child))
                 }
@@ -142,8 +146,10 @@ import SwiftAttributeGraph
     /// Invalidates all inserted and deferred-removed items owned by this container (`DynamicContainerInfo.destroy()`,
     /// `0x1e7510060` [O, FASE4 §4, §7.1, DISENO-C4 §2, §4]).
     public func destroy() {
-        parentObserverToken?.cancel()
-        parentObserverToken = nil
+        if let id = parentObserverID, parent.isValid {
+            parent.removeObserver(id)
+        }
+        parentObserverID = nil
 
         let currentItems = items
         let currentRemoved = removedItems
@@ -186,7 +192,7 @@ import SwiftAttributeGraph
     }
 
     private func handleParentInvalidation() {
-        parentObserverToken = nil
+        parentObserverID = nil
         let pendingRemoved = removedItems
         items.removeAll()
         itemIndexByID.removeAll()
@@ -201,7 +207,7 @@ import SwiftAttributeGraph
     private func applyFlags(_ flags: AttributeFlags, to subgraph: Subgraph) {
         guard subgraph.isValid else { return }
         onApply?(subgraph, flags)
-        graph.forEach(in: subgraph, flags: flags) { _ in }
+        subgraph.forEach(flags) { _ in }
     }
 
     private func applyAndInvalidate(_ subgraph: Subgraph) {

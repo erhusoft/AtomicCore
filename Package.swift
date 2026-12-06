@@ -19,9 +19,14 @@ let package = Package(
                 .product(name: "WinCoreGraphics", package: "CoreGraphics"),
             ]
         ),
+        // Keeps the tests on the engine's deterministic layout model (`SAG_BACKGROUND_LAYOUTS=0`) unless the variable is set.
+        .target(
+            name: "CoreDeterministicLayoutsForTesting",
+            path: "Tests/DeterministicLayoutsForTesting"
+        ),
         .testTarget(
             name: "SAGCoreTests",
-            dependencies: ["SAGCore"]
+            dependencies: ["SAGCore", "CoreDeterministicLayoutsForTesting"]
         ),
         .testTarget(
             name: "SwiftUIPairTests",

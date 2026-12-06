@@ -1,3 +1,5 @@
+import SwiftAttributeGraph
+
 /// An internal view that represents either of two views in a conditional branch (`SwiftUI._ConditionalContent`).
 @frozen public struct _ConditionalContent<TrueContent, FalseContent> {
     @frozen public enum Storage {
@@ -23,17 +25,18 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
         view: _GraphValue<_ConditionalContent<TrueContent, FalseContent>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let graph = inputs.owner.graph
-        let conditional = graph.value(of: view.value)
+        let conditional = view.value.value
         switch conditional.storage {
         case .trueContent(let trueView):
+            let attr = inputs.owner.apply { Attribute(value: trueView) }
             return TrueContent._makeView(
-                view: _GraphValue(value: graph.makeInput(trueView)),
+                view: _GraphValue(value: attr),
                 inputs: inputs
             )
         case .falseContent(let falseView):
+            let attr = inputs.owner.apply { Attribute(value: falseView) }
             return FalseContent._makeView(
-                view: _GraphValue(value: graph.makeInput(falseView)),
+                view: _GraphValue(value: attr),
                 inputs: inputs
             )
         }

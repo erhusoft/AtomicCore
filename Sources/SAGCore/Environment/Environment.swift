@@ -32,40 +32,17 @@ import SwiftAttributeGraph
         storage.environmentAttr = environment
     }
 
-    mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
-        let envAttr = storage.environmentAttr ?? host.data.environment
-        storage.environmentAttr = envAttr
-        guard storage.valueAttr == nil else { return }
+    private struct FullEnvironmentRule: Rule {
+        static var comparisonMode: ComparisonMode { .equatableAlways }
+        let envAttr: Attribute<EnvironmentValues>
+        let keyPath: KeyPath<EnvironmentValues, Value>
+        let storage: Storage
 
-        let keyPath = self.keyPath
-        let storage = self.storage
-        let derived: Attribute<Value> = GraphHost.inScope(of: subgraph, in: host.data.graph) {
-            if Value.self == EnvironmentValues.self {
-                return host.data.graph.makeRule({
-                    let env = envAttr.value.withTracker(storage.tracker)
-                    if !storage.hasCached || storage.tracker.hasDifferentUsedValues(env.propertyList) {
-                        storage.tracker.reset()
-                        let newValue = env.withTracker(storage.tracker)[keyPath: keyPath]
-                        if let oldValue = storage.cachedValue {
-                            let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
-                            if !compareValues(oldValue, newValue, options: options) {
-                                storage.cachedValue = newValue
-                            }
-                        } else {
-                            storage.cachedValue = newValue
-                        }
-                        storage.hasCached = true
-                    }
-                    return storage.cachedValue ?? EnvironmentValues()[keyPath: keyPath]
-                }, comparison: .comparison(.equatableAlways))
-            }
-
-            // Key-path EnvironmentBox<Value> evaluates the key path directly and delegates equality
-            // to compareValues(..., options: 0x103) (cold bytes, then warm Equatable) without pre-filtering
-            // via PropertyListTracker. Using bitwise output comparison on `derived` preserves a cold
-            // change accepted by compareValues while cutting unchanged cached values.
-            return host.data.graph.makeRule({
-                let newValue = envAttr.value[keyPath: keyPath]
+        var value: Value {
+            let env = envAttr.value.withTracker(storage.tracker)
+            if !storage.hasCached || storage.tracker.hasDifferentUsedValues(env.propertyList) {
+                storage.tracker.reset()
+                let newValue = env.withTracker(storage.tracker)[keyPath: keyPath]
                 if let oldValue = storage.cachedValue {
                     let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
                     if !compareValues(oldValue, newValue, options: options) {
@@ -75,8 +52,49 @@ import SwiftAttributeGraph
                     storage.cachedValue = newValue
                 }
                 storage.hasCached = true
-                return storage.cachedValue ?? EnvironmentValues()[keyPath: keyPath]
-            }, comparison: .comparison(.bitwise))
+            }
+            return storage.cachedValue ?? EnvironmentValues()[keyPath: keyPath]
+        }
+    }
+
+    private struct KeyPathEnvironmentRule: Rule {
+        static var comparisonMode: ComparisonMode { .bitwise }
+        let envAttr: Attribute<EnvironmentValues>
+        let keyPath: KeyPath<EnvironmentValues, Value>
+        let storage: Storage
+
+        var value: Value {
+            let newValue = envAttr.value[keyPath: keyPath]
+            if let oldValue = storage.cachedValue {
+                let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
+                if !compareValues(oldValue, newValue, options: options) {
+                    storage.cachedValue = newValue
+                }
+            } else {
+                storage.cachedValue = newValue
+            }
+            storage.hasCached = true
+            return storage.cachedValue ?? EnvironmentValues()[keyPath: keyPath]
+        }
+    }
+
+    mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
+        let envAttr = storage.environmentAttr ?? host.data.environment
+        storage.environmentAttr = envAttr
+        guard storage.valueAttr == nil else { return }
+
+        let keyPath = self.keyPath
+        let storage = self.storage
+        let derived: Attribute<Value> = GraphHost.inScope(of: subgraph, in: host.data.graph) {
+            if Value.self == EnvironmentValues.self {
+                return Attribute(FullEnvironmentRule(envAttr: envAttr, keyPath: keyPath, storage: storage))
+            }
+
+            // Key-path EnvironmentBox<Value> evaluates the key path directly and delegates equality
+            // to compareValues(..., options: 0x103) (cold bytes, then warm Equatable) without pre-filtering
+            // via PropertyListTracker. Using bitwise output comparison on `derived` preserves a cold
+            // change accepted by compareValues while cutting unchanged cached values.
+            return Attribute(KeyPathEnvironmentRule(envAttr: envAttr, keyPath: keyPath, storage: storage))
         }
         storage.valueAttr = derived
     }

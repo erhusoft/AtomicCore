@@ -27,15 +27,16 @@ extension View {
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let bodyAttribute = inputs.owner.graph.makeStatefulRule(
-            ViewBodyRule(
-                view: view.value,
-                host: inputs.base.host,
-                subgraph: inputs.owner,
-                environment: inputs.base.environment
-            ),
-            comparison: .comparison(.equatableUnlessPOD)
-        )
+        let bodyAttribute = inputs.owner.apply {
+            Attribute(
+                ViewBodyRule(
+                    view: view.value,
+                    host: inputs.base.host,
+                    subgraph: inputs.owner,
+                    environment: inputs.base.environment
+                )
+            )
+        }
         return Self.Body._makeView(view: _GraphValue(value: bodyAttribute), inputs: inputs)
     }
 
@@ -149,11 +150,10 @@ extension Optional: View where Wrapped: View {
         view: _GraphValue<Optional<Wrapped>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        if let _ = inputs.owner.graph.value(of: view.value) {
-            let wrappedAttr = inputs.owner.graph.makeRule(
-                OptionalUnwrapRule(view: view.value),
-                comparison: .comparison(.equatableUnlessPOD)
-            )
+        if view.value.value != nil {
+            let wrappedAttr = inputs.owner.apply {
+                Attribute(OptionalUnwrapRule(view: view.value))
+            }
             return Wrapped._makeView(view: _GraphValue(value: wrappedAttr), inputs: inputs)
         }
         return _ViewOutputs()

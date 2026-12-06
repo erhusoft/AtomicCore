@@ -216,8 +216,7 @@ import SwiftAttributeGraph
             log.append("clearContext(isNil=\(data.context.context == nil),subgraphs=\(sharedGraph.counter(for: .subgraphs)))")
         }
         host.onDidInvalidateGraphContext = {
-            data.context.setNeedsUpdate()
-            log.append("invalidateGraphContext(contextNeedsUpdate=\(data.context.counter(for: .contextNeedsUpdate)))")
+            log.append("invalidateGraphContext")
         }
 
         host.invalidate()
@@ -236,7 +235,7 @@ import SwiftAttributeGraph
             "invalidate(globalSubgraph)",
             "invalidate(rootSubgraph)",
             "clearContext(isNil=true,subgraphs=\(baseSubgraphs))",
-            "invalidateGraphContext(contextNeedsUpdate=0)",
+            "invalidateGraphContext",
             "Update.end",
         ])
 
@@ -276,9 +275,9 @@ import SwiftAttributeGraph
         #expect(sharedGraph.counter(for: .nodes) == baseNodes)
         #expect(sharedGraph.nodeCount == baseNodeCount)
         #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs)
+        #expect(!rootSubgraph.isValid)
         #expect(context.context == nil)
-        context.setNeedsUpdate()
-        #expect(context.counter(for: .contextNeedsUpdate) == 0, "invalidated context ignores setNeedsUpdate")
+        #expect(GraphHost.from(context: context) == nil)
     }
 
     @Test func uninstantiateFreesChildSubgraphRecreatesItAndPreservesSevenGlobalInputs() {

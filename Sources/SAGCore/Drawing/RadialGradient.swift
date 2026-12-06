@@ -32,12 +32,11 @@ public struct RadialGradient: View, ShapeStyle, Equatable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var outputs = _ViewOutputs()
-        let graph = inputs.owner.graph
 
         let engine = LayoutEngineBox { proposal in
             LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10)
         }
-        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         return outputs
     }
 
@@ -75,12 +74,11 @@ public struct AngularGradient: View, ShapeStyle, Equatable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var outputs = _ViewOutputs()
-        let graph = inputs.owner.graph
 
         let engine = LayoutEngineBox { proposal in
             LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10)
         }
-        outputs[LayoutOutputKey.self] = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         return outputs
     }
 

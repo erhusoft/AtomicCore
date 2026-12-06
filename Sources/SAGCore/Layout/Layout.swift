@@ -100,17 +100,16 @@ public struct LayoutContainer<L: Layout, Content: View>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let contentOutputs = Content._makeView(
-            view: _GraphValue(value: inputs.owner.graph.makeRule(LayoutContainerContentRule(container: view.value))),
+            view: _GraphValue(value: inputs.owner.apply { Attribute(LayoutContainerContentRule(container: view.value)) }),
             inputs: inputs
         )
 
         var outputs = contentOutputs
-        let graph = inputs.owner.graph
 
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
 
-        let l = graph.value(of: view.value).layout
+        let l = view.value.value.layout
         let subview = LayoutSubview(engine: childEngine)
         let subviews = LayoutSubviews(subviews: [subview])
 
@@ -118,7 +117,7 @@ public struct LayoutContainer<L: Layout, Content: View>: View {
             var cache = l.makeCache(subviews: subviews)
             return l.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
         }
-        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         outputs[LayoutOutputKey.self] = computer
         return outputs
     }

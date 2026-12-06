@@ -30,19 +30,18 @@ public struct LazyVStack<Content: View>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let contentOutputs = Content._makeView(
-            view: _GraphValue(value: inputs.owner.graph.makeRule(LazyVStackContentRule(stack: view.value))),
+            view: _GraphValue(value: inputs.owner.apply { Attribute(LazyVStackContentRule(stack: view.value)) }),
             inputs: inputs
         )
 
         var outputs = contentOutputs
-        let graph = inputs.owner.graph
 
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
 
-        let s = graph.value(of: view.value).spacing ?? 8
+        let s = view.value.value.spacing ?? 8
         let engine = StackLayout.vertical(children: [childEngine], spacing: s)
-        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         outputs[LayoutOutputKey.self] = computer
         return outputs
     }

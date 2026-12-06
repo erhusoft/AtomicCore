@@ -1,4 +1,5 @@
 import Foundation
+import SwiftAttributeGraph
 
 /// A modifier that layers a secondary view behind a primary view.
 @frozen public struct _BackgroundModifier<Background: View>: ViewModifier {
@@ -18,7 +19,6 @@ import Foundation
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
-        let graph = inputs.owner.graph
 
         // Evaluate background view
         let bgOutputs = Background._makeView(
@@ -27,8 +27,8 @@ import Foundation
         )
 
         // Combine DisplayLists: background items first, then content items
-        var bgDisplayList: [DisplayListItem] = bgOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
-        let contentDisplayList: [DisplayListItem] = contentOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
+        var bgDisplayList: [DisplayListItem] = bgOutputs[DisplayListOutputKey.self].map { $0.value.items } ?? []
+        let contentDisplayList: [DisplayListItem] = contentOutputs[DisplayListOutputKey.self].map { $0.value.items } ?? []
 
         // If background items have size 0, adopt the bounding size of content items or layout engine
         var contentWidth: Double = 0
@@ -39,7 +39,7 @@ import Foundation
         }
         if contentWidth == 0 || contentHeight == 0 {
             if let lAttr = contentOutputs[LayoutOutputKey.self] {
-                let comp = graph.value(of: lAttr)
+                let comp = lAttr.value
                 let sz = comp.engine.size(ProposedLayoutSize.unspecified)
                 contentWidth = max(contentWidth, sz.width)
                 contentHeight = max(contentHeight, sz.height)
@@ -57,7 +57,7 @@ import Foundation
         }
 
         let combinedItems = bgDisplayList + contentDisplayList
-        contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: combinedItems))
+        contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: combinedItems)) }
         return contentOutputs
     }
 }
@@ -80,7 +80,6 @@ import Foundation
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
-        let graph = inputs.owner.graph
 
         // Evaluate overlay view
         let overlayOutputs = Overlay._makeView(
@@ -89,11 +88,11 @@ import Foundation
         )
 
         // Combine DisplayLists: content items first, then overlay items on top
-        let contentDisplayList: [DisplayListItem] = contentOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
-        let overlayDisplayList: [DisplayListItem] = overlayOutputs[DisplayListOutputKey.self].map { graph.value(of: $0).items } ?? []
+        let contentDisplayList: [DisplayListItem] = contentOutputs[DisplayListOutputKey.self].map { $0.value.items } ?? []
+        let overlayDisplayList: [DisplayListItem] = overlayOutputs[DisplayListOutputKey.self].map { $0.value.items } ?? []
 
         let combinedItems = contentDisplayList + overlayDisplayList
-        contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: combinedItems))
+        contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: combinedItems)) }
         return contentOutputs
     }
 }
@@ -153,11 +152,10 @@ import Foundation
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
-        let graph = inputs.owner.graph
-        let opacityVal = graph.value(of: modifier[\.opacity].value)
+        let opacityVal = modifier[\.opacity].value.value
 
         if opacityVal < 1.0, let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            let dl: DisplayList = graph.value(of: dlAttr)
+            let dl: DisplayList = dlAttr.value
             var updatedItems: [DisplayListItem] = []
             for var item in dl.items {
                 if let content = item.content {
@@ -178,7 +176,7 @@ import Foundation
                 }
                 updatedItems.append(item)
             }
-            contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: updatedItems))
+            contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: updatedItems)) }
         }
 
         return contentOutputs

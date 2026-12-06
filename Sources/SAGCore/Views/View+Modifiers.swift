@@ -22,18 +22,17 @@ public struct _FrameLayout: ViewModifier, Equatable, Sendable {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
-        let graph = inputs.owner.graph
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-        let w = graph.value(of: modifier[\.width].value)
-        let h = graph.value(of: modifier[\.height].value)
+        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let w = modifier[\.width].value.value
+        let h = modifier[\.height].value.value
         let engine = FrameLayout.engine(child: childEngine, width: w, height: h)
-        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         contentOutputs[LayoutOutputKey.self] = computer
 
         // Propagate explicit frame width and height to child DisplayList items if their size is zero or unassigned
         if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            let dl: DisplayList = graph.value(of: dlAttr)
+            let dl: DisplayList = dlAttr.value
             var updatedItems: [DisplayListItem] = []
             for var item in dl.items {
                 if let w, item.size.width <= 0 {
@@ -44,7 +43,7 @@ public struct _FrameLayout: ViewModifier, Equatable, Sendable {
                 }
                 updatedItems.append(item)
             }
-            contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: updatedItems))
+            contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: updatedItems)) }
         }
 
         return contentOutputs
@@ -89,15 +88,14 @@ public struct _FlexFrameLayout: ViewModifier, Equatable, Sendable {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
-        let graph = inputs.owner.graph
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-        let minW = graph.value(of: modifier[\.minWidth].value)
-        let maxW = graph.value(of: modifier[\.maxWidth].value)
-        let minH = graph.value(of: modifier[\.minHeight].value)
-        let maxH = graph.value(of: modifier[\.maxHeight].value)
+        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let minW = modifier[\.minWidth].value.value
+        let maxW = modifier[\.maxWidth].value.value
+        let minH = modifier[\.minHeight].value.value
+        let maxH = modifier[\.maxHeight].value.value
         let engine = FrameLayout.constrained(child: childEngine, minWidth: minW, maxWidth: maxW, minHeight: minH, maxHeight: maxH)
-        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         contentOutputs[LayoutOutputKey.self] = computer
         return contentOutputs
     }
@@ -123,10 +121,9 @@ public struct _PaddingLayout: ViewModifier, Equatable, Sendable {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
-        let graph = inputs.owner.graph
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { graph.value(of: $0).engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-        let insets = graph.value(of: modifier[\.insets].value) ?? EdgeInsets()
+        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        let insets = modifier[\.insets].value.value ?? EdgeInsets()
         let layoutInsets = LayoutInsets(
             top: insets.top,
             leading: insets.leading,
@@ -134,19 +131,19 @@ public struct _PaddingLayout: ViewModifier, Equatable, Sendable {
             trailing: insets.trailing
         )
         let engine = PaddingLayout.engine(child: childEngine, insets: layoutInsets)
-        let computer = graph.makeInput(LayoutComputer(engine: engine, generation: 1))
+        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         contentOutputs[LayoutOutputKey.self] = computer
 
         // Apply insets translation to child DisplayList items
         if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            let dl: DisplayList = graph.value(of: dlAttr)
+            let dl: DisplayList = dlAttr.value
             var translatedItems: [DisplayListItem] = []
             for var item in dl.items {
                 item.frame.x += layoutInsets.leading
                 item.frame.y += layoutInsets.top
                 translatedItems.append(item)
             }
-            contentOutputs[DisplayListOutputKey.self] = graph.makeInput(DisplayList(items: translatedItems))
+            contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: translatedItems)) }
         }
 
         return contentOutputs
@@ -172,17 +169,17 @@ public struct _EnvironmentKeyWritingModifier<Value>: ViewModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        let graph = inputs.owner.graph
         let parentEnv = inputs.base.environment
         let modifierAttr = modifier.value
 
-        let childEnvAttr = graph.makeRule(
-            ChildEnvironment(parent: parentEnv) { env in
-                let mod = modifierAttr.value
-                env[keyPath: mod.keyPath] = mod.value
-            },
-            comparison: .comparison(.equatableUnlessPOD)
-        )
+        let childEnvAttr = inputs.owner.apply {
+            Attribute(
+                ChildEnvironment(parent: parentEnv) { env in
+                    let mod = modifierAttr.value
+                    env[keyPath: mod.keyPath] = mod.value
+                }
+            )
+        }
 
         var childInputs = inputs
         childInputs.base = GraphInputs(
