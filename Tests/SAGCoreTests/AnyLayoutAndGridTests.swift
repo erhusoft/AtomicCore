@@ -20,20 +20,21 @@ struct AnyLayoutAndGridTests {
         }
 
         let graph = Graph()
+        defer { withExtendedLifetime(graph) {} }
         let root = graph.rootSubgraph
 
-        graph.withCurrent(root) {
+        root.apply {
             let host = GraphHost(sharedGraph: graph)
             let inputs = ViewInputs(base: GraphInputs(host: host), owner: root)
             let outputs = type(of: container)._makeView(
-                view: _GraphValue(value: graph.makeInput(container)),
+                view: _GraphValue(value: Attribute(value: container)),
                 inputs: inputs
             )
 
             let comp = outputs[LayoutOutputKey.self]
             #expect(comp != nil)
             if let c = comp {
-                let size = graph.value(of: c).engine.size(ProposedLayoutSize(width: 100, height: 100))
+                let size = c.value.engine.size(ProposedLayoutSize(width: 100, height: 100))
                 #expect(size.width == 80)
                 #expect(size.height == 40)
             }
@@ -55,20 +56,21 @@ struct AnyLayoutAndGridTests {
         }
 
         let graph = Graph()
+        defer { withExtendedLifetime(graph) {} }
         let root = graph.rootSubgraph
 
-        graph.withCurrent(root) {
+        root.apply {
             let host = GraphHost(sharedGraph: graph)
             let inputs = ViewInputs(base: GraphInputs(host: host), owner: root)
 
             let vOutputs = type(of: vgrid)._makeView(
-                view: _GraphValue(value: graph.makeInput(vgrid)),
+                view: _GraphValue(value: Attribute(value: vgrid)),
                 inputs: inputs
             )
             #expect(vOutputs[LayoutOutputKey.self] != nil)
 
             let hOutputs = type(of: hgrid)._makeView(
-                view: _GraphValue(value: graph.makeInput(hgrid)),
+                view: _GraphValue(value: Attribute(value: hgrid)),
                 inputs: inputs
             )
             #expect(hOutputs[LayoutOutputKey.self] != nil)

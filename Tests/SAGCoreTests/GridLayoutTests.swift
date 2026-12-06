@@ -21,11 +21,11 @@ struct GridLayoutTests {
         let graph = Graph()
         let root = graph.rootSubgraph
 
-        graph.withCurrent(root) {
+        root.apply {
             let host = GraphHost(sharedGraph: graph)
             let inputs = ViewInputs(base: GraphInputs(host: host), owner: root)
             let outputs = type(of: grid)._makeView(
-                view: _GraphValue(value: graph.makeInput(grid)),
+                view: _GraphValue(value: Attribute(value: grid)),
                 inputs: inputs
             )
 
@@ -33,7 +33,7 @@ struct GridLayoutTests {
             #expect(computerAttr != nil)
 
             if let comp = computerAttr {
-                let size = graph.value(of: comp).engine.size(ProposedLayoutSize(width: 200, height: 100))
+                let size = comp.value.engine.size(ProposedLayoutSize(width: 200, height: 100))
                 #expect(size.width >= 0)
                 #expect(size.height >= 0)
             }

@@ -10,12 +10,12 @@ struct GestureDepthTests {
     func step6ManyWrappersAreCreatedAndInvalidatedWithoutRecursion() {
         let gestures = GestureHost()
         let graph = gestures.graph
-        let parentA = graph.makeSubgraph()
-        let parentB = graph.makeSubgraph()
+        let parentA = Subgraph(graph: graph)
+        let parentB = Subgraph(graph: graph)
         var wrappers: [Subgraph] = []
         wrappers.reserveCapacity(2000)
         for _ in 0..<20_000 {
-            let wrapper = graph.makeSubgraph()
+            let wrapper = Subgraph(graph: graph)
             parentA.addChild(wrapper)
             parentB.addChild(wrapper)
             wrappers.append(wrapper)

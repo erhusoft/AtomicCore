@@ -9,16 +9,20 @@ struct AnimatableValueTests {
     @Test
     func step1WithoutAnimationTheValueJumpsInTheSameCycle() {
         let graph = Graph()
-        let source = graph.makeInput(1.0)
-        let animated = graph.makeStatefulRule(AnimatableValueRule(source: source))
+        let (source, animated) = graph.rootSubgraph.apply {
+            let source = Attribute(value: 1.0)
+            let animated = Attribute(AnimatableValueRule(source: source))
+            return (source, animated)
+        }
 
-        #expect(graph.value(of: animated) == 1.0)
+        #expect(animated.value == 1.0)
 
-        graph.setValue(5.0, for: source)
-        #expect(graph.value(of: animated) == 5.0)
+        source.value = 5.0
+        #expect(animated.value == 5.0)
 
-        graph.setValue(2.0, for: source)
-        #expect(graph.value(of: animated) == 2.0)
+        source.value = 2.0
+        #expect(animated.value == 2.0)
+        withExtendedLifetime(graph) {}
     }
 }
 
@@ -31,23 +35,27 @@ struct AnimatableTransactionReadTests {
     @Test
     func step2ChangingOnlyTheTransactionDoesNotRerunTheRule() {
         let graph = Graph()
-        let source = graph.makeInput(1.0)
-        let transaction = graph.makeInput(Transaction())
         let runs = Runs()
-        let animated = graph.makeStatefulRule(
-            AnimatableValueRule(source: source, transaction: transaction, onUpdate: { runs.count += 1 })
-        )
+        let (source, transaction, animated) = graph.rootSubgraph.apply {
+            let source = Attribute(value: 1.0)
+            let transaction = Attribute(value: Transaction())
+            let animated = Attribute(
+                AnimatableValueRule(source: source, transaction: transaction, onUpdate: { runs.count += 1 })
+            )
+            return (source, transaction, animated)
+        }
 
-        #expect(graph.value(of: animated) == 1.0)
+        #expect(animated.value == 1.0)
         #expect(runs.count == 1)
 
-        graph.setValue(Transaction(id: 7), for: transaction)
-        #expect(graph.value(of: animated) == 1.0)
+        transaction.value = Transaction(id: 7)
+        #expect(animated.value == 1.0)
         #expect(runs.count == 1)
 
-        graph.setValue(3.0, for: source)
-        #expect(graph.value(of: animated) == 3.0)
+        source.value = 3.0
+        #expect(animated.value == 3.0)
         #expect(runs.count == 2)
+        withExtendedLifetime(graph) {}
     }
 }
 
@@ -58,26 +66,30 @@ struct AnimatableLinearTests {
     @Test
     func step3LinearFixedDurationAnimationInterpolatesWithHostTime() {
         let graph = Graph()
-        let source = graph.makeInput(0.0)
-        let time = graph.makeInput(0.0)
-        let transaction = graph.makeInput(Transaction(animationDuration: 1.0))
-        let animated = graph.makeStatefulRule(
-            AnimatableValueRule(source: source, transaction: transaction, time: time)
-        )
+        let (source, time, animated) = graph.rootSubgraph.apply {
+            let source = Attribute(value: 0.0)
+            let time = Attribute(value: 0.0)
+            let transaction = Attribute(value: Transaction(animationDuration: 1.0))
+            let animated = Attribute(
+                AnimatableValueRule(source: source, transaction: transaction, time: time)
+            )
+            return (source, time, animated)
+        }
 
-        #expect(graph.value(of: animated) == 0.0)
+        #expect(animated.value == 0.0)
 
-        graph.setValue(10.0, for: source)
-        #expect(graph.value(of: animated) == 0.0)
+        source.value = 10.0
+        #expect(animated.value == 0.0)
 
-        graph.setValue(0.5, for: time)
-        #expect(graph.value(of: animated) == 5.0)
+        time.value = 0.5
+        #expect(animated.value == 5.0)
 
-        graph.setValue(1.0, for: time)
-        #expect(graph.value(of: animated) == 10.0)
+        time.value = 1.0
+        #expect(animated.value == 10.0)
 
-        graph.setValue(2.0, for: time)
-        #expect(graph.value(of: animated) == 10.0)
+        time.value = 2.0
+        #expect(animated.value == 10.0)
+        withExtendedLifetime(graph) {}
     }
 }
 
@@ -90,29 +102,33 @@ struct AnimatableCompletionTests {
     @Test
     func step4AfterCompletionTheRuleStopsRequestingUpdatesFromTime() {
         let graph = Graph()
-        let source = graph.makeInput(0.0)
-        let time = graph.makeInput(0.0)
-        let transaction = graph.makeInput(Transaction(animationDuration: 1.0))
         let runs = Runs()
-        let animated = graph.makeStatefulRule(
-            AnimatableValueRule(source: source, transaction: transaction, time: time, onUpdate: { runs.count += 1 })
-        )
+        let (source, time, animated) = graph.rootSubgraph.apply {
+            let source = Attribute(value: 0.0)
+            let time = Attribute(value: 0.0)
+            let transaction = Attribute(value: Transaction(animationDuration: 1.0))
+            let animated = Attribute(
+                AnimatableValueRule(source: source, transaction: transaction, time: time, onUpdate: { runs.count += 1 })
+            )
+            return (source, time, animated)
+        }
 
-        _ = graph.value(of: animated)
-        graph.setValue(10.0, for: source)
-        #expect(graph.value(of: animated) == 0.0)
-        graph.setValue(1.0, for: time)
-        #expect(graph.value(of: animated) == 10.0)
+        _ = animated.value
+        source.value = 10.0
+        #expect(animated.value == 0.0)
+        time.value = 1.0
+        #expect(animated.value == 10.0)
 
         // The run that finishes the animation may still read time; one more change of time then re-runs the rule
         // once to drop that dependency.
-        graph.setValue(2.0, for: time)
-        #expect(graph.value(of: animated) == 10.0)
+        time.value = 2.0
+        #expect(animated.value == 10.0)
         let afterSettling = runs.count
 
-        graph.setValue(3.0, for: time)
-        #expect(graph.value(of: animated) == 10.0)
+        time.value = 3.0
+        #expect(animated.value == 10.0)
         #expect(runs.count == afterSettling)
+        withExtendedLifetime(graph) {}
     }
 }
 
@@ -122,29 +138,33 @@ struct AnimatableIsolationTests {
     @Test
     func step5TwoAnimationsDoNotShareState() {
         let graph = Graph()
-        let sourceA = graph.makeInput(0.0)
-        let sourceB = graph.makeInput(0.0)
-        let time = graph.makeInput(0.0)
-        let animatedTransaction = graph.makeInput(Transaction(animationDuration: 1.0))
-        let plainTransaction = graph.makeInput(Transaction())
-        let animatedA = graph.makeStatefulRule(
-            AnimatableValueRule(source: sourceA, transaction: animatedTransaction, time: time)
-        )
-        let plainB = graph.makeStatefulRule(
-            AnimatableValueRule(source: sourceB, transaction: plainTransaction, time: time)
-        )
+        let (sourceA, sourceB, time, animatedA, plainB) = graph.rootSubgraph.apply {
+            let sourceA = Attribute(value: 0.0)
+            let sourceB = Attribute(value: 0.0)
+            let time = Attribute(value: 0.0)
+            let animatedTransaction = Attribute(value: Transaction(animationDuration: 1.0))
+            let plainTransaction = Attribute(value: Transaction())
+            let animatedA = Attribute(
+                AnimatableValueRule(source: sourceA, transaction: animatedTransaction, time: time)
+            )
+            let plainB = Attribute(
+                AnimatableValueRule(source: sourceB, transaction: plainTransaction, time: time)
+            )
+            return (sourceA, sourceB, time, animatedA, plainB)
+        }
 
-        _ = graph.value(of: animatedA)
-        _ = graph.value(of: plainB)
+        _ = animatedA.value
+        _ = plainB.value
 
-        graph.setValue(10.0, for: sourceA)
-        graph.setValue(10.0, for: sourceB)
-        #expect(graph.value(of: animatedA) == 0.0)
-        #expect(graph.value(of: plainB) == 10.0)
+        sourceA.value = 10.0
+        sourceB.value = 10.0
+        #expect(animatedA.value == 0.0)
+        #expect(plainB.value == 10.0)
 
-        graph.setValue(0.5, for: time)
-        #expect(graph.value(of: animatedA) == 5.0)
-        #expect(graph.value(of: plainB) == 10.0)
+        time.value = 0.5
+        #expect(animatedA.value == 5.0)
+        #expect(plainB.value == 10.0)
+        withExtendedLifetime(graph) {}
     }
 }
 
@@ -154,24 +174,28 @@ struct AnimatableDepthTests {
     @Test
     func step6TwentyThousandAnimationsResolveWithoutRecursion() {
         let graph = Graph()
-        let time = graph.makeInput(0.0)
-        let transaction = graph.makeInput(Transaction(animationDuration: 1.0))
         var rules: [Attribute<Double>] = []
         rules.reserveCapacity(20_000)
         var sources: [Attribute<Double>] = []
         sources.reserveCapacity(20_000)
-        for _ in 0..<20_000 {
-            let source = graph.makeInput(0.0)
-            sources.append(source)
-            rules.append(graph.makeStatefulRule(
-                AnimatableValueRule(source: source, transaction: transaction, time: time)
-            ))
+        let time: Attribute<Double> = graph.rootSubgraph.apply {
+            let time = Attribute(value: 0.0)
+            let transaction = Attribute(value: Transaction(animationDuration: 1.0))
+            for _ in 0..<20_000 {
+                let source = Attribute(value: 0.0)
+                sources.append(source)
+                rules.append(Attribute(
+                    AnimatableValueRule(source: source, transaction: transaction, time: time)
+                ))
+            }
+            return time
         }
-        for rule in rules { _ = graph.value(of: rule) }
-        for source in sources { graph.setValue(10.0, for: source) }
-        for rule in rules { _ = graph.value(of: rule) }
+        for rule in rules { _ = rule.value }
+        for source in sources { source.value = 10.0 }
+        for rule in rules { _ = rule.value }
 
-        graph.setValue(1.0, for: time)
-        #expect(graph.value(of: rules[19_999]) == 10.0)
+        time.value = 1.0
+        #expect(rules[19_999].value == 10.0)
+        withExtendedLifetime(graph) {}
     }
 }

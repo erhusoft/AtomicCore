@@ -42,11 +42,11 @@ struct CustomLayoutTests {
         let graph = Graph()
         let root = graph.rootSubgraph
 
-        graph.withCurrent(root) {
+        root.apply {
             let host = GraphHost(sharedGraph: graph)
             let inputs = ViewInputs(base: GraphInputs(host: host), owner: root)
             let outputs = type(of: container)._makeView(
-                view: _GraphValue(value: graph.makeInput(container)),
+                view: _GraphValue(value: Attribute(value: container)),
                 inputs: inputs
             )
 
@@ -54,7 +54,7 @@ struct CustomLayoutTests {
             #expect(computerAttr != nil)
 
             if let comp = computerAttr {
-                let size = graph.value(of: comp).engine.size(ProposedLayoutSize(width: 100, height: nil))
+                let size = comp.value.engine.size(ProposedLayoutSize(width: 100, height: nil))
                 #expect(size.width >= 20)
                 #expect(size.height >= 20)
             }

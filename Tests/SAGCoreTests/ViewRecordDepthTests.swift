@@ -11,7 +11,7 @@ struct ViewRecordDepthTests {
     @Test
     func findReachesTheDeepestLevelOfA20000LevelChain() {
         let graph = Graph()
-        let body = graph.makeInput(0).erased
+        let body = graph.rootSubgraph.apply { Attribute(value: 0) }.erased
         let depth = 20_000
         let root = ViewRecordNode(record: ViewRecord(view: Leaf.self, body: body), identifier: 0)
         var tail = root

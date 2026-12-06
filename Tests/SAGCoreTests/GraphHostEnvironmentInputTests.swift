@@ -62,14 +62,21 @@ struct GraphHostEnvironmentInputTests {
         let host = GraphHost(sharedGraph: graph)
         let counters = Counters()
 
+        struct RootEnvObserverRule: Rule {
+            let environment: Attribute<EnvironmentValues>
+            let counters: Counters
+
+            var value: Int {
+                counters.rootEnvObserverRuns += 1
+                _ = environment.value
+                return counters.rootEnvObserverRuns
+            }
+        }
+
         var observerAttr: Attribute<Int>!
         host.onInstantiateOutputs = { h in
             observerAttr = GraphHost.inScope(of: h.data.rootSubgraph, in: h.data.graph) {
-                h.data.graph.makeRule({
-                    counters.rootEnvObserverRuns += 1
-                    _ = h.data.environment.value
-                    return counters.rootEnvObserverRuns
-                }, comparison: .alwaysDifferent)
+                Attribute(RootEnvObserverRule(environment: h.data.environment, counters: counters))
             }
             _ = h.makeRootView(KeyPathView(counters: counters)) { value, inputs in
                 KeyPathView._makeView(view: value, inputs: inputs)
@@ -94,7 +101,7 @@ struct GraphHostEnvironmentInputTests {
         fullHost.setEnvironment(initialEnv)
 
         host.render(at: Time(seconds: 0.0)) { _ in }
-        _ = graph.value(of: observerAttr)
+        _ = observerAttr.value
         fullHost.render(at: Time(seconds: 0.0)) { _ in }
 
         #expect(counters.rootEnvObserverRuns == 1)
@@ -107,7 +114,7 @@ struct GraphHostEnvironmentInputTests {
         host.setEnvironment(initialEnv)
         host.setEnvironment(initialEnv.withTracker(PropertyListTracker()))
         host.render(at: Time(seconds: 0.1)) { _ in }
-        _ = graph.value(of: observerAttr)
+        _ = observerAttr.value
         #expect(counters.rootEnvObserverRuns == 1, "same PropertyList identity must cut at GraphHost.data.environment")
         #expect(counters.keyPathBodyRuns == 1)
 
@@ -121,7 +128,7 @@ struct GraphHostEnvironmentInputTests {
         host.setEnvironment(freshEqualEnv)
         fullHost.setEnvironment(freshEqualEnv)
         host.render(at: Time(seconds: 0.2)) { _ in }
-        _ = graph.value(of: observerAttr)
+        _ = observerAttr.value
         fullHost.render(at: Time(seconds: 0.2)) { _ in }
 
         #expect(counters.rootEnvObserverRuns == 2, "new PropertyList instance must propagate dirty from GraphHost.data.environment")

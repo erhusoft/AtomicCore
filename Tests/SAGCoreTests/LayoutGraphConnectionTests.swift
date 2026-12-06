@@ -25,7 +25,7 @@ struct LayoutGraphConnectionTests {
         #expect(layoutAttr != nil)
 
         if let attr = layoutAttr {
-            let computer = graph.value(of: attr)
+            let computer = attr.value
             #expect(computer.generation == 1)
             let measured = SizeThatFitsMeasurer.measure(
                 root: attr,
@@ -57,7 +57,7 @@ struct LayoutGraphConnectionTests {
         #expect(layoutAttr != nil)
 
         if let attr = layoutAttr {
-            let computer = graph.value(of: attr)
+            let computer = attr.value
             #expect(computer.generation == 1)
             let measured = SizeThatFitsMeasurer.measure(
                 root: attr,

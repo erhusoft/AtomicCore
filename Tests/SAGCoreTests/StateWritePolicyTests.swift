@@ -18,6 +18,23 @@ private struct SelectiveEquality: Equatable {
     }
 }
 
+private final class EvalCounter {
+    var count = 0
+}
+
+private struct StateReadRule<Value>: Rule {
+    let model: StateValueHarness<Value>
+    let cache: DynamicPropertyCache.Instance
+    let evaluations: EvalCounter
+
+    var value: Value {
+        evaluations.count += 1
+        var resolved = model
+        cache.update(&resolved)
+        return resolved.value
+    }
+}
+
 @Suite("StateWritePolicyTests", .serialized)
 struct StateWritePolicyTests {
     @Test func equalStateWritesUseColdThenWarmComparisonAndDifferentWritesReevaluate() {
@@ -72,22 +89,22 @@ struct StateWritePolicyTests {
     ) {
         let graph = Graph()
         let host = GraphHost(sharedGraph: graph)
-        let subgraph = host.data.context.makeSubgraph(parent: host.data.rootSubgraph)
+        defer { withExtendedLifetime((graph, host)) {} }
+        let contextGraph = host.data.context.graph
+        let subgraph = Subgraph(graph: contextGraph)
+        if host.data.rootSubgraph != contextGraph.rootSubgraph {
+            host.data.rootSubgraph.addChild(subgraph)
+        }
         let model = StateValueHarness(initial)
         let cache = DynamicPropertyCache.make(for: model, subgraph: subgraph, host: host)
-        var evaluations = 0
+        let evaluations = EvalCounter()
 
         let output: Attribute<Value> = GraphHost.inScope(of: subgraph, in: graph) {
-            graph.makeRule {
-                evaluations += 1
-                var resolved = model
-                cache.update(&resolved)
-                return resolved.value
-            }
+            Attribute(StateReadRule(model: model, cache: cache, evaluations: evaluations))
         }
 
-        #expect(graph.value(of: output) == initial)
-        #expect(evaluations == 1)
+        #expect(output.value == initial)
+        #expect(evaluations.count == 1)
 
         var writer = model
         var expectedEvaluations = 1
@@ -96,13 +113,13 @@ struct StateWritePolicyTests {
             writer.value = equal
             host.flushTransactions()
 
-            #expect(graph.value(of: output) == equal)
+            #expect(output.value == equal)
             if index == 0, allowColdFirstEqualWrite {
-                #expect(evaluations == expectedEvaluations || evaluations == expectedEvaluations + 1,
+                #expect(evaluations.count == expectedEvaluations || evaluations.count == expectedEvaluations + 1,
                         "the first equal write may be cold or prewarmed")
-                expectedEvaluations = evaluations
+                expectedEvaluations = evaluations.count
             } else {
-                #expect(evaluations == expectedEvaluations, "equal @State writes should follow cold then warm comparison behavior")
+                #expect(evaluations.count == expectedEvaluations, "equal @State writes should follow cold then warm comparison behavior")
             }
         }
 
@@ -110,9 +127,9 @@ struct StateWritePolicyTests {
         writer.value = different
         host.flushTransactions()
 
-        #expect(graph.value(of: output) == different)
+        #expect(output.value == different)
         expectedEvaluations += 1
-        #expect(evaluations == expectedEvaluations, "a different @State write must reevaluate its dependent exactly once")
+        #expect(evaluations.count == expectedEvaluations, "a different @State write must reevaluate its dependent exactly once")
         subgraph.invalidate()
     }
 }

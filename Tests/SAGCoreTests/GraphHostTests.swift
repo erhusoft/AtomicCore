@@ -3,9 +3,120 @@ import SwiftAttributeGraph
 @_spi(Host) @testable import SAGCore
 
 @Suite(.serialized) struct GraphHostTests {
+    /// Checks whether `ancestor` is `node` or an explicit ancestor of `node` using native `Subgraph` parent accessors.
+    static func isAncestor(_ ancestor: Subgraph, of node: Subgraph) -> Bool {
+        if ancestor == node { return true }
+        var visited: Set<Subgraph> = [node]
+        var stack: [Subgraph] = [node]
+        while let current = stack.popLast() {
+            let count = current.parentCount
+            for idx in 0..<count {
+                let parent = current.parent(at: Int64(idx))
+                if parent == ancestor { return true }
+                if visited.insert(parent).inserted {
+                    stack.append(parent)
+                }
+            }
+        }
+        return false
+    }
+
+    private final class UpdateCycleState {
+        var events: [String] = []
+        var ruleRuns = 0
+    }
+
+    private struct RootSummaryRule: Rule {
+        let data: GraphHost.Data
+        let state: UpdateCycleState
+
+        var value: String {
+            state.ruleRuns += 1
+            let t = data.time.value.seconds
+            let scale = data.environment.value.displayScale
+            let tx = data.transaction.value.id
+            let uSeed = data.updateSeed.value.value
+            let tSeed = data.transactionSeed.value.value
+            let hidden = data.isHiddenForReuse.value
+            let keys = data.hostPreferenceKeys.value.count
+            state.events.append("ruleRun(\(state.ruleRuns))")
+            return "t=\(Int(t)),s=\(Int(scale)),tx=\(tx),u=\(uSeed),ts=\(tSeed),h=\(hidden),k=\(keys)"
+        }
+    }
+
+    private struct SumRule: Rule {
+        let lhs: Attribute<Int>
+        let rhs: Attribute<Int>
+
+        var value: Int {
+            lhs.value + rhs.value
+        }
+    }
+
+    private struct ConstIntRule: Rule {
+        let constant: Int
+
+        var value: Int {
+            constant
+        }
+    }
+
+    private final class RenderBracketState {
+        var log: [String] = []
+        var ruleRuns = 0
+    }
+
+    private struct RenderOutputRule: Rule {
+        let data: GraphHost.Data
+        let state: RenderBracketState
+
+        var value: String {
+            state.ruleRuns += 1
+            let t = Int(data.time.value.seconds)
+            let s = Int(data.environment.value.displayScale)
+            let u = data.updateSeed.value.value
+            let ts = data.transactionSeed.value.value
+            state.log.append("ruleRun(\(state.ruleRuns):t=\(t),s=\(s),u=\(u),ts=\(ts))")
+            return "t=\(t),s=\(s),u=\(u),ts=\(ts)"
+        }
+    }
+
+    private final class RetryPassState {
+        var log: [String] = []
+        var ruleRuns = 0
+        var didEnqueueContinuation = false
+    }
+
+    private struct RetryOutputRule: Rule {
+        unowned let host: GraphHost
+        let data: GraphHost.Data
+        let extraInput: Attribute<Int>
+        let state: RetryPassState
+
+        var value: String {
+            state.ruleRuns += 1
+            let t = Int(data.time.value.seconds)
+            let u = data.updateSeed.value.value
+            let x = extraInput.value
+            state.log.append("ruleRun(\(state.ruleRuns):t=\(t),u=\(u),x=\(x))")
+            if !state.didEnqueueContinuation {
+                state.didEnqueueContinuation = true
+                // During evaluation, enqueue a continuation write via continueTransaction (Update.enqueueAction)
+                // that writes extraInput = 10, dirties the flagged rootOutput, and leaves needsTransaction == true (FASE2 §2.3, §3.1).
+                let targetInput = extraInput
+                let passState = state
+                host.continueTransaction { _ in
+                    passState.log.append("continueTransaction(x=10)")
+                    targetInput.value = 10
+                }
+            }
+            return "t=\(t),u=\(u),x=\(x)"
+        }
+    }
+
     @Test func creationBuildsContextTwoSubgraphsAndSevenGlobalHostInputsWithFASE4ScopePattern() {
         let sharedGraph = Graph()
-        let outerSubgraph = sharedGraph.makeSubgraph(parent: sharedGraph.rootSubgraph)
+        let outerSubgraph = Subgraph(graph: sharedGraph)
         Subgraph.current = outerSubgraph
         defer { Subgraph.current = nil }
 
@@ -26,7 +137,7 @@ import SwiftAttributeGraph
         #expect((data.globalSubgraph).isValid)
         #expect((data.rootSubgraph).isValid)
         #expect(data.globalSubgraph != data.rootSubgraph)
-        #expect(sharedGraph.isAncestor(data.globalSubgraph, of: data.rootSubgraph))
+        #expect(Self.isAncestor(data.globalSubgraph, of: data.rootSubgraph))
         #expect(sharedGraph.graphContext(of: data.globalSubgraph) === data.context)
         #expect(sharedGraph.graphContext(of: data.rootSubgraph) === data.context)
         #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2)
@@ -55,13 +166,13 @@ import SwiftAttributeGraph
         #expect(sharedGraph.graphContext(of: data.hostPreferenceKeys) === data.context)
 
         // Verify initial values of the 7 attributes can be read without running rules.
-        #expect(sharedGraph.value(of: data.time) == Time.zero)
-        #expect(sharedGraph.value(of: data.environment) == EnvironmentValues())
-        #expect(sharedGraph.value(of: data.transaction) == Transaction())
-        #expect(sharedGraph.value(of: data.updateSeed) == VersionSeed.zero)
-        #expect(sharedGraph.value(of: data.transactionSeed) == VersionSeed.zero)
-        #expect(sharedGraph.value(of: data.isHiddenForReuse) == false)
-        #expect(sharedGraph.value(of: data.hostPreferenceKeys) == PreferenceKeys())
+        #expect(data.time.value == Time.zero)
+        #expect(data.environment.value == EnvironmentValues())
+        #expect(data.transaction.value == Transaction())
+        #expect(data.updateSeed.value == VersionSeed.zero)
+        #expect(data.transactionSeed.value == VersionSeed.zero)
+        #expect(data.isHiddenForReuse.value == false)
+        #expect(data.hostPreferenceKeys.value == PreferenceKeys())
         #expect(sharedGraph.counter(for: .transactions) == 0)
 
         // Verify child rootSubgraph owns none of the 7 host inputs (invalidating child leaves all 7 alive).
@@ -75,44 +186,32 @@ import SwiftAttributeGraph
         let host = GraphHost(sharedGraph: sharedGraph)
         let data = host.data
 
-        var events: [String] = []
-        var ruleRuns = 0
+        let state = UpdateCycleState()
         host.onUpdateCallback = {
-            events.append("updateCallback")
+            state.events.append("updateCallback")
         }
 
         // Create a root output rule inside data.rootSubgraph that reads the host's root inputs.
         let output: Attribute<String> = GraphHost.inScope(of: data.rootSubgraph, in: sharedGraph) {
-            sharedGraph.makeRule({
-                ruleRuns += 1
-                let t = data.time.value.seconds
-                let scale = data.environment.value.displayScale
-                let tx = data.transaction.value.id
-                let uSeed = data.updateSeed.value.value
-                let tSeed = data.transactionSeed.value.value
-                let hidden = data.isHiddenForReuse.value
-                let keys = data.hostPreferenceKeys.value.count
-                events.append("ruleRun(\(ruleRuns))")
-                return "t=\(Int(t)),s=\(Int(scale)),tx=\(tx),u=\(uSeed),ts=\(tSeed),h=\(hidden),k=\(keys)"
-            }, comparison: .comparison(.equatableUnlessPOD))
+            Attribute(RootSummaryRule(data: data, state: state))
         }
 
         // Initial read evaluates the rule once; no setNeedsUpdate was called, so updateCallback does not fire.
-        #expect(sharedGraph.value(of: output) == "t=0,s=1,tx=0,u=0,ts=0,h=false,k=0")
-        #expect(ruleRuns == 1)
+        #expect(output.value == "t=0,s=1,tx=0,u=0,ts=0,h=false,k=0")
+        #expect(state.ruleRuns == 1)
         #expect(host.updateCallbackCount == 0)
-        #expect(events == ["ruleRun(1)"])
-        events.removeAll()
+        #expect(state.events == ["ruleRun(1)"])
+        state.events.removeAll()
 
         // 1. State write entering via asyncTransaction queues the mutation; flushTransactions applies it and advances
         // transactionSeed without raising needsUpdate (FASE2 §2.1, §2.3: state mutations do not call setNeedsUpdate).
         host.asyncTransaction(Transaction(id: 7)) { host in
-            events.append("mutation(1)")
+            state.events.append("mutation(1)")
             host.setTime(Time(seconds: 5.0))
             host.setEnvironment(EnvironmentValues(seed: 1, displayScale: 2.0))
         }
         #expect(host.hasPendingTransactions)
-        #expect(events.isEmpty)
+        #expect(state.events.isEmpty)
 
         // Renderer property invalidation explicitly calls setNeedsUpdate (FASE2 §2.1).
         host.setNeedsUpdate(mayDeferUpdate: true, values: [.environment, .time])
@@ -124,10 +223,10 @@ import SwiftAttributeGraph
         // Flushing queued transactions applies the mutation and advances transactionSeed.
         host.flushTransactions()
         #expect(!host.hasPendingTransactions)
-        #expect(events == ["mutation(1)"])
+        #expect(state.events == ["mutation(1)"])
 
         // Reading an input attribute does NOT drain the update callback or clear needsUpdate [O, FASE2 §5 / HostPatternTests].
-        #expect(sharedGraph.value(of: data.time) == Time(seconds: 5.0))
+        #expect(data.time.value == Time(seconds: 5.0))
         #expect(host.updateCallbackCount == 0)
         #expect(data.context.counter(for: .contextNeedsUpdate) == 1)
 
@@ -135,28 +234,28 @@ import SwiftAttributeGraph
         let rendered = host.readRootOutput(output)
         #expect(rendered == "t=5,s=2,tx=7,u=0,ts=1,h=false,k=0")
         #expect(host.updateCallbackCount == 1)
-        #expect(ruleRuns == 2)
-        #expect(events == ["mutation(1)", "updateCallback", "ruleRun(2)"])
+        #expect(state.ruleRuns == 2)
+        #expect(state.events == ["mutation(1)", "updateCallback", "ruleRun(2)"])
         #expect(data.context.counter(for: .contextNeedsUpdate) == 0)
         #expect(sharedGraph.counter(for: .needsUpdate) == 0)
-        events.removeAll()
+        state.events.removeAll()
 
         // Re-reading the clean output rule neither re-runs the rule nor fires the update callback again.
         #expect(host.readRootOutput(output) == "t=5,s=2,tx=7,u=0,ts=1,h=false,k=0")
         #expect(host.updateCallbackCount == 1)
-        #expect(ruleRuns == 2)
-        #expect(events.isEmpty)
+        #expect(state.ruleRuns == 2)
+        #expect(state.events.isEmpty)
 
         // 2. A synchronous runTransaction writes inputs, bumps updateSeed, and updates the graph without setNeedsUpdate,
         // so the context update callback does not fire when the root output is read.
         host.runTransaction(Transaction(id: 9)) { host in
-            events.append("mutation(2)")
+            state.events.append("mutation(2)")
             host.setHiddenForReuse(true)
         }
         #expect(host.readRootOutput(output) == "t=5,s=2,tx=9,u=1,ts=2,h=true,k=0")
         #expect(host.updateCallbackCount == 1, "no setNeedsUpdate -> no updateCallback")
-        #expect(ruleRuns == 3)
-        #expect(events == ["mutation(2)", "ruleRun(3)"])
+        #expect(state.ruleRuns == 3)
+        #expect(state.events == ["mutation(2)", "ruleRun(3)"])
     }
 
     @Test func destructionFollowsFASE2OrderAndReturnsNodesAndSubgraphsToBase() {
@@ -179,20 +278,20 @@ import SwiftAttributeGraph
 
         // Create flagged attributes in globalSubgraph and rootSubgraph to verify AGSubgraphApply(0x4) order and mask.
         let globalFlagged: Attribute<Int> = GraphHost.inScope(of: globalSubgraph, in: sharedGraph) {
-            let attr = sharedGraph.makeInput(10)
-            sharedGraph.setFlags(GraphHost.willInvalidateFlag, for: attr)
+            let attr = Attribute(value: 10)
+            attr.flags = GraphHost.willInvalidateFlag
             return attr
         }
         let childUnflagged: Attribute<Int> = GraphHost.inScope(of: rootSubgraph, in: sharedGraph) {
-            sharedGraph.makeInput(20)
+            Attribute(value: 20)
         }
         let childFlagged: Attribute<Int> = GraphHost.inScope(of: rootSubgraph, in: sharedGraph) {
-            let attr = sharedGraph.makeRule { globalFlagged.value + childUnflagged.value }
-            sharedGraph.setFlags(GraphHost.willInvalidateFlag, for: attr)
+            let attr = Attribute(SumRule(lhs: globalFlagged, rhs: childUnflagged))
+            attr.flags = GraphHost.willInvalidateFlag
             return attr
         }
 
-        #expect(sharedGraph.value(of: childFlagged) == 30)
+        #expect(childFlagged.value == 30)
         #expect(sharedGraph.counter(for: .nodes) == baseNodes + 7 + 3)
         #expect(sharedGraph.nodeCount == baseNodeCount + 7 + 3)
         #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2)
@@ -206,10 +305,10 @@ import SwiftAttributeGraph
                 log.append("apply(unexpected)")
             }
         }
-        _ = sharedGraph.observe(globalSubgraph) {
+        _ = globalSubgraph.addObserver {
             log.append("invalidate(globalSubgraph)")
         }
-        _ = sharedGraph.observe(rootSubgraph) {
+        _ = rootSubgraph.addObserver {
             log.append("invalidate(rootSubgraph)")
         }
         host.onDidClearContext = {
@@ -265,7 +364,7 @@ import SwiftAttributeGraph
         let context = host!.data.context
         let rootSubgraph = host!.data.rootSubgraph
         _ = GraphHost.inScope(of: rootSubgraph, in: sharedGraph) {
-            sharedGraph.makeRule { 42 }
+            Attribute(ConstIntRule(constant: 42))
         }
         #expect(sharedGraph.counter(for: .nodes) == baseNodes + 8)
         #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2)
@@ -290,7 +389,7 @@ import SwiftAttributeGraph
         let oldRoot = host.data.rootSubgraph
 
         _ = GraphHost.inScope(of: oldRoot, in: sharedGraph) {
-            sharedGraph.makeRule { 123 }
+            Attribute(ConstIntRule(constant: 123))
         }
         #expect(sharedGraph.counter(for: .nodes) == baseNodes + 8)
         #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2)
@@ -301,7 +400,7 @@ import SwiftAttributeGraph
         #expect(!(oldRoot).isValid)
         #expect((newRoot).isValid)
         #expect(newRoot != oldRoot)
-        #expect(sharedGraph.isAncestor(host.data.globalSubgraph, of: newRoot))
+        #expect(Self.isAncestor(host.data.globalSubgraph, of: newRoot))
         #expect(sharedGraph.counter(for: .nodes) == baseNodes + 7, "only the 7 global host inputs survive")
         #expect(sharedGraph.nodeCount == baseNodeCount + 7)
         #expect(sharedGraph.counter(for: .subgraphs) == baseSubgraphs + 2, "globalSubgraph + recreated child rootSubgraph")
@@ -312,33 +411,24 @@ import SwiftAttributeGraph
         let host = GraphHost(sharedGraph: sharedGraph)
         let data = host.data
 
-        var log: [String] = []
+        let state = RenderBracketState()
         let updateObserverToken = Update.addObserver(
-            onBegin: { log.append("Update.begin") },
-            onEnd: { log.append("Update.end") }
+            onBegin: { state.log.append("Update.begin") },
+            onEnd: { state.log.append("Update.end") }
         )
         defer { Update.removeObserver(updateObserverToken) }
 
         host.onUpdateCallback = {
-            log.append("updateCallback")
+            state.log.append("updateCallback")
         }
 
-        var ruleRuns = 0
         var instantiatedOutput: Attribute<String>?
         host.onInstantiateOutputs = { host in
-            log.append("instantiateOutputs")
+            state.log.append("instantiateOutputs")
             let d = host.data
             let out: Attribute<String> = GraphHost.inScope(of: d.rootSubgraph, in: d.graph) {
-                let r = d.graph.makeRule({
-                    ruleRuns += 1
-                    let t = Int(d.time.value.seconds)
-                    let s = Int(d.environment.value.displayScale)
-                    let u = d.updateSeed.value.value
-                    let ts = d.transactionSeed.value.value
-                    log.append("ruleRun(\(ruleRuns):t=\(t),s=\(s),u=\(u),ts=\(ts))")
-                    return "t=\(t),s=\(s),u=\(u),ts=\(ts)"
-                }, comparison: .comparison(.equatableUnlessPOD))
-                d.graph.setFlags(GraphHost.updateOutputsFlag, for: r)
+                let r = Attribute(RenderOutputRule(data: d, state: state))
+                r.flags = GraphHost.updateOutputsFlag
                 return r
             }
             instantiatedOutput = out
@@ -346,11 +436,11 @@ import SwiftAttributeGraph
 
         // Before updateOutputs: not yet instantiated, no rule runs, no callback drains.
         #expect(!host.isInstantiated)
-        #expect(ruleRuns == 0)
+        #expect(state.ruleRuns == 0)
 
         // Queue a write via asyncTransaction and raise setNeedsUpdate via renderer property invalidation.
         host.asyncTransaction(Transaction(id: 1)) { host in
-            log.append("mutation(1)")
+            state.log.append("mutation(1)")
             host.setEnvironment(EnvironmentValues(seed: 1, displayScale: 2.0))
         }
         host.setNeedsUpdate(mayDeferUpdate: true, values: [.environment])
@@ -361,16 +451,16 @@ import SwiftAttributeGraph
         let rendered1: String? = host.render(at: Time(seconds: 10.0)) { host in
             guard let out = instantiatedOutput else { return nil }
             let val = host.readWeakRootOutput(WeakAttribute(out))
-            log.append("readWeak(\(val ?? "nil"))")
+            state.log.append("readWeak(\(val ?? "nil"))")
             return val
         }
 
         #expect(host.isInstantiated)
         #expect(rendered1 == "t=10,s=2,u=1,ts=1")
-        #expect(ruleRuns == 1, "rule evaluated during AGSubgraphUpdate in updateOutputs; reading weak output afterward does not re-run it")
+        #expect(state.ruleRuns == 1, "rule evaluated during AGSubgraphUpdate in updateOutputs; reading weak output afterward does not re-run it")
         #expect(host.updateCallbackCount == 1, "updateCallback is delivered once before flagged output rules run")
         // Native AG::Subgraph::update delivers the pending callback before traversing attributes (HALLAZGOS-VALUES.md §34).
-        #expect(log == [
+        #expect(state.log == [
             "Update.begin",
             "mutation(1)",
             "instantiateOutputs",
@@ -379,19 +469,19 @@ import SwiftAttributeGraph
             "readWeak(t=10,s=2,u=1,ts=1)",
             "Update.end",
         ])
-        log.removeAll()
+        state.log.removeAll()
 
         // Second render pass at t=20 without setNeedsUpdate: instantiateOutputs is not called again, updateCallback does
         // not fire, updateOutputs advances time & updateSeed and evaluates the rule once, weak read reads cached value.
         let rendered2: String? = host.render(at: Time(seconds: 20.0)) { host in
             let val = host.readWeakRootOutput(WeakAttribute(instantiatedOutput!))
-            log.append("readWeak(\(val ?? "nil"))")
+            state.log.append("readWeak(\(val ?? "nil"))")
             return val
         }
         #expect(rendered2 == "t=20,s=2,u=2,ts=1")
-        #expect(ruleRuns == 2)
+        #expect(state.ruleRuns == 2)
         #expect(host.updateCallbackCount == 1)
-        #expect(log == [
+        #expect(state.log == [
             "Update.begin",
             "ruleRun(2:t=20,s=2,u=2,ts=1)",
             "readWeak(t=20,s=2,u=2,ts=1)",
@@ -404,32 +494,14 @@ import SwiftAttributeGraph
         let host = GraphHost(sharedGraph: sharedGraph)
         let data = host.data
 
-        var log: [String] = []
-        var ruleRuns = 0
-        var didEnqueueContinuation = false
+        let state = RetryPassState()
 
         let extraInput: Attribute<Int> = GraphHost.inScope(of: data.globalSubgraph, in: sharedGraph) {
-            sharedGraph.makeInput(1)
+            Attribute(value: 1)
         }
         let rootOutput: Attribute<String> = GraphHost.inScope(of: data.rootSubgraph, in: sharedGraph) {
-            let r = sharedGraph.makeRule({
-                ruleRuns += 1
-                let t = Int(data.time.value.seconds)
-                let u = data.updateSeed.value.value
-                let x = extraInput.value
-                log.append("ruleRun(\(ruleRuns):t=\(t),u=\(u),x=\(x))")
-                if !didEnqueueContinuation {
-                    didEnqueueContinuation = true
-                    // During evaluation, enqueue a continuation write via continueTransaction (Update.enqueueAction)
-                    // that writes extraInput = 10, dirties the flagged rootOutput, and leaves needsTransaction == true (FASE2 §2.3, §3.1).
-                    host.continueTransaction { host in
-                        log.append("continueTransaction(x=10)")
-                        host.data.graph.setValue(10, for: extraInput)
-                    }
-                }
-                return "t=\(t),u=\(u),x=\(x)"
-            }, comparison: .comparison(.equatableUnlessPOD))
-            sharedGraph.setFlags(GraphHost.updateOutputsFlag, for: r)
+            let r = Attribute(RetryOutputRule(host: host, data: data, extraInput: extraInput, state: state))
+            r.flags = GraphHost.updateOutputsFlag
             return r
         }
 
@@ -438,7 +510,7 @@ import SwiftAttributeGraph
 
         let finalValue: String? = host.render(at: Time(seconds: 3.0)) { host in
             let val = host.readWeakRootOutput(WeakAttribute(rootOutput))
-            log.append("readWeak(\(val ?? "nil"))")
+            state.log.append("readWeak(\(val ?? "nil"))")
             return val
         }
 
@@ -447,10 +519,10 @@ import SwiftAttributeGraph
         // sees AGSubgraphIsDirty (needsTransaction == true), and retries beginNextUpdate + updateOutputs -> ruleRun(2)
         // before reading the weak root output once at the end.
         #expect(finalValue == "t=3,u=2,x=10")
-        #expect(ruleRuns == 2, "rule ran once in initial pass and once in the retry pass")
+        #expect(state.ruleRuns == 2, "rule ran once in initial pass and once in the retry pass")
         #expect(host.updateCallbackCount == 1, "updateCallback drained only once across the render pass and retry")
         #expect(!host.needsTransaction, "subgraph is clean after retry completes")
-        #expect(log == [
+        #expect(state.log == [
             "ruleRun(1:t=3,u=1,x=1)",
             "continueTransaction(x=10)",
             "ruleRun(2:t=3,u=2,x=10)",

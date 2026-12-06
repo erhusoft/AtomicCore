@@ -16,7 +16,7 @@ struct GestureHostTests {
         let gestureBase = gestures.graph.nodeCount
         #expect(gestures.graph !== viewGraph)
 
-        _ = GraphHost.inScope(of: viewHost.data.rootSubgraph, in: viewGraph) { viewGraph.makeInput(1) }
+        _ = GraphHost.inScope(of: viewHost.data.rootSubgraph, in: viewGraph) { Attribute(value: 1) }
         #expect(viewGraph.nodeCount == viewBase + 1)
         #expect(gestures.graph.nodeCount == gestureBase)
     }
@@ -32,7 +32,7 @@ struct GestureHostOwnershipTests {
         let base = 0
 
         _ = GraphHost.inScope(of: gestures!.host.data.rootSubgraph, in: graph) {
-            (0..<10).map { graph.makeInput($0) }
+            (0..<10).map { Attribute(value: $0) }
         }
         #expect(graph.nodeCount > base)
 

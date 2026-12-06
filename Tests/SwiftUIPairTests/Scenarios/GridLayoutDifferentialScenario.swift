@@ -72,16 +72,16 @@ public struct GridLayoutDifferentialScenario: DifferentialScenario, Sendable {
         let root = graph.rootSubgraph
 
         var calculatedSize = LayoutSize(width: 0, height: 0)
-        graph.withCurrent(root) {
+        root.apply {
             let host = GraphHost(sharedGraph: graph)
             let viewInputs = ViewInputs(base: GraphInputs(host: host), owner: root)
             let outputs = type(of: grid)._makeView(
-                view: _GraphValue(value: graph.makeInput(grid)),
+                view: _GraphValue(value: Attribute(value: grid)),
                 inputs: viewInputs
             )
 
             if let comp = outputs[LayoutOutputKey.self] {
-                calculatedSize = graph.value(of: comp).engine.size(ProposedLayoutSize(width: 1000, height: 1000))
+                calculatedSize = comp.value.engine.size(ProposedLayoutSize(width: 1000, height: 1000))
             }
         }
 

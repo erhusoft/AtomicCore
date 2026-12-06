@@ -23,7 +23,7 @@ extension GraphHostTests {
 
     @Test func step1GraphInputsViewInputsAndGraphValueShareHostAttributesAndRestoreCurrentSubgraph() {
         let sharedGraph = Graph()
-        let outerSubgraph = sharedGraph.makeSubgraph(parent: sharedGraph.rootSubgraph)
+        let outerSubgraph = Subgraph(graph: sharedGraph)
         Subgraph.current = outerSubgraph
         defer { Subgraph.current = nil }
 
@@ -35,7 +35,7 @@ extension GraphHostTests {
 
         host.onInstantiateOutputs = { host in
             GraphHost.inScope(of: host.data.rootSubgraph, in: host.data.graph) {
-                let input = host.data.graph.makeInput(42, comparison: .comparison(.equatableUnlessPOD))
+                let input = Attribute(value: 42)
                 let inputs = ViewInputs(base: GraphInputs(host: host), owner: host.data.rootSubgraph)
                 capturedValue = GraphValue(value: input)
                 capturedInputs = inputs
@@ -52,7 +52,7 @@ extension GraphHostTests {
         #expect(inputs.base.environment == host.data.environment)
         #expect(inputs.base.transaction == host.data.transaction)
         #expect(inputs.owner == host.data.rootSubgraph)
-        #expect(sharedGraph.value(of: graphValue.value) == 42)
+        #expect(graphValue.value.value == 42)
 
         // Only 1 new node was created (the External<Int> root view value).
         #expect(sharedGraph.nodeCount == baseNodes + 1)
@@ -71,10 +71,7 @@ extension GraphHostTests {
         host.onInstantiateOutputs = { host in
             _ = host.makeRootView(10) { value, inputs in
                 #expect(inputs.owner == host.data.rootSubgraph)
-                let rule = host.data.graph.makeRule(
-                    BodyCountRule(input: value.value, counter: counter),
-                    comparison: .comparison(.equatableUnlessPOD)
-                )
+                let rule = Attribute(BodyCountRule(input: value.value, counter: counter))
                 builtRule = rule
                 var outputs = ViewOutputs()
                 outputs[SummaryOutputKey.self] = rule
@@ -89,19 +86,19 @@ extension GraphHostTests {
 
         // 1. Owned by rootSubgraph, flagged with updateOutputsFlag (0x1), and total nodes = baseBeforeHost + 7 + 2.
         #expect((rootSubgraph).isValid)
-        #expect(sharedGraph.flags(of: rule) == GraphHost.updateOutputsFlag)
+        #expect(rule.flags == GraphHost.updateOutputsFlag)
         #expect(sharedGraph.nodeCount == baseBeforeHost + 7 + 2)
 
         // 2. host.rootOutputs[SummaryOutputKey.self] is a WeakAttribute whose .attribute resolves to `rule`.
         let weakOut: WeakAttribute<String> = try! #require(host.rootOutputs[SummaryOutputKey.self])
-        #expect(sharedGraph.attribute(of: weakOut) == rule)
+        #expect(weakOut.attribute == rule)
 
         // 3. uninstantiate frees rootSubgraph (both the root view input and the output rule): nodeCount returns to base + 7,
         // and the weak attribute resolves to nil.
         host.uninstantiate(immediately: true)
         #expect(!(rootSubgraph).isValid)
         #expect(sharedGraph.nodeCount == baseBeforeHost + 7)
-        #expect(sharedGraph.attribute(of: weakOut) == nil)
+        #expect(weakOut.attribute == nil)
         #expect(host.rootOutputs[SummaryOutputKey.self] == nil)
     }
 
@@ -115,10 +112,7 @@ extension GraphHostTests {
         host.onInstantiateOutputs = { host in
             _ = host.makeRootView(10) { value, _ in
                 rootViewInput = value.value
-                let outRule = host.data.graph.makeRule(
-                    BodyCountRule(input: value.value, counter: rootCounter),
-                    comparison: .comparison(.equatableUnlessPOD)
-                )
+                let outRule = Attribute(BodyCountRule(input: value.value, counter: rootCounter))
                 var outputs = ViewOutputs()
                 outputs[SummaryOutputKey.self] = outRule
                 return outputs
@@ -144,8 +138,8 @@ extension GraphHostTests {
         // 2. runTransaction writing a different view value (20) + render: 2 evaluations and new value.
         var runsBeforeRead2 = -1
         var runsAfterRead2 = -1
-        host.runTransaction(Transaction(id: 2)) { host in
-            host.data.graph.setValue(20, for: viewInput)
+        host.runTransaction(Transaction(id: 2)) { _ in
+            viewInput.value = 20
         }
         let val2: String? = host.render(at: Time(seconds: 2.0)) { host in
             runsBeforeRead2 = rootCounter.runs
@@ -158,8 +152,8 @@ extension GraphHostTests {
         #expect(runsAfterRead2 == 2)
 
         // 3. runTransaction writing an equal view value (20) + render: equality cut keeps evaluations at 2.
-        host.runTransaction(Transaction(id: 3)) { host in
-            host.data.graph.setValue(20, for: viewInput)
+        host.runTransaction(Transaction(id: 3)) { _ in
+            viewInput.value = 20
         }
         let val3: String? = host.render(at: Time(seconds: 3.0)) { host in
             host.readRootOutput(for: SummaryOutputKey.self)

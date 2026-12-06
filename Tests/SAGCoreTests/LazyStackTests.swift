@@ -14,13 +14,14 @@ struct LazyStackTests {
         }
 
         let graph = Graph()
+        defer { withExtendedLifetime(graph) {} }
         let root = graph.rootSubgraph
 
-        graph.withCurrent(root) {
+        root.apply {
             let host = GraphHost(sharedGraph: graph)
             let inputs = ViewInputs(base: GraphInputs(host: host), owner: root)
             let outputs = type(of: vstack)._makeView(
-                view: _GraphValue(value: graph.makeInput(vstack)),
+                view: _GraphValue(value: Attribute(value: vstack)),
                 inputs: inputs
             )
 
@@ -28,7 +29,7 @@ struct LazyStackTests {
             #expect(computerAttr != nil)
 
             if let comp = computerAttr {
-                let size = graph.value(of: comp).engine.size(ProposedLayoutSize(width: 300, height: nil))
+                let size = comp.value.engine.size(ProposedLayoutSize(width: 300, height: nil))
                 #expect(size.width >= 0)
                 #expect(size.height >= 0)
             }
@@ -44,13 +45,14 @@ struct LazyStackTests {
         }
 
         let graph = Graph()
+        defer { withExtendedLifetime(graph) {} }
         let root = graph.rootSubgraph
 
-        graph.withCurrent(root) {
+        root.apply {
             let host = GraphHost(sharedGraph: graph)
             let inputs = ViewInputs(base: GraphInputs(host: host), owner: root)
             let outputs = type(of: hstack)._makeView(
-                view: _GraphValue(value: graph.makeInput(hstack)),
+                view: _GraphValue(value: Attribute(value: hstack)),
                 inputs: inputs
             )
 
@@ -58,7 +60,7 @@ struct LazyStackTests {
             #expect(computerAttr != nil)
 
             if let comp = computerAttr {
-                let size = graph.value(of: comp).engine.size(ProposedLayoutSize(width: nil, height: 40))
+                let size = comp.value.engine.size(ProposedLayoutSize(width: nil, height: 40))
                 #expect(size.width >= 0)
                 #expect(size.height >= 0)
             }

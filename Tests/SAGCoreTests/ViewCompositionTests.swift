@@ -128,16 +128,15 @@ import SwiftAttributeGraph
 
         host.onInstantiateOutputs = { h in
             GraphHost.inScope(of: h.data.rootSubgraph, in: h.data.graph) {
-                let input = h.data.graph.makeInput(
-                    ModifiedContent(content: SampleLeafView(title: "Inner"), modifier: TestModifier(tag: 42)),
-                    comparison: .comparison(.equatableUnlessPOD)
+                let input = Attribute(
+                    value: ModifiedContent(content: SampleLeafView(title: "Inner"), modifier: TestModifier(tag: 42))
                 )
                 let gv = GraphValue(value: input)
                 let contentGv = gv[\.content]
                 let modifierGv = gv[\.modifier]
 
-                #expect(h.data.graph.value(of: contentGv.value).title == "Inner")
-                #expect(h.data.graph.value(of: modifierGv.value).tag == 42)
+                #expect(contentGv.value.value.title == "Inner")
+                #expect(modifierGv.value.value.tag == 42)
             }
         }
         host.instantiateIfNeeded()

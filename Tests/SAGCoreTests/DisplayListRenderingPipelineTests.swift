@@ -23,7 +23,7 @@ struct DisplayListRenderingPipelineTests {
         #expect(displayListAttr != nil)
 
         if let attr = displayListAttr {
-            let list = graph.value(of: attr)
+            let list = attr.value
             #expect(list.items.count == 1)
             #expect(list.items[0].payload == 1)
             #expect(list.items[0].size.width == 9.0 * 8.0) // 9 chars * 8pt
@@ -42,7 +42,7 @@ struct DisplayListRenderingPipelineTests {
                 Image._makeView(view: val, inputs: inputs)
             }
             if let attr = outputs[DisplayListOutputKey.self] {
-                capturedList = graph.value(of: attr)
+                capturedList = attr.value
             }
         }
         host.instantiateIfNeeded()

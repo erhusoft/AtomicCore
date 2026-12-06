@@ -37,25 +37,32 @@ struct PreferenceTests {
     @Test
     func step2CombinerFoldsInArrayOrderAndSkipsDeadChildren() {
         let graph = Graph()
-        let first = graph.makeInput("1")
-        let third = graph.makeInput("3")
-        let combiner = graph.makeRule(
-            PreferenceCombiner<Joined>(attributes: [WeakAttribute(first), WeakAttribute(), WeakAttribute(third)])
-        )
-        #expect(graph.value(of: combiner) == "13")
+        defer { withExtendedLifetime(graph) {} }
+        let combiner = graph.rootSubgraph.apply {
+            let first = Attribute(value: "1")
+            let third = Attribute(value: "3")
+            return Attribute(
+                PreferenceCombiner<Joined>(attributes: [WeakAttribute(first), WeakAttribute(), WeakAttribute(third)])
+            )
+        }
+        #expect(combiner.value == "13")
     }
 
     @Test
     func step2CombinerWithNoLiveChildrenReturnsDefault() {
         let graph = Graph()
-        let combiner = graph.makeRule(PreferenceCombiner<Sum>(attributes: [WeakAttribute(), WeakAttribute()]))
-        #expect(graph.value(of: combiner) == 0)
+        defer { withExtendedLifetime(graph) {} }
+        let combiner = graph.rootSubgraph.apply {
+            Attribute(PreferenceCombiner<Sum>(attributes: [WeakAttribute(), WeakAttribute()]))
+        }
+        #expect(combiner.value == 0)
     }
 
     @Test
     func step3BridgeAddingAChildInvalidatesOnceAndUpdatesTheValue() {
         let graph = Graph()
-        let child = graph.makeInput(4)
+        defer { withExtendedLifetime(graph) {} }
+        let child = graph.rootSubgraph.apply { Attribute(value: 4) }
         var invalidations = 0
         let bridge = PreferenceBridge<Sum>(graph: graph) { invalidations += 1 }
         #expect(bridge.value == 0)
@@ -78,12 +85,15 @@ struct PreferenceTests {
     @Test
     func step6TwentyThousandChildrenCombineWithoutRecursion() {
         let graph = Graph()
-        var children: [WeakAttribute<Int>] = []
-        children.reserveCapacity(20_000)
-        for _ in 0..<20_000 {
-            children.append(WeakAttribute(graph.makeInput(1)))
+        defer { withExtendedLifetime(graph) {} }
+        let combiner = graph.rootSubgraph.apply {
+            var children: [WeakAttribute<Int>] = []
+            children.reserveCapacity(20_000)
+            for _ in 0..<20_000 {
+                children.append(WeakAttribute(Attribute(value: 1)))
+            }
+            return Attribute(PreferenceCombiner<Sum>(attributes: children))
         }
-        let combiner = graph.makeRule(PreferenceCombiner<Sum>(attributes: children))
-        #expect(graph.value(of: combiner) == 20_000)
+        #expect(combiner.value == 20_000)
     }
 }

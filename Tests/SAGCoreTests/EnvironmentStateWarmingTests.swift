@@ -90,33 +90,31 @@ struct EnvironmentStateWarmingTests {
 
         let graph = Graph()
         let host = GraphHost(sharedGraph: graph)
+        defer { withExtendedLifetime((graph, host)) {} }
         let counters = ProbeCounters()
         let subgraph = host.data.rootSubgraph
 
         let input: Attribute<StateOnlyView> = GraphHost.inScope(of: subgraph, in: graph) {
-            graph.makeInput(StateOnlyView(counters: counters), comparison: .comparison(.equatableUnlessPOD))
+            Attribute(value: StateOnlyView(counters: counters))
         }
         let bodyAttr: Attribute<StateOnlyView.Body> = GraphHost.inScope(of: subgraph, in: graph) {
-            graph.makeStatefulRule(
-                ViewBodyRule(view: input, host: host, subgraph: subgraph),
-                comparison: .comparison(.equatableUnlessPOD)
-            )
+            Attribute(ViewBodyRule(view: input, host: host, subgraph: subgraph))
         }
 
-        _ = graph.value(of: bodyAttr)
+        _ = bodyAttr.value
         #expect(counters.bodyEvaluations == 1)
         #expect(counters.lastState == [1])
 
         counters.setState?([42])
         host.flushTransactions()
-        _ = graph.value(of: bodyAttr)
+        _ = bodyAttr.value
         #expect(counters.bodyEvaluations == 2)
         #expect(counters.lastState == [42])
 
         // Replace external view input with a fresh StateOnlyView value (simulating parent update):
         // the persisted StoredLocation must survive and still report 42.
-        graph.setValue(StateOnlyView(counters: counters), for: input)
-        _ = graph.value(of: bodyAttr)
+        input.value = StateOnlyView(counters: counters)
+        _ = bodyAttr.value
         #expect(counters.lastState == [42])
     }
 
@@ -134,25 +132,23 @@ struct EnvironmentStateWarmingTests {
 
         let graph = Graph()
         let host = GraphHost(sharedGraph: graph)
+        defer { withExtendedLifetime((graph, host)) {} }
         let counters = ProbeCounters()
         let subgraph = host.data.rootSubgraph
 
         let bodyAttr: Attribute<EnvOnlyView.Body> = GraphHost.inScope(of: subgraph, in: graph) {
-            let input = graph.makeInput(EnvOnlyView(counters: counters), comparison: .comparison(.equatableUnlessPOD))
-            return graph.makeStatefulRule(
-                ViewBodyRule(view: input, host: host, subgraph: subgraph),
-                comparison: .comparison(.equatableUnlessPOD)
-            )
+            let input = Attribute(value: EnvOnlyView(counters: counters))
+            return Attribute(ViewBodyRule(view: input, host: host, subgraph: subgraph))
         }
 
-        _ = graph.value(of: bodyAttr)
+        _ = bodyAttr.value
         #expect(counters.bodyEvaluations == 1)
         #expect(counters.lastEnv == [1, 2, 3])
 
         var updatedEnv = EnvironmentValues()
         updatedEnv.testArray = makeFreshArray(4)
         host.setEnvironment(updatedEnv)
-        _ = graph.value(of: bodyAttr)
+        _ = bodyAttr.value
         #expect(counters.bodyEvaluations == 2)
         #expect(counters.lastEnv == [1, 2, 4])
     }

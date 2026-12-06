@@ -14,7 +14,7 @@ struct ViewRecordTreeTests {
     @Test
     func findIdentifierSearchesFromTheRootAndSkipsRemovedSubtrees() {
         let graph = Graph()
-        let body = graph.makeInput(0).erased
+        let body = graph.rootSubgraph.apply { Attribute(value: 0) }.erased
         let root = ViewRecordNode(record: ViewRecord(type: Button.self, body: body), identifier: 0)
         let button = ViewRecordNode(record: ViewRecord(view: Button.self, body: body), identifier: 1)
         let toggle = ViewRecordNode(record: ViewRecord(view: Toggle.self, body: body), identifier: 2)

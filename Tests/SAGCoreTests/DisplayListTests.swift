@@ -4,6 +4,17 @@ import SwiftAttributeGraph
 
 @Suite("DisplayListTests")
 struct DisplayListTests {
+    private struct ContentCutRule: Rule {
+        let position: Attribute<LayoutPoint>
+        let styles: Attribute<Int>
+
+        var value: Bool {
+            _ = position.value
+            _ = styles.value
+            return context.anyInputsChanged(excluding: [position.erased])
+        }
+    }
+
     private func item(identity: UInt32, version: Int, x: Double = 0, payload: Int = 0) -> DisplayListItem {
         DisplayListItem(frame: LayoutPoint(x: x, y: 0), size: LayoutSize(width: 1, height: 1),
                         version: DisplayVersion(value: version), identity: identity, payload: payload)
@@ -69,99 +80,107 @@ struct DisplayListTests {
     func step5MovingPositionOnlyIncrementsVersionAndPreservesSeed() {
         let graph = Graph()
         let versionSource = DisplayVersionSource()
-        let position = graph.makeInput(LayoutPoint(x: 0, y: 0))
-        let containerPosition = graph.makeInput(LayoutPoint(x: 0, y: 0))
-        let view = graph.makeInput(100)
-        let styles = graph.makeInput(1)
-        let size = graph.makeInput(LayoutSize(width: 50, height: 50))
-        let environment = graph.makeInput(EnvironmentValues())
-        let transform = graph.makeInput(0)
-        let insets = graph.makeInput(LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+        let (position, itemAttr) = graph.rootSubgraph.apply {
+            let position = Attribute(value: LayoutPoint(x: 0, y: 0))
+            let containerPosition = Attribute(value: LayoutPoint(x: 0, y: 0))
+            let view = Attribute(value: 100)
+            let styles = Attribute(value: 1)
+            let size = Attribute(value: LayoutSize(width: 50, height: 50))
+            let environment = Attribute(value: EnvironmentValues())
+            let transform = Attribute(value: 0)
+            let insets = Attribute(value: LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
 
-        let rule = DisplayListItemRule(
-            identity: 42,
-            versionSource: versionSource,
-            position: position,
-            containerPosition: containerPosition,
-            view: view,
-            styles: styles,
-            size: size,
-            environment: environment,
-            transform: transform,
-            insets: insets
-        )
-        let itemAttr = graph.makeStatefulRule(rule)
+            let rule = DisplayListItemRule(
+                identity: 42,
+                versionSource: versionSource,
+                position: position,
+                containerPosition: containerPosition,
+                view: view,
+                styles: styles,
+                size: size,
+                environment: environment,
+                transform: transform,
+                insets: insets
+            )
+            let itemAttr = Attribute(rule)
+            return (position, itemAttr)
+        }
 
-        let first = graph.value(of: itemAttr)
+        let first = itemAttr.value
         #expect(first.identity == 42)
         #expect(first.version.value == 1)
         #expect(first.frame == LayoutPoint(x: 0, y: 0))
         #expect(first.size == LayoutSize(width: 50, height: 50))
 
         var initialSeed: UInt16 = 0
-        graph.mutateBody(of: itemAttr, as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
+        itemAttr.mutateBody(as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
             initialSeed = body.contentSeed
         }
         #expect(initialSeed == DisplaySeed.of(version: DisplayVersion(value: 1)))
 
         // Only moving position
-        graph.setValue(LayoutPoint(x: 10, y: 20), for: position)
-        let second = graph.value(of: itemAttr)
+        position.value = LayoutPoint(x: 10, y: 20)
+        let second = itemAttr.value
         #expect(second.version.value == 2)
         #expect(second.frame == LayoutPoint(x: 10, y: 20))
 
         // Content seed unchanged!
         var seedAfterMove: UInt16 = 0
-        graph.mutateBody(of: itemAttr, as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
+        itemAttr.mutateBody(as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
             seedAfterMove = body.contentSeed
         }
         #expect(seedAfterMove == initialSeed)
+        withExtendedLifetime(graph) {}
     }
 
     @Test
     func step5ChangingStylesChangesContentSeed() {
         let graph = Graph()
         let versionSource = DisplayVersionSource()
-        let position = graph.makeInput(LayoutPoint(x: 0, y: 0))
-        let containerPosition = graph.makeInput(LayoutPoint(x: 0, y: 0))
-        let view = graph.makeInput(100)
-        let styles = graph.makeInput(1)
-        let size = graph.makeInput(LayoutSize(width: 50, height: 50))
-        let environment = graph.makeInput(EnvironmentValues())
-        let transform = graph.makeInput(0)
-        let insets = graph.makeInput(LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+        let (styles, itemAttr) = graph.rootSubgraph.apply {
+            let position = Attribute(value: LayoutPoint(x: 0, y: 0))
+            let containerPosition = Attribute(value: LayoutPoint(x: 0, y: 0))
+            let view = Attribute(value: 100)
+            let styles = Attribute(value: 1)
+            let size = Attribute(value: LayoutSize(width: 50, height: 50))
+            let environment = Attribute(value: EnvironmentValues())
+            let transform = Attribute(value: 0)
+            let insets = Attribute(value: LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
 
-        let rule = DisplayListItemRule(
-            identity: 42,
-            versionSource: versionSource,
-            position: position,
-            containerPosition: containerPosition,
-            view: view,
-            styles: styles,
-            size: size,
-            environment: environment,
-            transform: transform,
-            insets: insets
-        )
-        let itemAttr = graph.makeStatefulRule(rule)
+            let rule = DisplayListItemRule(
+                identity: 42,
+                versionSource: versionSource,
+                position: position,
+                containerPosition: containerPosition,
+                view: view,
+                styles: styles,
+                size: size,
+                environment: environment,
+                transform: transform,
+                insets: insets
+            )
+            let itemAttr = Attribute(rule)
+            return (styles, itemAttr)
+        }
 
-        _ = graph.value(of: itemAttr)
+        _ = itemAttr.value
         var initialSeed: UInt16 = 0
-        graph.mutateBody(of: itemAttr, as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
+        itemAttr.mutateBody(as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
             initialSeed = body.contentSeed
         }
 
         // Change styles
-        graph.setValue(2, for: styles)
-        let second = graph.value(of: itemAttr)
+        styles.value = 2
+        let second = itemAttr.value
         #expect(second.version.value == 2)
 
         var seedAfterStyles: UInt16 = 0
-        graph.mutateBody(of: itemAttr, as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
+        itemAttr.mutateBody(as: DisplayListItemRule<Int, Int, Int>.self, invalidating: false) { body in
             seedAfterStyles = body.contentSeed
         }
         #expect(seedAfterStyles != initialSeed)
         #expect(seedAfterStyles == DisplaySeed.of(version: DisplayVersion(value: 2)))
+        withExtendedLifetime(graph) {}
     }
 
     @Test
@@ -171,62 +190,68 @@ struct DisplayListTests {
         let source1 = DisplayVersionSource()
         let source2 = DisplayVersionSource()
 
-        let pos1 = graph1.makeInput(LayoutPoint(x: 0, y: 0))
-        let container1 = graph1.makeInput(LayoutPoint(x: 0, y: 0))
-        let view1 = graph1.makeInput(1)
-        let styles1 = graph1.makeInput(1)
-        let size1 = graph1.makeInput(LayoutSize(width: 10, height: 10))
-        let env1 = graph1.makeInput(EnvironmentValues())
-        let trans1 = graph1.makeInput(0)
-        let insets1 = graph1.makeInput(LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+        let (pos1, attr1) = graph1.rootSubgraph.apply {
+            let pos1 = Attribute(value: LayoutPoint(x: 0, y: 0))
+            let container1 = Attribute(value: LayoutPoint(x: 0, y: 0))
+            let view1 = Attribute(value: 1)
+            let styles1 = Attribute(value: 1)
+            let size1 = Attribute(value: LayoutSize(width: 10, height: 10))
+            let env1 = Attribute(value: EnvironmentValues())
+            let trans1 = Attribute(value: 0)
+            let insets1 = Attribute(value: LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
 
-        let rule1 = DisplayListItemRule(
-            identity: 1,
-            versionSource: source1,
-            position: pos1,
-            containerPosition: container1,
-            view: view1,
-            styles: styles1,
-            size: size1,
-            environment: env1,
-            transform: trans1,
-            insets: insets1
-        )
-        let attr1 = graph1.makeStatefulRule(rule1)
+            let rule1 = DisplayListItemRule(
+                identity: 1,
+                versionSource: source1,
+                position: pos1,
+                containerPosition: container1,
+                view: view1,
+                styles: styles1,
+                size: size1,
+                environment: env1,
+                transform: trans1,
+                insets: insets1
+            )
+            let attr1 = Attribute(rule1)
+            return (pos1, attr1)
+        }
 
-        let pos2 = graph2.makeInput(LayoutPoint(x: 0, y: 0))
-        let container2 = graph2.makeInput(LayoutPoint(x: 0, y: 0))
-        let view2 = graph2.makeInput(2)
-        let styles2 = graph2.makeInput(2)
-        let size2 = graph2.makeInput(LayoutSize(width: 20, height: 20))
-        let env2 = graph2.makeInput(EnvironmentValues())
-        let trans2 = graph2.makeInput(0)
-        let insets2 = graph2.makeInput(LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+        let attr2 = graph2.rootSubgraph.apply {
+            let pos2 = Attribute(value: LayoutPoint(x: 0, y: 0))
+            let container2 = Attribute(value: LayoutPoint(x: 0, y: 0))
+            let view2 = Attribute(value: 2)
+            let styles2 = Attribute(value: 2)
+            let size2 = Attribute(value: LayoutSize(width: 20, height: 20))
+            let env2 = Attribute(value: EnvironmentValues())
+            let trans2 = Attribute(value: 0)
+            let insets2 = Attribute(value: LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
 
-        let rule2 = DisplayListItemRule(
-            identity: 2,
-            versionSource: source2,
-            position: pos2,
-            containerPosition: container2,
-            view: view2,
-            styles: styles2,
-            size: size2,
-            environment: env2,
-            transform: trans2,
-            insets: insets2
-        )
-        let attr2 = graph2.makeStatefulRule(rule2)
+            let rule2 = DisplayListItemRule(
+                identity: 2,
+                versionSource: source2,
+                position: pos2,
+                containerPosition: container2,
+                view: view2,
+                styles: styles2,
+                size: size2,
+                environment: env2,
+                transform: trans2,
+                insets: insets2
+            )
+            return Attribute(rule2)
+        }
 
-        let item1A = graph1.value(of: attr1)
+        let item1A = attr1.value
         #expect(item1A.version.value == 1)
 
-        graph1.setValue(LayoutPoint(x: 1, y: 1), for: pos1)
-        let item1B = graph1.value(of: attr1)
+        pos1.value = LayoutPoint(x: 1, y: 1)
+        let item1B = attr1.value
         #expect(item1B.version.value == 2)
 
         // Host 2 starts fresh at version 1, independent of Host 1
-        let item2A = graph2.value(of: attr2)
+        let item2A = attr2.value
         #expect(item2A.version.value == 1)
+        withExtendedLifetime((graph1, graph2)) {}
     }
 
     @Test
@@ -265,20 +290,20 @@ struct DisplayListTests {
     @Test
     func step7MovingOnlyPositionDoesNotChangeTheContentCut() {
         let graph = Graph()
-        let position = graph.makeInput(LayoutPoint(x: 0, y: 0))
-        let styles = graph.makeInput(1)
-        let rule = graph.makeRule {
-            _ = graph.value(of: position)
-            _ = graph.value(of: styles)
-            return graph.anyInputsChanged(excluding: [position.erased])
+        let (position, styles, rule) = graph.rootSubgraph.apply {
+            let position = Attribute(value: LayoutPoint(x: 0, y: 0))
+            let styles = Attribute(value: 1)
+            let rule = Attribute(ContentCutRule(position: position, styles: styles))
+            return (position, styles, rule)
         }
-        #expect(graph.value(of: rule) == true)
+        #expect(rule.value == true)
 
-        graph.setValue(LayoutPoint(x: 5, y: 0), for: position)
-        #expect(graph.value(of: rule) == false)
+        position.value = LayoutPoint(x: 5, y: 0)
+        #expect(rule.value == false)
 
-        graph.setValue(2, for: styles)
-        #expect(graph.value(of: rule) == true)
+        styles.value = 2
+        #expect(rule.value == true)
+        withExtendedLifetime(graph) {}
     }
 
     @Test
@@ -363,7 +388,7 @@ struct DisplayListTests {
             Issue.record("DisplayListOutputKey not produced by Text")
             return
         }
-        let list = graph.value(of: displayListAttr)
+        let list = displayListAttr.value
         #expect(!list.items.isEmpty)
         let first = list.items[0]
         #expect(first.content != nil)
@@ -391,7 +416,7 @@ struct DisplayListTests {
             Issue.record("DisplayListOutputKey not produced by _ShapeView<Rectangle, ForegroundStyle>")
             return
         }
-        let rectList = graph.value(of: rectListAttr)
+        let rectList = rectListAttr.value
         #expect(!rectList.items.isEmpty)
         #expect(rectList.items[0].content == DisplayListContent.fillRect(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0))
 
@@ -411,7 +436,7 @@ struct DisplayListTests {
             Issue.record("DisplayListOutputKey not produced by _ShapeView<Circle, ForegroundStyle>")
             return
         }
-        let circleList = graph.value(of: circleListAttr)
+        let circleList = circleListAttr.value
         #expect(!circleList.items.isEmpty)
         #expect(circleList.items[0].content == DisplayListContent.ellipse(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0))
 
@@ -431,8 +456,9 @@ struct DisplayListTests {
             Issue.record("DisplayListOutputKey not produced by _ShapeView<RoundedRectangle, ForegroundStyle>")
             return
         }
-        let roundedList = graph.value(of: roundedListAttr)
+        let roundedList = roundedListAttr.value
         #expect(!roundedList.items.isEmpty)
         #expect(roundedList.items[0].content == DisplayListContent.roundedRect(cornerRadius: 8.0, colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0))
+        withExtendedLifetime(graph) {}
     }
 }

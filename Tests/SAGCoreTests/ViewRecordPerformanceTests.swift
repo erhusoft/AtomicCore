@@ -15,7 +15,7 @@ struct ViewRecordPerformanceTests {
     @Test
     func measureRecordCreationFromViewValues() {
         let graph = Graph()
-        let body = graph.makeInput(0).erased
+        let body = graph.rootSubgraph.apply { Attribute(value: 0) }.erased
         let count = 100_000
         var checksum = 0
 

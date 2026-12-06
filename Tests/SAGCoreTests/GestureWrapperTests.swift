@@ -10,9 +10,9 @@ struct GestureWrapperTests {
     func step2WrapperIsInvalidatedByEitherParent() {
         let gestures = GestureHost()
         let graph = gestures.graph
-        let primary = graph.makeSubgraph()
-        let secondary = graph.makeSubgraph()
-        let wrapper = graph.makeSubgraph()
+        let primary = Subgraph(graph: graph)
+        let secondary = Subgraph(graph: graph)
+        let wrapper = Subgraph(graph: graph)
         primary.addChild(wrapper)
         secondary.addChild(wrapper)
         #expect(wrapper.isValid)

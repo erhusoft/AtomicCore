@@ -26,13 +26,14 @@ struct GradientTests {
         )
 
         let graph = Graph()
+        defer { withExtendedLifetime(graph) {} }
         let root = graph.rootSubgraph
 
-        graph.withCurrent(root) {
+        root.apply {
             let host = GraphHost(sharedGraph: graph)
             let inputs = ViewInputs(base: GraphInputs(host: host), owner: root)
             let outputs = LinearGradient._makeView(
-                view: _GraphValue(value: graph.makeInput(linear)),
+                view: _GraphValue(value: Attribute(value: linear)),
                 inputs: inputs
             )
 
@@ -40,7 +41,7 @@ struct GradientTests {
             #expect(computerAttr != nil)
 
             if let comp = computerAttr {
-                let size = graph.value(of: comp).engine.size(ProposedLayoutSize(width: 100, height: 50))
+                let size = comp.value.engine.size(ProposedLayoutSize(width: 100, height: 50))
                 #expect(size.width == 100)
                 #expect(size.height == 50)
             }
@@ -61,20 +62,21 @@ struct GradientTests {
         )
 
         let graph = Graph()
+        defer { withExtendedLifetime(graph) {} }
         let root = graph.rootSubgraph
 
-        graph.withCurrent(root) {
+        root.apply {
             let host = GraphHost(sharedGraph: graph)
             let inputs = ViewInputs(base: GraphInputs(host: host), owner: root)
 
             let radOutputs = RadialGradient._makeView(
-                view: _GraphValue(value: graph.makeInput(radial)),
+                view: _GraphValue(value: Attribute(value: radial)),
                 inputs: inputs
             )
             #expect(radOutputs[LayoutOutputKey.self] != nil)
 
             let angOutputs = AngularGradient._makeView(
-                view: _GraphValue(value: graph.makeInput(angular)),
+                view: _GraphValue(value: Attribute(value: angular)),
                 inputs: inputs
             )
             #expect(angOutputs[LayoutOutputKey.self] != nil)

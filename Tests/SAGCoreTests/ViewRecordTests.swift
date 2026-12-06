@@ -14,7 +14,7 @@ struct ViewRecordTests {
     @Test
     func recordKeepsTypeAndBodyAndMatchesOnlyItsOwnType() {
         let graph = Graph()
-        let body = graph.makeInput(Button(title: "OK"))
+        let body = graph.rootSubgraph.apply { Attribute(value: Button(title: "OK")) }
         let record = ViewRecord(type: Button.self, body: body.erased)
 
         #expect(ObjectIdentifier(record.type) == ObjectIdentifier(Button.self))
@@ -34,7 +34,7 @@ struct ViewRecordTests {
             var summary: String { title }
         }
         let graph = Graph()
-        let body = graph.makeInput(0)
+        let body = graph.rootSubgraph.apply { Attribute(value: 0) }
         let record = ViewRecord(view: Form.self, body: body.erased)
 
         #expect(record.metaPropertyNames == ["title", "isOn"])

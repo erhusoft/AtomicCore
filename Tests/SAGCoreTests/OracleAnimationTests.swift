@@ -21,24 +21,28 @@ var oracleAnimationFileExists: Bool { FileManager.default.fileExists(atPath: ora
 struct OracleAnimationTests {
     private func simulate(dest: Double, delay: Double?, samples: [(Double, Double)]) -> [String] {
         let graph = Graph()
-        let source = graph.makeInput(0.0)
-        let time = graph.makeInput(0.0)
-        let transaction = graph.makeInput(Transaction(animationDuration: 1.0))
-        let rule = graph.makeStatefulRule(AnimatableValueRule(source: source, transaction: transaction, time: time))
-        _ = graph.value(of: rule)
-        graph.setValue(100.0, for: source)
-        _ = graph.value(of: rule)
+        defer { withExtendedLifetime(graph) {} }
+        let (source, time, rule) = graph.rootSubgraph.apply {
+            let source = Attribute(value: 0.0)
+            let time = Attribute(value: 0.0)
+            let transaction = Attribute(value: Transaction(animationDuration: 1.0))
+            let rule = Attribute(AnimatableValueRule(source: source, transaction: transaction, time: time))
+            return (source, time, rule)
+        }
+        _ = rule.value
+        source.value = 100.0
+        _ = rule.value
 
         var problems: [String] = []
         let offset = delay ?? 0
         if let delay {
-            graph.setValue(delay, for: time)
-            _ = graph.value(of: rule)
-            graph.setValue(dest, for: source)
+            time.value = delay
+            _ = rule.value
+            source.value = dest
         }
         for (t, expected) in samples {
-            graph.setValue(offset + t, for: time)
-            let actual = graph.value(of: rule)
+            time.value = offset + t
+            let actual = rule.value
             if abs(actual - expected) > 5 {
                 problems.append(String(format: "t=%.3f expected=%.1f actual=%.1f", offset + t, expected, actual))
             }

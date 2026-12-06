@@ -28,14 +28,14 @@ struct CoreFlowTests {
         let rendered: [DisplayListItem] = GraphHost.inScope(of: root, in: graph) {
             var items: [DisplayListItem] = []
             for index in children.indices {
-                let position = graph.makeInput(origins[index])
-                let containerPosition = graph.makeInput(LayoutPoint(x: 0, y: 0))
-                let view = graph.makeInput(index)
-                let styles = graph.makeInput(0)
-                let size = graph.makeInput(LayoutSize(width: resolved.widths[index], height: resolved.heights[index]))
-                let environment = graph.makeInput(EnvironmentValues())
-                let transform = graph.makeInput(0)
-                let insets = graph.makeInput(LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                let position = Attribute(value: origins[index])
+                let containerPosition = Attribute(value: LayoutPoint(x: 0, y: 0))
+                let view = Attribute(value: index)
+                let styles = Attribute(value: 0)
+                let size = Attribute(value: LayoutSize(width: resolved.widths[index], height: resolved.heights[index]))
+                let environment = Attribute(value: EnvironmentValues())
+                let transform = Attribute(value: 0)
+                let insets = Attribute(value: LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
                 let rule = DisplayListItemRule(
                     identity: UInt32(index),
                     versionSource: host.displayVersionSource,
@@ -48,8 +48,8 @@ struct CoreFlowTests {
                     transform: transform,
                     insets: insets
                 )
-                let attr = graph.makeStatefulRule(rule)
-                items.append(graph.value(of: attr))
+                let attr = Attribute(rule)
+                items.append(attr.value)
             }
             return items
         }

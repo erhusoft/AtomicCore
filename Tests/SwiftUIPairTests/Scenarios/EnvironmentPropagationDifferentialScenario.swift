@@ -112,21 +112,21 @@ public struct EnvironmentPropagationDifferentialScenario: DifferentialScenario {
         var childVal = 0
         var overriddenVal = 0
 
-        graph.withCurrent(root) {
+        root.apply {
             var rootEnv = SAGCore.EnvironmentValues()
             rootEnv.testValue = inputs
-            let rootEnvAttr = graph.makeInput(rootEnv)
+            let rootEnvAttr = Attribute(value: rootEnv)
 
             // Child environment overriding testValue
-            let overriddenEnvAttr = graph.makeRule(
+            let overriddenEnvAttr = Attribute(
                 ChildEnvironment(parent: rootEnvAttr) { env in
                     env.testValue = 999
                 }
             )
 
-            rootVal = graph.value(of: rootEnvAttr).testValue
-            childVal = graph.value(of: rootEnvAttr).testValue
-            overriddenVal = graph.value(of: overriddenEnvAttr).testValue
+            rootVal = rootEnvAttr.value.testValue
+            childVal = rootEnvAttr.value.testValue
+            overriddenVal = overriddenEnvAttr.value.testValue
         }
 
         return EnvironmentPropagationResult(

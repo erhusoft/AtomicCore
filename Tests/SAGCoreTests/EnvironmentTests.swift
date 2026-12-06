@@ -24,58 +24,109 @@ extension GraphHostTests {
             static let defaultValue = IgnoredTagValue(primary: 0, tag: 0)
         }
 
+        private final class Counter {
+            var value = 0
+        }
+
+        private struct EnvConsumerRule: Rule {
+            let childEnv: Attribute<EnvironmentValues>
+            let runs: Counter
+            var value: String {
+                runs.value += 1
+                let env = childEnv.value
+                return "\(env[ScaleKey.self]):\(env[LabelKey.self])"
+            }
+        }
+
+        private final class TrackedCounts {
+            var rule = 0, body = 0, consumer = 0
+        }
+
+        private final class TrackedCache {
+            let tracker = PropertyListTracker()
+            var result = 0
+            var hasCached = false
+        }
+
+        private struct TrackedReaderRule<K: EnvironmentKey>: Rule {
+            let environment: Attribute<EnvironmentValues>
+            let key: K.Type
+            let counts: TrackedCounts
+            let cache: TrackedCache
+            let transform: (K.Value) -> Int
+
+            var value: Int {
+                counts.rule += 1
+                let env = environment.value.withTracker(cache.tracker)
+                if !cache.hasCached || cache.tracker.hasDifferentUsedValues(env.propertyList) {
+                    cache.tracker.reset()
+                    let trackedEnv = env.withTracker(cache.tracker)
+                    let val = trackedEnv[key]
+                    cache.result = transform(val)
+                    cache.hasCached = true
+                }
+                return cache.result
+            }
+        }
+
+        private struct TrackedConsumerRule: Rule {
+            let reader: Attribute<Int>
+            let counts: TrackedCounts
+
+            var value: Int {
+                counts.consumer += 1
+                return reader.value + 1
+            }
+        }
+
         @Test func step1EnvironmentKeyPropertyListEnvironmentValuesAndChildEnvironment() {
             let sharedGraph = Graph()
             let host = GraphHost(sharedGraph: sharedGraph)
+            defer { withExtendedLifetime((sharedGraph, host)) {} }
 
             var childRuns = 0
             let childEnv: Attribute<EnvironmentValues> = GraphHost.inScope(of: host.data.rootSubgraph, in: sharedGraph) {
-                sharedGraph.makeRule(
+                Attribute(
                     ChildEnvironment(parent: host.data.environment) { env in
                         childRuns += 1
                         env[LabelKey.self] = "child"
-                    },
-                    comparison: .comparison(.equatableUnlessPOD)
+                    }
                 )
             }
 
-            var consumerRuns = 0
+            let consumerRuns = Counter()
             let consumer: Attribute<String> = GraphHost.inScope(of: host.data.rootSubgraph, in: sharedGraph) {
-                sharedGraph.makeRule({
-                    consumerRuns += 1
-                    let env = childEnv.value
-                    return "\(env[ScaleKey.self]):\(env[LabelKey.self])"
-                }, comparison: .comparison(.equatableUnlessPOD))
+                Attribute(EnvConsumerRule(childEnv: childEnv, runs: consumerRuns))
             }
 
             // Initial read: default ScaleKey (1) + overridden LabelKey ("child").
-            #expect(sharedGraph.value(of: consumer) == "1:child")
+            #expect(consumer.value == "1:child")
             #expect(childRuns == 1)
-            #expect(consumerRuns == 1)
+            #expect(consumerRuns.value == 1)
 
             // Writing an equal EnvironmentValues (same content) cuts at the input.
             let sameRoot = EnvironmentValues()
             host.setEnvironment(sameRoot)
-            #expect(sharedGraph.value(of: consumer) == "1:child")
+            #expect(consumer.value == "1:child")
             #expect(childRuns == 1, "equal content must cut at root environment")
-            #expect(consumerRuns == 1)
+            #expect(consumerRuns.value == 1)
 
             // Writing a different ScaleKey propagates through ChildEnvironment to consumer.
             var updatedRoot = EnvironmentValues()
             updatedRoot[ScaleKey.self] = 3
             host.setEnvironment(updatedRoot)
-            #expect(sharedGraph.value(of: consumer) == "3:child")
+            #expect(consumer.value == "3:child")
             #expect(childRuns == 2)
-            #expect(consumerRuns == 2)
+            #expect(consumerRuns.value == 2)
 
             // Writing a new EnvironmentValues instance with the same ScaleKey = 3 propagates at the root input
             // (re-evaluating ChildEnvironment), while the downstream consumer still cuts unchanged content.
             var equalUpdatedRoot = EnvironmentValues()
             equalUpdatedRoot[ScaleKey.self] = 3
             host.setEnvironment(equalUpdatedRoot)
-            #expect(sharedGraph.value(of: consumer) == "3:child")
+            #expect(consumer.value == "3:child")
             #expect(childRuns == 3)
-            #expect(consumerRuns == 2)
+            #expect(consumerRuns.value == 2)
 
             // EnvironmentKey._valuesEqual uses == for Equatable (mode 0x103 / ValuePolicy.comparison(.equatableAlways)).
             #expect(CustomEqKey._valuesEqual(IgnoredTagValue(primary: 5, tag: 1), IgnoredTagValue(primary: 5, tag: 99)))
@@ -105,46 +156,37 @@ extension GraphHostTests {
         @Test func step2PropertyListTrackerEnvironmentWrapperAndCachedEnvironmentCutByKey() {
             let sharedGraph = Graph()
             let host = GraphHost(sharedGraph: sharedGraph)
-
-            final class Counts { var rule = 0, body = 0, consumer = 0 }
+            defer { withExtendedLifetime((sharedGraph, host)) {} }
 
             func makeTrackedReader<K: EnvironmentKey>(
                 _ key: K.Type,
-                _ counts: Counts,
+                _ counts: TrackedCounts,
                 transform: @escaping (K.Value) -> Int
             ) -> Attribute<Int> {
-                let tracker = PropertyListTracker()
-                var cachedResult = 0
-                var hasCached = false
+                let cache = TrackedCache()
                 return GraphHost.inScope(of: host.data.rootSubgraph, in: sharedGraph) {
-                    let reader = sharedGraph.makeRule({ () -> Int in
-                        counts.rule += 1
-                        let env = host.data.environment.value.withTracker(tracker)
-                        if !hasCached || tracker.hasDifferentUsedValues(env.propertyList) {
-                            tracker.reset()
-                            let trackedEnv = env.withTracker(tracker)
-                            let val = trackedEnv[key]
-                            cachedResult = transform(val)
-                            hasCached = true
-                        }
-                        return cachedResult
-                    }, comparison: .comparison(.equatableUnlessPOD))
-                    return sharedGraph.makeRule({
-                        counts.consumer += 1
-                        return reader.value + 1
-                    }, comparison: .comparison(.equatableUnlessPOD))
+                    let reader = Attribute(
+                        TrackedReaderRule(
+                            environment: host.data.environment,
+                            key: key,
+                            counts: counts,
+                            cache: cache,
+                            transform: transform
+                        )
+                    )
+                    return Attribute(TrackedConsumerRule(reader: reader, counts: counts))
                 }
             }
 
-            let cScale = Counts(), cScheme = Counts(), cName = Counts()
+            let cScale = TrackedCounts(), cScheme = TrackedCounts(), cName = TrackedCounts()
             let rScale = makeTrackedReader(ScaleKey.self, cScale) { cScale.body += 1; return $0 * 10 }
             let rScheme = makeTrackedReader(SchemeKey.self, cScheme) { cScheme.body += 1; return $0 + 100 }
             let rName = makeTrackedReader(NameKey.self, cName) { cName.body += 1; return $0.count }
 
             func readAll() {
-                _ = sharedGraph.value(of: rScale)
-                _ = sharedGraph.value(of: rScheme)
-                _ = sharedGraph.value(of: rName)
+                _ = rScale.value
+                _ = rScheme.value
+                _ = rName.value
             }
             func snapshot() -> [Int] {
                 [cScale, cScheme, cName].flatMap { [$0.rule, $0.body, $0.consumer] }
@@ -177,7 +219,7 @@ extension GraphHostTests {
                 cache.attribute(id: mapID) { $0[ScaleKey.self] }
             }
             #expect(mapped1 == mapped2)
-            #expect(sharedGraph.value(of: mapped1) == 2)
+            #expect(mapped1.value == 2)
 
             // Environment<Value> property wrapper reads from EnvironmentValues via KeyPath.
             let envWrapper = Environment<Double>(\.displayScale)

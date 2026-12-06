@@ -90,63 +90,90 @@ struct LayoutTests {
     @Test
     func step4ProxyReadsTheChildWithAnExplicitReaderAndRerunsWhenItChanges() {
         let graph = Graph()
+        defer { withExtendedLifetime(graph) {} }
         let small = LayoutEngineBox { _ in LayoutSize(width: 10, height: 10) }
         let large = LayoutEngineBox { _ in LayoutSize(width: 40, height: 40) }
-        let child = graph.makeInput(LayoutComputer(engine: small, generation: 0))
+        let child = graph.rootSubgraph.apply {
+            Attribute(value: LayoutComputer(engine: small, generation: 0))
+        }
 
         final class Holder { var reader: AnyAttribute? }
+        struct WidthRule: Rule {
+            let graph: Graph
+            let child: Attribute<LayoutComputer>
+            let holder: Holder
+            let runs: Counter
+            var value: Double {
+                runs.value += 1
+                let proxy = LayoutProxy(graph: graph, child: child, reader: holder.reader!)
+                return proxy.size(in: ProposedLayoutSize(width: nil, height: nil)).width
+            }
+        }
         let holder = Holder()
-        var runs = 0
-        let parent = graph.makeRule {
-            runs += 1
-            let proxy = LayoutProxy(graph: graph, child: child, reader: holder.reader!)
-            return proxy.size(in: ProposedLayoutSize(width: nil, height: nil)).width
+        let runs = Counter()
+        let parent = graph.rootSubgraph.apply {
+            Attribute(WidthRule(graph: graph, child: child, holder: holder, runs: runs))
         }
         holder.reader = parent.erased
 
-        #expect(graph.value(of: parent) == 10)
-        #expect(runs == 1)
+        #expect(parent.value == 10)
+        #expect(runs.value == 1)
 
-        graph.setValue(LayoutComputer(engine: large, generation: 0), for: child)
-        #expect(graph.value(of: parent) == 40)
-        #expect(runs == 2)
+        child.value = LayoutComputer(engine: large, generation: 0)
+        #expect(parent.value == 40)
+        #expect(runs.value == 2)
     }
 
     @Test
     func step5MeasurerReadsTheRootOutsideAnyRule() {
         let graph = Graph()
+        defer { withExtendedLifetime(graph) {} }
         let first = LayoutEngineBox { _ in LayoutSize(width: 3, height: 3) }
         let second = LayoutEngineBox { _ in LayoutSize(width: 7, height: 7) }
-        let root = graph.makeInput(LayoutComputer(engine: first, generation: 0))
+        let root = graph.rootSubgraph.apply {
+            Attribute(value: LayoutComputer(engine: first, generation: 0))
+        }
 
         let proposal = ProposedLayoutSize(width: 100, height: 100)
         #expect(SizeThatFitsMeasurer.measure(root: root, in: graph, proposal: proposal).width == 3)
 
-        graph.setValue(LayoutComputer(engine: second, generation: 0), for: root)
+        root.value = LayoutComputer(engine: second, generation: 0)
         #expect(SizeThatFitsMeasurer.measure(root: root, in: graph, proposal: proposal).width == 7)
     }
 
     @Test
     func step6TwentyThousandChildrenAreMeasuredWithoutRecursion() {
         let graph = Graph()
+        defer { withExtendedLifetime(graph) {} }
         let engine = LayoutEngineBox { _ in LayoutSize(width: 1, height: 1) }
-        var children: [Attribute<LayoutComputer>] = []
-        children.reserveCapacity(20_000)
-        for _ in 0..<20_000 {
-            children.append(graph.makeInput(LayoutComputer(engine: engine, generation: 0)))
+        let children: [Attribute<LayoutComputer>] = graph.rootSubgraph.apply {
+            var list: [Attribute<LayoutComputer>] = []
+            list.reserveCapacity(20_000)
+            for _ in 0..<20_000 {
+                list.append(Attribute(value: LayoutComputer(engine: engine, generation: 0)))
+            }
+            return list
         }
 
         final class Holder { var reader: AnyAttribute? }
-        let holder = Holder()
-        let total = graph.makeRule {
-            var sum = 0.0
-            for child in children {
-                let proxy = LayoutProxy(graph: graph, child: child, reader: holder.reader!)
-                sum += proxy.size(in: ProposedLayoutSize(width: nil, height: nil)).width
+        struct TotalWidthRule: Rule {
+            let graph: Graph
+            let children: [Attribute<LayoutComputer>]
+            let holder: Holder
+            var value: Double {
+                var sum = 0.0
+                for child in children {
+                    let proxy = LayoutProxy(graph: graph, child: child, reader: holder.reader!)
+                    sum += proxy.size(in: ProposedLayoutSize(width: nil, height: nil)).width
+                }
+                return sum
             }
-            return sum
+        }
+        let holder = Holder()
+        let total = graph.rootSubgraph.apply {
+            Attribute(TotalWidthRule(graph: graph, children: children, holder: holder))
         }
         holder.reader = total.erased
-        #expect(graph.value(of: total) == 20_000)
+        #expect(total.value == 20_000)
     }
 }

@@ -4,6 +4,21 @@ import SwiftAttributeGraph
 
 @Suite("PreferenceCrossContextTests")
 struct PreferenceCrossContextTests {
+    private struct AddOneRule: Rule {
+        let input: Attribute<Int>
+        var value: Int { input.value + 1 }
+    }
+
+    private struct TimesTenRule: Rule {
+        let input: Attribute<Int>
+        var value: Int { input.value * 10 }
+    }
+
+    private struct IdentityRule: Rule {
+        let input: Attribute<Int>
+        var value: Int { input.value }
+    }
+
     /// The invalidation callback of a context fires only for a write that reaches a reader in that context through a
     /// cross-context edge, and only after the reader was read again since the previous notification
     /// [O, LECTURA_CALLBACK_INVALIDACION §1-3; oracle `shared-context-invalidation-callback`].
@@ -12,36 +27,37 @@ struct PreferenceCrossContextTests {
         let graph = Graph()
         let hostA = GraphHost(sharedGraph: graph)
         let hostB = GraphHost(sharedGraph: graph)
+        defer { withExtendedLifetime((graph, hostA, hostB)) {} }
 
         let input = GraphHost.inScope(of: hostA.data.globalSubgraph, in: graph) {
-            graph.makeInput(1)
+            Attribute(value: 1)
         }
         let crossReader = GraphHost.inScope(of: hostB.data.rootSubgraph, in: graph) {
-            graph.makeRule { graph.value(of: input) + 1 }
+            Attribute(AddOneRule(input: input))
         }
         let crossConsumer = GraphHost.inScope(of: hostB.data.rootSubgraph, in: graph) {
-            graph.makeRule { graph.value(of: crossReader) * 10 }
+            Attribute(TimesTenRule(input: crossReader))
         }
 
         var notifications = 0
         hostB.data.context.setInvalidationCallback { _ in notifications += 1 }
 
-        _ = graph.value(of: crossConsumer)
-        graph.setValue(2, for: input)
+        _ = crossConsumer.value
+        input.value = 2
         #expect(notifications == 1)
 
-        _ = graph.value(of: crossConsumer)
-        graph.setValue(3, for: input)
+        _ = crossConsumer.value
+        input.value = 3
         #expect(notifications == 2)
 
         let local = GraphHost.inScope(of: hostB.data.globalSubgraph, in: graph) {
-            graph.makeInput(5)
+            Attribute(value: 5)
         }
         let localReader = GraphHost.inScope(of: hostB.data.rootSubgraph, in: graph) {
-            graph.makeRule { graph.value(of: local) }
+            Attribute(IdentityRule(input: local))
         }
-        _ = graph.value(of: localReader)
-        graph.setValue(6, for: local)
+        _ = localReader.value
+        local.value = 6
         #expect(notifications == 2)
     }
 }

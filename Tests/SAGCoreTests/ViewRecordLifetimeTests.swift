@@ -13,9 +13,9 @@ struct ViewRecordLifetimeTests {
     func invalidatingTheSubgraphFreesTheRecordAndItsBody() {
         let graph = Graph()
         let base = graph.nodeCount
-        let subgraph = graph.makeSubgraph()
+        let subgraph = Subgraph(graph: graph)
         let body = GraphHost.inScope(of: subgraph, in: graph) {
-            graph.makeInput(Button(title: "OK"))
+            Attribute(value: Button(title: "OK"))
         }
         let node = ViewRecordNode(record: ViewRecord(view: Button.self, body: body.erased), identifier: 1)
         node.attach(to: subgraph)
@@ -33,9 +33,9 @@ struct ViewRecordLifetimeTests {
     func willRemoveRunsOnceBeforeTheBodyIsFreed() {
         let graph = Graph()
         let base = graph.nodeCount
-        let subgraph = graph.makeSubgraph()
+        let subgraph = Subgraph(graph: graph)
         let body = GraphHost.inScope(of: subgraph, in: graph) {
-            graph.makeInput(Button(title: "OK"))
+            Attribute(value: Button(title: "OK"))
         }
         let node = ViewRecordNode(record: ViewRecord(view: Button.self, body: body.erased), identifier: 1)
         var calls = 0

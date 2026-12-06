@@ -12,9 +12,38 @@ extension GraphHostTests {
             static let marker = AttributeFlags(rawValue: 0x10)
         }
 
+        private struct ConstRule<Value>: Rule {
+            let constant: Value
+
+            var value: Value {
+                constant
+            }
+        }
+
+        private struct StringifyIntRule: Rule {
+            let source: Attribute<Int>
+
+            var value: String {
+                "\(source.value)"
+            }
+        }
+
+        private struct DriverRule: StatefulRule {
+            static var initialValue: Int? { 0 }
+
+            let idsInput: Attribute<[Int]>
+            let ruleContainer: DynamicContainer<Int>
+
+            mutating func updateValue() {
+                let currentIDs = idsInput.value
+                ruleContainer.update(ids: currentIDs, removal: .immediate)
+                value = ruleContainer.items.count
+            }
+        }
+
         @Test func step1CreationBuildsChildSubgraphsAndOwnedOutputsAndRestoresCurrentSubgraph() {
             let sharedGraph = Graph()
-            let outerSubgraph = sharedGraph.makeSubgraph(parent: sharedGraph.rootSubgraph)
+            let outerSubgraph = Subgraph(graph: sharedGraph)
             Subgraph.current = outerSubgraph
             defer { Subgraph.current = nil }
 
@@ -33,8 +62,8 @@ extension GraphHostTests {
                 #expect(itemInputs.base.time == host.data.time)
                 #expect(itemInputs.base.environment == host.data.environment)
                 #expect(itemInputs.base.transaction == host.data.transaction)
-                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .comparison(.equatableUnlessPOD))
-                sharedGraph.setFlags(ProbeFlag.marker, for: rule)
+                let rule = Attribute(ConstRule(constant: "item:\(id)"))
+                rule.flags = ProbeFlag.marker
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = rule
                 return outs
@@ -52,12 +81,12 @@ extension GraphHostTests {
                 #expect(item.phase == .inserted)
                 #expect((item.subgraph).isValid)
                 #expect(item.subgraph != parent)
-                #expect(sharedGraph.isAncestor(parent, of: item.subgraph))
+                #expect(GraphHostTests.isAncestor(parent, of: item.subgraph))
                 #expect(sharedGraph.graphContext(of: item.subgraph) === host.data.context)
                 // Each item's rule was created inside item.subgraph.
-                #expect(sharedGraph.intersects(item.subgraph, flags: ProbeFlag.marker))
+                #expect(item.subgraph.intersects(flags: ProbeFlag.marker))
                 let rule = try! #require(item.outputs[ItemOutputKey.self])
-                #expect(sharedGraph.value(of: rule) == "item:\(item.id)")
+                #expect(rule.value == "item:\(item.id)")
             }
         }
 
@@ -77,8 +106,8 @@ extension GraphHostTests {
                 inputs: rootInputs
             ) { id, _ in
                 makeCalls += 1
-                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .comparison(.equatableUnlessPOD))
-                sharedGraph.setFlags(GraphHost.willRemoveAndInvalidateFlags, for: rule)
+                let rule = Attribute(ConstRule(constant: "item:\(id)"))
+                rule.flags = GraphHost.willRemoveAndInvalidateFlags
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = rule
                 return outs
@@ -138,9 +167,9 @@ extension GraphHostTests {
                 inputs: rootInputs
             ) { id, _ in
                 bulkMakeCalls += 1
-                let rule = sharedGraph.makeRule({ id + 1 }, comparison: .comparison(.equatableUnlessPOD))
+                let rule = Attribute(ConstRule(constant: id + 1))
                 var outs = ViewOutputs()
-                outs[ItemOutputKey.self] = sharedGraph.makeRule({ "\(rule.value)" }, comparison: .comparison(.equatableUnlessPOD))
+                outs[ItemOutputKey.self] = Attribute(StringifyIntRule(source: rule))
                 return outs
             }
             let twentyThousand = Array(0..<20_000)
@@ -172,8 +201,8 @@ extension GraphHostTests {
                 inputs: rootInputs
             ) { id, _ in
                 makeCalls += 1
-                let rule = sharedGraph.makeRule({ "item:\(id)" }, comparison: .comparison(.equatableUnlessPOD))
-                sharedGraph.setFlags(GraphHost.willRemoveAndInvalidateFlags, for: rule)
+                let rule = Attribute(ConstRule(constant: "item:\(id)"))
+                rule.flags = GraphHost.willRemoveAndInvalidateFlags
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = rule
                 return outs
@@ -199,7 +228,7 @@ extension GraphHostTests {
             #expect(container.removedItems.allSatisfy { $0.phase == .removed })
             for sg in [sgA, sgB, sgC] {
                 #expect((sg).isValid)
-                #expect(!sharedGraph.isAncestor(parent, of: sg))
+                #expect(!GraphHostTests.isAncestor(parent, of: sg))
             }
             #expect(sharedGraph.nodeCount == baseNodes + 3)
             #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 3)
@@ -215,7 +244,7 @@ extension GraphHostTests {
             #expect(container.items[0].id == "b")
             #expect(container.items[0].subgraph == sgB)
             #expect(container.items[0].phase == .inserted)
-            #expect(sharedGraph.isAncestor(parent, of: sgB))
+            #expect(GraphHostTests.isAncestor(parent, of: sgB))
             #expect(container.removedItems.map(\.id) == ["a", "c"])
             #expect(applied.count == 1 && applied[0].0 == sgB && applied[0].1 == GraphHost.removableFlag)
             applied.removeAll()
@@ -240,7 +269,11 @@ extension GraphHostTests {
 
             // 5. Variant: invalidating the parent subgraph when deferred removed items are pending frees them via the
             // parent's observer so nothing leaks (Decision 1 / DISENO-C4 §4, §7.3).
-            let subParent = host.data.context.makeSubgraph(parent: parent)
+            let parentGraph = parent.graph
+            let subParent = Subgraph(graph: parentGraph)
+            if parent != parentGraph.rootSubgraph {
+                parent.addChild(subParent)
+            }
             let subInputs = ViewInputs(base: GraphInputs(host: host), owner: subParent)
             let baseBeforeSub = sharedGraph.nodeCount
             let baseSgBeforeSub = sharedGraph.liveSubgraphCount // includes subParent
@@ -250,9 +283,9 @@ extension GraphHostTests {
                 parent: subParent,
                 inputs: subInputs
             ) { id, _ in
-                let r = sharedGraph.makeRule({ id * 10 }, comparison: .comparison(.equatableUnlessPOD))
+                let r = Attribute(ConstRule(constant: id * 10))
                 var outs = ViewOutputs()
-                outs[ItemOutputKey.self] = sharedGraph.makeRule({ "\(r.value)" }, comparison: .comparison(.equatableUnlessPOD))
+                outs[ItemOutputKey.self] = Attribute(StringifyIntRule(source: r))
                 return outs
             }
             subContainer.update(ids: [1, 2, 3])
@@ -261,8 +294,8 @@ extension GraphHostTests {
             #expect(subContainer.items.count == 1 && subContainer.removedItems.count == 2)
             let orphan1 = subContainer.removedItems[0].subgraph
             let orphan2 = subContainer.removedItems[1].subgraph
-            #expect(!sharedGraph.isAncestor(subParent, of: orphan1))
-            #expect(!sharedGraph.isAncestor(subParent, of: orphan2))
+            #expect(!GraphHostTests.isAncestor(subParent, of: orphan1))
+            #expect(!GraphHostTests.isAncestor(subParent, of: orphan2))
 
             // Invalidate subParent WITHOUT calling subContainer.destroy(): observer must invalidate orphan1 & orphan2.
             (subParent).invalidate()
@@ -272,36 +305,32 @@ extension GraphHostTests {
             #expect(sharedGraph.nodeCount == baseBeforeSub)
             #expect(sharedGraph.liveSubgraphCount == baseSgBeforeSub - 1)
 
-            // 6. Removal requested from inside a makeStatefulRule evaluation: deferred invalidations flush when the
+            // 6. Removal requested from inside a StatefulRule evaluation: deferred invalidations flush when the
             // update ends, returning nodeCount and liveSubgraphCount to base (DISENO-C4 §4, §7.3).
             let ruleContainer = DynamicContainer<Int>(
                 graph: sharedGraph,
                 parent: parent,
                 inputs: rootInputs
             ) { id, _ in
-                let r = sharedGraph.makeRule({ "ruleItem:\(id)" }, comparison: .comparison(.equatableUnlessPOD))
+                let r = Attribute(ConstRule(constant: "ruleItem:\(id)"))
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = r
                 return outs
             }
             let idsInput: Attribute<[Int]> = GraphHost.inScope(of: parent, in: sharedGraph) {
-                sharedGraph.makeInput([10, 20, 30], comparison: .comparison(.equatableUnlessPOD))
+                Attribute(value: [10, 20, 30])
             }
             let driverRule: Attribute<Int> = GraphHost.inScope(of: parent, in: sharedGraph) {
-                sharedGraph.makeStatefulRule(initialValue: 0, comparison: .comparison(.equatableUnlessPOD)) { ctx in
-                    let currentIDs = idsInput.value
-                    ruleContainer.update(ids: currentIDs, removal: .immediate)
-                    ctx.value = ruleContainer.items.count
-                }
+                Attribute(DriverRule(idsInput: idsInput, ruleContainer: ruleContainer))
             }
             let baseWithDriver = baseNodes + 2 // idsInput + driverRule
 
-            #expect(sharedGraph.value(of: driverRule) == 3)
+            #expect(driverRule.value == 3)
             #expect(sharedGraph.nodeCount == baseWithDriver + 3)
             #expect(sharedGraph.liveSubgraphCount == baseSubgraphs + 3)
 
-            sharedGraph.setValue([], for: idsInput)
-            #expect(sharedGraph.value(of: driverRule) == 0)
+            idsInput.value = []
+            #expect(driverRule.value == 0)
             // Native 15.8.3 flushes deferred subgraph invalidations when an update pass ends, not on a bare read.
             parent.update(flags: .all)
             #expect(sharedGraph.nodeCount == baseWithDriver)
