@@ -2,7 +2,7 @@ import Foundation
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
-import SAGCore
+import AtomicCore
 
 /// Differential scenario D7 comparing Text composition, concatenated storage trees,
 /// and style run modifiers between native SwiftUI and SAGCore.Text.

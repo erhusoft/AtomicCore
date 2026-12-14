@@ -2,7 +2,7 @@ import Foundation
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
-@_spi(Host) import SAGCore
+@_spi(Host) import AtomicCore
 
 /// Differential scenario D6 comparing gesture composition arbitration
 /// between native SwiftUI gesture combinators and SAGCore recognizers.

@@ -1,6 +1,6 @@
 import Foundation
 import SwiftUI
-@_spi(Host) import SAGCore
+@_spi(Host) import AtomicCore
 
 /// Data structure recording measured layout for container and children.
 public struct LayoutScenarioResult: Equatable, Sendable {

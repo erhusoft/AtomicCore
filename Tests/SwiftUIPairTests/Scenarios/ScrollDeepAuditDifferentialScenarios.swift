@@ -3,8 +3,8 @@ import Foundation
 import SwiftUI
 import AppKit
 #endif
-import SwiftAttributeGraph
-@_spi(Host) import SAGCore
+import AtomicGraph
+@_spi(Host) import AtomicCore
 
 // MARK: - Advanced Scroll Behavior Scenarios: Deep Audit
 

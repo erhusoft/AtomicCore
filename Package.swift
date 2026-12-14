@@ -2,20 +2,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "SAGCore",
+    name: "AtomicCore",
     platforms: [.macOS(.v13)],
     products: [
-        .library(name: "SAGCore", targets: ["SAGCore"]),
+        .library(name: "AtomicCore", targets: ["AtomicCore"]),
     ],
     dependencies: [
-        .package(path: "../AttributeGraph"),
-        .package(path: "../CoreGraphics"),
+        .package(path: "../AtomicGraph/bindings/swift"),
+        .package(path: "../../Frameworks Swift/CoreGraphics"),
     ],
     targets: [
         .target(
-            name: "SAGCore",
+            name: "AtomicCore",
             dependencies: [
-                .product(name: "SwiftAttributeGraph", package: "AttributeGraph"),
+                .product(name: "AtomicGraph", package: "swift"),
                 .product(name: "WinCoreGraphics", package: "CoreGraphics"),
             ]
         ),
@@ -25,16 +25,16 @@ let package = Package(
             path: "Tests/DeterministicLayoutsForTesting"
         ),
         .testTarget(
-            name: "SAGCoreTests",
-            dependencies: ["SAGCore", "CoreDeterministicLayoutsForTesting"]
+            name: "AtomicCoreTests",
+            dependencies: ["AtomicCore", "CoreDeterministicLayoutsForTesting"]
         ),
         .testTarget(
             name: "SwiftUIPairTests",
-            dependencies: ["SAGCore"]
+            dependencies: ["AtomicCore"]
         ),
         .executableTarget(
             name: "EnvironmentStateWarmingProbe",
-            dependencies: ["SAGCore"],
+            dependencies: ["AtomicCore"],
             path: "Tests/EnvironmentStateWarmingProbe"
         ),
     ]

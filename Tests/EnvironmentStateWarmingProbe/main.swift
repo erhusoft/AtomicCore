@@ -1,6 +1,6 @@
 import Foundation
-@_spi(Host) import SAGCore
-import SwiftAttributeGraph
+@_spi(Host) import AtomicCore
+import AtomicGraph
 
 private enum ArrayEnvKey: EnvironmentKey {
     static let defaultValue: [Int] = [1, 2, 3]

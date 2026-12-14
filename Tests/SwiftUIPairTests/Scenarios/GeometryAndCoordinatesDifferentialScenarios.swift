@@ -7,8 +7,8 @@ import CoreGraphics
 #elseif canImport(WinCoreGraphics)
 import WinCoreGraphics
 #endif
-import SwiftAttributeGraph
-@_spi(Host) import SAGCore
+import AtomicGraph
+@_spi(Host) import AtomicCore
 
 // MARK: - D27: CoordinateSpace Local, Global, and Named
 

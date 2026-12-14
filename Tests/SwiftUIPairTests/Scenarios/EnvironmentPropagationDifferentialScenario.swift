@@ -1,7 +1,7 @@
 import Foundation
 import SwiftUI
-import SwiftAttributeGraph
-@_spi(Host) import SAGCore
+import AtomicGraph
+@_spi(Host) import AtomicCore
 
 /// Data recorded when observing environment propagation across nodes.
 public struct EnvironmentPropagationResult: Equatable, Sendable {

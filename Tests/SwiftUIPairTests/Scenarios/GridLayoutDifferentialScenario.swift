@@ -2,8 +2,8 @@ import Foundation
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
-import SwiftAttributeGraph
-@_spi(Host) import SAGCore
+import AtomicGraph
+@_spi(Host) import AtomicCore
 
 /// Differential scenario D8 comparing complex Grid layout calculation
 /// between native SwiftUI Grid and SAGCore Grid.

@@ -1,6 +1,6 @@
 import Foundation
 import SwiftUI
-@_spi(Host) import SAGCore
+@_spi(Host) import AtomicCore
 
 /// Data recorded during a spring animation trajectory sampling.
 public struct SpringTrajectoryResult: Equatable, Sendable {

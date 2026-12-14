@@ -2,7 +2,7 @@ import Foundation
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
-@_spi(Host) import SAGCore
+@_spi(Host) import AtomicCore
 
 /// Differential scenario D11 measuring gradient stop resolution and color sampling throughput.
 public struct GradientInterpolationDifferentialScenario: DifferentialScenario, Sendable {

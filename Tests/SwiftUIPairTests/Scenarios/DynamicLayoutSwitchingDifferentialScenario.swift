@@ -2,7 +2,7 @@ import Foundation
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
-@_spi(Host) import SAGCore
+@_spi(Host) import AtomicCore
 
 private struct CustomTestHStackLayout: SAGCore.Layout, Sendable {
     func sizeThatFits(proposal: ProposedLayoutSize, subviews: SAGCore.LayoutSubviews, cache: inout Void) -> LayoutSize {

@@ -2,7 +2,7 @@ import Foundation
 #if canImport(SwiftUI)
 import SwiftUI
 #endif
-@_spi(Host) import SAGCore
+@_spi(Host) import AtomicCore
 
 /// Differential scenario D10 measuring the latency and calculation throughput
 /// of a 1,000-event pointer drag stream.
