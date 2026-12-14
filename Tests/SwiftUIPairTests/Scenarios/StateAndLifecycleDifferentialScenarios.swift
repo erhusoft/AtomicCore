@@ -75,8 +75,8 @@ public struct StatePersistenceDifferentialScenario: DifferentialScenario, Sendab
         let initial = inputs
         let mutated = initial + 5
 
-        // In SAGCore, State retains storage identity across reconstructive evaluations
-        let state = SAGCore.State(wrappedValue: initial)
+        // In AtomicCore, State retains storage identity across reconstructive evaluations
+        let state = AtomicCore.State(wrappedValue: initial)
         let observedInit = state.wrappedValue
 
         // Simulating reconstruction with different initial: state container preserves value
@@ -179,7 +179,7 @@ public struct StateObjectLifecycleDifferentialScenario: DifferentialScenario, Se
             }
         }
 
-        let stateObj = SAGCore.StateObject(wrappedValue: CustomModel(onAlloc: { allocs += 1 }))
+        let stateObj = AtomicCore.StateObject(wrappedValue: CustomModel(onAlloc: { allocs += 1 }))
         _ = stateObj.wrappedValue
 
         for _ in 1...inputs {
@@ -247,7 +247,7 @@ public struct BindingPropagationDifferentialScenario: DifferentialScenario, Send
     @MainActor
     public func executeCustom(inputs: Int) -> BindingPropagationResult {
         var parentVal = inputs
-        let binding = SAGCore.Binding<Int>(
+        let binding = AtomicCore.Binding<Int>(
             get: { parentVal },
             set: { parentVal = $0 }
         )
@@ -297,11 +297,11 @@ extension SwiftUI.EnvironmentValues {
     }
 }
 
-private struct CustomPrecedenceKey: SAGCore.EnvironmentKey {
+private struct CustomPrecedenceKey: AtomicCore.EnvironmentKey {
     static let defaultValue: String = "default"
 }
 
-extension SAGCore.EnvironmentValues {
+extension AtomicCore.EnvironmentValues {
     var precedenceTest: String {
         get { self[CustomPrecedenceKey.self] }
         set { self[CustomPrecedenceKey.self] = newValue }
@@ -354,7 +354,7 @@ public struct EnvironmentOverridePrecedenceDifferentialScenario: DifferentialSce
 
     @MainActor
     public func executeCustom(inputs: String) -> EnvironmentPrecedenceResult {
-        var rootEnv = SAGCore.EnvironmentValues()
+        var rootEnv = AtomicCore.EnvironmentValues()
         rootEnv.precedenceTest = inputs
 
         var midEnv = rootEnv
@@ -432,12 +432,12 @@ public struct ViewIdentityAndIDDifferentialScenario: DifferentialScenario, Senda
     @MainActor
     public func executeCustom(inputs: Int) -> ViewIdentityResult {
         var observed = 0
-        let v1 = SAGCore.IDView(content: EmptyView(), id: inputs)
+        let v1 = AtomicCore.IDView(content: EmptyView(), id: inputs)
         _ = v1.content
         observed += 1
         let before = observed
 
-        let v2 = SAGCore.IDView(content: EmptyView(), id: inputs + 1)
+        let v2 = AtomicCore.IDView(content: EmptyView(), id: inputs + 1)
         _ = v2.content
         observed += 1
         let after = observed

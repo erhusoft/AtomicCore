@@ -28,11 +28,11 @@ extension SwiftUI.EnvironmentValues {
     }
 }
 
-public struct CustomTestEnvKey: SAGCore.EnvironmentKey {
+public struct CustomTestEnvKey: AtomicCore.EnvironmentKey {
     public static let defaultValue: Int = 10
 }
 
-extension SAGCore.EnvironmentValues {
+extension AtomicCore.EnvironmentValues {
     public var testValue: Int {
         get { self[CustomTestEnvKey.self] }
         set { self[CustomTestEnvKey.self] = newValue }
@@ -113,7 +113,7 @@ public struct EnvironmentPropagationDifferentialScenario: DifferentialScenario {
         var overriddenVal = 0
 
         root.apply {
-            var rootEnv = SAGCore.EnvironmentValues()
+            var rootEnv = AtomicCore.EnvironmentValues()
             rootEnv.testValue = inputs
             let rootEnvAttr = Attribute(value: rootEnv)
 

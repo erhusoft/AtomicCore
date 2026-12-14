@@ -54,8 +54,8 @@ public struct GeometryReaderProposalsDifferentialScenario: DifferentialScenario,
 
     @MainActor
     public func executeCustom(inputs: (width: Double, height: Double)) -> GeometryReaderProposalResult {
-        let proposal = SAGCore.ProposedViewSize(width: inputs.width, height: inputs.height)
-        let resolved = SAGCore.LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+        let proposal = AtomicCore.ProposedViewSize(width: inputs.width, height: inputs.height)
+        let resolved = AtomicCore.LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
 
         return GeometryReaderProposalResult(receivedWidth: resolved.width, receivedHeight: resolved.height)
     }

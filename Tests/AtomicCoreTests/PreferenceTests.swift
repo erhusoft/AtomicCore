@@ -38,11 +38,15 @@ struct PreferenceTests {
     func step2CombinerFoldsInArrayOrderAndSkipsDeadChildren() {
         let graph = Graph()
         defer { withExtendedLifetime(graph) {} }
+        let deadSubgraph = Subgraph(graph: graph)
+        let dead = deadSubgraph.apply { Attribute(value: "2") }
+        let weakDead = WeakAttribute(dead)
+        deadSubgraph.invalidate()
         let combiner = graph.rootSubgraph.apply {
             let first = Attribute(value: "1")
             let third = Attribute(value: "3")
             return Attribute(
-                PreferenceCombiner<Joined>(attributes: [WeakAttribute(first), WeakAttribute(), WeakAttribute(third)])
+                PreferenceCombiner<Joined>(attributes: [WeakAttribute(first), weakDead, WeakAttribute(third)])
             )
         }
         #expect(combiner.value == "13")
@@ -52,8 +56,14 @@ struct PreferenceTests {
     func step2CombinerWithNoLiveChildrenReturnsDefault() {
         let graph = Graph()
         defer { withExtendedLifetime(graph) {} }
+        let deadSubgraph = Subgraph(graph: graph)
+        let dead1 = deadSubgraph.apply { Attribute(value: 10) }
+        let dead2 = deadSubgraph.apply { Attribute(value: 20) }
+        let weak1 = WeakAttribute(dead1)
+        let weak2 = WeakAttribute(dead2)
+        deadSubgraph.invalidate()
         let combiner = graph.rootSubgraph.apply {
-            Attribute(PreferenceCombiner<Sum>(attributes: [WeakAttribute(), WeakAttribute()]))
+            Attribute(PreferenceCombiner<Sum>(attributes: [weak1, weak2]))
         }
         #expect(combiner.value == 0)
     }

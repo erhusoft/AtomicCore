@@ -4,20 +4,20 @@ import SwiftUI
 #endif
 @_spi(Host) import AtomicCore
 
-private struct CustomTestHStackLayout: SAGCore.Layout, Sendable {
-    func sizeThatFits(proposal: ProposedLayoutSize, subviews: SAGCore.LayoutSubviews, cache: inout Void) -> LayoutSize {
+private struct CustomTestHStackLayout: AtomicCore.Layout, Sendable {
+    func sizeThatFits(proposal: ProposedLayoutSize, subviews: AtomicCore.LayoutSubviews, cache: inout Void) -> LayoutSize {
         LayoutSize(width: Double(subviews.count) * 40.0 + Double(max(0, subviews.count - 1)) * 8.0, height: 20.0)
     }
 
-    func placeSubviews(in bounds: LayoutRect, proposal: ProposedLayoutSize, subviews: SAGCore.LayoutSubviews, cache: inout Void) {}
+    func placeSubviews(in bounds: LayoutRect, proposal: ProposedLayoutSize, subviews: AtomicCore.LayoutSubviews, cache: inout Void) {}
 }
 
-private struct CustomTestVStackLayout: SAGCore.Layout, Sendable {
-    func sizeThatFits(proposal: ProposedLayoutSize, subviews: SAGCore.LayoutSubviews, cache: inout Void) -> LayoutSize {
+private struct CustomTestVStackLayout: AtomicCore.Layout, Sendable {
+    func sizeThatFits(proposal: ProposedLayoutSize, subviews: AtomicCore.LayoutSubviews, cache: inout Void) -> LayoutSize {
         LayoutSize(width: 40.0, height: Double(subviews.count) * 20.0 + Double(max(0, subviews.count - 1)) * 8.0)
     }
 
-    func placeSubviews(in bounds: LayoutRect, proposal: ProposedLayoutSize, subviews: SAGCore.LayoutSubviews, cache: inout Void) {}
+    func placeSubviews(in bounds: LayoutRect, proposal: ProposedLayoutSize, subviews: AtomicCore.LayoutSubviews, cache: inout Void) {}
 }
 
 /// Differential scenario D9 comparing AnyLayout dynamic switching
@@ -78,15 +78,15 @@ public struct DynamicLayoutSwitchingDifferentialScenario: DifferentialScenario, 
         var lastWidth: Double = 0
         var lastHeight: Double = 0
 
-        var proxies: [SAGCore.LayoutSubview] = []
+        var proxies: [AtomicCore.LayoutSubview] = []
         for _ in 0..<inputs.itemCount {
-            proxies.append(SAGCore.LayoutSubview(engine: LayoutEngineBox { _ in LayoutSize(width: 40, height: 20) }))
+            proxies.append(AtomicCore.LayoutSubview(engine: LayoutEngineBox { _ in LayoutSize(width: 40, height: 20) }))
         }
-        let subviews = SAGCore.LayoutSubviews(subviews: proxies)
+        let subviews = AtomicCore.LayoutSubviews(subviews: proxies)
 
         for i in 0..<inputs.switchCount {
             let isHorizontal = (i % 2 == 0)
-            let layout: SAGCore.AnyLayout = isHorizontal ? SAGCore.AnyLayout(CustomTestHStackLayout()) : SAGCore.AnyLayout(CustomTestVStackLayout())
+            let layout: AtomicCore.AnyLayout = isHorizontal ? AtomicCore.AnyLayout(CustomTestHStackLayout()) : AtomicCore.AnyLayout(CustomTestVStackLayout())
             var cache: Void = ()
             let size = layout.sizeThatFits(
                 proposal: ProposedLayoutSize(width: 500, height: 500),

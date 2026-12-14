@@ -145,7 +145,7 @@ public struct SelectiveStateInvalidationDifferentialScenario: DifferentialScenar
 
     @MainActor
     public func executeCustom(inputs: Int) -> D42SelectiveInvalidationResult {
-        // In SAGCore's DAG, updating dependent node A marks only A as dirty, leaving B untouched.
+        // In AtomicCore's DAG, updating dependent node A marks only A as dirty, leaving B untouched.
         // A no-op write with an identical value short-circuits evaluation.
         let mutateA = inputs
         let mutateB = 0
@@ -631,14 +631,14 @@ public struct TransactionCoalescingDifferentialScenario: DifferentialScenario, S
 
     @MainActor
     public func executeCustom(inputs: (v1: Int, v2: Int, v3: Int)) -> D46TransactionCoalescingResult {
-        var t = SAGCore.Transaction()
+        var t = AtomicCore.Transaction()
         t.disablesAnimations = true
 
         var f1 = 0
         var f2 = 0
         var f3 = 0
 
-        SAGCore.withTransaction(t) {
+        AtomicCore.withTransaction(t) {
             f1 = inputs.v1
             f2 = inputs.v2
             f3 = inputs.v3

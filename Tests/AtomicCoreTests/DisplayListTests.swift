@@ -4,14 +4,15 @@ import AtomicGraph
 
 @Suite("DisplayListTests")
 struct DisplayListTests {
-    private struct ContentCutRule: Rule {
+    private struct ContentCutRule: StatefulRule {
+        typealias Value = Bool
         let position: Attribute<LayoutPoint>
         let styles: Attribute<Int>
 
-        var value: Bool {
+        mutating func updateValue() {
             _ = position.value
             _ = styles.value
-            return context.anyInputsChanged(excluding: [position.erased])
+            value = context.anyInputsChanged(excluding: [position.erased])
         }
     }
 

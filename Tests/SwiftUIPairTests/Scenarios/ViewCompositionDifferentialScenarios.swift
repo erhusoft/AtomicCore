@@ -69,12 +69,12 @@ public struct NestedConditionalDependenciesDifferentialScenario: DifferentialSce
         var activeCount = 0
         var prunedCount = 0
 
-        struct CustomLeaf: SAGCore.View {
+        struct CustomLeaf: AtomicCore.View {
             let label: String
             let onEval: () -> Void
-            var body: some SAGCore.View {
+            var body: some AtomicCore.View {
                 onEval()
-                return SAGCore.Text(label)
+                return AtomicCore.Text(label)
             }
         }
 
@@ -143,11 +143,11 @@ public struct AnyViewTypeReplacementDifferentialScenario: DifferentialScenario, 
 
     @MainActor
     public func executeCustom(inputs: Bool) -> AnyViewReplacementResult {
-        let v1 = SAGCore.AnyView(SAGCore.Text("Hello"))
-        let v2 = SAGCore.AnyView(SAGCore.EmptyView())
+        let v1 = AtomicCore.AnyView(AtomicCore.Text("Hello"))
+        let v2 = AtomicCore.AnyView(AtomicCore.EmptyView())
 
-        let match1 = type(of: v1) == SAGCore.AnyView.self
-        let match2 = type(of: v2) == SAGCore.AnyView.self
+        let match1 = type(of: v1) == AtomicCore.AnyView.self
+        let match2 = type(of: v2) == AtomicCore.AnyView.self
 
         return AnyViewReplacementResult(initialTypeMatch: match1, replacedTypeMatch: match2)
     }
@@ -204,16 +204,16 @@ public struct TupleAndVariadicContentDifferentialScenario: DifferentialScenario,
 
     @MainActor
     public func executeCustom(inputs: Int) -> TupleVariadicResult {
-        let tuple = SAGCore.TupleView((
-            SAGCore.Text("A"),
-            SAGCore.Text("B"),
-            SAGCore.Text("C")
+        let tuple = AtomicCore.TupleView((
+            AtomicCore.Text("A"),
+            AtomicCore.Text("B"),
+            AtomicCore.Text("C")
         ))
 
-        let children = SAGCore._VariadicView_Children(elements: [
-            SAGCore.AnyView(SAGCore.Text("A")),
-            SAGCore.AnyView(SAGCore.Text("B")),
-            SAGCore.AnyView(SAGCore.Text("C"))
+        let children = AtomicCore._VariadicView_Children(elements: [
+            AtomicCore.AnyView(AtomicCore.Text("A")),
+            AtomicCore.AnyView(AtomicCore.Text("B")),
+            AtomicCore.AnyView(AtomicCore.Text("C"))
         ])
 
         return TupleVariadicResult(childrenCount: children.count, arity: 3)

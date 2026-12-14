@@ -52,7 +52,7 @@ public struct OverlayAndBackgroundSizingDifferentialScenario: DifferentialScenar
     @MainActor
     public func executeCustom(inputs: (baseW: Double, baseH: Double, overlayW: Double, overlayH: Double)) -> OverlayBackgroundSizingResult {
         // Base view defines layout size, overlays/backgrounds conform to base geometry
-        let baseLayout = SAGCore.LayoutSize(width: inputs.baseW, height: inputs.baseH)
+        let baseLayout = AtomicCore.LayoutSize(width: inputs.baseW, height: inputs.baseH)
         return OverlayBackgroundSizingResult(rootFittedWidth: baseLayout.width, rootFittedHeight: baseLayout.height)
     }
 
@@ -102,7 +102,7 @@ public struct TransactionPropagationDifferentialScenario: DifferentialScenario, 
 
     @MainActor
     public func executeCustom(inputs: Bool) -> TransactionPropagationResult {
-        var transaction = SAGCore.Transaction(animation: .default)
+        var transaction = AtomicCore.Transaction(animation: .default)
         let hadAnim = transaction.animation != nil
 
         transaction.disablesAnimations = true
@@ -161,9 +161,9 @@ public struct ShapeStyleRenderingPipelineDifferentialScenario: DifferentialScena
 
     @MainActor
     public func executeCustom(inputs: Double) -> ShapeStylePipelineResult {
-        let baseColor = SAGCore.Color.red
+        let baseColor = AtomicCore.Color.red
         let modified = baseColor.opacity(inputs)
-        _ = (baseColor as any SAGCore.ShapeStyle).secondary
+        _ = (baseColor as any AtomicCore.ShapeStyle).secondary
 
         return ShapeStylePipelineResult(
             baseOpacity: baseColor.opacity,

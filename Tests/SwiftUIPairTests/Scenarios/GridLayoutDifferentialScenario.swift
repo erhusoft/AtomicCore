@@ -6,7 +6,7 @@ import AtomicGraph
 @_spi(Host) import AtomicCore
 
 /// Differential scenario D8 comparing complex Grid layout calculation
-/// between native SwiftUI Grid and SAGCore Grid.
+/// between native SwiftUI Grid and AtomicCore Grid.
 public struct GridLayoutDifferentialScenario: DifferentialScenario, Sendable {
     public struct GridInput: Sendable {
         public let rows: Int
@@ -57,11 +57,11 @@ public struct GridLayoutDifferentialScenario: DifferentialScenario, Sendable {
 
     @MainActor
     public func executeCustom(inputs: GridInput) -> GridOutput {
-        let grid = SAGCore.Grid(horizontalSpacing: 8, verticalSpacing: 8) {
-            SAGCore.ForEach(0..<inputs.rows, id: \.self) { _ in
-                SAGCore.GridRow {
-                    SAGCore.ForEach(0..<inputs.cols, id: \.self) { _ in
-                        SAGCore.Text("Cell")
+        let grid = AtomicCore.Grid(horizontalSpacing: 8, verticalSpacing: 8) {
+            AtomicCore.ForEach(0..<inputs.rows, id: \.self) { _ in
+                AtomicCore.GridRow {
+                    AtomicCore.ForEach(0..<inputs.cols, id: \.self) { _ in
+                        AtomicCore.Text("Cell")
                             .frame(width: inputs.cellWidth, height: inputs.cellHeight)
                     }
                 }

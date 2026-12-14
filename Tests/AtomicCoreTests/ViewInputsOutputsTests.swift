@@ -86,7 +86,7 @@ extension GraphHostTests {
 
         // 1. Owned by rootSubgraph, flagged with updateOutputsFlag (0x1), and total nodes = baseBeforeHost + 7 + 2.
         #expect((rootSubgraph).isValid)
-        #expect(rule.flags == GraphHost.updateOutputsFlag)
+        #expect(rule.flags == GraphHost.updateOutputsFlag.rawValue)
         #expect(sharedGraph.nodeCount == baseBeforeHost + 7 + 2)
 
         // 2. host.rootOutputs[SummaryOutputKey.self] is a WeakAttribute whose .attribute resolves to `rule`.

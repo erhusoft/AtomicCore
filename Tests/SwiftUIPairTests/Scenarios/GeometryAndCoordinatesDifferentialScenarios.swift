@@ -59,8 +59,8 @@ public struct CoordinateSpaceDifferentialScenario: DifferentialScenario, Sendabl
 
     @MainActor
     public func executeCustom(inputs: (offsetX: Double, offsetY: Double)) -> CoordinateSpaceResult {
-        let local = SAGCore.CoordinateSpace.local
-        let global = SAGCore.CoordinateSpace.global
+        let local = AtomicCore.CoordinateSpace.local
+        let global = AtomicCore.CoordinateSpace.global
 
         let localOrigin: LayoutPoint = (local == .local) ? .zero : LayoutPoint(x: inputs.offsetX, y: inputs.offsetY)
         let globalOrigin: LayoutPoint = (global == .global) ? LayoutPoint(x: inputs.offsetX, y: inputs.offsetY) : .zero
@@ -124,7 +124,7 @@ public struct GeometryProxyFrameConversionDifferentialScenario: DifferentialScen
 
     @MainActor
     public func executeCustom(inputs: (width: Double, height: Double)) -> GeometryConversionResult {
-        let proxy = SAGCore.GeometryProxy(
+        let proxy = AtomicCore.GeometryProxy(
             size: LayoutSize(width: inputs.width, height: inputs.height),
             safeAreaInsets: EdgeInsets()
         )
@@ -184,9 +184,9 @@ public struct AnchorPreferencesDifferentialScenario: DifferentialScenario, Senda
     @MainActor
     public func executeCustom(inputs: (w: Double, h: Double)) -> AnchorResolutionResult {
         let rect = CGRect(x: 10, y: 10, width: inputs.w, height: inputs.h)
-        let anchor = SAGCore.Anchor<CGRect>(value: rect)
+        let anchor = AtomicCore.Anchor<CGRect>(value: rect)
 
-        let proxy = SAGCore.GeometryProxy(
+        let proxy = AtomicCore.GeometryProxy(
             size: LayoutSize(width: 200, height: 200),
             safeAreaInsets: EdgeInsets()
         )
@@ -250,8 +250,8 @@ public struct SafeAreaInsetsPropagationDifferentialScenario: DifferentialScenari
 
     @MainActor
     public func executeCustom(inputs: (top: Double, leading: Double, bottom: Double, trailing: Double)) -> SafeAreaInsetsResult {
-        let insets = SAGCore.EdgeInsets(top: inputs.top, leading: inputs.leading, bottom: inputs.bottom, trailing: inputs.trailing)
-        let proxy = SAGCore.GeometryProxy(
+        let insets = AtomicCore.EdgeInsets(top: inputs.top, leading: inputs.leading, bottom: inputs.bottom, trailing: inputs.trailing)
+        let proxy = AtomicCore.GeometryProxy(
             size: LayoutSize(width: 375, height: 812),
             safeAreaInsets: insets
         )

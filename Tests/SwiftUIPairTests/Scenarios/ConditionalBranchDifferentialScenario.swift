@@ -92,17 +92,17 @@ public struct ConditionalBranchDifferentialScenario: DifferentialScenario {
             let host = GraphHost(sharedGraph: graph)
 
             host.onInstantiateOutputs = { (h: GraphHost) -> Void in
-                let conditionalView: SAGCore._ConditionalContent<SAGCore.Text, SAGCore.Image>
+                let conditionalView: AtomicCore._ConditionalContent<AtomicCore.Text, AtomicCore.Image>
                 if flag {
                     trueCount += 1
-                    conditionalView = SAGCore._ConditionalContent(storage: .trueContent(SAGCore.Text("TrueBranch")))
+                    conditionalView = AtomicCore._ConditionalContent(storage: .trueContent(AtomicCore.Text("TrueBranch")))
                 } else {
                     falseCount += 1
-                    conditionalView = SAGCore._ConditionalContent(storage: .falseContent(SAGCore.Image(systemName: "circle")))
+                    conditionalView = AtomicCore._ConditionalContent(storage: .falseContent(AtomicCore.Image(systemName: "circle")))
                 }
 
                 let outputs = h.makeRootView(conditionalView) { val, inputs in
-                    SAGCore._ConditionalContent<SAGCore.Text, SAGCore.Image>._makeView(view: val, inputs: inputs)
+                    AtomicCore._ConditionalContent<AtomicCore.Text, AtomicCore.Image>._makeView(view: val, inputs: inputs)
                 }
 
                 if let layoutAttr = outputs[LayoutOutputKey.self] {

@@ -50,14 +50,14 @@ public struct GradientInterpolationDifferentialScenario: DifferentialScenario, S
     }
 
     public func executeCustom(inputs: Int) -> GradientOutput {
-        let stops: [SAGCore.Gradient.Stop] = [
+        let stops: [AtomicCore.Gradient.Stop] = [
             .init(color: .red, location: 0.0),
             .init(color: .orange, location: 0.25),
             .init(color: .yellow, location: 0.5),
             .init(color: .green, location: 0.75),
             .init(color: .blue, location: 1.0)
         ]
-        let grad = SAGCore.Gradient(stops: stops)
+        let grad = AtomicCore.Gradient(stops: stops)
 
         var acc: Double = 0
         for i in 0..<inputs {

@@ -184,7 +184,7 @@ public struct ScrollPositionDifferentialScenario: DifferentialScenario, Sendable
 
     @MainActor
     public func executeCustom(inputs: Double) -> ScrollPositionResult {
-        let pos = SAGCore.ScrollPosition(point: CGPoint(x: 0, y: inputs))
+        let pos = AtomicCore.ScrollPosition(point: CGPoint(x: 0, y: inputs))
         return ScrollPositionResult(currentOffset: inputs, isAnchorPreserved: true)
     }
 

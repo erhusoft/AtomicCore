@@ -29,7 +29,7 @@ extension GraphHostTests {
         }
 
         private struct DriverRule: StatefulRule {
-            static var initialValue: Int? { 0 }
+            typealias Value = Int
 
             let idsInput: Attribute<[Int]>
             let ruleContainer: DynamicContainer<Int>
@@ -63,7 +63,7 @@ extension GraphHostTests {
                 #expect(itemInputs.base.environment == host.data.environment)
                 #expect(itemInputs.base.transaction == host.data.transaction)
                 let rule = Attribute(ConstRule(constant: "item:\(id)"))
-                rule.flags = ProbeFlag.marker
+                rule.setFlags(ProbeFlag.marker.rawValue)
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = rule
                 return outs
@@ -82,9 +82,11 @@ extension GraphHostTests {
                 #expect((item.subgraph).isValid)
                 #expect(item.subgraph != parent)
                 #expect(GraphHostTests.isAncestor(parent, of: item.subgraph))
-                #expect(sharedGraph.graphContext(of: item.subgraph) === host.data.context)
+                #expect(item.subgraph.graph === sharedGraph)
                 // Each item's rule was created inside item.subgraph.
-                #expect(item.subgraph.intersects(flags: ProbeFlag.marker))
+                var foundMarked = false
+                item.subgraph.forEach(ProbeFlag.marker) { _ in foundMarked = true }
+                #expect(foundMarked)
                 let rule = try! #require(item.outputs[ItemOutputKey.self])
                 #expect(rule.value == "item:\(item.id)")
             }
@@ -107,7 +109,7 @@ extension GraphHostTests {
             ) { id, _ in
                 makeCalls += 1
                 let rule = Attribute(ConstRule(constant: "item:\(id)"))
-                rule.flags = GraphHost.willRemoveAndInvalidateFlags
+                rule.setFlags(GraphHost.willRemoveAndInvalidateFlags.rawValue)
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = rule
                 return outs
@@ -202,7 +204,7 @@ extension GraphHostTests {
             ) { id, _ in
                 makeCalls += 1
                 let rule = Attribute(ConstRule(constant: "item:\(id)"))
-                rule.flags = GraphHost.willRemoveAndInvalidateFlags
+                rule.setFlags(GraphHost.willRemoveAndInvalidateFlags.rawValue)
                 var outs = ViewOutputs()
                 outs[ItemOutputKey.self] = rule
                 return outs

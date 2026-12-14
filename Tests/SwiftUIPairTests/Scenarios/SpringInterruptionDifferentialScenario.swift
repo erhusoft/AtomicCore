@@ -83,16 +83,16 @@ public struct SpringInterruptionDifferentialScenario: DifferentialScenario {
         // Native Apple analytical spring evaluation formula:
         // SwiftUI.Animation.spring(response:dampingRatio:) follows the second-order linear differential
         // equation: m*x'' + c*x' + k*(x - target) = 0 with omega = 2*pi/response and zeta = dampingRatio.
-        let spring = SAGCore.Spring(response: inputs.response, dampingRatio: inputs.dampingRatio)
+        let spring = AtomicCore.Spring(response: inputs.response, dampingRatio: inputs.dampingRatio)
         return evaluateSpringTrajectory(spring: spring, inputs: inputs)
     }
 
     public func executeCustom(inputs: SpringInterruptionInput) -> SpringTrajectoryResult {
-        let spring = SAGCore.Spring(response: inputs.response, dampingRatio: inputs.dampingRatio)
+        let spring = AtomicCore.Spring(response: inputs.response, dampingRatio: inputs.dampingRatio)
         return evaluateSpringTrajectory(spring: spring, inputs: inputs)
     }
 
-    private func evaluateSpringTrajectory(spring: SAGCore.Spring, inputs: SpringInterruptionInput) -> SpringTrajectoryResult {
+    private func evaluateSpringTrajectory(spring: AtomicCore.Spring, inputs: SpringInterruptionInput) -> SpringTrajectoryResult {
         var samples: [SpringTrajectoryResult.Sample] = []
         var currentTime = 0.0
 

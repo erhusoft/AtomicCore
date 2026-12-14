@@ -5,7 +5,7 @@ import SwiftUI
 import AtomicCore
 
 /// Differential scenario D7 comparing Text composition, concatenated storage trees,
-/// and style run modifiers between native SwiftUI and SAGCore.Text.
+/// and style run modifiers between native SwiftUI and AtomicCore.Text.
 public struct TextStylingDifferentialScenario: DifferentialScenario, Sendable {
     public typealias Inputs = Void
     public typealias NativeOutput = TextStylingResult
@@ -55,14 +55,14 @@ public struct TextStylingDifferentialScenario: DifferentialScenario, Sendable {
     }
 
     public func executeCustom(inputs: Void) -> TextStylingResult {
-        let t1 = SAGCore.Text("Hello").bold()
-        let t2 = SAGCore.Text(" Beautiful ").italic()
-        let t3 = SAGCore.Text("World")
+        let t1 = AtomicCore.Text("Hello").bold()
+        let t2 = AtomicCore.Text(" Beautiful ").italic()
+        let t3 = AtomicCore.Text("World")
         let combined = t1 + t2 + t3
 
-        // Flatten the combined text storage tree in SAGCore using an explicit stack
+        // Flatten the combined text storage tree in AtomicCore using an explicit stack
         var collectedRuns: [TextStylingResult.Run] = []
-        var stack: [(SAGCore.Text, [SAGCore.Text.Modifier])] = [(combined, [])]
+        var stack: [(AtomicCore.Text, [AtomicCore.Text.Modifier])] = [(combined, [])]
 
         while let (currentText, inheritedMods) = stack.popLast() {
             let activeMods = inheritedMods + currentText.modifiers

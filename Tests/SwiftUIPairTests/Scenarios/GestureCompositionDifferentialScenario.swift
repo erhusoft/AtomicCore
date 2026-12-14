@@ -5,7 +5,7 @@ import SwiftUI
 @_spi(Host) import AtomicCore
 
 /// Differential scenario D6 comparing gesture composition arbitration
-/// between native SwiftUI gesture combinators and SAGCore recognizers.
+/// between native SwiftUI gesture combinators and AtomicCore recognizers.
 public struct GestureCompositionDifferentialScenario: DifferentialScenario, Sendable {
     public typealias Inputs = [PointerAction]
     public typealias NativeOutput = GestureCompositionResult
