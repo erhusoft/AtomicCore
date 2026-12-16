@@ -15,7 +15,7 @@ import AtomicGraph
         view: _GraphValue<_ViewModifier_Content<Modifier>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        inputs.modifierContent[ObjectIdentifier(Modifier.self)]?(inputs) ?? _ViewOutputs()
     }
 
     nonisolated public static func _makeViewList(

@@ -25,7 +25,7 @@ private final class BranchState {
         }
         subgraph = child
         outputs = GraphHost.inScope(of: child, in: graph) {
-            make(ViewInputs(base: inputs.base, owner: child))
+            make(inputs.owned(by: child))
         }
     }
 }

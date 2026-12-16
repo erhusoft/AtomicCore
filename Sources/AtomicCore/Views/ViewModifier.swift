@@ -28,13 +28,33 @@ public protocol ViewModifier {
 }
 
 extension ViewModifier {
-    /// Default implementation for `_makeView` that evaluates `body(content:)` inside the graph.
+    /// Default implementation for `_makeView` that evaluates `body(content:)` inside the graph. The modified content
+    /// is built wherever the body places its `content`.
     nonisolated public static func _makeView(
         modifier: _GraphValue<Self>,
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        let key = ObjectIdentifier(Self.self)
+        // Content of an enclosing modifier of the same type, visible again inside this modifier's own content.
+        let enclosing = inputs.modifierContent[key]
+        var bodyInputs = inputs
+        bodyInputs.modifierContent[key] = { contentInputs in
+            var contentInputs = contentInputs
+            contentInputs.modifierContent[key] = enclosing
+            return body(_Graph(), contentInputs)
+        }
+        let view = inputs.owner.apply {
+            Attribute(
+                ModifierBodyRule(
+                    modifier: modifier.value,
+                    host: inputs.base.host,
+                    subgraph: inputs.owner,
+                    environment: inputs.base.environment
+                )
+            )
+        }
+        return Body._makeView(view: _GraphValue(value: view), inputs: bodyInputs)
     }
 
     /// Default implementation for `_makeViewList`.
@@ -47,7 +67,48 @@ extension ViewModifier {
     }
 }
 
+/// Evaluates `modifier.body(content:)`, connecting the modifier's dynamic properties.
+private struct ModifierBodyRule<Modifier: ViewModifier>: StatefulRule {
+    typealias Value = Modifier.Body
+
+    let modifier: Attribute<Modifier>
+    weak var host: GraphHost?
+    let subgraph: Subgraph
+    let environment: Attribute<EnvironmentValues>
+    private var propertyCache: DynamicPropertyCache.Instance?
+
+    init(modifier: Attribute<Modifier>, host: GraphHost?, subgraph: Subgraph, environment: Attribute<EnvironmentValues>) {
+        self.modifier = modifier
+        self.host = host
+        self.subgraph = subgraph
+        self.environment = environment
+    }
+
+    mutating func updateValue() {
+        var current = modifier.value
+        if propertyCache == nil, let host {
+            propertyCache = DynamicPropertyCache.make(
+                for: current,
+                subgraph: subgraph,
+                host: host,
+                environment: environment
+            )
+        }
+        propertyCache?.update(&current)
+        value = current.body(content: _ViewModifier_Content<Modifier>())
+    }
+}
+
 extension ViewModifier where Self.Body == Never {
+    /// A primitive modifier without graph code of its own leaves its content as it is.
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        body(_Graph(), inputs)
+    }
+
     /// Default body for primitive modifiers that produce `Never`.
     public func body(content: Self.Content) -> Self.Body {
         fatalError("\(Self.self) is a primitive ViewModifier and has no body")

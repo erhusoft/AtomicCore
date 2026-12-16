@@ -94,7 +94,7 @@ import AtomicGraph
                     parent.addChild(child)
                 }
                 let outputs = GraphHost.inScope(of: child, in: graph) {
-                    make(id, ViewInputs(base: inputs.base, owner: child))
+                    make(id, inputs.owned(by: child))
                 }
                 newItems.append(DynamicItem(id: id, subgraph: child, outputs: outputs, phase: .inserted))
                 newIndexByID[id] = nextIndex

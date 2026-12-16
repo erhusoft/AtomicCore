@@ -10,7 +10,17 @@ public struct ViewInputs {
     @_spi(Host) public var base: GraphInputs
 
     /// The subgraph that owns the attributes created for this view [O, FASE4 §3, DISENO-C3 §2].
-    @_spi(Host) public let owner: Subgraph
+    @_spi(Host) public internal(set) var owner: Subgraph
+
+    /// For each custom modifier whose body is being built, how to build the content it modifies.
+    var modifierContent: [ObjectIdentifier: (ViewInputs) -> ViewOutputs] = [:]
+
+    /// These inputs for a view owned by `subgraph`.
+    func owned(by subgraph: Subgraph) -> ViewInputs {
+        var inputs = self
+        inputs.owner = subgraph
+        return inputs
+    }
 
     /// Creates view inputs from `base` and `owner`.
     @_spi(Host) public init(base: GraphInputs, owner: Subgraph) {

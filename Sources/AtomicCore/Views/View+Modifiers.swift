@@ -334,6 +334,22 @@ public struct _HiddenModifier: ViewModifier, Equatable, Sendable {
     public func body(content: Content) -> some View {
         content
     }
+
+    /// Draws nothing while hidden; the view keeps its size.
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_HiddenModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        if let content = outputs[DisplayListOutputKey.self] {
+            let hidden = modifier.value
+            outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+                hidden.value.isHidden ? [] : content.value.items
+            }
+        }
+        return outputs
+    }
 }
 
 /// A modifier that offsets a view (`SwiftUI._OffsetEffect`).
@@ -346,5 +362,27 @@ public struct _OffsetEffect: ViewModifier, Equatable, Sendable {
 
     public func body(content: Content) -> some View {
         content
+    }
+
+    /// Moves what is drawn; the view keeps its place in layout.
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_OffsetEffect>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        if let content = outputs[DisplayListOutputKey.self] {
+            let effect = modifier.value
+            outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+                let offset = effect.value.offset
+                return content.value.items.map { item in
+                    var item = item
+                    item.frame.x += offset.width
+                    item.frame.y += offset.height
+                    return item
+                }
+            }
+        }
+        return outputs
     }
 }
