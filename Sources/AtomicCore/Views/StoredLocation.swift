@@ -38,41 +38,34 @@ public final class StoredLocation<Value> {
         return _value
     }
 
-    /// Enqueues a state write in `host.asyncTransaction` without calling `setNeedsUpdate`.
+    /// Stores the value, so that it is read back at once, and enqueues in `host.asyncTransaction` the invalidation of
+    /// what depends on it, without calling `setNeedsUpdate`.
     public func set(_ newValue: Value) {
         guard let host else {
             _value = newValue
             return
         }
-        host.asyncTransaction(mutation: StoredLocationWrite(
-            location: self,
-            newValue: newValue,
-            host: host,
-            signal: signal
-        ))
+        let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
+        guard !compareValues(_value, newValue, options: options) else { return }
+        _value = newValue
+        host.asyncTransaction(mutation: StoredLocationWrite(location: self, signal: signal))
     }
 
-    fileprivate func applyWrite(_ newValue: Value, on host: GraphHost) -> Bool {
-        let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
-        guard !compareValues(_value, newValue, options: options) else { return false }
-        _value = newValue
+    fileprivate func publishWrite() {
         version &+= 1
         if let versionAttr {
             versionAttr.value = version
         }
-        return true
     }
 }
 
 private struct StoredLocationWrite<Value>: GraphMutation {
     weak var location: StoredLocation<Value>?
-    let newValue: Value
-    weak var host: GraphHost?
     let signal: WeakAttribute<Void>
 
     func apply(to host: GraphHost) {
         guard let location else { return }
-        guard location.applyWrite(newValue, on: host) else { return }
+        location.publishWrite()
         if let attr = signal.attribute {
             attr.invalidateValue()
         }

@@ -90,7 +90,7 @@ extension GraphHost {
         }
     }
 
-    /// Delivers what was typed to the region that has the keyboard. Render after each one before sending the next.
+    /// Delivers what was typed to the region that has the keyboard.
     ///
     /// - Returns: Whether there was such a region.
     @discardableResult

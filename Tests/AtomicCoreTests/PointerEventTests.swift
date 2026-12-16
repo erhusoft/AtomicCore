@@ -16,9 +16,8 @@ private struct Counter: View {
 
     var body: some View {
         Text("count \(count)").onTapGesture {
-            // The new value is only read back after the next render, so note what was there.
-            log.taps.append("count \(count)")
             count += 1
+            log.taps.append("count \(count)")
         }
     }
 }
@@ -131,7 +130,7 @@ private func offset(_ point: LayoutPoint, by dx: Double) -> LayoutPoint {
         let view = Mounted(Counter(log: log))
         view.click("count 0")
         view.click("count 1")
-        #expect(log.taps == ["count 0", "count 1"])
+        #expect(log.taps == ["count 1", "count 2"])
     }
 
     @Test func aViewThatDisappearsStopsReceiving() {
