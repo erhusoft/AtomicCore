@@ -1,3 +1,4 @@
+import AtomicGraph
 import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
@@ -7,19 +8,41 @@ import AtomicGraphics
 
 /// A property wrapper that subscribes to an observable object and invalidates a view when the object changes (`SwiftUI.ObservedObject`).
 @propertyWrapper
-public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty {
-    public var wrappedValue: ObjectType
-
-    public init(wrappedValue: ObjectType) {
-        self.wrappedValue = wrappedValue
+public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPropertyBox {
+    private final class Storage {
+        var watch: ObjectWatch?
     }
 
-    public var projectedValue: Binding<ObjectType> {
-        let object = self.wrappedValue
-        return Binding(
-            get: { object },
-            set: { _ in }
-        )
+    private var object: ObjectType
+    private let storage = Storage()
+
+    public init(wrappedValue: ObjectType) {
+        self.object = wrappedValue
+    }
+
+    public var wrappedValue: ObjectType {
+        get {
+            storage.watch?.read(object)
+            return object
+        }
+        set { object = newValue }
+    }
+
+    public var projectedValue: ObjectBindings<ObjectType> {
+        ObjectBindings(object: wrappedValue)
+    }
+
+    mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
+        if storage.watch == nil {
+            storage.watch = ObjectWatch(in: subgraph, host: host)
+        }
+        storage.watch?.follow(object)
+    }
+
+    mutating func _updateProperty(from cached: Any) {
+        guard let cached = cached as? ObservedObject<ObjectType> else { return }
+        storage.watch = cached.storage.watch
+        storage.watch?.follow(object)
     }
 }
 

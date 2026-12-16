@@ -61,26 +61,37 @@ public struct Image: View, Equatable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let img = source.value
+            let values = environment.value
             let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            let scale = img.scale == .small ? 0.8 : img.scale == .large ? 1.25 : 1
+            let pointSize = Font.resolve(values.font).size * scale
+            let color = values.foregroundStyle.color ?? Color(red: 0, green: 0, blue: 0)
+            let intrinsic = values.imageProvider.size(of: img.storage, pointSize: pointSize)
+                ?? LayoutSize(width: 24, height: 24)
+            let content: DisplayListContent
+            switch img.storage {
+            case .named(let name, let bundle):
+                content = .image(name: name, bundle: bundle, isSystem: false)
+            case .system(let name):
+                content = .symbol(
+                    name: name, pointSize: pointSize,
+                    red: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
+            }
             return LayoutEngineBox(
-                measure: { proposal in img.sizeThatFits(proposal: proposal) },
+                measure: { proposal in img.sizeThatFits(proposal: proposal, intrinsicSize: intrinsic) },
                 draw: { frame in
                     [DisplayListItem(
                         frame: frame.origin,
-                        size: img.sizeThatFits(proposal: ProposedLayoutSize.unspecified),
+                        size: img.sizeThatFits(
+                            proposal: ProposedLayoutSize(width: frame.width, height: frame.height),
+                            intrinsicSize: intrinsic),
                         version: DisplayVersion(value: 1),
                         identity: identity,
                         payload: 2,
-                        content: {
-                            switch img.storage {
-                            case .named(let name, let bundle):
-                                return .image(name: name, bundle: bundle, isSystem: false)
-                            case .system(let name):
-                                return .image(name: name, bundle: nil, isSystem: true)
-                            }
-                        }()
+                        content: content
                     )]
                 })
         }
@@ -122,5 +133,27 @@ public struct Image: View, Equatable, Sendable {
         var copy = self
         copy.scale = scale
         return copy
+    }
+}
+
+/// What the platform knows about the images it draws.
+public protocol PlatformImageProvider: Sendable {
+    /// The natural size of the image, or `nil` when it is not known. `pointSize` applies to symbols.
+    func size(of image: Image.Storage, pointSize: Double) -> LayoutSize?
+}
+
+private struct UnknownImages: PlatformImageProvider {
+    func size(of image: Image.Storage, pointSize: Double) -> LayoutSize? { nil }
+}
+
+extension EnvironmentValues {
+    private struct ImageProviderKey: EnvironmentKey {
+        static let defaultValue: any PlatformImageProvider = UnknownImages()
+    }
+
+    /// Where the sizes of images come from. A host that draws them sets the provider that matches its drawing.
+    public var imageProvider: any PlatformImageProvider {
+        get { self[ImageProviderKey.self] }
+        set { self[ImageProviderKey.self] = newValue }
     }
 }

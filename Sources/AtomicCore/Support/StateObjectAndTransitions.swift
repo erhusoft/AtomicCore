@@ -1,3 +1,4 @@
+import AtomicGraph
 import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
@@ -9,9 +10,15 @@ import AtomicGraphics
 
 /// A property wrapper type that instantiates an observable model object (`SwiftUI.StateObject`).
 @propertyWrapper
-public struct StateObject<ObjectType: AnyObject>: DynamicProperty {
-    private final class Storage: @unchecked Sendable {
+public struct StateObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPropertyBox {
+    /// What lives as long as the view does: the object and the watch on it.
+    private final class Held {
         var value: ObjectType?
+        var watch: ObjectWatch?
+    }
+
+    private final class Storage: @unchecked Sendable {
+        var held = Held()
         let thunk: () -> ObjectType
 
         init(thunk: @escaping () -> ObjectType) {
@@ -19,11 +26,11 @@ public struct StateObject<ObjectType: AnyObject>: DynamicProperty {
         }
 
         func get() -> ObjectType {
-            if let value {
+            if let value = held.value {
                 return value
             }
             let initial = thunk()
-            self.value = initial
+            held.value = initial
             return initial
         }
     }
@@ -35,15 +42,25 @@ public struct StateObject<ObjectType: AnyObject>: DynamicProperty {
     }
 
     public var wrappedValue: ObjectType {
-        storage.get()
+        let value = storage.get()
+        storage.held.watch?.read(value)
+        return value
     }
 
-    public var projectedValue: Binding<ObjectType> {
-        let object = wrappedValue
-        return Binding(
-            get: { object },
-            set: { _ in }
-        )
+    public var projectedValue: ObjectBindings<ObjectType> {
+        ObjectBindings(object: wrappedValue)
+    }
+
+    mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
+        if storage.held.watch == nil {
+            storage.held.watch = ObjectWatch(in: subgraph, host: host)
+        }
+    }
+
+    mutating func _updateProperty(from cached: Any) {
+        if let cached = cached as? StateObject<ObjectType> {
+            storage.held = cached.storage.held
+        }
     }
 }
 

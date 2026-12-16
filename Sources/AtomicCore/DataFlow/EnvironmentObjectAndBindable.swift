@@ -1,23 +1,46 @@
+import AtomicGraph
 import Foundation
 
 /// A property wrapper that reads an observable object supplied by a parent or ancestor view (`SwiftUI.EnvironmentObject`).
 @propertyWrapper
-public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty {
+public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _EnvironmentPropertyBox {
+    private final class Storage {
+        var environment: Attribute<EnvironmentValues>?
+        var watch: ObjectWatch?
+    }
+
+    private let storage = Storage()
+
     public init() {}
 
     public var wrappedValue: ObjectType {
-        let env = EnvironmentValues()
-        guard let object = env.environmentObject(for: ObjectType.self) else {
+        let values = storage.environment?.value ?? EnvironmentValues()
+        guard let object = values.environmentObject(for: ObjectType.self) else {
             fatalError("No ObservableObject of type \(ObjectType.self) found in environment. A View.environmentObject(_:) modifier is missing on an ancestor.")
         }
+        storage.watch?.read(object)
         return object
     }
 
-    public var projectedValue: Binding<ObjectType> {
-        Binding(
-            get: { self.wrappedValue },
-            set: { _ in }
-        )
+    public var projectedValue: ObjectBindings<ObjectType> {
+        ObjectBindings(object: wrappedValue)
+    }
+
+    mutating func _makeEnvironmentProperty(environment: Attribute<EnvironmentValues>?) {
+        storage.environment = environment
+    }
+
+    mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
+        if storage.watch == nil {
+            storage.watch = ObjectWatch(in: subgraph, host: host)
+        }
+    }
+
+    mutating func _updateProperty(from cached: Any) {
+        if let cached = cached as? EnvironmentObject<ObjectType> {
+            storage.environment = cached.storage.environment
+            storage.watch = cached.storage.watch
+        }
     }
 }
 
@@ -72,40 +95,37 @@ public protocol ContainerValueKey: Sendable {
     static var defaultValue: Value { get }
 }
 
-private struct EnvironmentObjectBox: @unchecked Sendable {
-    var objects: [ObjectIdentifier: AnyObject] = [:]
+/// Where the environment keeps the object of one type.
+private struct EnvironmentObjectKey<Object: AnyObject>: EnvironmentKey {
+    static var defaultValue: EnvironmentObjectBox { EnvironmentObjectBox() }
 }
 
-private struct EnvironmentObjectsContainerKey: EnvironmentKey {
-    static let defaultValue = EnvironmentObjectBox()
+private struct EnvironmentObjectBox: @unchecked Sendable {
+    var object: AnyObject?
 }
+
+/// Names a type in a key path.
+private struct ObjectType<Object: AnyObject>: Hashable {}
 
 extension EnvironmentValues {
-    private var box: EnvironmentObjectBox {
-        get { self[EnvironmentObjectsContainerKey.self] }
-        set { self[EnvironmentObjectsContainerKey.self] = newValue }
+    private subscript<Object: AnyObject>(object _: ObjectType<Object>) -> EnvironmentObjectBox {
+        get { self[EnvironmentObjectKey<Object>.self] }
+        set { self[EnvironmentObjectKey<Object>.self] = newValue }
     }
 
     func environmentObject<T: AnyObject>(for type: T.Type) -> T? {
-        box.objects[ObjectIdentifier(type)] as? T
+        self[object: ObjectType<T>()].object as? T
     }
 
-    mutating func setEnvironmentObject<T: AnyObject>(_ object: T) {
-        box.objects[ObjectIdentifier(T.self)] = object
+    fileprivate static func objectPath<T: AnyObject>(_ type: T.Type) -> WritableKeyPath<EnvironmentValues, EnvironmentObjectBox> {
+        \EnvironmentValues[object: ObjectType<T>()]
     }
 }
 
 extension View {
     /// Supplies an observable object to this view and its descendants.
     public func environmentObject<T: AnyObject>(_ object: T) -> some View {
-        modifier(_EnvironmentObjectModifier(object: object))
-    }
-}
-
-private struct _EnvironmentObjectModifier<T: AnyObject>: ViewModifier {
-    let object: T
-
-    func body(content: Content) -> some View {
-        content
+        modifier(_EnvironmentKeyWritingModifier(
+            keyPath: EnvironmentValues.objectPath(T.self), value: EnvironmentObjectBox(object: object)))
     }
 }

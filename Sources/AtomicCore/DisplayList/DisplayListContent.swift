@@ -38,6 +38,9 @@ public enum DisplayListContent: Equatable, Sendable {
     /// An area that answers to the pointer. It is not drawn.
     case hitRegion(HitRegion)
     
+    /// A system symbol in a color.
+    case symbol(name: String, pointSize: Double, red: Double, green: Double, blue: Double, alpha: Double)
+    
     /// What a view wants to hear about its life. It is not drawn.
     case lifecycle(LifecycleMarker)
     
