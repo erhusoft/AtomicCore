@@ -103,3 +103,23 @@ public struct DirectWriteTextMeasurer: PlatformTextMeasurer {
         #endif
     }
 }
+
+extension EnvironmentValues {
+    private struct TextMeasurerKey: EnvironmentKey {
+        static let defaultValue: any PlatformTextMeasurer = DefaultTextMeasurer()
+    }
+
+    /// How text is measured. A host that draws with real fonts sets the measurer that matches its drawing.
+    public var textMeasurer: any PlatformTextMeasurer {
+        get { self[TextMeasurerKey.self] }
+        set { self[TextMeasurerKey.self] = newValue }
+    }
+}
+
+extension Text {
+    /// The font a measurer has to measure with.
+    public var measuredStyle: (fontName: String, size: Double, isBold: Bool, isItalic: Bool) {
+        let font = Font.resolve(resolvedFont)
+        return (font.name, font.size, isBold || font.isBold, isItalic)
+    }
+}

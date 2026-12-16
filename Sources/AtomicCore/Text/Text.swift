@@ -83,15 +83,17 @@ public struct Text: View, Equatable, Sendable {
         return makeNodeOutputs(in: inputs.owner) {
             let values = environment.value
             let text = source.value.inheriting(font: values.font, color: values.foregroundStyle.color)
+            let measurer = values.textMeasurer
             let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
             let font = Font.resolve(text.resolvedFont)
             let color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
             return LayoutEngineBox(
-                measure: { proposal in text.sizeThatFits(proposal: proposal) },
+                measure: { proposal in text.sizeThatFits(proposal: proposal, measurer: measurer) },
                 draw: { frame in
                     [DisplayListItem(
                         frame: frame.origin,
-                        size: text.sizeThatFits(proposal: ProposedLayoutSize(width: frame.width, height: nil)),
+                        size: text.sizeThatFits(
+                            proposal: ProposedLayoutSize(width: frame.width, height: nil), measurer: measurer),
                         version: DisplayVersion(value: 1),
                         identity: identity,
                         payload: 1,
