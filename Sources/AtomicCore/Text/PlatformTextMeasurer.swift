@@ -1,10 +1,10 @@
 import Foundation
 import AtomicGraph
-#if canImport(WinCoreGraphics)
-import WinCoreGraphics
+#if canImport(AtomicGraphics)
+import AtomicGraphics
 #endif
-#if canImport(WinCoreText)
-import WinCoreText
+#if canImport(AtomicText)
+import AtomicText
 #endif
 
 /// A protocol for measuring text metrics across platforms (DirectWrite on Windows, CoreText on Apple)
@@ -82,7 +82,7 @@ public struct DirectWriteTextMeasurer: PlatformTextMeasurer {
         of text: Text,
         proposal: ProposedLayoutSize
     ) -> LayoutSize {
-        #if os(Windows) && canImport(WinCoreText)
+        #if os(Windows) && canImport(AtomicText)
         let str: String
         switch text.storage {
         case .verbatim(let s): str = s

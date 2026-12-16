@@ -5,8 +5,8 @@ import CoreFoundation
 
 #if canImport(CoreGraphics)
 import CoreGraphics
-#elseif canImport(WinCoreGraphics)
-import WinCoreGraphics
+#elseif canImport(AtomicGraphics)
+import AtomicGraphics
 #endif
 
 extension CGAffineTransform {

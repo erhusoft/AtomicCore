@@ -1,8 +1,8 @@
 import Testing
 #if canImport(CoreGraphics)
 import CoreGraphics
-#elseif canImport(WinCoreGraphics)
-import WinCoreGraphics
+#elseif canImport(AtomicGraphics)
+import AtomicGraphics
 #endif
 @testable import AtomicCore
 

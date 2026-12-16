@@ -1,8 +1,8 @@
 import AtomicGraph
 #if canImport(CoreGraphics)
 import CoreGraphics
-#elseif canImport(WinCoreGraphics)
-import WinCoreGraphics
+#elseif canImport(AtomicGraphics)
+import AtomicGraphics
 #endif
 
 /// A view that displays one or more lines of text (`SwiftUI.Text` [O, DISENO-FRONTERA §1.4, FASE8 §1]).

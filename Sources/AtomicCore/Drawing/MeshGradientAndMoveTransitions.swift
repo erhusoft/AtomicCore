@@ -1,8 +1,8 @@
 import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
-#elseif canImport(WinCoreGraphics)
-import WinCoreGraphics
+#elseif canImport(AtomicGraphics)
+import AtomicGraphics
 #endif
 
 /// The appearance of a material when its window or container is active or inactive (`SwiftUI.MaterialActiveAppearance`).

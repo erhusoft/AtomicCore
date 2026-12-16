@@ -9,14 +9,14 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../AtomicGraph/bindings/swift"),
-        .package(path: "../../Frameworks Swift/CoreGraphics"),
+        .package(path: "../AtomicGraphics"),
     ],
     targets: [
         .target(
             name: "AtomicCore",
             dependencies: [
                 .product(name: "AtomicGraph", package: "swift"),
-                .product(name: "WinCoreGraphics", package: "CoreGraphics"),
+                .product(name: "AtomicGraphics", package: "AtomicGraphics"),
             ]
         ),
         // Keeps the tests on the engine's deterministic layout model (`SAG_BACKGROUND_LAYOUTS=0`) unless the variable is set.

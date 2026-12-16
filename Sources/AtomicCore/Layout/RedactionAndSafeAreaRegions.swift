@@ -1,8 +1,8 @@
 import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
-#elseif canImport(WinCoreGraphics)
-import WinCoreGraphics
+#elseif canImport(AtomicGraphics)
+import AtomicGraphics
 #endif
 
 /// The reasons for redacting text or visual content (`SwiftUI.RedactionReasons`).

@@ -1,12 +1,12 @@
 import AtomicGraph
 #if canImport(CoreGraphics)
 @_exported import CoreGraphics
-#elseif canImport(WinCoreGraphics)
-@_exported import WinCoreGraphics
+#elseif canImport(AtomicGraphics)
+@_exported import AtomicGraphics
 
-public typealias CGRect = WinCoreGraphics.CGRect
-public typealias CGPoint = WinCoreGraphics.CGPoint
-public typealias CGSize = WinCoreGraphics.CGSize
-public typealias CGVector = WinCoreGraphics.CGVector
-public typealias CGFloat = WinCoreGraphics.CGFloat
+public typealias CGRect = AtomicGraphics.CGRect
+public typealias CGPoint = AtomicGraphics.CGPoint
+public typealias CGSize = AtomicGraphics.CGSize
+public typealias CGVector = AtomicGraphics.CGVector
+public typealias CGFloat = AtomicGraphics.CGFloat
 #endif

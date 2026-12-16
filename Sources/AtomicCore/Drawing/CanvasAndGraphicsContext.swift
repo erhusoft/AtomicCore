@@ -1,8 +1,8 @@
 import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
-#elseif canImport(WinCoreGraphics)
-import WinCoreGraphics
+#elseif canImport(AtomicGraphics)
+import AtomicGraphics
 #endif
 
 /// A hierarchical shape style with varying levels of emphasis (`SwiftUI.HierarchicalShapeStyle`).

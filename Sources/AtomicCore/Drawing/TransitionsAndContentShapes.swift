@@ -1,8 +1,8 @@
 import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
-#elseif canImport(WinCoreGraphics)
-import WinCoreGraphics
+#elseif canImport(AtomicGraphics)
+import AtomicGraphics
 #endif
 
 /// A composite transition with different insertion and removal behaviors (`SwiftUI.AsymmetricTransition`).
