@@ -4,16 +4,8 @@ public typealias AGGraph = Graph
 
 /// Internal protocol for types that can unpack their child views and aggregate their graph outputs.
 public protocol _TupleViewElementProtocol {
-    /// The number of views in the tuple.
-    var _elementCount: Int { get }
-
     /// Builds every element, reading the current tuple through `source` so that elements follow its changes.
-    /// - Parameter horizontalSpacing: The gap between elements laid out side by side, or `nil` to stack them.
-    func _makeElementViewOutputs(
-        source: @escaping () -> Any,
-        horizontalSpacing: (() -> Double)?,
-        inputs: _ViewInputs
-    ) -> _ViewOutputs
+    func _makeElementViewOutputs(source: @escaping () -> Any, inputs: _ViewInputs) -> _ViewOutputs
 }
 
 /// A view created from a tuple of view values (`SwiftUI.TupleView` in Apple's SwiftUICore).
@@ -37,7 +29,7 @@ public protocol _TupleViewElementProtocol {
         if let elementUnpacker = view.value.value as? _TupleViewElementProtocol {
             let source = view.value
             return elementUnpacker._makeElementViewOutputs(
-                source: { source.value }, horizontalSpacing: nil, inputs: inputs)
+                source: { source.value }, inputs: inputs)
         }
         return _ViewOutputs()
     }
@@ -83,37 +75,12 @@ private func tupleElements(of tupleView: Any) -> [Any] {
     return Mirror(reflecting: tuple).children.map(\.value)
 }
 
-extension TupleView: PartProducingTuple {
-    func partOutputs(source: @escaping () -> Any, inputs: _ViewInputs) -> [_ViewOutputs] {
-        tupleElements(of: self).enumerated().compactMap { index, element in
+extension TupleView: _TupleViewElementProtocol {
+    public func _makeElementViewOutputs(source: @escaping () -> Any, inputs: _ViewInputs) -> _ViewOutputs {
+        let parts = tupleElements(of: self).enumerated().compactMap { index, element in
             (element as? any View).map { _makeElement(like: $0, at: index, of: source, inputs: inputs) }
         }
-    }
-}
-
-extension TupleView: _TupleViewElementProtocol {
-    public var _elementCount: Int { tupleElements(of: self).count }
-
-    public func _makeElementViewOutputs(
-        source: @escaping () -> Any,
-        horizontalSpacing: (() -> Double)?,
-        inputs: _ViewInputs
-    ) -> _ViewOutputs {
-        var combined: _ViewOutputs?
-        for out in partOutputs(source: source, inputs: inputs) {
-            guard let previous = combined else {
-                combined = out
-                continue
-            }
-            if let horizontalSpacing {
-                combined = inputs.owner.apply {
-                    _combineHorizontalViewOutputs(previous, out, spacing: horizontalSpacing, graph: inputs.owner.graph)
-                }
-            } else {
-                combined = _combineViewOutputs(previous, out, owner: inputs.owner)
-            }
-        }
-        return combined ?? _ViewOutputs()
+        return arrangeOutputs({ parts }, as: inputs.arrangement, in: inputs.owner)
     }
 }
 

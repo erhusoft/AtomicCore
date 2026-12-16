@@ -42,10 +42,9 @@ public struct Grid<Content: View>: View {
             host: inputs.base.host
         )
         let content = inputs.owner.apply { Attribute(GridContentRule(grid: grid)) }
-        return makeArrangedOutputs(
-            of: content,
-            as: .column(spacing: { grid.value.verticalSpacing ?? 8 }),
-            inputs: childInputs
+        return Content._makeView(
+            view: _GraphValue(value: content),
+            inputs: childInputs.arranged(.column(spacing: { grid.value.verticalSpacing ?? 8 }))
         )
     }
 

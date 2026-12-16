@@ -15,6 +15,17 @@ public struct ViewInputs {
     /// For each custom modifier whose body is being built, how to build the content it modifies.
     var modifierContent: [ObjectIdentifier: (ViewInputs) -> ViewOutputs] = [:]
 
+    /// How the enclosing container places the views that a tuple or a `ForEach` produces, or `nil` to leave them on
+    /// top of one another. Views in between, such as groups and composite views, pass it on.
+    var arrangement: StackArrangement?
+
+    /// These inputs for the content of a container that arranges it as `arrangement`.
+    func arranged(_ arrangement: StackArrangement?) -> ViewInputs {
+        var inputs = self
+        inputs.arrangement = arrangement
+        return inputs
+    }
+
     /// These inputs for a view owned by `subgraph`.
     func owned(by subgraph: Subgraph) -> ViewInputs {
         var inputs = self

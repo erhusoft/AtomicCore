@@ -28,7 +28,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
-        return makeRows(source: { source.value }, arrangement: nil, inputs: inputs)
+        return makeRows(source: { source.value }, arrangement: inputs.arrangement, inputs: inputs)
     }
 
     nonisolated public static func _makeViewList(

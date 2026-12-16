@@ -8,11 +8,6 @@ enum StackArrangement {
     case column(spacing: () -> Double)
 }
 
-/// A tuple whose elements can be built as separate parts for a container to arrange.
-protocol PartProducingTuple {
-    func partOutputs(source: @escaping () -> Any, inputs: ViewInputs) -> [ViewOutputs]
-}
-
 /// Combines the outputs of several parts.
 /// - Parameters:
 ///   - parts: Reads the current parts, registering the dependency that changes them.
@@ -30,19 +25,25 @@ func arrangeOutputs(
         var offset = 0.0
         for part in parts() {
             let items = part[DisplayListOutputKey.self]?.value.items ?? []
-            let size = { part[LayoutOutputKey.self]?.value.engine.size(ProposedLayoutSize.unspecified) }
-            switch arrangement {
-            case nil:
+            guard let arrangement else {
                 merged.append(contentsOf: items)
+                continue
+            }
+            if isAbsent(part) { continue }
+            // The part moves as one block, as large as what it measures or draws.
+            let size = part[LayoutOutputKey.self]?.value.engine.size(ProposedLayoutSize.unspecified)
+            switch arrangement {
             case .row(let spacing):
-                let width = items.reduce(size()?.width ?? 0) { max($0, $1.frame.x + max($1.size.width, 0)) }
+                let width = items.reduce(size?.width ?? 0) { max($0, $1.frame.x + max($1.size.width, 0)) }
                 for var item in items {
                     item.frame.x += offset
                     merged.append(item)
                 }
                 offset += width + spacing()
             case .column(let spacing):
-                let height = items.reduce(size()?.height ?? 0) { max($0, $1.frame.y + max($1.size.height, 0)) }
+                var height = items.reduce(size?.height ?? 0) { max($0, $1.frame.y + max($1.size.height, 0)) }
+                // Drawings without a height of their own, such as a color, still take a line.
+                if height <= 0 { height = 22 }
                 for var item in items {
                     item.frame.y += offset
                     merged.append(item)
@@ -53,7 +54,9 @@ func arrangeOutputs(
         return merged
     }
     outputs[LayoutOutputKey.self] = makeLayoutOutput(in: owner) {
-        let engines = parts().compactMap { $0[LayoutOutputKey.self]?.value.engine }
+        let parts = parts()
+        let present = arrangement == nil ? parts : parts.filter { !isAbsent($0) }
+        let engines = present.compactMap { $0[LayoutOutputKey.self]?.value.engine }
         switch arrangement {
         case nil: return StackLayout.vertical(children: engines, spacing: 0)
         case .row(let spacing): return StackLayout.horizontal(children: engines, spacing: spacing())
@@ -66,20 +69,9 @@ func arrangeOutputs(
     return outputs
 }
 
-/// Builds `content` as separate parts (the elements of a tuple, the rows of a `ForEach` or a single view) and
-/// arranges them.
-func makeArrangedOutputs<Content: View>(
-    of content: Attribute<Content>,
-    as arrangement: StackArrangement,
-    inputs: ViewInputs
-) -> ViewOutputs {
-    if let tuple = content.value as? PartProducingTuple {
-        let parts = tuple.partOutputs(source: { content.value }, inputs: inputs)
-        return arrangeOutputs({ parts }, as: arrangement, in: inputs.owner)
-    }
-    if let rows = content.value as? any RowProducingView {
-        return rows.makeRows(reading: { content.value }, arrangement: arrangement, inputs: inputs)
-    }
-    let part = Content._makeView(view: _GraphValue(value: content), inputs: inputs)
-    return arrangeOutputs({ [part] }, as: arrangement, in: inputs.owner)
+/// Whether a part neither draws nor takes room, like an optional view that is not there. It gets no spacing.
+private func isAbsent(_ part: ViewOutputs) -> Bool {
+    guard part[DisplayListOutputKey.self]?.value.items.isEmpty ?? true else { return false }
+    let size = part[LayoutOutputKey.self]?.value.engine.size(ProposedLayoutSize.unspecified)
+    return (size?.width ?? 0) == 0 && (size?.height ?? 0) == 0
 }

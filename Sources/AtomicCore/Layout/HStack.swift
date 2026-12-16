@@ -26,27 +26,10 @@ public struct HStack<Content: View>: View {
         view: _GraphValue<HStack<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        // If content is a tuple of views, lay them out horizontally
-        let content = view[\.content].value
-        if let tuple = content.value as? _TupleViewElementProtocol, tuple._elementCount > 1 {
-            let spacing = view[\.spacing].value
-            return tuple._makeElementViewOutputs(
-                source: { content.value },
-                horizontalSpacing: { spacing.value ?? 8.0 },
-                inputs: inputs)
-        }
-
-        if let rows = content.value as? any RowProducingView {
-            let spacing = view[\.spacing].value
-            return rows.makeRows(
-                reading: { content.value },
-                arrangement: .row(spacing: { spacing.value ?? 8.0 }),
-                inputs: inputs)
-        }
-
+        let spacing = view[\.spacing].value
         return Content._makeView(
             view: view[\.content],
-            inputs: inputs
+            inputs: inputs.arranged(.row(spacing: { spacing.value ?? 8.0 }))
         )
     }
 

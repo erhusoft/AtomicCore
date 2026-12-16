@@ -25,10 +25,9 @@ public struct GridRow<Content: View>: View {
     ) -> _ViewOutputs {
         let environment = inputs.base.environment
         let content = inputs.owner.apply { Attribute(GridRowContentRule(row: view.value)) }
-        return makeArrangedOutputs(
-            of: content,
-            as: .row(spacing: { environment.value.gridColumnSpacing }),
-            inputs: inputs
+        return Content._makeView(
+            view: _GraphValue(value: content),
+            inputs: inputs.arranged(.row(spacing: { environment.value.gridColumnSpacing }))
         )
     }
 

@@ -26,31 +26,11 @@ public struct VStack<Content: View>: View {
         view: _GraphValue<VStack<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        var contentOutputs = Content._makeView(
-            view: view[\.content],
-            inputs: inputs
-        )
-        let childComputer = contentOutputs[LayoutOutputKey.self]
         let spacing = view[\.spacing].value
-        contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
-            StackLayout.vertical(children: [childEngine(childComputer)], spacing: spacing.value ?? 8.0)
-        }
-
-        // Layout items vertically along y-axis
-        if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-                let gap = spacing.value ?? 8.0
-                var currentY: Double = 0
-                return dlAttr.value.items.map { item in
-                    var item = item
-                    item.frame.y += currentY
-                    currentY += (item.size.height > 0 ? item.size.height : 22.0) + gap
-                    return item
-                }
-            }
-        }
-
-        return contentOutputs
+        return Content._makeView(
+            view: view[\.content],
+            inputs: inputs.arranged(.column(spacing: { spacing.value ?? 8.0 }))
+        )
     }
 
     nonisolated public static func _makeViewList(

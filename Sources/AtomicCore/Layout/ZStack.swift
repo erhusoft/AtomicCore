@@ -25,7 +25,7 @@ public struct ZStack<Content: View>: View {
     ) -> _ViewOutputs {
         var contentOutputs = Content._makeView(
             view: view[\.content],
-            inputs: inputs
+            inputs: inputs.arranged(nil)
         )
         let childComputer = contentOutputs[LayoutOutputKey.self]
         contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {

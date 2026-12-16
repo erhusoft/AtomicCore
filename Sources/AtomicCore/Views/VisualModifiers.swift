@@ -23,7 +23,7 @@ import AtomicGraph
         // Evaluate background view
         let bgOutputs = Background._makeView(
             view: modifier[\.background],
-            inputs: inputs
+            inputs: inputs.arranged(nil)
         )
         contentOutputs[PreferenceOutputKey.self] = combinePreferences([bgOutputs, contentOutputs], in: inputs.owner)
 
@@ -90,7 +90,7 @@ import AtomicGraph
         // Evaluate overlay view
         let overlayOutputs = Overlay._makeView(
             view: modifier[\.overlay],
-            inputs: inputs
+            inputs: inputs.arranged(nil)
         )
         contentOutputs[PreferenceOutputKey.self] = combinePreferences([contentOutputs, overlayOutputs], in: inputs.owner)
 

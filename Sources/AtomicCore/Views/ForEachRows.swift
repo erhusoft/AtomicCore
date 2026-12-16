@@ -1,6 +1,6 @@
 import AtomicGraph
 
-/// A view that produces one set of outputs per element, so that a container can arrange them.
+/// A view that produces one set of outputs per element.
 protocol RowProducingView {
     /// Builds outputs that follow the current value of the view.
     /// - Parameters:
@@ -12,22 +12,6 @@ protocol RowProducingView {
         arrangement: StackArrangement?,
         inputs: ViewInputs
     ) -> ViewOutputs
-}
-
-extension RowProducingView {
-    /// Opens the concrete type of a view read as `Any`.
-    func makeRows(
-        reading source: @escaping () -> Any,
-        arrangement: StackArrangement?,
-        inputs: ViewInputs
-    ) -> ViewOutputs {
-        let initial = self
-        return Self.makeRows(
-            source: { source() as? Self ?? initial },
-            arrangement: arrangement,
-            inputs: inputs
-        )
-    }
 }
 
 /// The elements of one evaluation of a `ForEach`, indexed by identity.

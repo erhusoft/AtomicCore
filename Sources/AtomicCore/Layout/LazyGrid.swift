@@ -34,7 +34,7 @@ public struct LazyVGrid<Content: View>: View {
     ) -> _ViewOutputs {
         let contentOutputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LazyVGridContentRule(grid: view.value)) }),
-            inputs: inputs
+            inputs: inputs.arranged(.column(spacing: { view.value.value.spacing ?? 8 }))
         )
 
         var outputs = contentOutputs
@@ -97,7 +97,7 @@ public struct LazyHGrid<Content: View>: View {
     ) -> _ViewOutputs {
         let contentOutputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LazyHGridContentRule(grid: view.value)) }),
-            inputs: inputs
+            inputs: inputs.arranged(.row(spacing: { view.value.value.spacing ?? 8 }))
         )
 
         var outputs = contentOutputs
