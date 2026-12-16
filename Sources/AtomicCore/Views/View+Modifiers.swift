@@ -341,7 +341,7 @@ public struct _HiddenModifier: ViewModifier, Equatable, Sendable {
         let hidden = modifier.value
         wrapNode(&outputs, owner: inputs.owner) { child in
             let isHidden = hidden.value.isHidden
-            return child.redrawing { frame in isHidden ? [] : child.items(in: frame) }
+            return child.redrawing { frame in isHidden ? child.items(in: frame).filter(\.isLifecycleMarker) : child.items(in: frame) }
         }
         return outputs
     }

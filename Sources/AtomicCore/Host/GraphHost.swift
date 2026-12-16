@@ -333,6 +333,7 @@ import AtomicGraph
         mutation: M
     ) {
         pendingTransactions.append(PendingTransaction(transaction: transaction, mutation: mutation))
+        onTransactionEnqueued?()
     }
 
     /// Enqueues a closure-backed asynchronous transaction mutation.
@@ -417,6 +418,12 @@ import AtomicGraph
         guard let weakOutput = rootOutputs[key] else { return nil }
         return readWeakRootOutput(weakOutput)
     }
+
+    /// The views that asked to hear about their life, see `processLifecycle()`.
+    var lifecycle: [ObjectIdentifier: LifecycleState] = [:]
+
+    /// Called when something is waiting for the next render, such as a state written by a task.
+    @_spi(Host) public var onTransactionEnqueued: (() -> Void)?
 
     /// State of the pointer between events, see `send(_:)`.
     var pointerState = PointerState()

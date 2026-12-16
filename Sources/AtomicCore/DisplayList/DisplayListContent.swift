@@ -38,6 +38,9 @@ public enum DisplayListContent: Equatable, Sendable {
     /// An area that answers to the pointer. It is not drawn.
     case hitRegion(HitRegion)
     
+    /// What a view wants to hear about its life. It is not drawn.
+    case lifecycle(LifecycleMarker)
+    
     /// Visual modifier layer applied to items (clip, opacity, or transform).
     case layer(opacity: Double, clipCornerRadius: Double?)
 }
