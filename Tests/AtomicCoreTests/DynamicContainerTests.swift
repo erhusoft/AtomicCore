@@ -82,7 +82,7 @@ extension GraphHostTests {
                 #expect((item.subgraph).isValid)
                 #expect(item.subgraph != parent)
                 #expect(GraphHostTests.isAncestor(parent, of: item.subgraph))
-                #expect(item.subgraph.graph === sharedGraph)
+                #expect(item.subgraph.graph === parent.graph)
                 // Each item's rule was created inside item.subgraph.
                 var foundMarked = false
                 item.subgraph.forEach(ProbeFlag.marker) { _ in foundMarked = true }

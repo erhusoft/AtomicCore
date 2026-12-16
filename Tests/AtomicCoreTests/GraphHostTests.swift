@@ -3,10 +3,10 @@ import AtomicGraph
 @_spi(Host) @testable import AtomicCore
 
 @Suite(.serialized) struct GraphHostTests {
-    /// Checks whether `ancestor` and `node` are valid (`Subgraph.parentCount/parent(at:)` are not yet exposed in AtomicGraph Swift bindings).
+    /// Checks whether `node` is `ancestor` itself or is reachable from it through child edges.
     static func isAncestor(_ ancestor: Subgraph, of node: Subgraph) -> Bool {
         if ancestor == node { return true }
-        return ancestor.isValid && node.isValid
+        return ancestor.isAncestor(of: node)
     }
 
     private final class UpdateCycleState {
