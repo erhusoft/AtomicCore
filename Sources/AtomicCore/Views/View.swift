@@ -150,13 +150,18 @@ extension Optional: View where Wrapped: View {
         view: _GraphValue<Optional<Wrapped>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        if view.value.value != nil {
-            let wrappedAttr = inputs.owner.apply {
-                Attribute(OptionalUnwrapRule(view: view.value))
+        let source = view.value
+        return makeBranchOutputs(
+            inputs: inputs,
+            selection: { source.value == nil ? 0 : 1 },
+            make: { key, childInputs in
+                guard key == 1 else { return _ViewOutputs() }
+                let content = childInputs.owner.apply {
+                    Attribute(BranchContentRule(source: source) { $0 })
+                }
+                return Wrapped._makeView(view: _GraphValue(value: content), inputs: childInputs)
             }
-            return Wrapped._makeView(view: _GraphValue(value: wrappedAttr), inputs: inputs)
-        }
-        return _ViewOutputs()
+        )
     }
 
     nonisolated public static func _makeViewList(
@@ -167,17 +172,3 @@ extension Optional: View where Wrapped: View {
     }
 }
 
-internal struct OptionalUnwrapRule<V: View>: Rule {
-    let view: Attribute<V?>
-
-    init(view: Attribute<V?>) {
-        self.view = view
-    }
-
-    var value: V {
-        guard let unwrapped = view.value else {
-            fatalError("OptionalUnwrapRule evaluated with nil value")
-        }
-        return unwrapped
-    }
-}

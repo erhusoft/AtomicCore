@@ -25,21 +25,32 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
         view: _GraphValue<_ConditionalContent<TrueContent, FalseContent>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let conditional = view.value.value
-        switch conditional.storage {
-        case .trueContent(let trueView):
-            let attr = inputs.owner.apply { Attribute(value: trueView) }
-            return TrueContent._makeView(
-                view: _GraphValue(value: attr),
-                inputs: inputs
-            )
-        case .falseContent(let falseView):
-            let attr = inputs.owner.apply { Attribute(value: falseView) }
-            return FalseContent._makeView(
-                view: _GraphValue(value: attr),
-                inputs: inputs
-            )
-        }
+        let source = view.value
+        return makeBranchOutputs(
+            inputs: inputs,
+            selection: {
+                if case .trueContent = source.value.storage { return 0 }
+                return 1
+            },
+            make: { key, childInputs in
+                if key == 0 {
+                    let content = childInputs.owner.apply {
+                        Attribute(BranchContentRule(source: source) { conditional in
+                            if case .trueContent(let content) = conditional.storage { return content }
+                            return nil
+                        })
+                    }
+                    return TrueContent._makeView(view: _GraphValue(value: content), inputs: childInputs)
+                }
+                let content = childInputs.owner.apply {
+                    Attribute(BranchContentRule(source: source) { conditional in
+                        if case .falseContent(let content) = conditional.storage { return content }
+                        return nil
+                    })
+                }
+                return FalseContent._makeView(view: _GraphValue(value: content), inputs: childInputs)
+            }
+        )
     }
 
     nonisolated public static func _makeViewList(
