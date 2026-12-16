@@ -83,6 +83,14 @@ private func tupleElements(of tupleView: Any) -> [Any] {
     return Mirror(reflecting: tuple).children.map(\.value)
 }
 
+extension TupleView: PartProducingTuple {
+    func partOutputs(source: @escaping () -> Any, inputs: _ViewInputs) -> [_ViewOutputs] {
+        tupleElements(of: self).enumerated().compactMap { index, element in
+            (element as? any View).map { _makeElement(like: $0, at: index, of: source, inputs: inputs) }
+        }
+    }
+}
+
 extension TupleView: _TupleViewElementProtocol {
     public var _elementCount: Int { tupleElements(of: self).count }
 
@@ -92,9 +100,7 @@ extension TupleView: _TupleViewElementProtocol {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var combined: _ViewOutputs?
-        for (index, element) in tupleElements(of: self).enumerated() {
-            guard let view = element as? any View else { continue }
-            let out = _makeElement(like: view, at: index, of: source, inputs: inputs)
+        for out in partOutputs(source: source, inputs: inputs) {
             guard let previous = combined else {
                 combined = out
                 continue

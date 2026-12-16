@@ -36,6 +36,14 @@ public struct HStack<Content: View>: View {
                 inputs: inputs)
         }
 
+        if let rows = content.value as? any RowProducingView {
+            let spacing = view[\.spacing].value
+            return rows.makeRows(
+                reading: { content.value },
+                arrangement: .row(spacing: { spacing.value ?? 8.0 }),
+                inputs: inputs)
+        }
+
         return Content._makeView(
             view: view[\.content],
             inputs: inputs

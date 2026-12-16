@@ -23,19 +23,13 @@ public struct GridRow<Content: View>: View {
         view: _GraphValue<GridRow<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let contentOutputs = Content._makeView(
-            view: _GraphValue(value: inputs.owner.apply { Attribute(GridRowContentRule(row: view.value)) }),
+        let environment = inputs.base.environment
+        let content = inputs.owner.apply { Attribute(GridRowContentRule(row: view.value)) }
+        return makeArrangedOutputs(
+            of: content,
+            as: .row(spacing: { environment.value.gridColumnSpacing }),
             inputs: inputs
         )
-
-        var outputs = contentOutputs
-
-        let childComputer = contentOutputs[LayoutOutputKey.self]
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
-            let child = childEngine(childComputer)
-            return LayoutEngineBox { proposal in child.size(proposal) }
-        }
-        return outputs
     }
 
     nonisolated public static func _makeViewList(

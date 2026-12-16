@@ -29,19 +29,24 @@ public struct Grid<Content: View>: View {
         view: _GraphValue<Grid<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let contentOutputs = Content._makeView(
-            view: _GraphValue(value: inputs.owner.apply { Attribute(GridContentRule(grid: view.value)) }),
-            inputs: inputs
+        let grid = view.value
+        var childInputs = inputs
+        childInputs.base = GraphInputs(
+            time: inputs.base.time,
+            environment: inputs.owner.apply {
+                Attribute(ChildEnvironment(parent: inputs.base.environment) { environment in
+                    environment.gridColumnSpacing = grid.value.horizontalSpacing ?? 8
+                })
+            },
+            transaction: inputs.base.transaction,
+            host: inputs.base.host
         )
-
-        var outputs = contentOutputs
-
-        let childComputer = contentOutputs[LayoutOutputKey.self]
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
-            let child = childEngine(childComputer)
-            return LayoutEngineBox { proposal in child.size(proposal) }
-        }
-        return outputs
+        let content = inputs.owner.apply { Attribute(GridContentRule(grid: grid)) }
+        return makeArrangedOutputs(
+            of: content,
+            as: .column(spacing: { grid.value.verticalSpacing ?? 8 }),
+            inputs: childInputs
+        )
     }
 
     nonisolated public static func _makeViewList(
@@ -57,5 +62,17 @@ private struct GridContentRule<Content: View>: Rule {
 
     var value: Content {
         grid.value.content
+    }
+}
+
+private struct GridColumnSpacingKey: EnvironmentKey {
+    static let defaultValue = 8.0
+}
+
+extension EnvironmentValues {
+    /// The gap between the cells of a row, set by the enclosing grid.
+    var gridColumnSpacing: Double {
+        get { self[GridColumnSpacingKey.self] }
+        set { self[GridColumnSpacingKey.self] = newValue }
     }
 }

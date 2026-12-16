@@ -27,34 +27,8 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
         view: _GraphValue<ForEach<Data, ID, Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let graph = inputs.owner.graph
-        let forEach = view.value.value
-        let outputs = _ViewOutputs()
-
-        let container = DynamicContainer<ID>(
-            graph: graph,
-            parent: inputs.owner,
-            inputs: inputs
-        ) { id, childInputs in
-            if let element = forEach.data.first(where: { item in
-                let currentID = forEach.idGenerator.map { item[keyPath: $0] }
-                return currentID == id
-            }) {
-                let childView = forEach.content(element)
-                let attr = childInputs.owner.apply { Attribute(value: childView) }
-                return Content._makeView(
-                    view: _GraphValue(value: attr),
-                    inputs: childInputs
-                )
-            }
-            return _ViewOutputs()
-        }
-
-        let ids = forEach.data.compactMap { element -> ID? in
-            forEach.idGenerator.map { element[keyPath: $0] }
-        }
-        container.update(ids: ids)
-        return outputs
+        let source = view.value
+        return makeRows(source: { source.value }, arrangement: nil, inputs: inputs)
     }
 
     nonisolated public static func _makeViewList(

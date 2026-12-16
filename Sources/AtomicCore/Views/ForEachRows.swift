@@ -1,0 +1,114 @@
+import AtomicGraph
+
+/// A view that produces one set of outputs per element, so that a container can arrange them.
+protocol RowProducingView {
+    /// Builds outputs that follow the current value of the view.
+    /// - Parameters:
+    ///   - source: Reads the current view, registering the dependency that changes it.
+    ///   - arrangement: Where each row goes, or `nil` to leave the rows where they are, as a tuple does.
+    ///   - inputs: The inputs of the view.
+    static func makeRows(
+        source: @escaping () -> Self,
+        arrangement: StackArrangement?,
+        inputs: ViewInputs
+    ) -> ViewOutputs
+}
+
+extension RowProducingView {
+    /// Opens the concrete type of a view read as `Any`.
+    func makeRows(
+        reading source: @escaping () -> Any,
+        arrangement: StackArrangement?,
+        inputs: ViewInputs
+    ) -> ViewOutputs {
+        let initial = self
+        return Self.makeRows(
+            source: { source() as? Self ?? initial },
+            arrangement: arrangement,
+            inputs: inputs
+        )
+    }
+}
+
+/// The elements of one evaluation of a `ForEach`, indexed by identity.
+private struct RowIndex<Element, ID: Hashable, Content> {
+    var ids: [ID] = []
+    var elements: [ID: Element] = [:]
+    var content: (Element) -> Content
+}
+
+/// Indexes the data once per change, keeping the first element of each identity.
+private struct RowIndexRule<Data: RandomAccessCollection, ID: Hashable, Content: View>: Rule {
+    let source: () -> ForEach<Data, ID, Content>
+
+    var value: RowIndex<Data.Element, ID, Content> {
+        let forEach = source()
+        var index = RowIndex<Data.Element, ID, Content>(content: forEach.content)
+        guard let identifier = forEach.idGenerator else { return index }
+        for element in forEach.data {
+            let id = element[keyPath: identifier]
+            if index.elements[id] == nil {
+                index.ids.append(id)
+                index.elements[id] = element
+            }
+        }
+        return index
+    }
+}
+
+/// The view of one row. It keeps its last content once its element is gone, until the row is released.
+private struct RowContentRule<Element, ID: Hashable, Content: View>: StatefulRule {
+    typealias Value = Content
+
+    let index: Attribute<RowIndex<Element, ID, Content>>
+    let id: ID
+
+    mutating func updateValue() {
+        let index = index.value
+        if let element = index.elements[id] {
+            value = index.content(element)
+        } else {
+            precondition(hasValue, "row content requested for an element that does not exist")
+        }
+    }
+}
+
+private final class RowsState<ID: Hashable> {
+    var container: DynamicContainer<ID>?
+    var generation: UInt32 = 0
+}
+
+/// Creates and releases rows to match the identities in the data.
+private struct RowsRule<Element, ID: Hashable, Content: View>: Rule {
+    let index: Attribute<RowIndex<Element, ID, Content>>
+    let state: RowsState<ID>
+
+    var value: UInt32 {
+        state.container?.update(ids: index.value.ids)
+        state.generation &+= 1
+        return state.generation
+    }
+}
+
+extension ForEach: RowProducingView {
+    static func makeRows(
+        source: @escaping () -> Self,
+        arrangement: StackArrangement?,
+        inputs: ViewInputs
+    ) -> ViewOutputs {
+        let owner = inputs.owner
+        let index = owner.apply { Attribute(RowIndexRule(source: source)) }
+        let state = RowsState<ID>()
+        state.container = DynamicContainer<ID>(graph: owner.graph, parent: owner, inputs: inputs) { id, childInputs in
+            let row = childInputs.owner.apply { Attribute(RowContentRule(index: index, id: id)) }
+            return Content._makeView(view: _GraphValue(value: row), inputs: childInputs)
+        }
+        let rows = owner.apply { Attribute(RowsRule(index: index, state: state)) }
+        let current: () -> [ViewOutputs] = {
+            _ = rows.value
+            return state.container?.items.map(\.outputs) ?? []
+        }
+
+        return arrangeOutputs(current, as: arrangement, in: owner)
+    }
+}
