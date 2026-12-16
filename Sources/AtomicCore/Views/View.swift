@@ -27,16 +27,19 @@ extension View {
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
+        let observation = BodyObservation(host: inputs.base.host)
         let bodyAttribute = inputs.owner.apply {
             Attribute(
                 ViewBodyRule(
                     view: view.value,
                     host: inputs.base.host,
                     subgraph: inputs.owner,
-                    environment: inputs.base.environment
+                    environment: inputs.base.environment,
+                    observation: observation
                 )
             )
         }
+        observation.attach(bodyAttribute)
         return Self.Body._makeView(view: _GraphValue(value: bodyAttribute), inputs: inputs)
     }
 
@@ -62,14 +65,17 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
     weak var host: GraphHost?
     let subgraph: Subgraph?
     let environment: Attribute<EnvironmentValues>?
+    let observation: BodyObservation?
     private var propertyCache: DynamicPropertyCache.Instance?
 
     init(
         view: Attribute<V>,
         host: GraphHost? = nil,
         subgraph: Subgraph? = nil,
-        environment: Attribute<EnvironmentValues>? = nil
+        environment: Attribute<EnvironmentValues>? = nil,
+        observation: BodyObservation? = nil
     ) {
+        self.observation = observation
         self.view = view
         self.host = host
         self.subgraph = subgraph
@@ -87,7 +93,7 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
             )
         }
         propertyCache?.update(&v)
-        value = v.body
+        value = observation.map { $0.track { v.body } } ?? v.body
     }
 }
 

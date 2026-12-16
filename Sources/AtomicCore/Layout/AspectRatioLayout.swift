@@ -21,6 +21,55 @@ public struct _AspectRatioLayout: ViewModifier, Equatable, Sendable {
     public func body(content: Content) -> some View {
         content
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_AspectRatioLayout>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let layout = value.value
+            return LayoutEngineBox(
+                priority: child.priority,
+                measure: { child.size(layout.proposal(for: $0, child: child)) },
+                draw: { frame in
+                    let offered = ProposedLayoutSize(width: frame.width, height: frame.height)
+                    let size = child.size(layout.proposal(for: offered, child: child))
+                    let origin = LayoutPoint(
+                        x: frame.origin.x + (frame.width - size.width) / 2,
+                        y: frame.origin.y + (frame.height - size.height) / 2)
+                    return child.items(in: LayoutRect(origin: origin, size: size))
+                })
+        }
+        return outputs
+    }
+
+    /// The space to offer the child: the one offered, reshaped to the ratio. Without a ratio the child's ideal size
+    /// gives it.
+    private func proposal(for offered: ProposedLayoutSize, child: LayoutEngineBox) -> ProposedLayoutSize {
+        let ideal = child.size(ProposedLayoutSize.unspecified)
+        let ratio = aspectRatio ?? (ideal.height > 0 ? ideal.width / ideal.height : 0)
+        guard ratio > 0, ratio.isFinite else { return offered }
+        let width = offered.width.flatMap { $0.isFinite ? $0 : nil }
+        let height = offered.height.flatMap { $0.isFinite ? $0 : nil }
+        let shapedWidth: Double
+        switch (width, height) {
+        case let (width?, height?):
+            let fitsByWidth = width / ratio <= height
+            shapedWidth = fitsByWidth == (contentMode == .fit) ? width : height * ratio
+        case let (width?, nil):
+            shapedWidth = width
+        case let (nil, height?):
+            shapedWidth = height * ratio
+        case (nil, nil):
+            shapedWidth = contentMode == .fit
+                ? min(ideal.width, ideal.height * ratio)
+                : max(ideal.width, ideal.height * ratio)
+        }
+        return ProposedLayoutSize(width: shapedWidth, height: shapedWidth / ratio)
+    }
 }
 
 /// A shape style that fills a shape with an image pattern (`SwiftUI.ImagePaint`).

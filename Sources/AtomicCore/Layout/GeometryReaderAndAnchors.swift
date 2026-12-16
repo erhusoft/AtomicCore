@@ -69,12 +69,12 @@ public struct GeometryProxy: Sendable {
         let proxy = GeometryProxy(size: LayoutSize(width: 100, height: 100))
         let source = view.value
 
-        let childOutputs = Content._makeView(
-            view: _GraphValue(value: inputs.owner.apply {
-                Attribute(GeometryReaderContentRule(reader: source, proxy: proxy))
-            }),
-            inputs: inputs
-        )
+        let observation = BodyObservation(host: inputs.base.host)
+        let content = inputs.owner.apply {
+            Attribute(GeometryReaderContentRule(reader: source, proxy: proxy, observation: observation))
+        }
+        observation.attach(content)
+        let childOutputs = Content._makeView(view: _GraphValue(value: content), inputs: inputs)
         return childOutputs
     }
 
@@ -89,9 +89,11 @@ public struct GeometryProxy: Sendable {
 private struct GeometryReaderContentRule<Content: View>: Rule {
     let reader: Attribute<GeometryReader<Content>>
     let proxy: GeometryProxy
+    let observation: BodyObservation
 
     var value: Content {
-        reader.value.content(proxy)
+        let reader = reader.value
+        return observation.track { reader.content(proxy) }
     }
 }
 

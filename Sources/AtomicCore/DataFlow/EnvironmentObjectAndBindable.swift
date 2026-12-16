@@ -117,12 +117,41 @@ extension EnvironmentValues {
         self[object: ObjectType<T>()].object as? T
     }
 
+    fileprivate subscript<T: AnyObject>(required type: ObjectType<T>) -> T {
+        guard let object = self[object: type].object as? T else {
+            fatalError("No object of type \(T.self) found in environment. A View.environment(_:) modifier is missing on an ancestor.")
+        }
+        return object
+    }
+
+    fileprivate subscript<T: AnyObject>(optional type: ObjectType<T>) -> T? {
+        self[object: type].object as? T
+    }
+
     fileprivate static func objectPath<T: AnyObject>(_ type: T.Type) -> WritableKeyPath<EnvironmentValues, EnvironmentObjectBox> {
         \EnvironmentValues[object: ObjectType<T>()]
     }
 }
 
+extension Environment {
+    /// Reads the object of this type that an ancestor supplied with `environment(_:)`.
+    public init(_ objectType: Value.Type) where Value: AnyObject {
+        self.init(\EnvironmentValues[required: ObjectType<Value>()])
+    }
+
+    /// Reads the object of this type, or `nil` when no ancestor supplied one.
+    public init<Object: AnyObject>(_ objectType: Object.Type) where Value == Object? {
+        self.init(\EnvironmentValues[optional: ObjectType<Object>()])
+    }
+}
+
 extension View {
+    /// Supplies an `@Observable` object to this view and its descendants.
+    public func environment<T: AnyObject>(_ object: T?) -> some View {
+        modifier(_EnvironmentKeyWritingModifier(
+            keyPath: EnvironmentValues.objectPath(T.self), value: EnvironmentObjectBox(object: object)))
+    }
+
     /// Supplies an observable object to this view and its descendants.
     public func environmentObject<T: AnyObject>(_ object: T) -> some View {
         modifier(_EnvironmentKeyWritingModifier(

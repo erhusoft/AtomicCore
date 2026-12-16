@@ -24,8 +24,13 @@ private struct RowIndex<Element, ID: Hashable, Content> {
 /// Indexes the data once per change, keeping the first element of each identity.
 private struct RowIndexRule<Data: RandomAccessCollection, ID: Hashable, Content: View>: Rule {
     let source: () -> ForEach<Data, ID, Content>
+    let observation: BodyObservation
 
     var value: RowIndex<Data.Element, ID, Content> {
+        observation.track { indexed() }
+    }
+
+    private func indexed() -> RowIndex<Data.Element, ID, Content> {
         let forEach = source()
         var index = RowIndex<Data.Element, ID, Content>(content: forEach.content)
         guard let identifier = forEach.idGenerator else { return index }
@@ -46,11 +51,12 @@ private struct RowContentRule<Element, ID: Hashable, Content: View>: StatefulRul
 
     let index: Attribute<RowIndex<Element, ID, Content>>
     let id: ID
+    let observation: BodyObservation
 
     mutating func updateValue() {
         let index = index.value
         if let element = index.elements[id] {
-            value = index.content(element)
+            value = observation.track { index.content(element) }
         } else {
             precondition(hasValue, "row content requested for an element that does not exist")
         }
@@ -81,10 +87,17 @@ extension ForEach: RowProducingView {
         inputs: ViewInputs
     ) -> ViewOutputs {
         let owner = inputs.owner
-        let index = owner.apply { Attribute(RowIndexRule(source: source)) }
+        // The data may come from an observable object too.
+        let dataObservation = BodyObservation(host: inputs.base.host)
+        let index = owner.apply { Attribute(RowIndexRule(source: source, observation: dataObservation)) }
+        dataObservation.attach(index)
         let state = RowsState<ID>()
         state.container = DynamicContainer<ID>(graph: owner.graph, parent: owner, inputs: inputs) { id, childInputs in
-            let row = childInputs.owner.apply { Attribute(RowContentRule(index: index, id: id)) }
+            let observation = BodyObservation(host: childInputs.base.host)
+            let row = childInputs.owner.apply {
+                Attribute(RowContentRule(index: index, id: id, observation: observation))
+            }
+            observation.attach(row)
             return Content._makeView(view: _GraphValue(value: row), inputs: childInputs)
         }
         let rows = owner.apply { Attribute(RowsRule(index: index, state: state)) }

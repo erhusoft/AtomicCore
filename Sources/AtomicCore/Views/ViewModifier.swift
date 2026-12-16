@@ -44,16 +44,19 @@ extension ViewModifier {
             contentInputs.modifierContent[key] = enclosing
             return body(_Graph(), contentInputs)
         }
+        let observation = BodyObservation(host: inputs.base.host)
         let view = inputs.owner.apply {
             Attribute(
                 ModifierBodyRule(
                     modifier: modifier.value,
                     host: inputs.base.host,
                     subgraph: inputs.owner,
-                    environment: inputs.base.environment
+                    environment: inputs.base.environment,
+                    observation: observation
                 )
             )
         }
+        observation.attach(view)
         return Body._makeView(view: _GraphValue(value: view), inputs: bodyInputs)
     }
 
@@ -75,9 +78,12 @@ private struct ModifierBodyRule<Modifier: ViewModifier>: StatefulRule {
     weak var host: GraphHost?
     let subgraph: Subgraph
     let environment: Attribute<EnvironmentValues>
+    let observation: BodyObservation
     private var propertyCache: DynamicPropertyCache.Instance?
 
-    init(modifier: Attribute<Modifier>, host: GraphHost?, subgraph: Subgraph, environment: Attribute<EnvironmentValues>) {
+    init(modifier: Attribute<Modifier>, host: GraphHost?, subgraph: Subgraph, environment: Attribute<EnvironmentValues>,
+         observation: BodyObservation) {
+        self.observation = observation
         self.modifier = modifier
         self.host = host
         self.subgraph = subgraph
@@ -95,7 +101,7 @@ private struct ModifierBodyRule<Modifier: ViewModifier>: StatefulRule {
             )
         }
         propertyCache?.update(&current)
-        value = current.body(content: _ViewModifier_Content<Modifier>())
+        value = observation.track { current.body(content: _ViewModifier_Content<Modifier>()) }
     }
 }
 
