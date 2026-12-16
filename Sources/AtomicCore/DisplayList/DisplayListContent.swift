@@ -35,6 +35,9 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Linear gradient across start and end points with color stop descriptions.
     case linearGradient(startX: Double, startY: Double, endX: Double, endY: Double, stopCount: Int)
     
+    /// An area that answers to the pointer. It is not drawn.
+    case hitRegion(HitRegion)
+    
     /// Visual modifier layer applied to items (clip, opacity, or transform).
     case layer(opacity: Double, clipCornerRadius: Double?)
 }

@@ -1,3 +1,5 @@
+import AtomicGraph
+
 /// A view modifier that attaches a gesture to a view.
 public struct AddGestureModifier<G: Gesture>: ViewModifier {
     public var gesture: G
@@ -11,6 +13,31 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
     public func body(content: Content) -> some View {
         content
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<AddGestureModifier<G>>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        // Only tap gestures receive events so far.
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value) { modifier in
+            guard modifier.mask != .none, let tap = modifier.gesture as? TapActionProviding else { return nil }
+            return (.tap(count: tap.tapCount), tap.tapAction)
+        }
+        return outputs
+    }
+}
+
+/// A gesture that is a tap with an action.
+private protocol TapActionProviding {
+    var tapCount: Int { get }
+    var tapAction: () -> Void { get }
+}
+
+extension _EndedGesture: TapActionProviding where Wrapped == TapGesture {
+    var tapCount: Int { gesture.count }
+    var tapAction: () -> Void { { action(()) } }
 }
 
 extension View {

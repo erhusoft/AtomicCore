@@ -418,6 +418,9 @@ import AtomicGraph
         return readWeakRootOutput(weakOutput)
     }
 
+    /// State of the pointer between events, see `send(_:)`.
+    var pointerState = PointerState()
+
     /// The size of the area the root view is shown in, or `nil` to draw it at its ideal size.
     @_spi(Host) public private(set) var viewportSize: LayoutSize?
     private var viewportInput: Attribute<LayoutSize?>?
