@@ -31,7 +31,7 @@ public struct LazyHStack<Content: View>: View {
     ) -> _ViewOutputs {
         let contentOutputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LazyHStackContentRule(stack: view.value)) }),
-            inputs: inputs.arranged(.row(spacing: { view.value.value.spacing ?? 8 }))
+            inputs: inputs.arranged(.row(spacing: { view.value.value.spacing ?? 8 }, alignment: { view.value.value.alignment }))
         )
 
         var outputs = contentOutputs

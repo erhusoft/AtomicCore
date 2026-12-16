@@ -24,10 +24,12 @@ public struct GridRow<Content: View>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let environment = inputs.base.environment
-        let content = inputs.owner.apply { Attribute(GridRowContentRule(row: view.value)) }
+        let row = view.value
+        let content = inputs.owner.apply { Attribute(GridRowContentRule(row: row)) }
         return Content._makeView(
             view: _GraphValue(value: content),
-            inputs: inputs.arranged(.row(spacing: { environment.value.gridColumnSpacing }))
+            inputs: inputs.arranged(.row(spacing: { environment.value.gridColumnSpacing },
+                                          alignment: { row.value.alignment ?? .center }))
         )
     }
 

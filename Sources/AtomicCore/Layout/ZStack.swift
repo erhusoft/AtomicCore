@@ -23,9 +23,10 @@ public struct ZStack<Content: View>: View {
         view: _GraphValue<ZStack<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
+        let container = view.value
         var contentOutputs = Content._makeView(
             view: view[\.content],
-            inputs: inputs.arranged(nil)
+            inputs: inputs.arranged(.layers(alignment: { container.value.alignment }))
         )
         let childComputer = contentOutputs[LayoutOutputKey.self]
         contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {

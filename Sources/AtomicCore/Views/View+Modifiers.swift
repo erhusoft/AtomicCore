@@ -25,19 +25,33 @@ public struct _FrameLayout: ViewModifier, Equatable, Sendable {
         let childComputer = contentOutputs[LayoutOutputKey.self]
         let width = modifier[\.width].value
         let height = modifier[\.height].value
+        let frameAlignment = modifier[\.alignment].value
         contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
             FrameLayout.engine(child: childEngine(childComputer), width: width.value, height: height.value)
         }
 
-        // Propagate explicit frame width and height to child DisplayList items if their size is zero or unassigned
+        // Propagate explicit frame width and height to child DisplayList items if their size is zero or unassigned,
+        // then align what is drawn inside the fixed dimensions
         if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
             contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
                 let w = width.value
                 let h = height.value
-                return dlAttr.value.items.map { item in
+                let filled = dlAttr.value.items.map { item in
                     var item = item
                     if let w, item.size.width <= 0 { item.size.width = w }
                     if let h, item.size.height <= 0 { item.size.height = h }
+                    return item
+                }
+                let size = childComputer?.value.engine.size(ProposedLayoutSize.unspecified)
+                let contentWidth = filled.reduce(size?.width ?? 0) { max($0, $1.frame.x + $1.size.width) }
+                let contentHeight = filled.reduce(size?.height ?? 0) { max($0, $1.frame.y + $1.size.height) }
+                let alignment = frameAlignment.value
+                let x = max(0, (w ?? contentWidth) - contentWidth) * alignment.horizontal.factor
+                let y = max(0, (h ?? contentHeight) - contentHeight) * alignment.vertical.factor
+                return filled.map { item in
+                    var item = item
+                    item.frame.x += x
+                    item.frame.y += y
                     return item
                 }
             }

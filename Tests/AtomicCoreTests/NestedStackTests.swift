@@ -69,8 +69,8 @@ private func textSize(_ string: String) -> LayoutSize {
 
 @Suite(.serialized) struct NestedStackTests {
     @Test func aRowInsideAColumnStaysARow() {
-        let view = Mounted(VStack(spacing: 4) {
-            HStack(spacing: 2) { Text("a"); Text("b") }
+        let view = Mounted(VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 2) { Text("a"); Text("b") }
             Text("c")
         })
         let p = view.positions
@@ -81,8 +81,8 @@ private func textSize(_ string: String) -> LayoutSize {
     }
 
     @Test func aColumnInsideARowStaysAColumn() {
-        let p = Mounted(HStack(spacing: 2) {
-            VStack(spacing: 4) { Text("a"); Text("b") }
+        let p = Mounted(HStack(alignment: .top, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) { Text("a"); Text("b") }
             Text("c")
         }).positions
         #expect(p["b"] == LayoutPoint(x: 0, y: textSize("a").height + 4))
@@ -90,15 +90,15 @@ private func textSize(_ string: String) -> LayoutSize {
     }
 
     @Test func aViewWithSeveralChildrenIsArrangedByItsStack() {
-        let column = Mounted(VStack(spacing: 4) { Pair(); Text("z") }).positions
+        let column = Mounted(VStack(alignment: .leading, spacing: 4) { Pair(); Text("z") }).positions
         #expect(column["p2"]?.y == textSize("p1").height + 4)
         #expect(column["z"]?.y == 2 * (textSize("p1").height + 4))
-        let row = Mounted(HStack(spacing: 4) { Group { Text("a"); Text("b") } }).positions
+        let row = Mounted(HStack(alignment: .top, spacing: 4) { Group { Text("a"); Text("b") } }).positions
         #expect(row["b"] == LayoutPoint(x: textSize("a").width + 4, y: 0))
     }
 
     @Test func rowsNextToAViewDoNotOverlap() {
-        let p = Mounted(HStack(spacing: 2) {
+        let p = Mounted(HStack(alignment: .top, spacing: 2) {
             Text("head")
             ForEach(["a", "b"], id: \.self) { Text($0) }
         }).positions
@@ -107,14 +107,14 @@ private func textSize(_ string: String) -> LayoutSize {
     }
 
     @Test func paddingIsPartOfTheBlock() {
-        let p = Mounted(VStack(spacing: 4) { Text("a").padding(10); Text("b") }).positions
+        let p = Mounted(VStack(alignment: .leading, spacing: 4) { Text("a").padding(10); Text("b") }).positions
         #expect(p["b"]?.y == textSize("a").height + 20 + 4)
     }
 
     @Test func anAbsentViewTakesNoSpace() {
         let probe = Probe()
         let view = Mounted(Toggled(probe: probe) { on in
-            VStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("a")
                 if on { Text("b") }
                 Text("c")

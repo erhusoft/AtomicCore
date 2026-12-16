@@ -44,7 +44,8 @@ public struct Grid<Content: View>: View {
         let content = inputs.owner.apply { Attribute(GridContentRule(grid: grid)) }
         return Content._makeView(
             view: _GraphValue(value: content),
-            inputs: childInputs.arranged(.column(spacing: { grid.value.verticalSpacing ?? 8 }))
+            inputs: childInputs.arranged(.column(spacing: { grid.value.verticalSpacing ?? 8 },
+                                               alignment: { grid.value.alignment.horizontal }))
         )
     }
 

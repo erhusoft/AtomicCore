@@ -176,8 +176,8 @@ private func list(_ probe: Probe, _ values: [String]) -> Mounted {
             Grid(horizontalSpacing: 4, verticalSpacing: 6) {
                 ForEach(values, id: \.self) { row in
                     GridRow {
-                        Text(row).frame(width: 50, height: 30)
-                        Text(row).frame(width: 50, height: 30)
+                        Text(row).frame(width: 50, height: 30, alignment: .topLeading)
+                        Text(row).frame(width: 50, height: 30, alignment: .topLeading)
                     }
                 }
             }

@@ -31,7 +31,7 @@ public struct LazyVStack<Content: View>: View {
     ) -> _ViewOutputs {
         let contentOutputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LazyVStackContentRule(stack: view.value)) }),
-            inputs: inputs.arranged(.column(spacing: { view.value.value.spacing ?? 8 }))
+            inputs: inputs.arranged(.column(spacing: { view.value.value.spacing ?? 8 }, alignment: { view.value.value.alignment }))
         )
 
         var outputs = contentOutputs
