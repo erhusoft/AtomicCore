@@ -75,3 +75,69 @@ public struct Font: Equatable, Hashable, Sendable {
     public static let caption = Font.system(.caption)
     public static let caption2 = Font.system(.caption2)
 }
+
+extension Font {
+    /// The size, weight and family name a font is measured and drawn with. No font is 16 points, regular.
+    struct Resolved: Equatable {
+        var name: String
+        var size: Double
+        var weight: Weight
+
+        var isBold: Bool { weight.value >= Weight.semibold.value }
+    }
+
+    static let defaultName = "Segoe UI Variable"
+    static let defaultSize = 16.0
+
+    static func resolve(_ font: Font?) -> Resolved {
+        switch font?.storage {
+        case nil:
+            return Resolved(name: defaultName, size: defaultSize, weight: .regular)
+        case let .system(size, weight, design):
+            return Resolved(name: name(of: design), size: size, weight: weight)
+        case let .textStyle(style, design, weight):
+            return Resolved(
+                name: name(of: design),
+                size: size(of: style),
+                weight: weight ?? (style == .headline ? .semibold : .regular))
+        case let .custom(name, size):
+            return Resolved(name: name, size: size, weight: .regular)
+        }
+    }
+
+    private static func name(of design: Design) -> String {
+        switch design {
+        case .default, .rounded: return defaultName
+        case .serif: return "Times New Roman"
+        case .monospaced: return "Menlo"
+        }
+    }
+
+    /// Text style sizes around a body of ``defaultSize`` [?, not measured against SwiftUI].
+    private static func size(of style: TextStyle) -> Double {
+        switch style {
+        case .largeTitle: return 32
+        case .title: return 26
+        case .title2: return 21
+        case .title3: return 19
+        case .headline, .body: return defaultSize
+        case .callout: return 15
+        case .subheadline: return 14
+        case .footnote: return 12
+        case .caption: return 11
+        case .caption2: return 10
+        }
+    }
+}
+
+extension EnvironmentValues {
+    private struct FontKey: EnvironmentKey {
+        static let defaultValue: Font? = nil
+    }
+
+    /// The font of the text in this environment.
+    public var font: Font? {
+        get { self[FontKey.self] }
+        set { self[FontKey.self] = newValue }
+    }
+}

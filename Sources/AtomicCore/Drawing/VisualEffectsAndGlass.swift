@@ -95,4 +95,14 @@ extension View {
     public func foregroundStyle<S: ShapeStyle>(_ style: S) -> some View {
         environment(\.foregroundStyle, AnyShapeStyle(style))
     }
+
+    /// Sets the color of the text in this view and its child hierarchy.
+    public func foregroundColor(_ color: Color?) -> some View {
+        environment(\.foregroundStyle, AnyShapeStyle(color ?? Color.black))
+    }
+
+    /// Sets the font of the text in this view and its child hierarchy.
+    public func font(_ font: Font?) -> some View {
+        environment(\.font, font)
+    }
 }

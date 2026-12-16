@@ -79,9 +79,13 @@ public struct Text: View, Equatable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
-            let text = source.value
+            let values = environment.value
+            let text = source.value.inheriting(font: values.font, color: values.foregroundStyle.color)
             let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            let font = Font.resolve(text.resolvedFont)
+            let color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
             return LayoutEngineBox(
                 measure: { proposal in text.sizeThatFits(proposal: proposal) },
                 draw: { frame in
@@ -93,18 +97,35 @@ public struct Text: View, Equatable, Sendable {
                         payload: 1,
                         content: .text(
                             string: text.rawString,
-                            fontName: "Segoe UI Variable",
-                            fontSize: 16.0,
-                            isBold: text.isBold,
+                            fontName: font.name,
+                            fontSize: font.size,
+                            isBold: text.isBold || font.isBold,
                             isItalic: text.isItalic,
-                            colorRed: 0.0,
-                            colorGreen: 0.0,
-                            colorBlue: 0.0,
-                            colorAlpha: 1.0
+                            colorRed: color.red,
+                            colorGreen: color.green,
+                            colorBlue: color.blue,
+                            colorAlpha: color.opacity
                         )
                     )]
                 })
         }
+    }
+
+    /// The font set on this text, if any.
+    var resolvedFont: Font? {
+        modifiers.last(where: { $0.font != nil })?.font
+    }
+
+    /// The color set on this text, if any.
+    var resolvedColor: Color? {
+        modifiers.last(where: { $0.foregroundColor != nil })?.foregroundColor
+    }
+
+    /// This text with the font and color of its surroundings, which its own modifiers override.
+    private func inheriting(font: Font?, color: Color?) -> Text {
+        var copy = self
+        copy.modifiers.insert(Modifier(font: font, foregroundColor: color), at: 0)
+        return copy
     }
 
     /// Measures this text using the provided measurer and proposed size.

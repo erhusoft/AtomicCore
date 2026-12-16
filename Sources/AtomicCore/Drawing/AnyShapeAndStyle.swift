@@ -36,6 +36,11 @@ public struct AnyShapeStyle: ShapeStyle, @unchecked Sendable {
         }
     }
 
+    /// The color of the style, when it is a plain color.
+    var color: Color? {
+        _asColor()
+    }
+
     public func _apply(to shape: inout any Shape) {
         // Type-erased style application
     }
