@@ -138,6 +138,8 @@ private func _combineViewOutputs(_ o1: _ViewOutputs, _ o2: _ViewOutputs, owner: 
         combined[LayoutOutputKey.self] = lAttr2
     }
 
+    combined[PreferenceOutputKey.self] = combinePreferences([o1, o2], in: owner)
+
     return combined
 }
 
@@ -177,6 +179,8 @@ public func _combineHorizontalViewOutputs(
     } else if let layout2 {
         combined[LayoutOutputKey.self] = layout2
     }
+
+    combined[PreferenceOutputKey.self] = combinePreferences([o1, o2], in: owner)
 
     return combined
 }

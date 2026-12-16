@@ -60,6 +60,9 @@ func arrangeOutputs(
         case .column(let spacing): return StackLayout.vertical(children: engines, spacing: spacing())
         }
     }
+    outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: owner) {
+        parts().map { $0[PreferenceOutputKey.self] }
+    }
     return outputs
 }
 

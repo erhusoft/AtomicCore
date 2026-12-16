@@ -25,6 +25,7 @@ import AtomicGraph
             view: modifier[\.background],
             inputs: inputs
         )
+        contentOutputs[PreferenceOutputKey.self] = combinePreferences([bgOutputs, contentOutputs], in: inputs.owner)
 
         // Combine DisplayLists: background items first, then content items
         let background = bgOutputs[DisplayListOutputKey.self]
@@ -91,6 +92,7 @@ import AtomicGraph
             view: modifier[\.overlay],
             inputs: inputs
         )
+        contentOutputs[PreferenceOutputKey.self] = combinePreferences([contentOutputs, overlayOutputs], in: inputs.owner)
 
         // Combine DisplayLists: content items first, then overlay items on top
         let content = contentOutputs[DisplayListOutputKey.self]

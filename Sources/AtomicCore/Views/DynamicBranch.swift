@@ -76,6 +76,10 @@ func makeBranchOutputs(
             _ = branch.value
             return state.outputs[DisplayListOutputKey.self]?.value.items ?? []
         }
+        outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: inputs.owner) {
+            _ = branch.value
+            return [state.outputs[PreferenceOutputKey.self]]
+        }
         outputs[LayoutOutputKey.self] = Attribute(BranchLayoutRule(branch: branch, state: state, empty: empty))
     }
     return outputs
