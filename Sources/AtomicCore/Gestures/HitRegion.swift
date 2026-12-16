@@ -9,22 +9,57 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case press
         /// This many quick taps.
         case tap(count: Int)
+        /// The pointer is followed from the press to the release, wherever it goes.
+        case drag
+        /// Takes the keyboard when pressed.
+        case textInput
     }
 
     /// Identifies the view that owns the region across renders.
     public let id: UInt64
     public let kind: Kind
     let action: () -> Void
+    /// Where the pointer is, relative to the region, and the size of the region.
+    let drag: (LayoutPoint, LayoutSize) -> Void
+    let focus: (Bool) -> Void
+    let input: (TextInputEvent) -> Void
 
-    init(id: UInt64, kind: Kind, action: @escaping () -> Void) {
+    init(
+        id: UInt64,
+        kind: Kind,
+        action: @escaping () -> Void = {},
+        drag: @escaping (LayoutPoint, LayoutSize) -> Void = { _, _ in },
+        focus: @escaping (Bool) -> Void = { _ in },
+        input: @escaping (TextInputEvent) -> Void = { _ in }
+    ) {
         self.id = id
         self.kind = kind
         self.action = action
+        self.drag = drag
+        self.focus = focus
+        self.input = input
     }
 
     public static func == (lhs: HitRegion, rhs: HitRegion) -> Bool {
         lhs === rhs
     }
+}
+
+/// What the keyboard asks of the view that has it.
+public enum TextInputEvent: Equatable, Sendable {
+    case insert(String)
+    case deleteBackward
+}
+
+/// The item that puts `region` over `frame`.
+func hitItem(_ region: HitRegion, frame: LayoutRect, identity: UInt32) -> DisplayListItem {
+    DisplayListItem(
+        frame: frame.origin,
+        size: frame.size,
+        version: DisplayVersion(value: 1),
+        identity: identity,
+        payload: 4,
+        content: .hitRegion(region))
 }
 
 /// Gives a view a hit region the size of its frame. It goes behind the view's own items, so that the regions of the
@@ -33,21 +68,13 @@ func addHitRegion<Value>(
     _ outputs: inout ViewOutputs,
     owner: Subgraph,
     source: Attribute<Value>,
-    region: @escaping (Value) -> (kind: HitRegion.Kind, action: () -> Void)?
+    region: @escaping (Value, _ identity: UInt64) -> HitRegion?
 ) {
     wrapNode(&outputs, owner: owner) { child in
-        let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
-        guard let found = region(source.value) else { return child.redrawing { child.items(in: $0) } }
-        let hit = HitRegion(id: UInt64(source.id.rawValue), kind: found.kind, action: found.action)
+        let identity = UInt64(source.id.rawValue)
+        guard let hit = region(source.value, identity) else { return child.redrawing { child.items(in: $0) } }
         return child.redrawing { frame in
-            [DisplayListItem(
-                frame: frame.origin,
-                size: frame.size,
-                version: DisplayVersion(value: 1),
-                identity: identity,
-                payload: 4,
-                content: .hitRegion(hit)
-            )] + child.items(in: frame)
+            [hitItem(hit, frame: frame, identity: UInt32(truncatingIfNeeded: identity))] + child.items(in: frame)
         }
     }
 }
@@ -70,12 +97,116 @@ public struct _PressModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value) { (.press, $0.action) }
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value) {
+            HitRegion(id: $1, kind: .press, action: $0.action)
+        }
         return outputs
     }
 }
 
+/// The modifier with which a view takes the keyboard.
+public struct _TextInputModifier: ViewModifier {
+    public var focus: (Bool) -> Void
+    public var input: (TextInputEvent) -> Void
+
+    public init(focus: @escaping (Bool) -> Void, input: @escaping (TextInputEvent) -> Void) {
+        self.focus = focus
+        self.input = input
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_TextInputModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value) {
+            HitRegion(id: $1, kind: .textInput, focus: $0.focus, input: $0.input)
+        }
+        return outputs
+    }
+}
+
+/// The track and thumb of a slider, which reports the fraction of the track that is pointed at.
+public struct _SliderTrack: View {
+    public typealias Body = Never
+
+    public var fraction: Double
+    public var onChange: (Double) -> Void
+
+    public init(fraction: Double, onChange: @escaping (Double) -> Void) {
+        self.fraction = fraction
+        self.onChange = onChange
+    }
+
+    public var body: Never {
+        fatalError("_SliderTrack.body cannot be evaluated directly")
+    }
+
+    private static let thumb = 16.0
+    private static let height = 20.0
+
+    nonisolated public static func _makeView(view: _GraphValue<_SliderTrack>, inputs: _ViewInputs) -> _ViewOutputs {
+        let source = view.value
+        return makeNodeOutputs(in: inputs.owner) {
+            let track = source.value
+            let identity = UInt64(source.id.rawValue)
+            let region = HitRegion(id: identity, kind: .drag, drag: { point, size in
+                let travel = max(1, size.width - thumb)
+                track.onChange(min(1, max(0, (point.x - thumb / 2) / travel)))
+            })
+            let fraction = track.fraction.isFinite ? min(1, max(0, track.fraction)) : 0
+            return LayoutEngineBox(
+                measure: { proposal in
+                    let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 150
+                    return LayoutSize(width: max(thumb, width), height: height)
+                },
+                draw: { frame in
+                    let small = UInt32(truncatingIfNeeded: identity)
+                    let knob = frame.origin.x + (frame.width - thumb) * fraction
+                    let top = frame.origin.y + (height - thumb) / 2
+                    let line = frame.origin.y + (height - 4) / 2
+                    func item(_ x: Double, _ y: Double, _ width: Double, _ height: Double,
+                              _ content: DisplayListContent) -> DisplayListItem {
+                        DisplayListItem(
+                            frame: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height),
+                            version: DisplayVersion(value: 1), identity: small, payload: 4, content: content)
+                    }
+                    return [
+                        hitItem(region, frame: frame, identity: small),
+                        item(frame.origin.x, line, knob + thumb / 2 - frame.origin.x, 4,
+                             .capsule(colorRed: 0, colorGreen: 0.48, colorBlue: 1, colorAlpha: 1)),
+                        item(knob + thumb / 2, line, frame.origin.x + frame.width - knob - thumb / 2, 4,
+                             .capsule(colorRed: 0.82, colorGreen: 0.82, colorBlue: 0.82, colorAlpha: 1)),
+                        item(knob, top, thumb, thumb, .ellipse(colorRed: 1, colorGreen: 1, colorBlue: 1, colorAlpha: 1)),
+                        item(knob, top, thumb, thumb, .strokeEllipse(
+                            colorRed: 0.75, colorGreen: 0.75, colorBlue: 0.75, colorAlpha: 1, lineWidth: 1)),
+                    ]
+                })
+        }
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<_SliderTrack>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
+    }
+}
+
 extension View {
+    /// Gives this view the keyboard when it is pressed. Text fields are built on it.
+    nonisolated public func _onTextInput(
+        focus: @escaping (Bool) -> Void,
+        input: @escaping (TextInputEvent) -> Void
+    ) -> ModifiedContent<Self, _TextInputModifier> {
+        modifier(_TextInputModifier(focus: focus, input: input))
+    }
+
     /// Runs `action` when the pointer is pressed and released on this view. Controls are built on it.
     nonisolated public func _onPress(perform action: @escaping () -> Void) -> ModifiedContent<Self, _PressModifier> {
         modifier(_PressModifier(action: action))

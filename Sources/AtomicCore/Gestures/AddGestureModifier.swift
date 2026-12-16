@@ -21,9 +21,9 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         // Only tap gestures receive events so far.
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value) { modifier in
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value) { modifier, identity in
             guard modifier.mask != .none, let tap = modifier.gesture as? TapActionProviding else { return nil }
-            return (.tap(count: tap.tapCount), tap.tapAction)
+            return HitRegion(id: identity, kind: .tap(count: tap.tapCount), action: tap.tapAction)
         }
         return outputs
     }
