@@ -62,29 +62,30 @@ public struct Image: View, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = _ViewOutputs()
 
-        let engine = LayoutEngineBox { proposal in
-            let img = view.value.value
-            return img.sizeThatFits(proposal: proposal)
+        let source = view.value
+        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            let img = source.value
+            return LayoutEngineBox { proposal in img.sizeThatFits(proposal: proposal) }
         }
-        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
 
-        let img = view.value.value
-        let item = DisplayListItem(
-            frame: LayoutPoint(x: 0, y: 0),
-            size: engine.size(ProposedLayoutSize.unspecified),
-            version: DisplayVersion(value: 1),
-            identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
-            payload: 2,
-            content: {
-                switch img.storage {
-                case .named(let name, let bundle):
-                    return .image(name: name, bundle: bundle, isSystem: false)
-                case .system(let name):
-                    return .image(name: name, bundle: nil, isSystem: true)
-                }
-            }()
-        )
-        outputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: [item])) }
+        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+            let img = source.value
+            return [DisplayListItem(
+                frame: LayoutPoint(x: 0, y: 0),
+                size: img.sizeThatFits(proposal: ProposedLayoutSize.unspecified),
+                version: DisplayVersion(value: 1),
+                identity: UInt32(truncatingIfNeeded: source.id.rawValue),
+                payload: 2,
+                content: {
+                    switch img.storage {
+                    case .named(let name, let bundle):
+                        return .image(name: name, bundle: bundle, isSystem: false)
+                    case .system(let name):
+                        return .image(name: name, bundle: nil, isSystem: true)
+                    }
+                }()
+            )]
+        }
         return outputs
     }
 

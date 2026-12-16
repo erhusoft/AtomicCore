@@ -81,33 +81,34 @@ public struct Text: View, Equatable, Sendable {
         var outputs = _ViewOutputs()
 
         // Provide layout computer
-        let engine = LayoutEngineBox { proposal in
-            let text = view.value.value
-            return text.sizeThatFits(proposal: proposal)
+        let source = view.value
+        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            let text = source.value
+            return LayoutEngineBox { proposal in text.sizeThatFits(proposal: proposal) }
         }
-        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
 
         // Provide display list item with typed content
-        let textVal = view.value.value
-        let item = DisplayListItem(
-            frame: LayoutPoint(x: 0, y: 0),
-            size: engine.size(ProposedLayoutSize.unspecified),
-            version: DisplayVersion(value: 1),
-            identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
-            payload: 1,
-            content: .text(
-                string: textVal.rawString,
-                fontName: "Segoe UI Variable",
-                fontSize: 16.0,
-                isBold: textVal.isBold,
-                isItalic: textVal.isItalic,
-                colorRed: 0.0,
-                colorGreen: 0.0,
-                colorBlue: 0.0,
-                colorAlpha: 1.0
-            )
-        )
-        outputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: [item])) }
+        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+            let textVal = source.value
+            return [DisplayListItem(
+                frame: LayoutPoint(x: 0, y: 0),
+                size: textVal.sizeThatFits(proposal: ProposedLayoutSize.unspecified),
+                version: DisplayVersion(value: 1),
+                identity: UInt32(truncatingIfNeeded: source.id.rawValue),
+                payload: 1,
+                content: .text(
+                    string: textVal.rawString,
+                    fontName: "Segoe UI Variable",
+                    fontSize: 16.0,
+                    isBold: textVal.isBold,
+                    isItalic: textVal.isItalic,
+                    colorRed: 0.0,
+                    colorGreen: 0.0,
+                    colorBlue: 0.0,
+                    colorAlpha: 1.0
+                )
+            )]
+        }
         return outputs
     }
 

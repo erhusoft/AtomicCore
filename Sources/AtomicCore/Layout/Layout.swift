@@ -107,18 +107,15 @@ public struct LayoutContainer<L: Layout, Content: View>: View {
         var outputs = contentOutputs
 
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-
-        let l = view.value.value.layout
-        let subview = LayoutSubview(engine: childEngine)
-        let subviews = LayoutSubviews(subviews: [subview])
-
-        let engine = LayoutEngineBox { proposal in
-            var cache = l.makeCache(subviews: subviews)
-            return l.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+        let container = view.value
+        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            let l = container.value.layout
+            let subviews = LayoutSubviews(subviews: [LayoutSubview(engine: childEngine(childComputer))])
+            return LayoutEngineBox { proposal in
+                var cache = l.makeCache(subviews: subviews)
+                return l.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+            }
         }
-        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
-        outputs[LayoutOutputKey.self] = computer
         return outputs
     }
 

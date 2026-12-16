@@ -31,24 +31,23 @@ public struct VStack<Content: View>: View {
             inputs: inputs
         )
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-        let spacing = view[\.spacing].value.value ?? 8.0
-        let engine = StackLayout.vertical(children: [childEngine], spacing: spacing)
-        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
-        contentOutputs[LayoutOutputKey.self] = computer
+        let spacing = view[\.spacing].value
+        contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            StackLayout.vertical(children: [childEngine(childComputer)], spacing: spacing.value ?? 8.0)
+        }
 
         // Layout items vertically along y-axis
         if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            let dl: DisplayList = dlAttr.value
-            var currentY: Double = 0
-            var positionedItems: [DisplayListItem] = []
-            for var item in dl.items {
-                item.frame.y += currentY
-                let itemHeight = item.size.height > 0 ? item.size.height : 22.0
-                currentY += itemHeight + spacing
-                positionedItems.append(item)
+            contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+                let gap = spacing.value ?? 8.0
+                var currentY: Double = 0
+                return dlAttr.value.items.map { item in
+                    var item = item
+                    item.frame.y += currentY
+                    currentY += (item.size.height > 0 ? item.size.height : 22.0) + gap
+                    return item
+                }
             }
-            contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: positionedItems)) }
         }
 
         return contentOutputs

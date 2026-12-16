@@ -40,12 +40,10 @@ public struct LazyVGrid<Content: View>: View {
         var outputs = contentOutputs
 
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-
-        let s = view.value.value.spacing ?? 8
-        let engine = StackLayout.vertical(children: [childEngine], spacing: s)
-        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
-        outputs[LayoutOutputKey.self] = computer
+        let container = view.value
+        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            StackLayout.vertical(children: [childEngine(childComputer)], spacing: container.value.spacing ?? 8)
+        }
         return outputs
     }
 
@@ -105,12 +103,10 @@ public struct LazyHGrid<Content: View>: View {
         var outputs = contentOutputs
 
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-
-        let s = view.value.value.spacing ?? 8
-        let engine = StackLayout.horizontal(children: [childEngine], spacing: s)
-        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
-        outputs[LayoutOutputKey.self] = computer
+        let container = view.value
+        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            StackLayout.horizontal(children: [childEngine(childComputer)], spacing: container.value.spacing ?? 8)
+        }
         return outputs
     }
 

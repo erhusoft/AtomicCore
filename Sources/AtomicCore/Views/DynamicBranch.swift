@@ -5,12 +5,12 @@ import AtomicGraph
 /// Each alternative lives in its own child subgraph of the branch owner, which is invalidated when another one takes
 /// its place.
 private final class BranchState {
-    var key: Int?
+    var key: AnyHashable?
     var generation: UInt32 = 0
     var subgraph: Subgraph?
     var outputs = ViewOutputs()
 
-    func show(_ key: Int, inputs: ViewInputs, make: (ViewInputs) -> ViewOutputs) {
+    func show(_ key: AnyHashable, inputs: ViewInputs, make: (ViewInputs) -> ViewOutputs) {
         guard self.key != key else { return }
         self.key = key
         generation &+= 1
@@ -34,23 +34,13 @@ private final class BranchState {
 private struct BranchRule: Rule {
     let state: BranchState
     let inputs: ViewInputs
-    let selection: () -> Int
-    let make: (Int, ViewInputs) -> ViewOutputs
+    let selection: () -> AnyHashable
+    let make: (AnyHashable, ViewInputs) -> ViewOutputs
 
     var value: UInt32 {
         let key = selection()
         state.show(key, inputs: inputs) { make(key, $0) }
         return state.generation
-    }
-}
-
-private struct BranchDisplayListRule: Rule {
-    let branch: Attribute<UInt32>
-    let state: BranchState
-
-    var value: DisplayList {
-        _ = branch.value
-        return state.outputs[DisplayListOutputKey.self]?.value ?? DisplayList(items: [])
     }
 }
 
@@ -74,15 +64,18 @@ private struct BranchLayoutRule: Rule {
 /// - Returns: Outputs whose values are those of the alternative currently selected.
 func makeBranchOutputs(
     inputs: ViewInputs,
-    selection: @escaping () -> Int,
-    make: @escaping (Int, ViewInputs) -> ViewOutputs
+    selection: @escaping () -> AnyHashable,
+    make: @escaping (AnyHashable, ViewInputs) -> ViewOutputs
 ) -> ViewOutputs {
     let state = BranchState()
     let empty = LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
     var outputs = ViewOutputs()
     inputs.owner.apply {
         let branch = Attribute(BranchRule(state: state, inputs: inputs, selection: selection, make: make))
-        outputs[DisplayListOutputKey.self] = Attribute(BranchDisplayListRule(branch: branch, state: state))
+        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+            _ = branch.value
+            return state.outputs[DisplayListOutputKey.self]?.value.items ?? []
+        }
         outputs[LayoutOutputKey.self] = Attribute(BranchLayoutRule(branch: branch, state: state, empty: empty))
     }
     return outputs

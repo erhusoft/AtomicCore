@@ -27,37 +27,42 @@ import AtomicGraph
         )
 
         // Combine DisplayLists: background items first, then content items
-        var bgDisplayList: [DisplayListItem] = bgOutputs[DisplayListOutputKey.self].map { $0.value.items } ?? []
-        let contentDisplayList: [DisplayListItem] = contentOutputs[DisplayListOutputKey.self].map { $0.value.items } ?? []
+        let background = bgOutputs[DisplayListOutputKey.self]
+        let content = contentOutputs[DisplayListOutputKey.self]
+        let layout = contentOutputs[LayoutOutputKey.self]
+        contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+            var bgDisplayList: [DisplayListItem] = background.map { $0.value.items } ?? []
+            let contentDisplayList: [DisplayListItem] = content.map { $0.value.items } ?? []
 
-        // If background items have size 0, adopt the bounding size of content items or layout engine
-        var contentWidth: Double = 0
-        var contentHeight: Double = 0
-        for item in contentDisplayList {
-            contentWidth = max(contentWidth, item.frame.x + item.size.width)
-            contentHeight = max(contentHeight, item.frame.y + item.size.height)
-        }
-        if contentWidth == 0 || contentHeight == 0 {
-            if let lAttr = contentOutputs[LayoutOutputKey.self] {
-                let comp = lAttr.value
-                let sz = comp.engine.size(ProposedLayoutSize.unspecified)
-                contentWidth = max(contentWidth, sz.width)
-                contentHeight = max(contentHeight, sz.height)
+            // If background items have size 0, adopt the bounding size of content items or layout engine
+            var contentWidth: Double = 0
+            var contentHeight: Double = 0
+            for item in contentDisplayList {
+                contentWidth = max(contentWidth, item.frame.x + item.size.width)
+                contentHeight = max(contentHeight, item.frame.y + item.size.height)
             }
-        }
-        if contentWidth > 0 || contentHeight > 0 {
-            for i in 0..<bgDisplayList.count {
-                if bgDisplayList[i].size.width <= 0 {
-                    bgDisplayList[i].size.width = contentWidth > 0 ? contentWidth : 800
-                }
-                if bgDisplayList[i].size.height <= 0 {
-                    bgDisplayList[i].size.height = contentHeight > 0 ? contentHeight : 38
+            if contentWidth == 0 || contentHeight == 0 {
+                if let lAttr = layout {
+                    let comp = lAttr.value
+                    let sz = comp.engine.size(ProposedLayoutSize.unspecified)
+                    contentWidth = max(contentWidth, sz.width)
+                    contentHeight = max(contentHeight, sz.height)
                 }
             }
+            if contentWidth > 0 || contentHeight > 0 {
+                for i in 0..<bgDisplayList.count {
+                    if bgDisplayList[i].size.width <= 0 {
+                        bgDisplayList[i].size.width = contentWidth > 0 ? contentWidth : 800
+                    }
+                    if bgDisplayList[i].size.height <= 0 {
+                        bgDisplayList[i].size.height = contentHeight > 0 ? contentHeight : 38
+                    }
+                }
+            }
+
+            return bgDisplayList + contentDisplayList
         }
 
-        let combinedItems = bgDisplayList + contentDisplayList
-        contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: combinedItems)) }
         return contentOutputs
     }
 }
@@ -88,11 +93,12 @@ import AtomicGraph
         )
 
         // Combine DisplayLists: content items first, then overlay items on top
-        let contentDisplayList: [DisplayListItem] = contentOutputs[DisplayListOutputKey.self].map { $0.value.items } ?? []
-        let overlayDisplayList: [DisplayListItem] = overlayOutputs[DisplayListOutputKey.self].map { $0.value.items } ?? []
+        let content = contentOutputs[DisplayListOutputKey.self]
+        let overlay = overlayOutputs[DisplayListOutputKey.self]
+        contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+            (content?.value.items ?? []) + (overlay?.value.items ?? [])
+        }
 
-        let combinedItems = contentDisplayList + overlayDisplayList
-        contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: combinedItems)) }
         return contentOutputs
     }
 }
@@ -152,10 +158,13 @@ import AtomicGraph
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
-        let opacityVal = modifier[\.opacity].value.value
+        let opacity = modifier[\.opacity].value
 
-        if opacityVal < 1.0, let dlAttr = contentOutputs[DisplayListOutputKey.self] {
+        if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
+            contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+            let opacityVal = opacity.value
             let dl: DisplayList = dlAttr.value
+            guard opacityVal < 1.0 else { return dl.items }
             var updatedItems: [DisplayListItem] = []
             for var item in dl.items {
                 if let content = item.content {
@@ -176,7 +185,8 @@ import AtomicGraph
                 }
                 updatedItems.append(item)
             }
-            contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: updatedItems)) }
+            return updatedItems
+            }
         }
 
         return contentOutputs

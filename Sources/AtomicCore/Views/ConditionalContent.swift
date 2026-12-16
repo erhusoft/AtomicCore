@@ -33,7 +33,7 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
                 return 1
             },
             make: { key, childInputs in
-                if key == 0 {
+                if key == AnyHashable(0) {
                     let content = childInputs.owner.apply {
                         Attribute(BranchContentRule(source: source) { conditional in
                             if case .trueContent(let content) = conditional.storage { return content }

@@ -26,31 +26,14 @@ public struct HStack<Content: View>: View {
         view: _GraphValue<HStack<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let graph = inputs.owner.graph
-        let spacing = view[\.spacing].value.value ?? 8.0
-
-        // If content has child views, unpack and lay them out horizontally
-        let contentVal = view[\.content].value.value
-        let mirror = Mirror(reflecting: contentVal)
-        let tupleChildren = mirror.children.compactMap { $0.value }
-
-        let innerTuple = tupleChildren.first ?? contentVal
-        let innerMirror = Mirror(reflecting: innerTuple)
-        let subviews = innerMirror.children.compactMap { $0.value as? any View }
-
-        if subviews.count > 1 {
-            var combined: _ViewOutputs?
-            for v in subviews {
-                let out = _makeDynamicHStackChild(v, inputs: inputs)
-                if let prev = combined {
-                    combined = inputs.owner.apply { _combineHorizontalViewOutputs(prev, out, spacing: spacing, graph: graph) }
-                } else {
-                    combined = out
-                }
-            }
-            if let result = combined {
-                return result
-            }
+        // If content is a tuple of views, lay them out horizontally
+        let content = view[\.content].value
+        if let tuple = content.value as? _TupleViewElementProtocol, tuple._elementCount > 1 {
+            let spacing = view[\.spacing].value
+            return tuple._makeElementViewOutputs(
+                source: { content.value },
+                horizontalSpacing: { spacing.value ?? 8.0 },
+                inputs: inputs)
         }
 
         return Content._makeView(
@@ -68,9 +51,4 @@ public struct HStack<Content: View>: View {
             inputs: inputs
         )
     }
-}
-
-private func _makeDynamicHStackChild<V: View>(_ view: V, inputs: _ViewInputs) -> _ViewOutputs {
-    let input = inputs.owner.apply { Attribute(value: view) }
-    return V._makeView(view: _GraphValue(value: input), inputs: inputs)
 }

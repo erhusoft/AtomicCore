@@ -155,7 +155,7 @@ extension Optional: View where Wrapped: View {
             inputs: inputs,
             selection: { source.value == nil ? 0 : 1 },
             make: { key, childInputs in
-                guard key == 1 else { return _ViewOutputs() }
+                guard key == AnyHashable(1) else { return _ViewOutputs() }
                 let content = childInputs.owner.apply {
                     Attribute(BranchContentRule(source: source) { $0 })
                 }

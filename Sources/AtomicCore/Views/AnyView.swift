@@ -14,7 +14,7 @@ internal class AnyViewStorageBase {
     }
 
     @usableFromInline
-    func makeView(inputs: _ViewInputs) -> _ViewOutputs {
+    func makeView(source: Attribute<AnyView>, inputs: _ViewInputs) -> _ViewOutputs {
         fatalError("AnyViewStorageBase.makeView must be overridden")
     }
 
@@ -38,8 +38,10 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
         view
     }
 
-    override func makeView(inputs: _ViewInputs) -> _ViewOutputs {
-        let input = inputs.owner.apply { Attribute(value: view) }
+    override func makeView(source: Attribute<AnyView>, inputs: _ViewInputs) -> _ViewOutputs {
+        let input = inputs.owner.apply {
+            Attribute(BranchContentRule(source: source) { ($0.storage as? AnyViewStorage<V>)?.view })
+        }
         return V._makeView(view: _GraphValue(value: input), inputs: inputs)
     }
 }
@@ -67,8 +69,12 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
         view: _GraphValue<AnyView>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let anyView = view.value.value
-        return anyView.storage.makeView(inputs: inputs)
+        let source = view.value
+        return makeBranchOutputs(
+            inputs: inputs,
+            selection: { source.value.storage.childType },
+            make: { _, childInputs in source.value.storage.makeView(source: source, inputs: childInputs) }
+        )
     }
 
     nonisolated public static func _makeViewList(

@@ -23,27 +23,24 @@ public struct _FrameLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-        let w = modifier[\.width].value.value
-        let h = modifier[\.height].value.value
-        let engine = FrameLayout.engine(child: childEngine, width: w, height: h)
-        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
-        contentOutputs[LayoutOutputKey.self] = computer
+        let width = modifier[\.width].value
+        let height = modifier[\.height].value
+        contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            FrameLayout.engine(child: childEngine(childComputer), width: width.value, height: height.value)
+        }
 
         // Propagate explicit frame width and height to child DisplayList items if their size is zero or unassigned
         if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            let dl: DisplayList = dlAttr.value
-            var updatedItems: [DisplayListItem] = []
-            for var item in dl.items {
-                if let w, item.size.width <= 0 {
-                    item.size.width = w
+            contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+                let w = width.value
+                let h = height.value
+                return dlAttr.value.items.map { item in
+                    var item = item
+                    if let w, item.size.width <= 0 { item.size.width = w }
+                    if let h, item.size.height <= 0 { item.size.height = h }
+                    return item
                 }
-                if let h, item.size.height <= 0 {
-                    item.size.height = h
-                }
-                updatedItems.append(item)
             }
-            contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: updatedItems)) }
         }
 
         return contentOutputs
@@ -89,14 +86,13 @@ public struct _FlexFrameLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-        let minW = modifier[\.minWidth].value.value
-        let maxW = modifier[\.maxWidth].value.value
-        let minH = modifier[\.minHeight].value.value
-        let maxH = modifier[\.maxHeight].value.value
-        let engine = FrameLayout.constrained(child: childEngine, minWidth: minW, maxWidth: maxW, minHeight: minH, maxHeight: maxH)
-        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
-        contentOutputs[LayoutOutputKey.self] = computer
+        let constraints = modifier.value
+        contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            let frame = constraints.value
+            return FrameLayout.constrained(child: childEngine(childComputer), minWidth: frame.minWidth,
+                                           maxWidth: frame.maxWidth, minHeight: frame.minHeight,
+                                           maxHeight: frame.maxHeight)
+        }
         return contentOutputs
     }
 }
@@ -122,28 +118,31 @@ public struct _PaddingLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-        let insets = modifier[\.insets].value.value ?? EdgeInsets()
-        let layoutInsets = LayoutInsets(
-            top: insets.top,
-            leading: insets.leading,
-            bottom: insets.bottom,
-            trailing: insets.trailing
-        )
-        let engine = PaddingLayout.engine(child: childEngine, insets: layoutInsets)
-        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
-        contentOutputs[LayoutOutputKey.self] = computer
+        let insetsValue = modifier[\.insets].value
+        let layoutInsets: () -> LayoutInsets = {
+            let insets = insetsValue.value ?? EdgeInsets()
+            return LayoutInsets(
+                top: insets.top,
+                leading: insets.leading,
+                bottom: insets.bottom,
+                trailing: insets.trailing
+            )
+        }
+        contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            PaddingLayout.engine(child: childEngine(childComputer), insets: layoutInsets())
+        }
 
         // Apply insets translation to child DisplayList items
         if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            let dl: DisplayList = dlAttr.value
-            var translatedItems: [DisplayListItem] = []
-            for var item in dl.items {
-                item.frame.x += layoutInsets.leading
-                item.frame.y += layoutInsets.top
-                translatedItems.append(item)
+            contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+                let insets = layoutInsets()
+                return dlAttr.value.items.map { item in
+                    var item = item
+                    item.frame.x += insets.leading
+                    item.frame.y += insets.top
+                    return item
+                }
             }
-            contentOutputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: translatedItems)) }
         }
 
         return contentOutputs

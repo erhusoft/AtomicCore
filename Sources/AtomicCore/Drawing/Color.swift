@@ -57,7 +57,10 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
             LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
         }
         outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
-        outputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(ColorDisplayListRule(color: view.value)) }
+        let color = view.value
+        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+            colorItems(color)
+        }
         return outputs
     }
 
@@ -83,10 +86,7 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
     public static let accentColor = Color(red: 0, green: 0.478, blue: 1)
 }
 
-private struct ColorDisplayListRule: Rule {
-    let color: Attribute<Color>
-
-    var value: DisplayList {
+private func colorItems(_ color: Attribute<Color>) -> [DisplayListItem] {
         let colorValue = color.value
         let item = DisplayListItem(
             frame: LayoutPoint(x: 0, y: 0),
@@ -101,6 +101,5 @@ private struct ColorDisplayListRule: Rule {
                 colorAlpha: colorValue.opacity
             )
         )
-        return DisplayList(items: [item])
-    }
+        return [item]
 }

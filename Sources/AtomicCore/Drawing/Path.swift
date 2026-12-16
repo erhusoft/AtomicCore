@@ -153,25 +153,29 @@ extension Path: View {
     ) -> _ViewOutputs {
         var outputs = _ViewOutputs()
 
-        let path = view.value.value
-        let bounds = path.boundingRect
-        let engine = LayoutEngineBox { proposal in
-            LayoutSize(
-                width: proposal.width ?? bounds.size.width,
-                height: proposal.height ?? bounds.size.height
-            )
+        let source = view.value
+        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            let bounds = source.value.boundingRect
+            return LayoutEngineBox { proposal in
+                LayoutSize(
+                    width: proposal.width ?? bounds.size.width,
+                    height: proposal.height ?? bounds.size.height
+                )
+            }
         }
-        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
 
-        let item = DisplayListItem(
-            frame: LayoutPoint(x: bounds.origin.x, y: bounds.origin.y),
-            size: bounds.size,
-            version: DisplayVersion(value: 1),
-            identity: UInt32(truncatingIfNeeded: view.value.id.rawValue),
-            payload: 5,
-            content: path.displayListContent
-        )
-        outputs[DisplayListOutputKey.self] = inputs.owner.apply { Attribute(value: DisplayList(items: [item])) }
+        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+            let path = source.value
+            let bounds = path.boundingRect
+            return [DisplayListItem(
+                frame: LayoutPoint(x: bounds.origin.x, y: bounds.origin.y),
+                size: bounds.size,
+                version: DisplayVersion(value: 1),
+                identity: UInt32(truncatingIfNeeded: source.id.rawValue),
+                payload: 5,
+                content: path.displayListContent
+            )]
+        }
         return outputs
     }
 

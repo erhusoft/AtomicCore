@@ -28,12 +28,10 @@ public struct ZStack<Content: View>: View {
             inputs: inputs
         )
         let childComputer = contentOutputs[LayoutOutputKey.self]
-        let childEngine = childComputer.map { $0.value.engine } ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
-        let engine = LayoutEngineBox { proposal in
-            childEngine.size(proposal)
+        contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+            let child = childEngine(childComputer)
+            return LayoutEngineBox { proposal in child.size(proposal) }
         }
-        let computer = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
-        contentOutputs[LayoutOutputKey.self] = computer
         return contentOutputs
     }
 
