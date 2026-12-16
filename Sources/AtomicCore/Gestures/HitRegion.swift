@@ -23,6 +23,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let drag: (LayoutPoint, LayoutSize) -> Void
     let focus: (Bool) -> Void
     let input: (TextInputEvent) -> Void
+    /// Whether the state tied to a text input asks for the keyboard, or `nil` when there is none.
+    let wantsFocus: Bool?
 
     init(
         id: UInt64,
@@ -30,8 +32,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         action: @escaping () -> Void = {},
         drag: @escaping (LayoutPoint, LayoutSize) -> Void = { _, _ in },
         focus: @escaping (Bool) -> Void = { _ in },
-        input: @escaping (TextInputEvent) -> Void = { _ in }
+        input: @escaping (TextInputEvent) -> Void = { _ in },
+        wantsFocus: Bool? = nil
     ) {
+        self.wantsFocus = wantsFocus
         self.id = id
         self.kind = kind
         self.action = action
@@ -49,6 +53,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
 public enum TextInputEvent: Equatable, Sendable {
     case insert(String)
     case deleteBackward
+    /// Return was pressed.
+    case submit
+    case focusNext
+    case focusPrevious
 }
 
 /// The item that puts `region` over `frame`.
@@ -68,11 +76,17 @@ func addHitRegion<Value>(
     _ outputs: inout ViewOutputs,
     owner: Subgraph,
     source: Attribute<Value>,
+    environment: Attribute<EnvironmentValues>,
     region: @escaping (Value, _ identity: UInt64) -> HitRegion?
 ) {
     wrapNode(&outputs, owner: owner) { child in
         let identity = UInt64(source.id.rawValue)
         guard let hit = region(source.value, identity) else { return child.redrawing { child.items(in: $0) } }
+        guard environment.value.isEnabled else {
+            // A disabled control looks it; a view that only listens for taps does not.
+            if case .tap = hit.kind { return child.redrawing { child.items(in: $0) } }
+            return child.redrawing { child.items(in: $0).faded(by: disabledOpacity) }
+        }
         return child.redrawing { frame in
             [hitItem(hit, frame: frame, identity: UInt32(truncatingIfNeeded: identity))] + child.items(in: frame)
         }
@@ -97,7 +111,7 @@ public struct _PressModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value) {
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
             HitRegion(id: $1, kind: .press, action: $0.action)
         }
         return outputs
@@ -124,8 +138,27 @@ public struct _TextInputModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value) {
-            HitRegion(id: $1, kind: .textInput, focus: $0.focus, input: $0.input)
+        let environment = inputs.base.environment
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: environment) {
+            let values = environment.value
+            let request = values.focusRequest
+            let submit = values.submitHandler
+            let modifier = $0
+            return HitRegion(
+                id: $1,
+                kind: .textInput,
+                focus: { focused in
+                    request?.set(focused)
+                    modifier.focus(focused)
+                },
+                input: { event in
+                    if event == .submit, let submit {
+                        submit.action()
+                    } else {
+                        modifier.input(event)
+                    }
+                },
+                wantsFocus: request?.get())
         }
         return outputs
     }
@@ -152,8 +185,10 @@ public struct _SliderTrack: View {
 
     nonisolated public static func _makeView(view: _GraphValue<_SliderTrack>, inputs: _ViewInputs) -> _ViewOutputs {
         let source = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let track = source.value
+            let enabled = environment.value.isEnabled
             let identity = UInt64(source.id.rawValue)
             let region = HitRegion(id: identity, kind: .drag, drag: { point, size in
                 let travel = max(1, size.width - thumb)
@@ -176,8 +211,7 @@ public struct _SliderTrack: View {
                             frame: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height),
                             version: DisplayVersion(value: 1), identity: small, payload: 4, content: content)
                     }
-                    return [
-                        hitItem(region, frame: frame, identity: small),
+                    let drawn = [
                         item(frame.origin.x, line, knob + thumb / 2 - frame.origin.x, 4,
                              .capsule(colorRed: 0, colorGreen: 0.48, colorBlue: 1, colorAlpha: 1)),
                         item(knob + thumb / 2, line, frame.origin.x + frame.width - knob - thumb / 2, 4,
@@ -186,6 +220,8 @@ public struct _SliderTrack: View {
                         item(knob, top, thumb, thumb, .strokeEllipse(
                             colorRed: 0.75, colorGreen: 0.75, colorBlue: 0.75, colorAlpha: 1, lineWidth: 1)),
                     ]
+                    guard enabled else { return drawn.faded(by: disabledOpacity) }
+                    return [hitItem(region, frame: frame, identity: small)] + drawn
                 })
         }
     }

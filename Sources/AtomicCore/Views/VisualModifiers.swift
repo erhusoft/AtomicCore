@@ -156,34 +156,7 @@ import AtomicGraph
             let opacityVal = opacity.value
             return child.redrawing { frame in
                 let drawn = child.items(in: frame)
-                guard opacityVal < 1.0 else { return drawn }
-            var updatedItems: [DisplayListItem] = []
-            for var item in drawn {
-                if let content = item.content {
-                    switch content {
-                    case .fillRect(let r, let g, let b, let a):
-                        item.content = .fillRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
-                    case .ellipse(let r, let g, let b, let a):
-                        item.content = .ellipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
-                    case .capsule(let r, let g, let b, let a):
-                        item.content = .capsule(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
-                    case .roundedRect(let cr, let r, let g, let b, let a):
-                        item.content = .roundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
-                    case .strokeRect(let r, let g, let b, let a, let width):
-                        item.content = .strokeRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal, lineWidth: width)
-                    case .strokeRoundedRect(let cr, let r, let g, let b, let a, let width):
-                        item.content = .strokeRoundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal, lineWidth: width)
-                    case .strokeEllipse(let r, let g, let b, let a, let width):
-                        item.content = .strokeEllipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal, lineWidth: width)
-                    case .text(let str, let fn, let fs, let bold, let italic, let r, let g, let b, let a):
-                        item.content = .text(string: str, fontName: fn, fontSize: fs, isBold: bold, isItalic: italic, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
-                    default:
-                        break
-                    }
-                }
-                updatedItems.append(item)
-            }
-                return updatedItems
+                return drawn.faded(by: opacityVal)
             }
         }
 
@@ -284,4 +257,41 @@ public struct BackgroundProminence: Hashable, Sendable {
 /// Trait key for z-index ordering.
 public struct ZIndexTraitKey: Sendable {
     public static var defaultValue: Double { 0.0 }
+}
+
+/// How faint a disabled control is drawn.
+let disabledOpacity = 0.4
+
+extension [DisplayListItem] {
+    /// These items with their colors made fainter.
+    func faded(by opacity: Double) -> [DisplayListItem] {
+        guard opacity < 1.0 else { return self }
+            var updatedItems: [DisplayListItem] = []
+            for var item in self {
+                if let content = item.content {
+                    switch content {
+                    case .fillRect(let r, let g, let b, let a):
+                        item.content = .fillRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
+                    case .ellipse(let r, let g, let b, let a):
+                        item.content = .ellipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
+                    case .capsule(let r, let g, let b, let a):
+                        item.content = .capsule(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
+                    case .roundedRect(let cr, let r, let g, let b, let a):
+                        item.content = .roundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
+                    case .strokeRect(let r, let g, let b, let a, let width):
+                        item.content = .strokeRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity, lineWidth: width)
+                    case .strokeRoundedRect(let cr, let r, let g, let b, let a, let width):
+                        item.content = .strokeRoundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity, lineWidth: width)
+                    case .strokeEllipse(let r, let g, let b, let a, let width):
+                        item.content = .strokeEllipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity, lineWidth: width)
+                    case .text(let str, let fn, let fs, let bold, let italic, let r, let g, let b, let a):
+                        item.content = .text(string: str, fontName: fn, fontSize: fs, isBold: bold, isItalic: italic, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
+                    default:
+                        break
+                    }
+                }
+                updatedItems.append(item)
+            }
+        return updatedItems
+    }
 }
