@@ -25,28 +25,45 @@ public struct DefaultTextMeasurer: PlatformTextMeasurer {
         of text: Text,
         proposal: ProposedLayoutSize
     ) -> LayoutSize {
-        let charCount: Double
-        switch text.storage {
-        case .verbatim(let str):
-            charCount = Double(str.count)
-        case .combined(let first, let second):
-            let s1 = size(of: first, proposal: proposal)
-            let s2 = size(of: second, proposal: proposal)
-            return LayoutSize(width: s1.width + s2.width, height: max(s1.height, s2.height))
-        }
-
         // Default approximate font metric (16pt font: ~8pt width per char, ~20pt line height)
-        let estimatedWidth = charCount * 8.0
-        let estimatedHeight = 20.0
+        let characterWidth = 8.0
+        let lineHeight = 20.0
 
-        let resolvedWidth: Double
-        if let maxW = proposal.width {
-            resolvedWidth = min(estimatedWidth, maxW)
-        } else {
-            resolvedWidth = estimatedWidth
+        var capacity = Int.max
+        if let width = proposal.width, width.isFinite {
+            capacity = max(1, Int(min(width / characterWidth, Double(Int32.max))))
         }
+        let lines = Self.lineLengths(of: text.rawString, capacity: capacity)
+        return LayoutSize(
+            width: Double(lines.max() ?? 0) * characterWidth,
+            height: Double(lines.count) * lineHeight
+        )
+    }
 
-        return LayoutSize(width: resolvedWidth, height: estimatedHeight)
+    /// The length of each line when `string` is broken between words into lines of at most `capacity` characters. A
+    /// word longer than a line is split.
+    private static func lineLengths(of string: String, capacity: Int) -> [Int] {
+        var lines: [Int] = []
+        for paragraph in string.split(separator: "\n", omittingEmptySubsequences: false) {
+            var current: Int?
+            for word in paragraph.split(separator: " ", omittingEmptySubsequences: false) {
+                var length = word.count
+                if let used = current {
+                    if length <= capacity - used - 1 {
+                        current = used + 1 + length
+                        continue
+                    }
+                    lines.append(used)
+                }
+                while length > capacity {
+                    lines.append(capacity)
+                    length -= capacity
+                }
+                current = length
+            }
+            lines.append(current ?? 0)
+        }
+        return lines
     }
 }
 

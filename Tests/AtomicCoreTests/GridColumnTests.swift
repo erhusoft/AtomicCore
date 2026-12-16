@@ -1,0 +1,135 @@
+import Testing
+import AtomicGraph
+@_spi(Host) @testable import AtomicCore
+
+private final class Probe {
+    var change: (() -> Void)?
+}
+
+private struct Changing<Content: View>: View {
+    @State var changed = false
+    let probe: Probe
+    let content: (Bool) -> Content
+
+    var body: some View {
+        probe.change = { changed = true }
+        return content(changed)
+    }
+}
+
+private final class Mounted {
+    let host = GraphHost(sharedGraph: Graph())
+    private var outputs: ViewOutputs?
+    private var frame = 0.0
+
+    init<V: View>(_ view: V) {
+        host.onInstantiateOutputs = { [unowned self] h in
+            outputs = h.makeRootView(view) { value, inputs in V._makeView(view: value, inputs: inputs) }
+        }
+        host.instantiateIfNeeded()
+        render()
+    }
+
+    func render() {
+        host.render(at: Time(seconds: frame)) { _ in }
+        frame += 0.1
+    }
+
+    var items: [DisplayListItem] {
+        render()
+        return outputs?[DisplayListOutputKey.self]?.value.items ?? []
+    }
+
+    /// The position of each text, by its string.
+    var positions: [String: LayoutPoint] {
+        var result: [String: LayoutPoint] = [:]
+        for item in items {
+            if case let .text(string, _, _, _, _, _, _, _, _) = item.content { result[string] = item.frame }
+        }
+        return result
+    }
+
+    var size: LayoutSize {
+        render()
+        return outputs?[LayoutOutputKey.self]?.value.engine.size(ProposedLayoutSize.unspecified)
+            ?? LayoutSize(width: 0, height: 0)
+    }
+}
+
+private func width(_ string: String) -> Double {
+    Text(string).sizeThatFits(proposal: ProposedLayoutSize.unspecified).width
+}
+
+@Suite(.serialized) struct GridColumnTests {
+    @Test func rowsShareTheWidthOfEachColumn() {
+        let view = Mounted(Grid(alignment: .topLeading, horizontalSpacing: 4, verticalSpacing: 0) {
+            GridRow { Text("a long name"); Text("b") }
+            GridRow { Text("c"); Text("d") }
+        })
+        let second = width("a long name") + 4
+        #expect(view.positions["b"]?.x == second)
+        #expect(view.positions["d"]?.x == second)
+        #expect(view.size.width == second + width("b"))
+        #expect(view.size.height == 40)
+    }
+
+    @Test func cellsAlignInsideTheirColumn() {
+        let view = Mounted(Grid(alignment: .topTrailing, horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow { Text("wider") }
+            GridRow { Text("x") }
+        })
+        #expect(view.positions["x"]?.x == width("wider") - width("x"))
+    }
+
+    @Test func rowsFromForEachShareColumnsWithTheOthersAndFollowState() {
+        let probe = Probe()
+        let view = Mounted(Changing(probe: probe) { changed in
+            Grid(alignment: .topLeading, horizontalSpacing: 4, verticalSpacing: 0) {
+                GridRow { Text("head"); Text("h2") }
+                ForEach(changed ? ["a much longer row"] : ["row"], id: \.self) { name in
+                    GridRow { Text(name); Text("v") }
+                }
+            }
+        })
+        #expect(view.positions["h2"]?.x == width("head") + 4)
+        #expect(view.positions["v"]?.x == width("head") + 4)
+        probe.change?()
+        #expect(view.positions["h2"]?.x == width("a much longer row") + 4)
+        #expect(view.positions["v"]?.x == width("a much longer row") + 4)
+    }
+
+    @Test func aViewThatIsNotARowSpansTheGrid() {
+        let view = Mounted(Grid(alignment: .topLeading, horizontalSpacing: 4, verticalSpacing: 0) {
+            Text("a title over the whole grid")
+            GridRow { Text("a"); Text("b") }
+        })
+        #expect(view.positions["a"]?.y == 20)
+        #expect(view.positions["b"]?.x == width("a") + 4)
+    }
+
+    @Test func aNarrowGridWrapsInsideItsColumns() {
+        let view = Mounted(Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow { Text("word word word"); Text("z") }
+            GridRow { Text("next"); Text("y") }
+        }.frame(width: 80, alignment: .topLeading))
+        #expect((view.positions["next"]?.y ?? 0) > 20)
+        #expect((view.positions["z"]?.x ?? 100) < 80)
+    }
+}
+
+@Suite(.serialized) struct ViewportTests {
+    @Test func theRootFillsAndCentresInTheViewport() {
+        let view = Mounted(Text("a"))
+        #expect(view.positions["a"] == LayoutPoint(x: 0, y: 0))
+        view.host.setViewportSize(LayoutSize(width: 108, height: 120))
+        #expect(view.positions["a"] == LayoutPoint(x: 50, y: 50))
+        view.host.setViewportSize(LayoutSize(width: 208, height: 220))
+        #expect(view.positions["a"] == LayoutPoint(x: 100, y: 100))
+    }
+
+    @Test func flexibleContentFollowsTheViewport() {
+        let view = Mounted(HStack { Text("a"); Spacer(); Text("b") })
+        view.host.setViewportSize(LayoutSize(width: 300, height: 20))
+        #expect(view.positions["b"]?.x == 300 - width("b"))
+    }
+}

@@ -70,19 +70,16 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        var outputs = _ViewOutputs()
-
         let source = view.value
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+        return makeNodeOutputs(in: inputs.owner) {
             let shapeView = source.value
-            return LayoutEngineBox { proposal in shapeView.shape.sizeThatFits(proposal) }
+            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            return LayoutEngineBox(
+                measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
+                draw: { frame in
+                    [shapeItem(shapeView.shape, style: shapeView.style, frame: frame, identity: identity)]
+                })
         }
-        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-            let shapeView = source.value
-            return [shapeItem(shapeView.shape, style: shapeView.style,
-                              identity: UInt32(truncatingIfNeeded: source.id.rawValue))]
-        }
-        return outputs
     }
 }
 
@@ -108,19 +105,17 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Placeholder: Vi
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        var outputs = _ViewOutputs()
-
         let source = view.value
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+        return makeNodeOutputs(in: inputs.owner) {
             let shapeView = source.value
-            return LayoutEngineBox { proposal in shapeView.shape.sizeThatFits(proposal) }
+            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            return LayoutEngineBox(
+                measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
+                draw: { frame in
+                    [outline(shapeItem(shapeView.shape, style: shapeView.style, frame: frame, identity: identity),
+                             lineWidth: shapeView.strokeStyle.lineWidth)]
+                })
         }
-        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-            let shapeView = source.value
-            return [shapeItem(shapeView.shape, style: shapeView.style,
-                              identity: UInt32(truncatingIfNeeded: source.id.rawValue))]
-        }
-        return outputs
     }
 }
 
@@ -146,19 +141,24 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        var outputs = _ViewOutputs()
-
         let source = view.value
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+        return makeNodeOutputs(in: inputs.owner) {
             let shapeView = source.value
-            return LayoutEngineBox { proposal in shapeView.shape.sizeThatFits(proposal) }
+            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            return LayoutEngineBox(
+                measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
+                draw: { frame in
+                    // The whole line stays inside the shape's region.
+                    let width = shapeView.strokeStyle.lineWidth
+                    let inner = LayoutRect(
+                        x: frame.origin.x + width / 2,
+                        y: frame.origin.y + width / 2,
+                        width: max(0, frame.width - width),
+                        height: max(0, frame.height - width))
+                    return [outline(shapeItem(shapeView.shape, style: shapeView.style, frame: inner, identity: identity),
+                                    lineWidth: width)]
+                })
         }
-        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-            let shapeView = source.value
-            return [shapeItem(shapeView.shape, style: shapeView.style,
-                              identity: UInt32(truncatingIfNeeded: source.id.rawValue))]
-        }
-        return outputs
     }
 }
 
@@ -202,8 +202,38 @@ extension Shape {
 }
 
 
+/// Turns the item of a filled shape into its outline.
+private func outline(_ item: DisplayListItem, lineWidth: Double) -> DisplayListItem {
+    var item = item
+    switch item.content {
+    case .fillRect(let r, let g, let b, let a):
+        item.content = .strokeRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a, lineWidth: lineWidth)
+    case .roundedRect(let radius, let r, let g, let b, let a):
+        item.content = .strokeRoundedRect(
+            cornerRadius: radius, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a, lineWidth: lineWidth)
+    case .capsule(let r, let g, let b, let a):
+        item.content = .strokeRoundedRect(
+            cornerRadius: min(item.size.width, item.size.height) / 2,
+            colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a, lineWidth: lineWidth)
+    case .ellipse(let r, let g, let b, let a):
+        item.content = .strokeEllipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a, lineWidth: lineWidth)
+    case .path(let description, let r, let g, let b, let a, _, _):
+        item.content = .path(
+            description: description, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a,
+            isStroke: true, lineWidth: lineWidth)
+    default:
+        break
+    }
+    return item
+}
+
 /// The display item of a filled shape; a color style replaces the shape's default colors.
-private func shapeItem<S: Shape, Style: ShapeStyle>(_ shape: S, style: Style, identity: UInt32) -> DisplayListItem {
+private func shapeItem<S: Shape, Style: ShapeStyle>(
+    _ shape: S,
+    style: Style,
+    frame: LayoutRect,
+    identity: UInt32
+) -> DisplayListItem {
     var content = shape.displayListContent
     if let color = style as? Color {
         let (r, g, b, a) = (color.red, color.green, color.blue, color.opacity)
@@ -221,8 +251,8 @@ private func shapeItem<S: Shape, Style: ShapeStyle>(_ shape: S, style: Style, id
         }
     }
     return DisplayListItem(
-        frame: LayoutPoint(x: 0, y: 0),
-        size: shape.sizeThatFits(ProposedLayoutSize.unspecified),
+        frame: frame.origin,
+        size: frame.size,
         version: DisplayVersion(value: 1),
         identity: identity,
         payload: 4,

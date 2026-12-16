@@ -3,15 +3,57 @@
 @_spi(Host) public final class LayoutEngineBox {
     private var measure: (ProposedLayoutSize) -> LayoutSize
     private let cache = ViewSizeCache()
+    private let draw: ((LayoutRect) -> [DisplayListItem])?
+
+    /// The layout priority of the node among its siblings in a stack.
+    let priority: Double
+
+    /// Every size measured by a node that draws. A stack probes each child with several proposals, so a cache of a few
+    /// entries would be refilled at every level and the cost would grow exponentially with the depth of the tree.
+    private var measured: [ProposedLayoutSize: LayoutSize] = [:]
+
+    /// The cells of a grid row, so that the grid can place them in its columns.
+    var gridCells: [LayoutEngineBox]?
+    /// The vertical alignment a grid row asked for.
+    var gridRowAlignment: VerticalAlignment?
+    /// The rows of a grid being built in parts, such as a `ForEach` among other rows.
+    var gridRows: [LayoutEngineBox]?
 
     /// Creates an engine with the measuring function `measure`.
     @_spi(Host) public init(measure: @escaping (ProposedLayoutSize) -> LayoutSize) {
         self.measure = measure
+        self.draw = nil
+        self.priority = 0
+    }
+
+    /// Creates an engine that also draws the node inside the frame its parent gives it.
+    init(
+        priority: Double = 0,
+        measure: @escaping (ProposedLayoutSize) -> LayoutSize,
+        draw: @escaping (LayoutRect) -> [DisplayListItem]
+    ) {
+        self.measure = measure
+        self.draw = draw
+        self.priority = priority
+    }
+
+    /// What the node draws in `frame`, in the coordinates of the frame's parent. `frame` is the region the parent
+    /// decided on after measuring; a node that does not fill it draws at its origin.
+    func items(in frame: LayoutRect) -> [DisplayListItem] {
+        draw?(frame) ?? []
     }
 
     /// The size for `proposal`, from the cache when the same proposal was measured before on this engine.
     @_spi(Host) public func size(_ proposal: ProposedLayoutSize) -> LayoutSize {
-        cache.get(proposal) { measure(proposal) }
+        guard draw != nil else {
+            return cache.get(proposal) { measure(proposal) }
+        }
+        if let size = measured[proposal] {
+            return size
+        }
+        let size = measure(proposal)
+        measured[proposal] = size
+        return size
     }
 
     /// Mutates the engine in place: the same instance, with a new measuring function, and an empty cache. A cached size
@@ -20,5 +62,6 @@
     @_spi(Host) public func replaceMeasure(_ newMeasure: @escaping (ProposedLayoutSize) -> LayoutSize) {
         measure = newMeasure
         cache.clear()
+        measured.removeAll()
     }
 }

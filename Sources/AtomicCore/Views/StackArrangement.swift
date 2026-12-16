@@ -6,6 +6,10 @@ enum StackArrangement {
     case row(spacing: () -> Double, alignment: () -> VerticalAlignment)
     /// One above the other, with a gap, aligned across the column.
     case column(spacing: () -> Double, alignment: () -> HorizontalAlignment)
+    /// The cells of a grid row, side by side until a grid places them in its columns.
+    case gridRow(spacing: () -> Double, alignment: () -> VerticalAlignment?)
+    /// The rows of a grid, with columns as wide as their widest cell.
+    case grid(spacing: () -> Double, columnSpacing: () -> Double, alignment: () -> Alignment)
     /// One on top of another.
     case layers(alignment: () -> Alignment)
 }
@@ -43,80 +47,12 @@ func arrangeOutputs(
     as arrangement: StackArrangement?,
     in owner: Subgraph
 ) -> ViewOutputs {
-    var outputs = ViewOutputs()
-    outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: owner) {
-        guard let arrangement else {
-            return parts().flatMap { $0[DisplayListOutputKey.self]?.value.items ?? [] }
-        }
-
-        // Each part moves as one block, as large as what it measures or draws.
-        let blocks = parts().filter { !isAbsent($0) }.map { part in
-            let items = part[DisplayListOutputKey.self]?.value.items ?? []
-            let size = part[LayoutOutputKey.self]?.value.engine.size(ProposedLayoutSize.unspecified)
-            return (
-                items: items,
-                width: items.reduce(size?.width ?? 0) { max($0, $1.frame.x + max($1.size.width, 0)) },
-                height: items.reduce(size?.height ?? 0) { max($0, $1.frame.y + max($1.size.height, 0)) }
-            )
-        }
-        let width = blocks.reduce(0) { max($0, $1.width) }
-        let height = blocks.reduce(0) { max($0, $1.height) }
-        // A block without a size of its own, such as a color, is not moved by the alignment.
-        func inset(_ extent: Double, in available: Double, _ factor: Double) -> Double {
-            extent > 0 ? (available - extent) * factor : 0
-        }
-
-        var merged: [DisplayListItem] = []
-        var offset = 0.0
-        for block in blocks {
-            var origin = LayoutPoint(x: 0, y: 0)
-            switch arrangement {
-            case .row(let spacing, let alignment):
-                origin = LayoutPoint(x: offset, y: inset(block.height, in: height, alignment().factor))
-                offset += block.width + spacing()
-            case .column(let spacing, let alignment):
-                origin = LayoutPoint(x: inset(block.width, in: width, alignment().factor), y: offset)
-                // Drawings without a height of their own still take a line.
-                offset += (block.height > 0 || block.items.isEmpty ? block.height : 22) + spacing()
-            case .layers(let alignment):
-                origin = LayoutPoint(x: inset(block.width, in: width, alignment().horizontal.factor),
-                                     y: inset(block.height, in: height, alignment().vertical.factor))
-            }
-            for var item in block.items {
-                item.frame.x += origin.x
-                item.frame.y += origin.y
-                merged.append(item)
-            }
-        }
-        return merged
-    }
-    outputs[LayoutOutputKey.self] = makeLayoutOutput(in: owner) {
-        let parts = parts()
-        let present = arrangement == nil ? parts : parts.filter { !isAbsent($0) }
-        let engines = present.compactMap { $0[LayoutOutputKey.self]?.value.engine }
-        switch arrangement {
-        case nil: return StackLayout.vertical(children: engines, spacing: 0)
-        case .row(let spacing, _): return StackLayout.horizontal(children: engines, spacing: spacing())
-        case .column(let spacing, _): return StackLayout.vertical(children: engines, spacing: spacing())
-        case .layers:
-            return LayoutEngineBox { proposal in
-                engines.reduce(into: LayoutSize(width: 0, height: 0)) { largest, engine in
-                    let size = engine.size(proposal)
-                    largest.width = max(largest.width, size.width)
-                    largest.height = max(largest.height, size.height)
-                }
-            }
-        }
+    var outputs = makeNodeOutputs(in: owner) {
+        let engines = parts().map { childEngine($0[LayoutOutputKey.self]) }
+        return StackNode.engine(children: engines, arrangement: arrangement)
     }
     outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: owner) {
         parts().map { $0[PreferenceOutputKey.self] }
     }
     return outputs
-}
-
-/// Whether a part neither draws nor takes room, like an optional view that is not there. It gets no spacing.
-private func isAbsent(_ part: ViewOutputs) -> Bool {
-    guard part[DisplayListOutputKey.self]?.value.items.isEmpty ?? true else { return false }
-    let size = part[LayoutOutputKey.self]?.value.engine.size(ProposedLayoutSize.unspecified)
-    return (size?.width ?? 0) == 0 && (size?.height ?? 0) == 0
 }

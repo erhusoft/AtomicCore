@@ -418,6 +418,17 @@ import AtomicGraph
         return readWeakRootOutput(weakOutput)
     }
 
+    /// The size of the area the root view is shown in, or `nil` to draw it at its ideal size.
+    @_spi(Host) public private(set) var viewportSize: LayoutSize?
+    private var viewportInput: Attribute<LayoutSize?>?
+
+    /// Changes the area the root view is shown in. The view is proposed that size and centred in it.
+    @_spi(Host) public func setViewportSize(_ size: LayoutSize?) {
+        guard size != viewportSize else { return }
+        viewportSize = size
+        viewportInput?.value = size
+    }
+
     /// Builds the root view input (`External<V>`) and its outputs inside `data.rootSubgraph` following the FASE4 §3
     /// owner-scope pattern (`GraphHost.inScope`), marks all returned output attributes with ``updateOutputsFlag``
     /// (`0x1`, `AGGraphSetFlags(#1)` [O, FASE3 §3]), and stores weak references in ``rootOutputs``
@@ -432,7 +443,13 @@ import AtomicGraph
         return GraphHost.inScope(of: rootSubgraph, in: graph) {
             let input = Attribute(value: view)
             let inputs = ViewInputs(base: GraphInputs(host: self), owner: rootSubgraph)
-            let outputs = make(GraphValue(value: input), inputs)
+            var outputs = make(GraphValue(value: input), inputs)
+            if let layout = outputs[LayoutOutputKey.self] {
+                let viewport = Attribute(value: viewportSize)
+                viewportInput = viewport
+                outputs[DisplayListOutputKey.self] = makeViewportDisplayList(
+                    in: rootSubgraph, layout: layout, viewport: viewport)
+            }
             for attribute in outputs.all {
                 attribute.flags = GraphHost.updateOutputsFlag
             }

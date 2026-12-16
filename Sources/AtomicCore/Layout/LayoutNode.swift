@@ -1,0 +1,75 @@
+import AtomicGraph
+
+/// The outputs of a view that measures and draws through `engine`, following what `engine` reads. The engine must
+/// capture the values it uses rather than read attributes while measuring or drawing.
+///
+/// The display list output is the node drawn at its ideal size; a container ignores it and asks the engine to draw in
+/// the frame it assigns.
+func makeNodeOutputs(in owner: Subgraph, engine: @escaping () -> LayoutEngineBox) -> ViewOutputs {
+    var outputs = ViewOutputs()
+    setNode(makeLayoutOutput(in: owner, engine: engine), in: &outputs, owner: owner)
+    return outputs
+}
+
+/// Publishes `layout` as the node of `outputs`, with the display list that follows from it.
+func setNode(_ layout: Attribute<LayoutComputer>, in outputs: inout ViewOutputs, owner: Subgraph) {
+    outputs[LayoutOutputKey.self] = layout
+    outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: owner) {
+        let engine = layout.value.engine
+        return engine.items(in: LayoutRect(size: engine.size(ProposedLayoutSize.unspecified)))
+    }
+}
+
+/// The display list of the root node: drawn at its ideal size, or proposed the viewport and centred in it.
+func makeViewportDisplayList(
+    in owner: Subgraph,
+    layout: Attribute<LayoutComputer>,
+    viewport: Attribute<LayoutSize?>
+) -> Attribute<DisplayList> {
+    makeDisplayListOutput(in: owner) {
+        let engine = layout.value.engine
+        guard let area = viewport.value else {
+            return engine.items(in: LayoutRect(size: engine.size(ProposedLayoutSize.unspecified)))
+        }
+        let size = engine.size(proposing: area)
+        return engine.items(in: LayoutRect(
+            x: max(0, area.width - size.width) / 2,
+            y: max(0, area.height - size.height) / 2,
+            width: size.width,
+            height: size.height))
+    }
+}
+
+/// Replaces the node of `outputs` with one built around it, as a modifier does.
+func wrapNode(
+    _ outputs: inout ViewOutputs,
+    owner: Subgraph,
+    _ wrap: @escaping (LayoutEngineBox) -> LayoutEngineBox
+) {
+    let child = outputs[LayoutOutputKey.self]
+    setNode(makeLayoutOutput(in: owner) { wrap(childEngine(child)) }, in: &outputs, owner: owner)
+}
+
+extension LayoutEngineBox {
+    /// A node that keeps the measure of `child` and changes what it draws.
+    func redrawing(_ draw: @escaping (LayoutRect) -> [DisplayListItem]) -> LayoutEngineBox {
+        LayoutEngineBox(priority: priority, measure: { self.size($0) }, draw: draw)
+    }
+
+    /// The size of the node proposed exactly `size`.
+    func size(proposing size: LayoutSize) -> LayoutSize {
+        self.size(ProposedLayoutSize(width: size.width, height: size.height))
+    }
+}
+
+extension Array where Element == DisplayListItem {
+    /// The items moved by `x` and `y`.
+    func moved(x: Double, y: Double) -> [DisplayListItem] {
+        map { item in
+            var item = item
+            item.frame.x += x
+            item.frame.y += y
+            return item
+        }
+    }
+}

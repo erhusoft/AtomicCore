@@ -23,14 +23,22 @@ public struct GridRow<Content: View>: View {
         view: _GraphValue<GridRow<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let environment = inputs.base.environment
         let row = view.value
         let content = inputs.owner.apply { Attribute(GridRowContentRule(row: row)) }
-        return Content._makeView(
+        var outputs = Content._makeView(
             view: _GraphValue(value: content),
-            inputs: inputs.arranged(.row(spacing: { environment.value.gridColumnSpacing },
-                                          alignment: { row.value.alignment ?? .center }))
+            inputs: inputs.arranged(.gridRow(spacing: { 8 }, alignment: { row.value.alignment }))
         )
+        // A row with a single view still is a row, with one cell.
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            guard child.gridCells == nil else { return child }
+            let single = LayoutEngineBox(
+                priority: child.priority, measure: { child.size($0) }, draw: { child.items(in: $0) })
+            single.gridCells = [child]
+            single.gridRowAlignment = row.value.alignment
+            return single
+        }
+        return outputs
     }
 
     nonisolated public static func _makeViewList(

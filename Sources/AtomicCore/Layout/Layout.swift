@@ -106,15 +106,14 @@ public struct LayoutContainer<L: Layout, Content: View>: View {
 
         var outputs = contentOutputs
 
-        let childComputer = contentOutputs[LayoutOutputKey.self]
         let container = view.value
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+        wrapNode(&outputs, owner: inputs.owner) { child in
             let l = container.value.layout
-            let subviews = LayoutSubviews(subviews: [LayoutSubview(engine: childEngine(childComputer))])
-            return LayoutEngineBox { proposal in
+            let subviews = LayoutSubviews(subviews: [LayoutSubview(engine: child)])
+            return LayoutEngineBox(priority: child.priority, measure: { proposal in
                 var cache = l.makeCache(subviews: subviews)
                 return l.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
-            }
+            }, draw: { child.items(in: $0) })
         }
         return outputs
     }

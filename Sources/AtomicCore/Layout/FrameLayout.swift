@@ -8,7 +8,8 @@
     /// A new engine that gives `child` the fixed `width` and `height` when they are not `nil`.
     @_spi(Host) public static func engine(child: LayoutEngineBox, width: Double?, height: Double?) -> LayoutEngineBox {
         LayoutEngineBox { proposal in
-            let measured = child.size(proposal)
+            let measured = child.size(ProposedLayoutSize(width: width ?? proposal.width,
+                                                         height: height ?? proposal.height))
             return LayoutSize(width: width ?? measured.width, height: height ?? measured.height)
         }
     }
@@ -23,10 +24,49 @@
             )
             let measured = child.size(childProposal)
             return LayoutSize(
-                width: clamp(measured.width, minimum: minWidth, maximum: maxWidth),
-                height: clamp(measured.height, minimum: minHeight, maximum: maxHeight)
+                width: resolve(measured.width, proposed: proposal.width, minimum: minWidth, maximum: maxWidth),
+                height: resolve(measured.height, proposed: proposal.height, minimum: minHeight, maximum: maxHeight)
             )
         }
+    }
+
+    /// A dimension with a maximum takes what is proposed, up to that maximum and never below the minimum, or below the
+    /// child when there is no minimum. Otherwise the child's size is clamped.
+    private static func resolve(_ measured: Double, proposed: Double?, minimum: Double?, maximum: Double?) -> Double {
+        guard let maximum, let proposed else {
+            return clamp(measured, minimum: minimum, maximum: maximum)
+        }
+        return min(maximum, max(proposed, minimum ?? measured))
+    }
+
+    /// A node with fixed dimensions that aligns its child inside them.
+    static func node(child: LayoutEngineBox, width: Double?, height: Double?, alignment: Alignment) -> LayoutEngineBox {
+        let sized = engine(child: child, width: width, height: height)
+        return LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, draw: { frame in
+            let measured = child.size(ProposedLayoutSize(width: width ?? frame.width, height: height ?? frame.height))
+            let region = LayoutRect(
+                x: frame.origin.x + max(0, frame.width - measured.width) * alignment.horizontal.factor,
+                y: frame.origin.y + max(0, frame.height - measured.height) * alignment.vertical.factor,
+                width: measured.width,
+                height: measured.height)
+            return child.items(in: region)
+        })
+    }
+
+    /// A node with minimum and maximum dimensions.
+    static func node(child: LayoutEngineBox, constraints: _FlexFrameLayout) -> LayoutEngineBox {
+        let sized = constrained(child: child, minWidth: constraints.minWidth, maxWidth: constraints.maxWidth,
+                                minHeight: constraints.minHeight, maxHeight: constraints.maxHeight)
+        let alignment = constraints.alignment
+        return LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, draw: { frame in
+            let measured = child.size(ProposedLayoutSize(width: cap(frame.width, maximum: constraints.maxWidth),
+                                                         height: cap(frame.height, maximum: constraints.maxHeight)))
+            return child.items(in: LayoutRect(
+                x: frame.origin.x + max(0, frame.width - measured.width) * alignment.horizontal.factor,
+                y: frame.origin.y + max(0, frame.height - measured.height) * alignment.vertical.factor,
+                width: measured.width,
+                height: measured.height))
+        })
     }
 
     private static func cap(_ proposed: Double?, maximum: Double?) -> Double? {

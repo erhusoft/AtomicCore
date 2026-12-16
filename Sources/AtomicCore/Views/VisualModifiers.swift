@@ -27,41 +27,28 @@ import AtomicGraph
         )
         contentOutputs[PreferenceOutputKey.self] = combinePreferences([bgOutputs, contentOutputs], in: inputs.owner)
 
-        // Combine DisplayLists: background items first, then content items
-        let background = bgOutputs[DisplayListOutputKey.self]
-        let content = contentOutputs[DisplayListOutputKey.self]
-        let layout = contentOutputs[LayoutOutputKey.self]
-        contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-            var bgDisplayList: [DisplayListItem] = background.map { $0.value.items } ?? []
-            let contentDisplayList: [DisplayListItem] = content.map { $0.value.items } ?? []
+        // Draw the background first, in the region of the content
+        let background = bgOutputs[LayoutOutputKey.self]
+        wrapNode(&contentOutputs, owner: inputs.owner) { content in
+            let back = childEngine(background)
+            return content.redrawing { frame in
+                let contentItems = content.items(in: frame)
+                let measured = back.size(proposing: frame.size)
+                var backItems = back.items(in: LayoutRect(origin: frame.origin, size: measured))
 
-            // If background items have size 0, adopt the bounding size of content items or layout engine
-            var contentWidth: Double = 0
-            var contentHeight: Double = 0
-            for item in contentDisplayList {
-                contentWidth = max(contentWidth, item.frame.x + item.size.width)
-                contentHeight = max(contentHeight, item.frame.y + item.size.height)
-            }
-            if contentWidth == 0 || contentHeight == 0 {
-                if let lAttr = layout {
-                    let comp = lAttr.value
-                    let sz = comp.engine.size(ProposedLayoutSize.unspecified)
-                    contentWidth = max(contentWidth, sz.width)
-                    contentHeight = max(contentHeight, sz.height)
+                // If background items have size 0, adopt the bounding size of content items or of the frame
+                var width = frame.width
+                var height = frame.height
+                for item in contentItems {
+                    width = max(width, item.frame.x - frame.origin.x + item.size.width)
+                    height = max(height, item.frame.y - frame.origin.y + item.size.height)
                 }
-            }
-            if contentWidth > 0 || contentHeight > 0 {
-                for i in 0..<bgDisplayList.count {
-                    if bgDisplayList[i].size.width <= 0 {
-                        bgDisplayList[i].size.width = contentWidth > 0 ? contentWidth : 800
-                    }
-                    if bgDisplayList[i].size.height <= 0 {
-                        bgDisplayList[i].size.height = contentHeight > 0 ? contentHeight : 38
-                    }
+                for i in backItems.indices {
+                    if backItems[i].size.width <= 0 { backItems[i].size.width = width > 0 ? width : 800 }
+                    if backItems[i].size.height <= 0 { backItems[i].size.height = height > 0 ? height : 38 }
                 }
+                return backItems + contentItems
             }
-
-            return bgDisplayList + contentDisplayList
         }
 
         return contentOutputs
@@ -94,11 +81,14 @@ import AtomicGraph
         )
         contentOutputs[PreferenceOutputKey.self] = combinePreferences([contentOutputs, overlayOutputs], in: inputs.owner)
 
-        // Combine DisplayLists: content items first, then overlay items on top
-        let content = contentOutputs[DisplayListOutputKey.self]
-        let overlay = overlayOutputs[DisplayListOutputKey.self]
-        contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-            (content?.value.items ?? []) + (overlay?.value.items ?? [])
+        // Content first, then the overlay on top of it
+        let overlay = overlayOutputs[LayoutOutputKey.self]
+        wrapNode(&contentOutputs, owner: inputs.owner) { content in
+            let front = childEngine(overlay)
+            return content.redrawing { frame in
+                let measured = front.size(proposing: frame.size)
+                return content.items(in: frame) + front.items(in: LayoutRect(origin: frame.origin, size: measured))
+            }
         }
 
         return contentOutputs
@@ -162,13 +152,13 @@ import AtomicGraph
         var contentOutputs = body(_Graph(), inputs)
         let opacity = modifier[\.opacity].value
 
-        if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+        wrapNode(&contentOutputs, owner: inputs.owner) { child in
             let opacityVal = opacity.value
-            let dl: DisplayList = dlAttr.value
-            guard opacityVal < 1.0 else { return dl.items }
+            return child.redrawing { frame in
+                let drawn = child.items(in: frame)
+                guard opacityVal < 1.0 else { return drawn }
             var updatedItems: [DisplayListItem] = []
-            for var item in dl.items {
+            for var item in drawn {
                 if let content = item.content {
                     switch content {
                     case .fillRect(let r, let g, let b, let a):
@@ -179,6 +169,12 @@ import AtomicGraph
                         item.content = .capsule(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
                     case .roundedRect(let cr, let r, let g, let b, let a):
                         item.content = .roundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
+                    case .strokeRect(let r, let g, let b, let a, let width):
+                        item.content = .strokeRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal, lineWidth: width)
+                    case .strokeRoundedRect(let cr, let r, let g, let b, let a, let width):
+                        item.content = .strokeRoundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal, lineWidth: width)
+                    case .strokeEllipse(let r, let g, let b, let a, let width):
+                        item.content = .strokeEllipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal, lineWidth: width)
                     case .text(let str, let fn, let fs, let bold, let italic, let r, let g, let b, let a):
                         item.content = .text(string: str, fontName: fn, fontSize: fs, isBold: bold, isItalic: italic, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacityVal)
                     default:
@@ -187,7 +183,7 @@ import AtomicGraph
                 }
                 updatedItems.append(item)
             }
-            return updatedItems
+                return updatedItems
             }
         }
 

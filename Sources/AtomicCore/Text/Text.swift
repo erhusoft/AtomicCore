@@ -78,38 +78,33 @@ public struct Text: View, Equatable, Sendable {
         view: _GraphValue<Text>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        var outputs = _ViewOutputs()
-
-        // Provide layout computer
         let source = view.value
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+        return makeNodeOutputs(in: inputs.owner) {
             let text = source.value
-            return LayoutEngineBox { proposal in text.sizeThatFits(proposal: proposal) }
+            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            return LayoutEngineBox(
+                measure: { proposal in text.sizeThatFits(proposal: proposal) },
+                draw: { frame in
+                    [DisplayListItem(
+                        frame: frame.origin,
+                        size: text.sizeThatFits(proposal: ProposedLayoutSize(width: frame.width, height: nil)),
+                        version: DisplayVersion(value: 1),
+                        identity: identity,
+                        payload: 1,
+                        content: .text(
+                            string: text.rawString,
+                            fontName: "Segoe UI Variable",
+                            fontSize: 16.0,
+                            isBold: text.isBold,
+                            isItalic: text.isItalic,
+                            colorRed: 0.0,
+                            colorGreen: 0.0,
+                            colorBlue: 0.0,
+                            colorAlpha: 1.0
+                        )
+                    )]
+                })
         }
-
-        // Provide display list item with typed content
-        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-            let textVal = source.value
-            return [DisplayListItem(
-                frame: LayoutPoint(x: 0, y: 0),
-                size: textVal.sizeThatFits(proposal: ProposedLayoutSize.unspecified),
-                version: DisplayVersion(value: 1),
-                identity: UInt32(truncatingIfNeeded: source.id.rawValue),
-                payload: 1,
-                content: .text(
-                    string: textVal.rawString,
-                    fontName: "Segoe UI Variable",
-                    fontSize: 16.0,
-                    isBold: textVal.isBold,
-                    isItalic: textVal.isItalic,
-                    colorRed: 0.0,
-                    colorGreen: 0.0,
-                    colorBlue: 0.0,
-                    colorAlpha: 1.0
-                )
-            )]
-        }
-        return outputs
     }
 
     /// Measures this text using the provided measurer and proposed size.

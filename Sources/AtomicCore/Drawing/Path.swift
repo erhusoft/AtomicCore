@@ -151,32 +151,29 @@ extension Path: View {
         view: _GraphValue<Path>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        var outputs = _ViewOutputs()
-
         let source = view.value
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
-            let bounds = source.value.boundingRect
-            return LayoutEngineBox { proposal in
-                LayoutSize(
-                    width: proposal.width ?? bounds.size.width,
-                    height: proposal.height ?? bounds.size.height
-                )
-            }
-        }
-
-        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
+        return makeNodeOutputs(in: inputs.owner) {
             let path = source.value
             let bounds = path.boundingRect
-            return [DisplayListItem(
-                frame: LayoutPoint(x: bounds.origin.x, y: bounds.origin.y),
-                size: bounds.size,
-                version: DisplayVersion(value: 1),
-                identity: UInt32(truncatingIfNeeded: source.id.rawValue),
-                payload: 5,
-                content: path.displayListContent
-            )]
+            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            return LayoutEngineBox(
+                measure: { proposal in
+                    LayoutSize(
+                        width: proposal.width ?? bounds.size.width,
+                        height: proposal.height ?? bounds.size.height
+                    )
+                },
+                draw: { frame in
+                    [DisplayListItem(
+                        frame: LayoutPoint(x: frame.origin.x + bounds.origin.x, y: frame.origin.y + bounds.origin.y),
+                        size: bounds.size,
+                        version: DisplayVersion(value: 1),
+                        identity: identity,
+                        payload: 5,
+                        content: path.displayListContent
+                    )]
+                })
         }
-        return outputs
     }
 
     nonisolated public static func _makeViewList(

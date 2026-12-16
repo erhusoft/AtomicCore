@@ -51,17 +51,14 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
         view: _GraphValue<Color>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        var outputs = _ViewOutputs()
-
-        let engine = LayoutEngineBox { proposal in
-            LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
-        }
-        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
         let color = view.value
-        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-            colorItems(color)
+        return makeNodeOutputs(in: inputs.owner) {
+            let value = color.value
+            let identity = UInt32(truncatingIfNeeded: color.id.rawValue)
+            return LayoutEngineBox(
+                measure: { proposal in LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0) },
+                draw: { frame in [colorItem(value, frame: frame, identity: identity)] })
         }
-        return outputs
     }
 
     nonisolated public static func _makeViewList(
@@ -86,20 +83,18 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
     public static let accentColor = Color(red: 0, green: 0.478, blue: 1)
 }
 
-private func colorItems(_ color: Attribute<Color>) -> [DisplayListItem] {
-        let colorValue = color.value
-        let item = DisplayListItem(
-            frame: LayoutPoint(x: 0, y: 0),
-            size: LayoutSize(width: 0, height: 0),
-            version: DisplayVersion(value: 1),
-            identity: UInt32(truncatingIfNeeded: color.id.rawValue),
-            payload: 2,
-            content: .fillRect(
-                colorRed: colorValue.red,
-                colorGreen: colorValue.green,
-                colorBlue: colorValue.blue,
-                colorAlpha: colorValue.opacity
-            )
+private func colorItem(_ color: Color, frame: LayoutRect, identity: UInt32) -> DisplayListItem {
+    DisplayListItem(
+        frame: frame.origin,
+        size: frame.size,
+        version: DisplayVersion(value: 1),
+        identity: identity,
+        payload: 2,
+        content: .fillRect(
+            colorRed: color.red,
+            colorGreen: color.green,
+            colorBlue: color.blue,
+            colorAlpha: color.opacity
         )
-        return [item]
+    )
 }

@@ -1,7 +1,8 @@
 /// A stack that honours layout priority on either axis. Each child first gets its minimum along the main axis; the
 /// space left over goes to the children in descending priority, and children of equal priority share what is left
 /// equally [O, FASE7 §3: measured in SwiftUI for both axes: priority 0 and 1 at 80 gives 10 and 70; two equal children
-/// at 80 give 40 and 40]. Whether a child with a maximum stops early is [?], not measured.
+/// at 80 give 40 and 40]. Among equal priorities the least flexible child is served first, so that what it leaves goes
+/// to the ones that can use it [?, not measured here].
 @_spi(Host) public enum PrioritizedStack {
     /// The resolved sizes of the children for one proposal.
     @_spi(Host) public struct Layout {
@@ -30,14 +31,19 @@
         func crossSize(_ size: LayoutSize) -> Double { horizontal ? size.height : size.width }
 
         var widths: [Double]
-        if let available = mainProposal {
+        if let available = mainProposal, available.isFinite {
             let minimums = children.map { mainSize($0.engine.size(propose(0))) }
             widths = minimums
             var remaining = available - gaps - minimums.reduce(0, +)
+            // Only children that compete for space need to be ordered by how flexible they are.
+            let flexibility = children.indices.map { index in
+                children.count > 1 ? mainSize(children[index].engine.size(propose(.infinity))) - minimums[index] : 0
+            }
             let order = children.indices.sorted { lhs, rhs in
-                children[lhs].priority != children[rhs].priority
-                    ? children[lhs].priority > children[rhs].priority
-                    : lhs < rhs
+                if children[lhs].priority != children[rhs].priority {
+                    return children[lhs].priority > children[rhs].priority
+                }
+                return flexibility[lhs] != flexibility[rhs] ? flexibility[lhs] < flexibility[rhs] : lhs < rhs
             }
             var start = 0
             while start < order.count {
@@ -46,16 +52,19 @@
                     end += 1
                 }
                 let group = Array(order[start..<end])
-                for (position, index) in group.enumerated() where remaining > 0 {
-                    let share = remaining / Double(group.count - position)
-                    let got = mainSize(children[index].engine.size(propose(minimums[index] + share)))
+                // The group shares what is free plus the minimums it was already holding.
+                var space = remaining + group.reduce(0) { $0 + minimums[$1] }
+                for (position, index) in group.enumerated() {
+                    let share = max(minimums[index], space / Double(group.count - position))
+                    let got = mainSize(children[index].engine.size(propose(share)))
                     widths[index] = got
-                    remaining -= got - minimums[index]
+                    space -= got
                 }
+                remaining = space
                 start = end
             }
         } else {
-            widths = children.map { mainSize($0.engine.size(propose(nil))) }
+            widths = children.map { mainSize($0.engine.size(propose(mainProposal))) }
         }
 
         var heights: [Double] = []

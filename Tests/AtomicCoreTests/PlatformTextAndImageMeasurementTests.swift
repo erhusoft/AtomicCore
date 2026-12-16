@@ -14,8 +14,9 @@ struct PlatformTextAndImageMeasurementTests {
         #expect(unconstrained.height == 20.0)
 
         let constrained = text.sizeThatFits(proposal: ProposedLayoutSize(width: 50.0, height: 100.0), measurer: measurer)
-        #expect(constrained.width == 50.0)
-        #expect(constrained.height == 20.0)
+        // Wraps into "Hello" and "World", as wide as the longer line.
+        #expect(constrained.width == 40.0)
+        #expect(constrained.height == 40.0)
     }
 
     @Test func combinedTextMeasurement() {

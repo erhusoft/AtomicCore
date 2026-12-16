@@ -30,23 +30,19 @@ public struct Grid<Content: View>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let grid = view.value
-        var childInputs = inputs
-        childInputs.base = GraphInputs(
-            time: inputs.base.time,
-            environment: inputs.owner.apply {
-                Attribute(ChildEnvironment(parent: inputs.base.environment) { environment in
-                    environment.gridColumnSpacing = grid.value.horizontalSpacing ?? 8
-                })
-            },
-            transaction: inputs.base.transaction,
-            host: inputs.base.host
-        )
         let content = inputs.owner.apply { Attribute(GridContentRule(grid: grid)) }
-        return Content._makeView(
+        var outputs = Content._makeView(
             view: _GraphValue(value: content),
-            inputs: childInputs.arranged(.column(spacing: { grid.value.verticalSpacing ?? 8 },
-                                               alignment: { grid.value.alignment.horizontal }))
+            inputs: inputs.arranged(.grid(
+                spacing: { grid.value.verticalSpacing ?? 8 },
+                columnSpacing: { grid.value.horizontalSpacing ?? 8 },
+                alignment: { grid.value.alignment }))
         )
+        // A grid inside another keeps its own columns.
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            LayoutEngineBox(priority: child.priority, measure: { child.size($0) }, draw: { child.items(in: $0) })
+        }
+        return outputs
     }
 
     nonisolated public static func _makeViewList(
@@ -62,17 +58,5 @@ private struct GridContentRule<Content: View>: Rule {
 
     var value: Content {
         grid.value.content
-    }
-}
-
-private struct GridColumnSpacingKey: EnvironmentKey {
-    static let defaultValue = 8.0
-}
-
-extension EnvironmentValues {
-    /// The gap between the cells of a row, set by the enclosing grid.
-    var gridColumnSpacing: Double {
-        get { self[GridColumnSpacingKey.self] }
-        set { self[GridColumnSpacingKey.self] = newValue }
     }
 }

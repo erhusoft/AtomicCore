@@ -12,4 +12,16 @@
             return LayoutSize(width: measured.width + insets.horizontal, height: measured.height + insets.vertical)
         }
     }
+
+    /// A node that pads `child` and draws it inside the insets.
+    static func node(child: LayoutEngineBox, insets: LayoutInsets) -> LayoutEngineBox {
+        let padded = engine(child: child, insets: insets)
+        return LayoutEngineBox(priority: child.priority, measure: { padded.size($0) }, draw: { frame in
+            child.items(in: LayoutRect(
+                x: frame.origin.x + insets.leading,
+                y: frame.origin.y + insets.top,
+                width: max(0, frame.width - insets.horizontal),
+                height: max(0, frame.height - insets.vertical)))
+        })
+    }
 }

@@ -85,71 +85,18 @@ extension TupleView: _TupleViewElementProtocol {
 }
 
 private func _combineViewOutputs(_ o1: _ViewOutputs, _ o2: _ViewOutputs, owner: Subgraph) -> _ViewOutputs {
-    var combined = o1
-
-    // Combine DisplayList outputs if both present
-    if let dlAttr1 = o1[DisplayListOutputKey.self], let dlAttr2 = o2[DisplayListOutputKey.self] {
-        combined[DisplayListOutputKey.self] = makeDisplayListOutput(in: owner) {
-            dlAttr1.value.items + dlAttr2.value.items
-        }
-    } else if let dlAttr2 = o2[DisplayListOutputKey.self] {
-        combined[DisplayListOutputKey.self] = dlAttr2
-    }
-
-    // Combine LayoutEngine if both present
-    if let lAttr1 = o1[LayoutOutputKey.self], let lAttr2 = o2[LayoutOutputKey.self] {
-        combined[LayoutOutputKey.self] = makeLayoutOutput(in: owner) {
-            StackLayout.vertical(children: [lAttr1.value.engine, lAttr2.value.engine], spacing: 0.0)
-        }
-    } else if let lAttr2 = o2[LayoutOutputKey.self] {
-        combined[LayoutOutputKey.self] = lAttr2
-    }
-
-    combined[PreferenceOutputKey.self] = combinePreferences([o1, o2], in: owner)
-
-    return combined
+    arrangeOutputs({ [o1, o2] }, as: nil, in: owner)
 }
 
-/// Combines two horizontal sibling view outputs by offsetting the second sibling's display list by the first sibling's width.
+/// Combines two horizontal sibling view outputs, placing the second after the first.
 public func _combineHorizontalViewOutputs(
     _ o1: _ViewOutputs,
     _ o2: _ViewOutputs,
     spacing: @escaping () -> Double,
     graph: Graph
 ) -> _ViewOutputs {
-    var combined = o1
-    let owner = Subgraph.current ?? graph.rootSubgraph
-    let dl1 = o1[DisplayListOutputKey.self]
-    let dl2 = o2[DisplayListOutputKey.self]
-    let layout1 = o1[LayoutOutputKey.self]
-    let layout2 = o2[LayoutOutputKey.self]
-
-    combined[DisplayListOutputKey.self] = makeDisplayListOutput(in: owner) {
-        var merged = dl1?.value.items ?? []
-        // Width of the first sibling, from the bounding box of its items or its layout engine
-        var width = merged.reduce(0) { max($0, $1.frame.x + max($1.size.width, 0)) }
-        if let engine = layout1?.value.engine {
-            width = max(width, engine.size(ProposedLayoutSize.unspecified).width)
-        }
-        let offset = width + spacing()
-        for var item in dl2?.value.items ?? [] {
-            item.frame.x += offset
-            merged.append(item)
-        }
-        return merged
-    }
-
-    if let layout1, let layout2 {
-        combined[LayoutOutputKey.self] = makeLayoutOutput(in: owner) {
-            StackLayout.horizontal(children: [layout1.value.engine, layout2.value.engine], spacing: spacing())
-        }
-    } else if let layout2 {
-        combined[LayoutOutputKey.self] = layout2
-    }
-
-    combined[PreferenceOutputKey.self] = combinePreferences([o1, o2], in: owner)
-
-    return combined
+    arrangeOutputs({ [o1, o2] }, as: .row(spacing: spacing, alignment: { .top }),
+                   in: Subgraph.current ?? graph.rootSubgraph)
 }
 
 extension TupleView {

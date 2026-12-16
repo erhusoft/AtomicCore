@@ -22,41 +22,11 @@ public struct _FrameLayout: ViewModifier, Equatable, Sendable {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
-        let childComputer = contentOutputs[LayoutOutputKey.self]
-        let width = modifier[\.width].value
-        let height = modifier[\.height].value
-        let frameAlignment = modifier[\.alignment].value
-        contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
-            FrameLayout.engine(child: childEngine(childComputer), width: width.value, height: height.value)
+        let frameModifier = modifier.value
+        wrapNode(&contentOutputs, owner: inputs.owner) { child in
+            let fixed = frameModifier.value
+            return FrameLayout.node(child: child, width: fixed.width, height: fixed.height, alignment: fixed.alignment)
         }
-
-        // Propagate explicit frame width and height to child DisplayList items if their size is zero or unassigned,
-        // then align what is drawn inside the fixed dimensions
-        if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-                let w = width.value
-                let h = height.value
-                let filled = dlAttr.value.items.map { item in
-                    var item = item
-                    if let w, item.size.width <= 0 { item.size.width = w }
-                    if let h, item.size.height <= 0 { item.size.height = h }
-                    return item
-                }
-                let size = childComputer?.value.engine.size(ProposedLayoutSize.unspecified)
-                let contentWidth = filled.reduce(size?.width ?? 0) { max($0, $1.frame.x + $1.size.width) }
-                let contentHeight = filled.reduce(size?.height ?? 0) { max($0, $1.frame.y + $1.size.height) }
-                let alignment = frameAlignment.value
-                let x = max(0, (w ?? contentWidth) - contentWidth) * alignment.horizontal.factor
-                let y = max(0, (h ?? contentHeight) - contentHeight) * alignment.vertical.factor
-                return filled.map { item in
-                    var item = item
-                    item.frame.x += x
-                    item.frame.y += y
-                    return item
-                }
-            }
-        }
-
         return contentOutputs
     }
 }
@@ -99,13 +69,9 @@ public struct _FlexFrameLayout: ViewModifier, Equatable, Sendable {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
-        let childComputer = contentOutputs[LayoutOutputKey.self]
         let constraints = modifier.value
-        contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
-            let frame = constraints.value
-            return FrameLayout.constrained(child: childEngine(childComputer), minWidth: frame.minWidth,
-                                           maxWidth: frame.maxWidth, minHeight: frame.minHeight,
-                                           maxHeight: frame.maxHeight)
+        wrapNode(&contentOutputs, owner: inputs.owner) { child in
+            FrameLayout.node(child: child, constraints: constraints.value)
         }
         return contentOutputs
     }
@@ -131,34 +97,16 @@ public struct _PaddingLayout: ViewModifier, Equatable, Sendable {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
-        let childComputer = contentOutputs[LayoutOutputKey.self]
         let insetsValue = modifier[\.insets].value
-        let layoutInsets: () -> LayoutInsets = {
+        wrapNode(&contentOutputs, owner: inputs.owner) { child in
             let insets = insetsValue.value ?? EdgeInsets()
-            return LayoutInsets(
+            return PaddingLayout.node(child: child, insets: LayoutInsets(
                 top: insets.top,
                 leading: insets.leading,
                 bottom: insets.bottom,
                 trailing: insets.trailing
-            )
+            ))
         }
-        contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
-            PaddingLayout.engine(child: childEngine(childComputer), insets: layoutInsets())
-        }
-
-        // Apply insets translation to child DisplayList items
-        if let dlAttr = contentOutputs[DisplayListOutputKey.self] {
-            contentOutputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-                let insets = layoutInsets()
-                return dlAttr.value.items.map { item in
-                    var item = item
-                    item.frame.x += insets.leading
-                    item.frame.y += insets.top
-                    return item
-                }
-            }
-        }
-
         return contentOutputs
     }
 }
@@ -313,6 +261,11 @@ extension View {
         modifier(_AnimationModifier(animation: animation))
     }
 
+    /// Sets the priority by which a stack shares its space with this view (`SwiftUI.View.layoutPriority(_:)`).
+    nonisolated public func layoutPriority(_ value: Double) -> ModifiedContent<Self, _LayoutPriorityModifier> {
+        modifier(_LayoutPriorityModifier(priority: value))
+    }
+
     /// Sets the transparency of this view (`SwiftUI.View.opacity(_:)`).
     @inlinable nonisolated public func opacity(_ opacity: Double) -> ModifiedContent<Self, _OpacityEffect> {
         modifier(_OpacityEffect(opacity: opacity))
@@ -331,6 +284,35 @@ extension View {
     /// Offsets this view by the specified size amount (`SwiftUI.View.offset(_:)`).
     @inlinable nonisolated public func offset(_ offset: LayoutSize) -> ModifiedContent<Self, _OffsetEffect> {
         modifier(_OffsetEffect(offset: offset))
+    }
+}
+
+/// The priority of a view among its siblings when a stack shares out its space.
+public struct _LayoutPriorityModifier: ViewModifier, Equatable, Sendable {
+    public var priority: Double
+
+    public init(priority: Double) {
+        self.priority = priority
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_LayoutPriorityModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            LayoutEngineBox(
+                priority: value.value.priority,
+                measure: { child.size($0) },
+                draw: { child.items(in: $0) })
+        }
+        return outputs
     }
 }
 
@@ -356,11 +338,10 @@ public struct _HiddenModifier: ViewModifier, Equatable, Sendable {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        if let content = outputs[DisplayListOutputKey.self] {
-            let hidden = modifier.value
-            outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-                hidden.value.isHidden ? [] : content.value.items
-            }
+        let hidden = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let isHidden = hidden.value.isHidden
+            return child.redrawing { frame in isHidden ? [] : child.items(in: frame) }
         }
         return outputs
     }
@@ -385,17 +366,10 @@ public struct _OffsetEffect: ViewModifier, Equatable, Sendable {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        if let content = outputs[DisplayListOutputKey.self] {
-            let effect = modifier.value
-            outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-                let offset = effect.value.offset
-                return content.value.items.map { item in
-                    var item = item
-                    item.frame.x += offset.width
-                    item.frame.y += offset.height
-                    return item
-                }
-            }
+        let effect = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let offset = effect.value.offset
+            return child.redrawing { frame in child.items(in: frame).moved(x: offset.width, y: offset.height) }
         }
         return outputs
     }

@@ -28,11 +28,6 @@ public struct ZStack<Content: View>: View {
             view: view[\.content],
             inputs: inputs.arranged(.layers(alignment: { container.value.alignment }))
         )
-        let childComputer = contentOutputs[LayoutOutputKey.self]
-        contentOutputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
-            let child = childEngine(childComputer)
-            return LayoutEngineBox { proposal in child.size(proposal) }
-        }
         return contentOutputs
     }
 

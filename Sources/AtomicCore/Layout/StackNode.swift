@@ -1,0 +1,197 @@
+/// The node of a container: measures its children and gives each one a region.
+enum StackNode {
+    /// - Parameters:
+    ///   - children: The nodes of the parts, in order.
+    ///   - arrangement: Where each part goes, or `nil` to draw every part at the origin.
+    static func engine(children: [LayoutEngineBox], arrangement: StackArrangement?) -> LayoutEngineBox {
+        // Read what comes from the graph now, so that measuring and drawing only use values.
+        switch arrangement {
+        case nil:
+            let stacked = StackLayout.vertical(children: children, spacing: 0)
+            return LayoutEngineBox(measure: { stacked.size($0) }, draw: { frame in
+                children.flatMap { child in
+                    let size = child.size(ProposedLayoutSize.unspecified)
+                    return child.items(in: LayoutRect(origin: frame.origin, size: size))
+                }
+            })
+        case .row(let spacing, let alignment):
+            return line(children, horizontal: true, spacing: spacing(), factor: alignment().factor)
+        case .column(let spacing, let alignment):
+            return line(children, horizontal: false, spacing: spacing(), factor: alignment().factor)
+        case .gridRow(let spacing, let alignment):
+            let row = line(children, horizontal: true, spacing: spacing(), factor: (alignment() ?? .center).factor)
+            row.gridCells = children.flatMap { $0.gridCells ?? [$0] }
+            row.gridRowAlignment = alignment()
+            return row
+        case .grid(let spacing, let columnSpacing, let alignment):
+            let rows = children.flatMap { $0.gridRows ?? [$0] }.filter(isPresent)
+            let node = grid(rows, rowSpacing: spacing(), columnSpacing: columnSpacing(), alignment: alignment())
+            node.gridRows = rows
+            return node
+        case .layers(let alignment):
+            return layers(children, alignment: alignment())
+        }
+    }
+
+    /// Whether a child neither draws nor takes room, like an optional view that is not there. It gets no spacing.
+    private static func isPresent(_ child: LayoutEngineBox) -> Bool {
+        let size = child.size(ProposedLayoutSize.unspecified)
+        return size.width > 0 || size.height > 0 || !child.items(in: LayoutRect(size: size)).isEmpty
+    }
+
+    private static func line(
+        _ children: [LayoutEngineBox],
+        horizontal: Bool,
+        spacing: Double,
+        factor: Double
+    ) -> LayoutEngineBox {
+        let present = children.filter(isPresent)
+
+        func main(_ size: LayoutSize) -> Double { horizontal ? size.width : size.height }
+        func cross(_ size: LayoutSize) -> Double { horizontal ? size.height : size.width }
+
+        let prioritized = present.map { PrioritizedChild(engine: $0, priority: $0.priority) }
+
+        /// The size of each child for a proposal of the whole line.
+        func sizes(_ proposal: ProposedLayoutSize) -> [LayoutSize] {
+            let resolved = PrioritizedStack.resolve(children: prioritized, spacing: spacing, proposal: proposal,
+                                                    axis: horizontal ? .horizontal : .vertical)
+            return zip(resolved.widths, resolved.heights).map { length, breadth in
+                horizontal
+                    ? LayoutSize(width: length, height: breadth)
+                    : LayoutSize(width: breadth, height: length)
+            }
+        }
+
+        /// The room a child takes along the line. A drawing without a height of its own still takes a line.
+        func length(_ child: LayoutEngineBox, _ size: LayoutSize) -> Double {
+            !horizontal && size.height <= 0 ? 22 : main(size)
+        }
+
+        func total(_ sizes: [LayoutSize]) -> LayoutSize {
+            let gaps = spacing * Double(max(0, present.count - 1))
+            let along = zip(present, sizes).reduce(gaps) { $0 + main($1.1) }
+            let across = sizes.reduce(0) { max($0, cross($1)) }
+            return horizontal
+                ? LayoutSize(width: along, height: across)
+                : LayoutSize(width: across, height: along)
+        }
+
+        return LayoutEngineBox(measure: { total(sizes($0)) }, draw: { frame in
+            let sizes = sizes(ProposedLayoutSize(width: frame.width, height: frame.height))
+            let across = sizes.reduce(0) { max($0, cross($1)) }
+            var offset = 0.0
+            var items: [DisplayListItem] = []
+            for (child, size) in zip(present, sizes) {
+                // A child without a cross size of its own, such as a color, is not moved by the alignment.
+                let inset = cross(size) > 0 ? (across - cross(size)) * factor : 0
+                let region = horizontal
+                    ? LayoutRect(x: frame.origin.x + offset, y: frame.origin.y + inset,
+                                 width: size.width, height: size.height)
+                    : LayoutRect(x: frame.origin.x + inset, y: frame.origin.y + offset,
+                                 width: size.width, height: size.height)
+                items += child.items(in: region)
+                offset += length(child, size) + spacing
+            }
+            return items
+        })
+    }
+
+    /// Rows one above the other. The cells of every row share the column widths; a child that is not a row spans the
+    /// whole grid.
+    private static func grid(
+        _ rows: [LayoutEngineBox],
+        rowSpacing: Double,
+        columnSpacing: Double,
+        alignment: Alignment
+    ) -> LayoutEngineBox {
+        let count = rows.reduce(0) { max($0, $1.gridCells?.count ?? 0) }
+        // A column behaves as one child that is as large as its largest cell.
+        let columns = (0..<count).map { column in
+            let cells = rows.compactMap { row in
+                row.gridCells.flatMap { column < $0.count ? $0[column] : nil }
+            }
+            let widest = LayoutEngineBox(measure: { proposal in
+                LayoutSize(width: cells.reduce(0) { max($0, $1.size(proposal).width) }, height: 0)
+            }, draw: { _ in [] })
+            return PrioritizedChild(engine: widest, priority: cells.reduce(0) { max($0, $1.priority) })
+        }
+
+        struct Solution {
+            var columns: [Double]
+            var heights: [Double]
+            var size: LayoutSize
+        }
+        func solve(_ proposal: ProposedLayoutSize) -> Solution {
+            let widths = PrioritizedStack.resolve(
+                children: columns,
+                spacing: columnSpacing,
+                proposal: ProposedLayoutSize(width: proposal.width, height: nil)
+            ).widths
+            let cellsWidth = widths.reduce(0, +) + columnSpacing * Double(max(0, widths.count - 1))
+            var width = cellsWidth
+            let heights = rows.map { row -> Double in
+                guard let cells = row.gridCells else {
+                    let size = row.size(ProposedLayoutSize(width: proposal.width, height: nil))
+                    width = max(width, size.width)
+                    return size.height
+                }
+                return zip(cells, widths).reduce(0) { height, pair in
+                    max(height, pair.0.size(ProposedLayoutSize(width: pair.1, height: nil)).height)
+                }
+            }
+            let height = heights.reduce(0, +) + rowSpacing * Double(max(0, rows.count - 1))
+            return Solution(columns: widths, heights: heights, size: LayoutSize(width: width, height: height))
+        }
+
+        return LayoutEngineBox(measure: { solve($0).size }, draw: { frame in
+            let solution = solve(ProposedLayoutSize(width: frame.width, height: nil))
+            var items: [DisplayListItem] = []
+            var y = frame.origin.y
+            for (row, height) in zip(rows, solution.heights) {
+                if let cells = row.gridCells {
+                    let vertical = (row.gridRowAlignment ?? alignment.vertical).factor
+                    var x = frame.origin.x
+                    for (cell, column) in zip(cells, solution.columns) {
+                        let size = cell.size(ProposedLayoutSize(width: column, height: height))
+                        items += cell.items(in: LayoutRect(
+                            x: x + max(0, column - size.width) * alignment.horizontal.factor,
+                            y: y + max(0, height - size.height) * vertical,
+                            width: size.width,
+                            height: size.height))
+                        x += column + columnSpacing
+                    }
+                } else {
+                    let size = row.size(ProposedLayoutSize(width: frame.width, height: height))
+                    items += row.items(in: LayoutRect(
+                        x: frame.origin.x + max(0, frame.width - size.width) * alignment.horizontal.factor,
+                        y: y, width: size.width, height: size.height))
+                }
+                y += height + rowSpacing
+            }
+            return items
+        })
+    }
+
+    private static func layers(_ children: [LayoutEngineBox], alignment: Alignment) -> LayoutEngineBox {
+        func largest(_ sizes: [LayoutSize]) -> LayoutSize {
+            sizes.reduce(into: LayoutSize(width: 0, height: 0)) { largest, size in
+                largest.width = max(largest.width, size.width)
+                largest.height = max(largest.height, size.height)
+            }
+        }
+        return LayoutEngineBox(measure: { proposal in
+            largest(children.map { $0.size(proposal) })
+        }, draw: { frame in
+            // Each child is proposed the size of the stack, so that shapes grow to the largest of them.
+            let sizes = children.map { $0.size(proposing: frame.size) }
+            let extent = largest(sizes)
+            return zip(children, sizes).flatMap { child, size in
+                let x = size.width > 0 ? (extent.width - size.width) * alignment.horizontal.factor : 0
+                let y = size.height > 0 ? (extent.height - size.height) * alignment.vertical.factor : 0
+                return child.items(in: LayoutRect(x: frame.origin.x + x, y: frame.origin.y + y,
+                                                  width: size.width, height: size.height))
+            }
+        })
+    }
+}

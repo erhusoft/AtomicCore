@@ -72,15 +72,12 @@ func makeBranchOutputs(
     var outputs = ViewOutputs()
     inputs.owner.apply {
         let branch = Attribute(BranchRule(state: state, inputs: inputs, selection: selection, make: make))
-        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-            _ = branch.value
-            return state.outputs[DisplayListOutputKey.self]?.value.items ?? []
-        }
         outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: inputs.owner) {
             _ = branch.value
             return [state.outputs[PreferenceOutputKey.self]]
         }
-        outputs[LayoutOutputKey.self] = Attribute(BranchLayoutRule(branch: branch, state: state, empty: empty))
+        let layout = Attribute(BranchLayoutRule(branch: branch, state: state, empty: empty))
+        setNode(layout, in: &outputs, owner: inputs.owner)
     }
     return outputs
 }

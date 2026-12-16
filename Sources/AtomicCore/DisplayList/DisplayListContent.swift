@@ -17,6 +17,12 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Capsule (pill shape) with RGBA fill.
     case capsule(colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double)
     
+    /// Outline of a rounded rectangle with RGBA color and stroke line width.
+    case strokeRoundedRect(cornerRadius: Double, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, lineWidth: Double)
+    
+    /// Outline of the ellipse within the bounding rectangle with RGBA color and stroke line width.
+    case strokeEllipse(colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, lineWidth: Double)
+    
     /// Vector path geometry description with RGBA fill or stroke.
     case path(description: String, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, isStroke: Bool, lineWidth: Double)
     

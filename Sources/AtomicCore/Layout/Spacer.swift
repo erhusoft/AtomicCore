@@ -19,23 +19,21 @@ public struct Spacer: View, Equatable, Sendable {
         view: _GraphValue<Spacer>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        // It takes its minimum length along the stack. Growing into free space needs a proposed size, which stacks do
-        // not pass down yet.
+        // It takes what the stack proposes along its axis, and never less than its minimum length.
         let horizontal: Bool
         switch inputs.arrangement {
         case .row: horizontal = true
         case .column: horizontal = false
-        case .layers, nil: return _ViewOutputs()
+        case .gridRow, .grid, .layers, nil: return _ViewOutputs()
         }
         let spacer = view.value
-        var outputs = _ViewOutputs()
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+        return makeNodeOutputs(in: inputs.owner) {
             let length = spacer.value.minLength ?? 8
-            return LayoutEngineBox { _ in
-                LayoutSize(width: horizontal ? length : 0, height: horizontal ? 0 : length)
+            return LayoutEngineBox { proposal in
+                let taken = max(length, (horizontal ? proposal.width : proposal.height) ?? length)
+                return LayoutSize(width: horizontal ? taken : 0, height: horizontal ? 0 : taken)
             }
         }
-        return outputs
     }
 
     nonisolated public static func _makeViewList(

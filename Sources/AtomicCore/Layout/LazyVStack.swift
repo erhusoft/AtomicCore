@@ -34,14 +34,7 @@ public struct LazyVStack<Content: View>: View {
             inputs: inputs.arranged(.column(spacing: { view.value.value.spacing ?? 8 }, alignment: { view.value.value.alignment }))
         )
 
-        var outputs = contentOutputs
-
-        let childComputer = contentOutputs[LayoutOutputKey.self]
-        let container = view.value
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
-            StackLayout.vertical(children: [childEngine(childComputer)], spacing: container.value.spacing ?? 8)
-        }
-        return outputs
+        return contentOutputs
     }
 
     nonisolated public static func _makeViewList(

@@ -60,33 +60,30 @@ public struct Image: View, Equatable, Sendable {
         view: _GraphValue<Image>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        var outputs = _ViewOutputs()
-
         let source = view.value
-        outputs[LayoutOutputKey.self] = makeLayoutOutput(in: inputs.owner) {
+        return makeNodeOutputs(in: inputs.owner) {
             let img = source.value
-            return LayoutEngineBox { proposal in img.sizeThatFits(proposal: proposal) }
+            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            return LayoutEngineBox(
+                measure: { proposal in img.sizeThatFits(proposal: proposal) },
+                draw: { frame in
+                    [DisplayListItem(
+                        frame: frame.origin,
+                        size: img.sizeThatFits(proposal: ProposedLayoutSize.unspecified),
+                        version: DisplayVersion(value: 1),
+                        identity: identity,
+                        payload: 2,
+                        content: {
+                            switch img.storage {
+                            case .named(let name, let bundle):
+                                return .image(name: name, bundle: bundle, isSystem: false)
+                            case .system(let name):
+                                return .image(name: name, bundle: nil, isSystem: true)
+                            }
+                        }()
+                    )]
+                })
         }
-
-        outputs[DisplayListOutputKey.self] = makeDisplayListOutput(in: inputs.owner) {
-            let img = source.value
-            return [DisplayListItem(
-                frame: LayoutPoint(x: 0, y: 0),
-                size: img.sizeThatFits(proposal: ProposedLayoutSize.unspecified),
-                version: DisplayVersion(value: 1),
-                identity: UInt32(truncatingIfNeeded: source.id.rawValue),
-                payload: 2,
-                content: {
-                    switch img.storage {
-                    case .named(let name, let bundle):
-                        return .image(name: name, bundle: bundle, isSystem: false)
-                    case .system(let name):
-                        return .image(name: name, bundle: nil, isSystem: true)
-                    }
-                }()
-            )]
-        }
-        return outputs
     }
 
     nonisolated public static func _makeViewList(
