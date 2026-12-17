@@ -137,3 +137,43 @@ extension View {
         modifier(_PageModifier(isActive: isActive))
     }
 }
+
+/// Hands the wheel and trackpad scrolling over its view to `handler`, which says whether it used it; what it does not
+/// use goes on to the views around it, such as the scroll view that holds this one.
+public struct _ScrollWheelModifier: ViewModifier {
+    public var handler: (_ deltaX: Double, _ deltaY: Double) -> Bool
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_ScrollWheelModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let handler = value.value.handler
+            let identity = UInt64(value.id.rawValue)
+            return LayoutEngineBox(
+                priority: child.priority,
+                measure: { child.size($0) },
+                draw: { frame in
+                    let region = HitRegion(id: identity, kind: .scroll, scroll: { handler($0, $1) })
+                    return [hitItem(region, frame: frame, identity: displayIdentity(identity))] + child.items(in: frame)
+                })
+        }
+        return outputs
+    }
+}
+
+extension View {
+    /// Hands the scrolling over this view to `handler`, which returns whether it used it.
+    nonisolated public func _onScrollWheel(
+        _ handler: @escaping (_ deltaX: Double, _ deltaY: Double) -> Bool
+    ) -> ModifiedContent<Self, _ScrollWheelModifier> {
+        modifier(_ScrollWheelModifier(handler: handler))
+    }
+}
