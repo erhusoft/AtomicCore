@@ -81,7 +81,43 @@ private final class Mounted {
     }
 }
 
+private final class Filter: ObservableObject {
+    @Published var names = ["one", "two", "three"]
+    @Published var selected = "two"
+}
+
+private struct FilterRow: View {
+    @EnvironmentObject var filter: Filter
+    let name: String
+
+    var body: some View {
+        Text(filter.selected == name ? "[\(name)]" : name)
+    }
+}
+
+private struct FilterList: View {
+    @EnvironmentObject var filter: Filter
+
+    var body: some View {
+        VStack {
+            ForEach(filter.names, id: \.self) { FilterRow(name: $0) }
+        }
+    }
+}
+
 @Suite(.serialized) struct ObservableObjectTests {
+    @Test func aRowThatWasRemovedNoLongerFollowsTheObject() {
+        let filter = Filter()
+        let view = Mounted(FilterList().environmentObject(filter))
+        #expect(view.texts == ["one", "[two]", "three"])
+        filter.names = ["one"]
+        #expect(view.texts == ["one"])
+        filter.names = ["one", "two", "three"]
+        #expect(view.texts == ["one", "[two]", "three"])
+        filter.selected = "three"
+        #expect(view.texts == ["one", "two", "[three]"])
+    }
+
     @Test func descendantsReadTheObjectAndFollowItsChanges() {
         let model = Model()
         let probe = Probe()

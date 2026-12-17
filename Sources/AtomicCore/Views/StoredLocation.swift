@@ -5,7 +5,8 @@ public final class StoredLocation<Value> {
     private var _value: Value
     private weak var host: GraphHost?
     private let signal: WeakAttribute<Void>
-    private let versionAttr: Attribute<UInt64>?
+    /// Weak, like `signal`: once the view's subgraph is destroyed, a write that is still on its way changes nothing.
+    private let versionAttr: WeakAttribute<UInt64>?
     private var version: UInt64 = 0
 
     /// Creates a stored location bound to an optional `GraphHost` and a weak signal attribute.
@@ -22,7 +23,7 @@ public final class StoredLocation<Value> {
         self._value = initialValue
         self.host = host
         self.signal = signal
-        self.versionAttr = versionAttr
+        self.versionAttr = versionAttr.map { WeakAttribute($0) }
     }
 
     /// Reads the current value, registering a dependency on `signal` when inside a graph evaluation.
@@ -31,8 +32,8 @@ public final class StoredLocation<Value> {
             if let attr = signal.attribute {
                 _ = attr.value
             }
-            if let versionAttr {
-                _ = versionAttr.value
+            if let attr = versionAttr?.attribute {
+                _ = attr.value
             }
         }
         return _value
@@ -53,8 +54,8 @@ public final class StoredLocation<Value> {
 
     fileprivate func publishWrite() {
         version &+= 1
-        if let versionAttr {
-            versionAttr.value = version
+        if let attr = versionAttr?.attribute {
+            attr.value = version
         }
     }
 }
