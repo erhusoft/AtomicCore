@@ -23,6 +23,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case caret
         /// The menu that a secondary click opens.
         case contextMenu
+        /// Hears of the pointer being over it, without being pressed.
+        case hover
     }
 
     /// Identifies the view that owns the region across renders.
@@ -51,6 +53,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let takesReturn: Bool
     /// The items of a context menu, as they are now.
     let menu: () -> [(title: String, action: () -> Void)]
+    /// Where the pointer is over the region, or `nil` when it has left, and whether it just came or went.
+    let hover: (LayoutPoint?, _ changed: Bool) -> Void
     /// Whether the state tied to a text input asks for the keyboard, or `nil` when there is none.
     let wantsFocus: Bool?
 
@@ -70,8 +74,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         isCancel: Bool = false,
         cancel: (() -> Void)? = nil,
         takesReturn: Bool = false,
-        menu: @escaping () -> [(title: String, action: () -> Void)] = { [] }
+        menu: @escaping () -> [(title: String, action: () -> Void)] = { [] },
+        hover: @escaping (LayoutPoint?, Bool) -> Void = { _, _ in }
     ) {
+        self.hover = hover
         self.menu = menu
         self.shortcut = shortcut
         self.isCancel = isCancel
@@ -171,7 +177,8 @@ func addHitRegion<Value>(
     wrapNode(&outputs, owner: owner) { child in
         let identity = UInt64(source.id.rawValue)
         guard let hit = region(source.value, identity) else { return child.redrawing { child.items(in: $0) } }
-        guard environment.value.isEnabled else {
+        // A disabled view still hears of the pointer.
+        guard environment.value.isEnabled || hit.kind == .hover else {
             // A disabled control looks it; a view that only listens for taps or has a menu does not.
             switch hit.kind {
             case .tap, .contextMenu: return child.redrawing { child.items(in: $0) }
@@ -230,6 +237,27 @@ public struct _ContextMenuModifier: ViewModifier {
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
             let source = $0.source
             return HitRegion(id: $1, kind: .contextMenu, menu: { source.items() })
+        }
+        return outputs
+    }
+}
+
+/// The modifier with which a view hears of the pointer being over it.
+public struct _HoverModifier: ViewModifier {
+    public var action: (LayoutPoint?, _ changed: Bool) -> Void
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_HoverModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+            HitRegion(id: $1, kind: .hover, hover: $0.action)
         }
         return outputs
     }
@@ -368,6 +396,12 @@ extension View {
         takesReturn: Bool = false
     ) -> ModifiedContent<Self, _TextInputModifier> {
         modifier(_TextInputModifier(focus: focus, input: input, selection: selection, takesReturn: takesReturn))
+    }
+
+    /// Tells `action` where the pointer is while it is over this view, and `nil` once when it leaves.
+    nonisolated public func _onHover(perform action: @escaping (LayoutPoint?, _ changed: Bool) -> Void)
+        -> ModifiedContent<Self, _HoverModifier> {
+        modifier(_HoverModifier(action: action))
     }
 
     /// Opens the items of `source` on a secondary click on this view. `_menuSource` fills it.

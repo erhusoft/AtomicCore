@@ -20,6 +20,12 @@ struct PointerState {
     var selecting: UInt64?
     /// The last press on characters, to count consecutive ones.
     var lastClick: (id: UInt64, time: Double, count: Int)?
+    /// Where the pointer is while it is over the drawing.
+    var hoverPoint: LayoutPoint?
+    /// The regions it is over, as they were when last seen.
+    var hovered: [HitRegion] = []
+    /// How many times in a row drawing alone has changed them.
+    var hoverChanges = 0
 }
 
 extension GraphHost {
@@ -99,7 +105,7 @@ extension GraphHost {
                 return true
             case .textInput:
                 return false
-            case .scroll, .caret, .contextMenu:
+            case .scroll, .caret, .contextMenu, .hover:
                 return false
             case .press, .option, .barrier:
                 guard contains(item, point) else { return false }
@@ -118,6 +124,60 @@ extension GraphHost {
             update { region.action() }
             return true
         }
+    }
+
+    /// Tells the views under the pointer where it is, and those it has left that it is gone. `nil` means that it is
+    /// over none of them.
+    ///
+    /// - Returns: Whether any view was told.
+    @discardableResult
+    @_spi(Host) public func send(hoverAt point: LayoutPoint?) -> Bool {
+        pointerState.hoverPoint = point
+        pointerState.hoverChanges = 0
+        return updateHover(moved: true)
+    }
+
+    /// Tells the views that have come under or gone from under a pointer that has not moved. Call it after rendering.
+    ///
+    /// - Returns: Whether any view was told.
+    @discardableResult
+    @_spi(Host) public func reconcileHover() -> Bool {
+        updateHover(moved: false)
+    }
+
+    private func updateHover(moved: Bool) -> Bool {
+        guard pointerState.hoverPoint != nil || !pointerState.hovered.isEmpty else { return false }
+        let regions = hitRegions()
+        let inside = pointerState.hoverPoint.map { point in
+            regions.filter { $0.region.kind == .hover && $0.visible(point) }
+        } ?? []
+        var calls: [() -> Void] = []
+        for old in pointerState.hovered where !inside.contains(where: { $0.region.id == old.id }) {
+            let current = regions.last { $0.region.id == old.id && $0.region.kind == .hover }?.region ?? old
+            calls.append { current.hover(nil, true) }
+        }
+        for placed in inside {
+            let entered = !pointerState.hovered.contains { $0.id == placed.region.id }
+            guard entered || moved, let point = pointerState.hoverPoint else { continue }
+            let place = LayoutPoint(x: point.x - placed.item.frame.x, y: point.y - placed.item.frame.y)
+            calls.append { placed.region.hover(place, entered) }
+        }
+        // A view that moves away from under the pointer because it is over it, and back, would do so for ever. After
+        // a few changes with nothing quiet in between, it is left as it is until the pointer moves.
+        if !moved {
+            if calls.isEmpty {
+                pointerState.hoverChanges = 0
+            } else {
+                guard pointerState.hoverChanges < 4 else { return false }
+                pointerState.hoverChanges += 1
+            }
+        }
+        pointerState.hovered = inside.map(\.region)
+        guard !calls.isEmpty else { return false }
+        Update.begin()
+        for call in calls { call() }
+        Update.end()
+        return true
     }
 
     /// What a secondary click at `point` is for: the menu of a view, or else the text input there, which takes the
@@ -292,7 +352,10 @@ private struct PlacedRegion {
 
     /// Whether the pointer goes to it when pressed. The others wait for something else.
     var takesPresses: Bool {
-        region.kind != .scroll && region.kind != .caret && region.kind != .contextMenu
+        switch region.kind {
+        case .scroll, .caret, .contextMenu, .hover: false
+        default: true
+        }
     }
 
     /// Whether `point` is on a part of the region that can be seen.
