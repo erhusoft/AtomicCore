@@ -10,6 +10,11 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
     private var _value: Value
     private var storage = Storage()
 
+    /// Creates a state property that stores an initial value (`SwiftUI.State.init(initialValue:)`).
+    public init(initialValue value: Value) {
+        self.init(wrappedValue: value)
+    }
+
     /// Creates a state property that stores an initial wrapped value.
     public init(wrappedValue value: Value) {
         self._value = value
