@@ -52,7 +52,7 @@ struct CoreExtensionTypesBatch66Tests {
 
         let idView = IDView(content: Text("Hello"), id: "item-1")
         #expect(idView.id == "item-1")
-        #expect(type(of: idView.body) != nil)
+        _ = type(of: idView.body)
     }
 
     @Test("Test FontAttribute and ForegroundColorAttribute")

@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "AtomicCore",
-    platforms: [.macOS(.v13)],
+    platforms: [.macOS(.v15)],
     products: [
         .library(name: "AtomicCore", targets: ["AtomicCore"]),
     ],
