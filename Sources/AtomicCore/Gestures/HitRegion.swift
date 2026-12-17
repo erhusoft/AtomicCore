@@ -85,6 +85,8 @@ public enum TextInputEvent: Equatable, Sendable {
     case submit
     case focusNext
     case focusPrevious
+    case undo
+    case redo
 }
 
 /// Where the cursor of a text input can be taken.

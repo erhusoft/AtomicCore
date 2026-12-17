@@ -70,7 +70,8 @@ public struct _TextSelection: Equatable, Sendable {
             }
         case .selectAll:
             self = _TextSelection(anchor: 0, head: characters.count)
-        case .submit, .focusNext, .focusPrevious:
+        case .submit, .focusNext, .focusPrevious, .undo, .redo:
+            // Undoing needs what came before, which `_TextHistory` keeps.
             break
         }
     }
