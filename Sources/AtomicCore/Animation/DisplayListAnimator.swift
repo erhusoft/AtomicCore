@@ -35,6 +35,15 @@ import AtomicGraph
         var opacity: Double
         var animation: Animation
         var start: Double
+        /// How they leave, when they have a transition. Without one they fade.
+        var plan: TransitionPlan?
+    }
+
+    /// A view with a transition that is on its way in.
+    private struct Arrival {
+        var plan: TransitionPlan
+        var animation: Animation
+        var start: Double
     }
 
     /// How an item is drawn at some instant.
@@ -49,6 +58,8 @@ import AtomicGraph
     private var tracked: [Key: Tracked] = [:]
     private var order: [Key] = []
     private var ghosts: [Ghost] = []
+    private var transitions: Set<ObjectIdentifier> = []
+    private var arrivals: [ObjectIdentifier: Arrival] = [:]
     private var scopeValues: [ObjectIdentifier: AnimationScope] = [:]
     private var hasDrawn = false
 
@@ -56,7 +67,7 @@ import AtomicGraph
 
     /// Whether another frame would draw something different.
     @_spi(Host) public var isAnimating: Bool {
-        !ghosts.isEmpty || tracked.values.contains { $0.motion != nil }
+        !ghosts.isEmpty || !arrivals.isEmpty || tracked.values.contains { $0.motion != nil }
     }
 
     /// The items to draw at `time` for the list `items`. `animation` is the one its changes were made with.
@@ -67,6 +78,14 @@ import AtomicGraph
         let keys = keys(of: items)
         let animations = animations(of: items, transaction: animation)
         removeItems(notIn: Set(keys), following: zip(keys, animations).map { ($0, $1) }, at: time)
+
+        let ranges = transitionRanges(of: items)
+        let new = start(ranges, of: items, animations: animations, at: time)
+        // Items of a view with a transition come in as it says, not on their own.
+        var carried = Set<Int>()
+        for (identity, range) in ranges where new.contains(identity) || arrivals[identity] != nil {
+            carried.formUnion(range)
+        }
 
         var newTracked: [Key: Tracked] = [:]
         var drawn: [[DisplayListItem]] = []
@@ -84,7 +103,7 @@ import AtomicGraph
                             replaced: replaced, animation: animation, start: time)
                     }
                 }
-            } else if hasDrawn, isVisible(item), let animation = animations[index] {
+            } else if hasDrawn, !carried.contains(index), isVisible(item), let animation = animations[index] {
                 entry.motion = Motion(
                     fromRect: rect(of: item), fromContent: item.content, fromOpacity: 0,
                     animation: animation, start: time)
@@ -98,10 +117,66 @@ import AtomicGraph
             drawn.append(draw(item, as: now))
         }
 
+        arrive(&drawn, ranges, of: items, at: time)
+
         tracked = newTracked
         order = keys
         hasDrawn = true
         return merged(drawn, keys: keys, at: time)
+    }
+
+    /// Where each view with a transition begins and ends in the list.
+    private func transitionRanges(of items: [DisplayListItem]) -> [(ObjectIdentifier, ClosedRange<Int>)] {
+        var open: [(ObjectIdentifier?, Int)] = []
+        var ranges: [(ObjectIdentifier, ClosedRange<Int>)] = []
+        for (index, item) in items.enumerated() {
+            switch item.content {
+            case .beginTransition(let scope)?:
+                open.append((ObjectIdentifier(scope.identity), index))
+            case .beginClip?, .beginShadow?, .beginOpacity?, .beginScale?, .beginAnimation?:
+                open.append((nil, index))
+            case .endEffect?:
+                if let (identity, start) = open.popLast(), let identity {
+                    ranges.append((identity, start...index))
+                }
+            default:
+                break
+            }
+        }
+        return ranges
+    }
+
+    /// Starts the arrival of the views with a transition that were not in the last list, and returns them.
+    private mutating func start(
+        _ ranges: [(ObjectIdentifier, ClosedRange<Int>)], of items: [DisplayListItem], animations: [Animation?],
+        at time: Double
+    ) -> Set<ObjectIdentifier> {
+        var new = Set<ObjectIdentifier>()
+        for (identity, range) in ranges where hasDrawn && !transitions.contains(identity) {
+            new.insert(identity)
+            guard case .beginTransition(let scope)? = items[range.lowerBound].content else { continue }
+            let plan = TransitionPlan(scope.transition, arriving: true)
+            guard plan.changesAnything, let animation = plan.animation ?? animations[range.lowerBound] else { continue }
+            arrivals[identity] = Arrival(plan: plan, animation: animation, start: time)
+        }
+        transitions = Set(ranges.map(\.0))
+        return new
+    }
+
+    private mutating func arrive(
+        _ drawn: inout [[DisplayListItem]], _ ranges: [(ObjectIdentifier, ClosedRange<Int>)],
+        of items: [DisplayListItem], at time: Double
+    ) {
+        for (identity, range) in ranges {
+            guard let arrival = arrivals[identity] else { continue }
+            let progress = arrival.animation.evaluate(from: 0, to: 1, initialVelocity: 0, time: time - arrival.start)
+            if progress.isFinished {
+                arrivals[identity] = nil
+            } else {
+                arrival.plan.apply(progress.value, to: &drawn, in: range, bounds: items[range.lowerBound])
+            }
+        }
+        arrivals = arrivals.filter { transitions.contains($0.key) }
     }
 
     private func keys(of items: [DisplayListItem]) -> [Key] {
@@ -133,7 +208,7 @@ import AtomicGraph
                 }
                 seen[key] = scope
                 open.append(applies ? scope.animation : around)
-            case .beginClip?, .beginShadow?, .beginOpacity?:
+            case .beginClip?, .beginShadow?, .beginOpacity?, .beginScale?, .beginTransition?:
                 open.append(around)
             case .endEffect?:
                 if open.count > 1 { open.removeLast() }
@@ -158,17 +233,45 @@ import AtomicGraph
         let transactionAnimation = transactionAnimation
         var survivor: Key?
         var run: [DisplayListItem] = []
+        func leave(_ part: [DisplayListItem]) {
+            // The animation around the place they left.
+            var animation = survivor.flatMap { animationAfter[$0] ?? nil } ?? transactionAnimation
+            var plan: TransitionPlan?
+            if case .beginTransition(let scope)? = part.first?.content {
+                plan = TransitionPlan(scope.transition, arriving: false)
+                animation = plan?.animation ?? animation
+            }
+            guard let animation, plan?.changesAnything ?? true, part.contains(where: isVisible) else { return }
+            ghosts.append(Ghost(
+                items: part, after: survivor, opacity: 1, animation: animation, start: time, plan: plan))
+        }
         func finishRun() {
             defer { run = [] }
-            // The animation around the place they left.
-            let animation = survivor.flatMap { animationAfter[$0] ?? nil } ?? transactionAnimation
-            guard let animation else { return }
             var items = run.filter { $0.content.map(isDrawn) ?? false }
             if !isBalanced(items) {
                 items = items.filter(isVisible)
             }
-            guard items.contains(where: isVisible) else { return }
-            ghosts.append(Ghost(items: items, after: survivor, opacity: 1, animation: animation, start: time))
+            // Each view with a transition leaves its own way, the rest together.
+            var rest: [DisplayListItem] = []
+            var index = 0
+            while index < items.count {
+                guard case .beginTransition? = items[index].content else {
+                    rest.append(items[index])
+                    index += 1
+                    continue
+                }
+                var depth = 0
+                var end = index
+                repeat {
+                    if items[end].content == .endEffect { depth -= 1 } else if isBegin(items[end]) { depth += 1 }
+                    end += 1
+                } while depth > 0 && end < items.count
+                leave(rest)
+                rest = []
+                leave(Array(items[index..<end]))
+                index = end
+            }
+            leave(rest)
         }
         for key in order {
             if keys.contains(key) {
@@ -199,7 +302,13 @@ import AtomicGraph
         for ghost in ghosts {
             let progress = ghost.animation.evaluate(from: 0, to: 1, initialVelocity: 0, time: time - ghost.start)
             let after = ghost.after.flatMap { present.contains($0) ? $0 : nil }
-            following[after, default: []] += faded(ghost.items, to: ghost.opacity * (1 - progress.value))
+            if let plan = ghost.plan, let bounds = ghost.items.first {
+                var groups = ghost.items.map { [$0] }
+                plan.apply(1 - progress.value, to: &groups, in: 0...(groups.count - 1), bounds: bounds)
+                following[after, default: []] += groups.flatMap { $0 }
+            } else {
+                following[after, default: []] += faded(ghost.items, to: ghost.opacity * (1 - progress.value))
+            }
         }
         var result = following[nil] ?? []
         for (index, items) in drawn.enumerated() {
@@ -273,7 +382,7 @@ import AtomicGraph
     /// Whether the content is part of the picture, either something seen or an effect on it.
     private func isDrawn(_ content: DisplayListContent) -> Bool {
         switch content {
-        case .lifecycle, .hitRegion, .beginAnimation: false
+        case .lifecycle, .hitRegion: false
         default: true
         }
     }
@@ -285,13 +394,20 @@ import AtomicGraph
         return true
     }
 
+    private func isBegin(_ item: DisplayListItem) -> Bool {
+        switch item.content {
+        case .beginClip?, .beginShadow?, .beginOpacity?, .beginScale?, .beginAnimation?, .beginTransition?: true
+        default: false
+        }
+    }
+
     private func isBalanced(_ items: [DisplayListItem]) -> Bool {
         var depth = 0
         for item in items {
-            switch item.content {
-            case .beginClip?, .beginShadow?, .beginOpacity?: depth += 1
-            case .endEffect?: depth -= 1
-            default: break
+            if isBegin(item) {
+                depth += 1
+            } else if item.content == .endEffect {
+                depth -= 1
             }
             if depth < 0 { return false }
         }

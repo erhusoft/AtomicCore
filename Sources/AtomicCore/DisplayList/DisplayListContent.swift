@@ -53,6 +53,12 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Says how the changes of what follows, up to the matching `endEffect`, are animated.
     case beginAnimation(AnimationScope)
     
+    /// Says how what follows, up to the matching `endEffect`, arrives and leaves.
+    case beginTransition(TransitionScope)
+    
+    /// Draws what follows, up to the matching `endEffect`, scaled about the centre of this item's frame.
+    case beginScale(Double)
+    
     /// Ends the latest effect still open.
     case endEffect
     
