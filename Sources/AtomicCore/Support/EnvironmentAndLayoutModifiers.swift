@@ -45,6 +45,25 @@ public struct _FixedSizeLayout: ViewModifier, Equatable, Sendable {
     public func body(content: Content) -> some View {
         content
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_FixedSizeLayout>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let axes = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let fixed = axes.value
+            // Along a fixed axis the child is asked for its ideal size, whatever its parent proposes.
+            return LayoutEngineBox(priority: child.priority, measure: { proposal in
+                child.size(ProposedLayoutSize(
+                    width: fixed.horizontal ? nil : proposal.width,
+                    height: fixed.vertical ? nil : proposal.height))
+            }, draw: { frame in child.items(in: frame) })
+        }
+        return outputs
+    }
 }
 
 // MARK: - _ForegroundColorModifier

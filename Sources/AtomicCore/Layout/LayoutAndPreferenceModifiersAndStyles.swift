@@ -61,6 +61,30 @@ public struct _PositionLayout: ViewModifier, Equatable, Sendable {
     public func body(content: Content) -> some View {
         content
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_PositionLayout>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let point = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let center = point.value.position
+            // The modifier takes the whole proposal, and centers its child on the point.
+            return LayoutEngineBox(priority: child.priority, measure: { proposal in
+                let size = child.size(proposal)
+                return LayoutSize(width: proposal.width ?? size.width, height: proposal.height ?? size.height)
+            }, draw: { frame in
+                let size = child.size(ProposedLayoutSize(width: frame.width, height: frame.height))
+                return child.items(in: LayoutRect(
+                    x: frame.origin.x + Double(center.x) - size.width / 2,
+                    y: frame.origin.y + Double(center.y) - size.height / 2,
+                    width: size.width, height: size.height))
+            })
+        }
+        return outputs
+    }
 }
 
 // MARK: - _OpacityShapeStyle

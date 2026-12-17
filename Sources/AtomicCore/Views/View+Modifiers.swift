@@ -277,6 +277,32 @@ extension View {
     }
 
     /// Offsets this view by the specified horizontal and vertical amounts (`SwiftUI.View.offset(x:y:)`).
+    /// Fixes this view at its ideal size (`SwiftUI.View.fixedSize()`).
+    nonisolated public func fixedSize() -> ModifiedContent<Self, _FixedSizeLayout> {
+        modifier(_FixedSizeLayout(horizontal: true, vertical: true))
+    }
+
+    /// Fixes this view at its ideal size along the chosen axes (`SwiftUI.View.fixedSize(horizontal:vertical:)`).
+    nonisolated public func fixedSize(horizontal: Bool, vertical: Bool) -> ModifiedContent<Self, _FixedSizeLayout> {
+        modifier(_FixedSizeLayout(horizontal: horizontal, vertical: vertical))
+    }
+
+    /// Centers this view on a point of its parent's coordinate space, taking all the space offered
+    /// (`SwiftUI.View.position(_:)`).
+    nonisolated public func position(_ position: CGPoint) -> ModifiedContent<Self, _PositionLayout> {
+        modifier(_PositionLayout(position: position))
+    }
+
+    /// Centers this view on the point `x`, `y` of its parent's coordinate space (`SwiftUI.View.position(x:y:)`).
+    nonisolated public func position(x: CGFloat = 0, y: CGFloat = 0) -> ModifiedContent<Self, _PositionLayout> {
+        modifier(_PositionLayout(position: CGPoint(x: x, y: y)))
+    }
+
+    /// Draws a border of the given width inside this view's frame (`SwiftUI.View.border(_:width:)`).
+    nonisolated public func border<S: ShapeStyle>(_ content: S, width: CGFloat = 1) -> some View {
+        overlay(Rectangle().strokeBorder(content, lineWidth: width))
+    }
+
     @inlinable nonisolated public func offset(x: Double = 0, y: Double = 0) -> ModifiedContent<Self, _OffsetEffect> {
         modifier(_OffsetEffect(offset: LayoutSize(width: x, height: y)))
     }
