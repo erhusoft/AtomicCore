@@ -30,8 +30,12 @@ public struct _BlendModeShapeStyle<Style: ShapeStyle>: ShapeStyle, Sendable wher
 
 // MARK: - _BlurEffect
 
-/// An internal view modifier applying Gaussian blur to visual content.
+/// A modifier that applies a Gaussian blur to a view (`SwiftUI._BlurEffect`).
+///
+/// The view is drawn apart and blurred as a whole; a radius of zero or less leaves it as it is.
 public struct _BlurEffect: ViewModifier, Equatable, Sendable {
+    public typealias Body = Never
+
     public var radius: CGFloat
     public var opaque: Bool
 
@@ -40,8 +44,28 @@ public struct _BlurEffect: ViewModifier, Equatable, Sendable {
         self.opaque = opaque
     }
 
-    public func body(content: Content) -> some View {
-        content
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_BlurEffect>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let blur = value.value
+            guard blur.radius > 0 else { return child }
+            return child.surrounded(identity: displayIdentity(value.id)) { area in
+                (.beginBlur(radius: Double(blur.radius), isOpaque: blur.opaque), area)
+            }
+        }
+        return outputs
+    }
+}
+
+extension View {
+    /// Blurs this view by `radius` points. An opaque blur keeps the view's edges from fading.
+    nonisolated public func blur(radius: CGFloat, opaque: Bool = false) -> some View {
+        modifier(_BlurEffect(radius: radius, opaque: opaque))
     }
 }
 

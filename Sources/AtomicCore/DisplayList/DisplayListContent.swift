@@ -65,6 +65,9 @@ public enum DisplayListContent: Equatable, Sendable {
     
     /// Turns, resizes or moves what follows until the matching `endEffect`. Its item has the frame of the view.
     case beginTransform(_ViewTransform)
+
+    /// Blurs what follows, up to the matching `endEffect`. Its item has the frame of the view.
+    case beginBlur(radius: Double, isOpaque: Bool)
     
     /// Ends the latest effect still open.
     case endEffect

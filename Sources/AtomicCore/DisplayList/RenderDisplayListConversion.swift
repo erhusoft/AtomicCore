@@ -92,6 +92,8 @@ extension DisplayList {
             case let .beginShadow(radius, x, y, r, g, b, a):
                 commands.append(.beginLayer(shadow: .init(offset: .init(x: x, y: y), blur: radius * 2, color: color(r, g, b, a))))
                 endings.append(.endLayer)
+            case let .beginBlur(radius, _):
+                commands.append(.beginBlur(radius: radius, bounds: rect)); endings.append(.endBlur)
             case let .beginOpacity(alpha):
                 commands.append(.beginLayer(opacity: alpha)); endings.append(.endLayer)
             case let .beginTransform(transform):

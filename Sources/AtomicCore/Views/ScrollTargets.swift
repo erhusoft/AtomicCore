@@ -48,7 +48,7 @@ public final class _ScrollTargets {
                 let own = scroller.flatMap { $0.frame == item.frame && $0.size == item.size ? $0 : nil }
                 open.append(own)
                 scroller = nil
-            case .beginShadow?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?:
+            case .beginShadow?, .beginBlur?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?:
                 open.append(nil)
             case .endEffect?:
                 _ = open.popLast()

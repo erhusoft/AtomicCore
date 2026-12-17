@@ -403,7 +403,7 @@ extension GraphHost {
             case .beginTransform(let transform)?:
                 let matrix = transform.affine(origin: item.frame, size: item.size)
                 space.fromDrawing = space.fromDrawing.concatenating(matrix.inverted())
-            case .beginShadow?, .beginScale?, .beginAnimation?, .beginTransition?:
+            case .beginShadow?, .beginBlur?, .beginScale?, .beginAnimation?, .beginTransition?:
                 break
             case .endEffect?:
                 if open.count > 1 { open.removeLast() }
