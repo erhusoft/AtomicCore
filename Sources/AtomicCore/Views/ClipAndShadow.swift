@@ -31,7 +31,8 @@ extension _ClipEffect {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
         wrapNode(&outputs, owner: inputs.owner) { child in
-            let shape = value.value.shape
+            let clip = value.value
+            let shape = clip.shape
             return child.surrounded(identity: displayIdentity(value.id)) { frame in
                 // The shape may not fill the frame, as a circle in a rectangle does not.
                 var size = shape.sizeThatFits(ProposedLayoutSize(width: frame.width, height: frame.height))
@@ -52,8 +53,12 @@ extension _ClipEffect {
                     content = .beginClip(cornerRadius: min(size.width, size.height) / 2, isEllipse: false)
                 case .ellipse:
                     content = .beginClip(cornerRadius: 0, isEllipse: true)
-                default:
+                case .fillRect where shape is Rectangle:
                     content = .beginClip(cornerRadius: 0, isEllipse: false)
+                default:
+                    let local = LayoutRect(x: 0, y: 0, width: area.width, height: area.height)
+                    content = .beginClip(cornerRadius: 0, isEllipse: false,
+                        elements: shape.path(in: local).elements, isEOFilled: clip.style.isEOFilled)
                 }
                 return (content, area)
             }

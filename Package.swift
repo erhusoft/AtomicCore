@@ -10,6 +10,7 @@ let package = Package(
     dependencies: [
         .package(path: "../AtomicGraph/bindings/swift"),
         .package(path: "../AtomicGraphics"),
+        .package(path: "../AtomicRender"),
     ],
     targets: [
         .target(
@@ -17,6 +18,7 @@ let package = Package(
             dependencies: [
                 .product(name: "AtomicGraph", package: "swift"),
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
+                .product(name: "AtomicRender", package: "AtomicRender"),
             ]
         ),
         // Keeps the tests on the engine's deterministic layout model (`SAG_BACKGROUND_LAYOUTS=0`) unless the variable is set.

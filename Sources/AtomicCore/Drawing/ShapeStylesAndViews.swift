@@ -217,10 +217,10 @@ private func outline(_ item: DisplayListItem, lineWidth: Double) -> DisplayListI
             colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a, lineWidth: lineWidth)
     case .ellipse(let r, let g, let b, let a):
         item.content = .strokeEllipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a, lineWidth: lineWidth)
-    case .path(let description, let r, let g, let b, let a, _, _):
+    case .path(let description, let r, let g, let b, let a, _, _, let elements):
         item.content = .path(
             description: description, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a,
-            isStroke: true, lineWidth: lineWidth)
+            isStroke: true, lineWidth: lineWidth, elements: elements)
     default:
         break
     }

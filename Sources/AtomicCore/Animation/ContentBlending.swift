@@ -38,8 +38,8 @@ extension DisplayListContent {
             return .symbol(
                 name: n2, pointSize: mix(p, p2),
                 red: mix(r, r2), green: mix(g, g2), blue: mix(b, b2), alpha: mix(a, a2))
-        case let (.beginClip(c, e), .beginClip(c2, e2)) where e == e2:
-            return .beginClip(cornerRadius: mix(c, c2), isEllipse: e2)
+        case let (.beginClip(c, e, p, rule), .beginClip(c2, e2, p2, rule2)) where e == e2 && p == p2 && rule == rule2:
+            return .beginClip(cornerRadius: mix(c, c2), isEllipse: e2, elements: p2, isEOFilled: rule2)
         case let (.beginShadow(radius, x, y, r, g, b, a), .beginShadow(radius2, x2, y2, r2, g2, b2, a2)):
             return .beginShadow(
                 radius: mix(radius, radius2), x: mix(x, x2), y: mix(y, y2),

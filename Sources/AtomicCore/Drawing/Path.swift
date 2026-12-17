@@ -143,7 +143,8 @@ extension Path: View {
             colorBlue: 1.0,
             colorAlpha: 1.0,
             isStroke: false,
-            lineWidth: 1.0
+            lineWidth: 1.0,
+            elements: elements
         )
     }
 

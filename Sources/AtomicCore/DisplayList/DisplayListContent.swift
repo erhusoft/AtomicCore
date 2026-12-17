@@ -23,8 +23,8 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Outline of the ellipse within the bounding rectangle with RGBA color and stroke line width.
     case strokeEllipse(colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, lineWidth: Double)
     
-    /// Vector path geometry description with RGBA fill or stroke.
-    case path(description: String, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, isStroke: Bool, lineWidth: Double)
+    /// The description is diagnostic only; elements carry the actual geometry in local coordinates.
+    case path(description: String, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, isStroke: Bool, lineWidth: Double, elements: [Path.Element] = [])
     
     /// Formatted text string with font name, size, weight, alignment and RGBA color.
     case text(string: String, fontName: String, fontSize: Double, isBold: Bool, isItalic: Bool, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double)
@@ -32,8 +32,9 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Image reference, destination mode and bundle identifier.
     case image(name: String, bundle: String?, isSystem: Bool)
     
-    /// Linear gradient across start and end points with color stop descriptions.
-    case linearGradient(startX: Double, startY: Double, endX: Double, endY: Double, stopCount: Int)
+    /// Endpoints are unit coordinates within the item. Stops retain colors and positions.
+    case linearGradient(startX: Double, startY: Double, endX: Double, endY: Double, stopCount: Int, stops: [Gradient.Stop] = [])
+    case radialGradient(centerX: Double, centerY: Double, startRadius: Double, endRadius: Double, stops: [Gradient.Stop])
     
     /// An area that answers to the pointer. It is not drawn.
     case hitRegion(HitRegion)
@@ -42,7 +43,7 @@ public enum DisplayListContent: Equatable, Sendable {
     case symbol(name: String, pointSize: Double, red: Double, green: Double, blue: Double, alpha: Double)
     
     /// Keeps what follows, up to the matching `endEffect`, inside the shape that fills this item's frame.
-    case beginClip(cornerRadius: Double, isEllipse: Bool)
+    case beginClip(cornerRadius: Double, isEllipse: Bool, elements: [Path.Element]? = nil, isEOFilled: Bool = false)
     
     /// Gives what follows, up to the matching `endEffect`, a shadow.
     case beginShadow(radius: Double, x: Double, y: Double, red: Double, green: Double, blue: Double, alpha: Double)
