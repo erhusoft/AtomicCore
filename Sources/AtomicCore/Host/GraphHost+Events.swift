@@ -10,6 +10,10 @@ struct PointerState {
     var focused: HitRegion?
     /// What the state tied to each text input asked for the last time.
     var requested: [UInt64: Bool] = [:]
+    /// The characters that follow the pointer until it is released.
+    var selecting: UInt64?
+    /// The last press on characters, to count consecutive ones.
+    var lastClick: (id: UInt64, time: Double, count: Int)?
 }
 
 extension GraphHost {
@@ -39,10 +43,11 @@ extension GraphHost {
         }
 
         switch event {
-        case let .down(point, _):
+        case let .down(point, time):
             pointerState.pressed = nil
+            pointerState.selecting = nil
             // The last item drawn is in front.
-            let hit = regions.last { $0.region.kind != .scroll && $0.visible(point) }
+            let hit = regions.last { $0.region.kind != .scroll && $0.region.kind != .caret && $0.visible(point) }
             var told = setFocus(hit?.region.kind == .textInput ? hit?.region : nil, among: regions)
             if let hit {
                 var tap = TapRecognizer()
@@ -52,10 +57,26 @@ extension GraphHost {
                     update { hit.region.drag(relative(point, to: hit.item), hit.item.size) }
                     told = true
                 }
+                if hit.region.kind == .textInput,
+                   let characters = regions.last(where: { $0.region.kind == .caret && $0.visible(point) }) {
+                    var clicks = 1
+                    if let last = pointerState.lastClick, last.id == characters.region.id, time - last.time <= 0.5 {
+                        clicks = last.count + 1
+                    }
+                    pointerState.lastClick = (characters.region.id, time, clicks)
+                    pointerState.selecting = characters.region.id
+                    update { characters.region.caret(relative(point, to: characters.item), clicks) }
+                    told = true
+                }
             }
             return told
         case let .move(point, _):
             pointerState.pressed?.tap.process(event)
+            if let id = pointerState.selecting,
+               let characters = regions.last(where: { $0.region.id == id && $0.region.kind == .caret }) {
+                update { characters.region.caret(relative(point, to: characters.item), 0) }
+                return true
+            }
             guard let current = pressedRegion(), current.region.kind == .drag else { return false }
             update { current.region.drag(relative(point, to: current.item), current.item.size) }
             return true
@@ -64,6 +85,7 @@ extension GraphHost {
             let current = pressedRegion()
             let recognized = pointerState.pressed?.tap.recognized ?? false
             pointerState.pressed = nil
+            pointerState.selecting = nil
             guard let (item, region) = current else { return false }
             switch region.kind {
             case .drag:
@@ -71,7 +93,7 @@ extension GraphHost {
                 return true
             case .textInput:
                 return false
-            case .scroll:
+            case .scroll, .caret:
                 return false
             case .press, .option, .barrier:
                 guard contains(item, point) else { return false }
@@ -130,6 +152,14 @@ extension GraphHost {
             Update.end()
             return true
         }
+    }
+
+    /// Whether a text input has the keyboard.
+    @_spi(Host) public var hasKeyboardFocus: Bool { pointerState.focused != nil }
+
+    /// The characters selected in the input that has the keyboard, to copy them.
+    @_spi(Host) public func selectedText() -> String? {
+        hitRegions().last { $0.region.id == pointerState.focused?.id && $0.region.kind == .textInput }?.region.selection()
     }
 
     /// Moves the keyboard as the state tied to the text inputs asks, and takes it from an input that is gone. Call it

@@ -19,6 +19,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case option
         /// Hides what was drawn before from the pointer and the keyboard. Pressing it runs its action.
         case barrier
+        /// The characters of a text input, which follow the pointer that gave the input the keyboard.
+        case caret
     }
 
     /// Identifies the view that owns the region across renders.
@@ -33,6 +35,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let scroll: (Double, Double) -> Bool
     /// The value an option stands for.
     let tag: AnyHashable?
+    /// Where the pointer pressed, with the count of quick clicks, or zero while it is dragged.
+    let caret: (LayoutPoint, Int) -> Void
+    /// The selected characters of a text input, or `nil` when there is nothing to copy.
+    let selection: () -> String?
     /// Whether the state tied to a text input asks for the keyboard, or `nil` when there is none.
     let wantsFocus: Bool?
 
@@ -45,8 +51,12 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         input: @escaping (TextInputEvent) -> Void = { _ in },
         wantsFocus: Bool? = nil,
         scroll: @escaping (Double, Double) -> Bool = { _, _ in false },
-        tag: AnyHashable? = nil
+        tag: AnyHashable? = nil,
+        caret: @escaping (LayoutPoint, Int) -> Void = { _, _ in },
+        selection: @escaping () -> String? = { nil }
     ) {
+        self.caret = caret
+        self.selection = selection
         self.scroll = scroll
         self.tag = tag
         self.wantsFocus = wantsFocus
@@ -67,10 +77,24 @@ public final class HitRegion: Equatable, @unchecked Sendable {
 public enum TextInputEvent: Equatable, Sendable {
     case insert(String)
     case deleteBackward
+    /// Deletes what lies between the cursor and where `movement` would take it.
+    case delete(TextMovement)
+    case move(TextMovement, extending: Bool)
+    case selectAll
     /// Return was pressed.
     case submit
     case focusNext
     case focusPrevious
+}
+
+/// Where the cursor of a text input can be taken.
+public enum TextMovement: Equatable, Sendable {
+    case left
+    case right
+    case wordLeft
+    case wordRight
+    case start
+    case end
 }
 
 /// The item that puts `region` over `frame`.
@@ -136,8 +160,11 @@ public struct _PressModifier: ViewModifier {
 public struct _TextInputModifier: ViewModifier {
     public var focus: (Bool) -> Void
     public var input: (TextInputEvent) -> Void
+    public var selection: () -> String?
 
-    public init(focus: @escaping (Bool) -> Void, input: @escaping (TextInputEvent) -> Void) {
+    public init(focus: @escaping (Bool) -> Void, input: @escaping (TextInputEvent) -> Void,
+                selection: @escaping () -> String? = { nil }) {
+        self.selection = selection
         self.focus = focus
         self.input = input
     }
@@ -172,7 +199,8 @@ public struct _TextInputModifier: ViewModifier {
                         modifier.input(event)
                     }
                 },
-                wantsFocus: request?.get())
+                wantsFocus: request?.get(),
+                selection: modifier.selection)
         }
         return outputs
     }
@@ -252,9 +280,10 @@ extension View {
     /// Gives this view the keyboard when it is pressed. Text fields are built on it.
     nonisolated public func _onTextInput(
         focus: @escaping (Bool) -> Void,
-        input: @escaping (TextInputEvent) -> Void
+        input: @escaping (TextInputEvent) -> Void,
+        selection: @escaping () -> String? = { nil }
     ) -> ModifiedContent<Self, _TextInputModifier> {
-        modifier(_TextInputModifier(focus: focus, input: input))
+        modifier(_TextInputModifier(focus: focus, input: input, selection: selection))
     }
 
     /// Runs `action` when the pointer is pressed and released on this view. Controls are built on it.

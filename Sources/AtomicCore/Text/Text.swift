@@ -124,7 +124,7 @@ public struct Text: View, Equatable, Sendable {
     }
 
     /// This text with the font and color of its surroundings, which its own modifiers override.
-    private func inheriting(font: Font?, color: Color?) -> Text {
+    func inheriting(font: Font?, color: Color?) -> Text {
         var copy = self
         copy.modifiers.insert(Modifier(font: font, foregroundColor: color), at: 0)
         return copy
