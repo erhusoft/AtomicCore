@@ -24,7 +24,7 @@ public struct ZStack<Content: View>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let container = view.value
-        var contentOutputs = Content._makeView(
+        let contentOutputs = Content._makeView(
             view: view[\.content],
             inputs: inputs.arranged(.layers(alignment: { container.value.alignment }))
         )

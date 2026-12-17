@@ -13,8 +13,6 @@ public protocol Shape: Animatable, View {
 }
 
 extension Shape {
-    public typealias Body = Never
-
     public var displayListContent: DisplayListContent {
         .fillRect(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
     }

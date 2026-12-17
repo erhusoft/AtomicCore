@@ -240,7 +240,9 @@ public struct Shader: Equatable, Sendable {
     }
 }
 
-extension Shader: ShapeStyle {
+extension Shader: ShapeStyle {}
+
+extension Shader {
     public func _resolve(in environment: EnvironmentValues) -> Color {
         Color.clear
     }

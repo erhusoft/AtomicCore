@@ -26,12 +26,9 @@ public protocol _TupleViewElementProtocol {
         view: _GraphValue<TupleView<T>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        if let elementUnpacker = view.value.value as? _TupleViewElementProtocol {
-            let source = view.value
-            return elementUnpacker._makeElementViewOutputs(
-                source: { source.value }, inputs: inputs)
-        }
-        return _ViewOutputs()
+        let source = view.value
+        let elementUnpacker: any _TupleViewElementProtocol = source.value
+        return elementUnpacker._makeElementViewOutputs(source: { source.value }, inputs: inputs)
     }
 
     nonisolated public static func _makeViewList(

@@ -58,11 +58,11 @@ public struct _AnyAnimatableData: VectorArithmetic, Sendable {
 
 /// An internal view modifier producing background views based on preference values.
 public struct _BackgroundPreferenceModifier<Key: PreferenceKey, BackgroundContent: View>: ViewModifier, Sendable where BackgroundContent: Sendable {
-    public var key: Key.Type
+    /// The type is all there is to a key, so it needs no storage.
+    public var key: Key.Type { Key.self }
     public var content: BackgroundContent
 
     public init(key: Key.Type, content: BackgroundContent) {
-        self.key = key
         self.content = content
     }
 
