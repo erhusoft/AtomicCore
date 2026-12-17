@@ -21,6 +21,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case barrier
         /// The characters of a text input, which follow the pointer that gave the input the keyboard.
         case caret
+        /// The menu that a secondary click opens.
+        case contextMenu
     }
 
     /// Identifies the view that owns the region across renders.
@@ -47,6 +49,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let cancel: (() -> Void)?
     /// Whether a text input does something of its own with Return.
     let takesReturn: Bool
+    /// The items of a context menu, as they are now.
+    let menu: () -> [(title: String, action: () -> Void)]
     /// Whether the state tied to a text input asks for the keyboard, or `nil` when there is none.
     let wantsFocus: Bool?
 
@@ -65,8 +69,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         shortcut: _KeyShortcut? = nil,
         isCancel: Bool = false,
         cancel: (() -> Void)? = nil,
-        takesReturn: Bool = false
+        takesReturn: Bool = false,
+        menu: @escaping () -> [(title: String, action: () -> Void)] = { [] }
     ) {
+        self.menu = menu
         self.shortcut = shortcut
         self.isCancel = isCancel
         self.cancel = cancel
@@ -166,8 +172,11 @@ func addHitRegion<Value>(
         let identity = UInt64(source.id.rawValue)
         guard let hit = region(source.value, identity) else { return child.redrawing { child.items(in: $0) } }
         guard environment.value.isEnabled else {
-            // A disabled control looks it; a view that only listens for taps does not.
-            if case .tap = hit.kind { return child.redrawing { child.items(in: $0) } }
+            // A disabled control looks it; a view that only listens for taps or has a menu does not.
+            switch hit.kind {
+            case .tap, .contextMenu: return child.redrawing { child.items(in: $0) }
+            default: break
+            }
             return child.redrawing { child.items(in: $0).faded(by: disabledOpacity) }
         }
         return child.redrawing { frame in
@@ -199,6 +208,28 @@ public struct _PressModifier: ViewModifier {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
             HitRegion(id: $1, kind: .press, action: $0.action, isCancel: $0.isCancel)
+        }
+        return outputs
+    }
+}
+
+/// The modifier with which a view has a menu on a secondary click.
+public struct _ContextMenuModifier: ViewModifier {
+    public var source: _MenuSource
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_ContextMenuModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+            let source = $0.source
+            return HitRegion(id: $1, kind: .contextMenu, menu: { source.items() })
         }
         return outputs
     }
@@ -337,6 +368,11 @@ extension View {
         takesReturn: Bool = false
     ) -> ModifiedContent<Self, _TextInputModifier> {
         modifier(_TextInputModifier(focus: focus, input: input, selection: selection, takesReturn: takesReturn))
+    }
+
+    /// Opens the items of `source` on a secondary click on this view. `_menuSource` fills it.
+    nonisolated public func _contextMenu(_ source: _MenuSource) -> ModifiedContent<Self, _ContextMenuModifier> {
+        modifier(_ContextMenuModifier(source: source))
     }
 
     /// Runs `action` when the pointer is pressed and released on this view. Controls are built on it.

@@ -1,5 +1,11 @@
 import AtomicGraph
 
+/// What a secondary click asks for.
+@_spi(Host) public enum SecondaryClick {
+    case menu([(title: String, action: () -> Void)])
+    case textInput
+}
+
 /// What the host remembers between pointer events.
 struct PointerState {
     /// The region the pointer went down on.
@@ -47,7 +53,7 @@ extension GraphHost {
             pointerState.pressed = nil
             pointerState.selecting = nil
             // The last item drawn is in front.
-            let hit = regions.last { $0.region.kind != .scroll && $0.region.kind != .caret && $0.visible(point) }
+            let hit = regions.last { $0.takesPresses && $0.visible(point) }
             var told = setFocus(hit?.region.kind == .textInput ? hit?.region : nil, among: regions)
             if let hit {
                 var tap = TapRecognizer()
@@ -93,7 +99,7 @@ extension GraphHost {
                 return true
             case .textInput:
                 return false
-            case .scroll, .caret:
+            case .scroll, .caret, .contextMenu:
                 return false
             case .press, .option, .barrier:
                 guard contains(item, point) else { return false }
@@ -112,6 +118,22 @@ extension GraphHost {
             update { region.action() }
             return true
         }
+    }
+
+    /// What a secondary click at `point` is for: the menu of a view, or else the text input there, which takes the
+    /// keyboard so that the host can offer to edit it.
+    @_spi(Host) public func secondaryClick(at point: LayoutPoint) -> SecondaryClick? {
+        let regions = hitRegions()
+        let menu = regions.lastIndex { $0.region.kind == .contextMenu && $0.visible(point) }
+        // A text input inside a view with a menu keeps its own.
+        if let front = regions.lastIndex(where: { $0.takesPresses && $0.visible(point) }),
+           regions[front].region.kind == .textInput, front > menu ?? -1 {
+            setFocus(regions[front].region, among: regions)
+            return .textInput
+        }
+        guard let menu else { return nil }
+        let items = regions[menu].region.menu()
+        return items.isEmpty ? nil : .menu(items)
     }
 
     /// Scrolls what is under `point` by a movement of its content, in the coordinates of the drawing: a negative
@@ -267,6 +289,11 @@ private struct PlacedRegion {
     let item: DisplayListItem
     let region: HitRegion
     let clip: LayoutRect?
+
+    /// Whether the pointer goes to it when pressed. The others wait for something else.
+    var takesPresses: Bool {
+        region.kind != .scroll && region.kind != .caret && region.kind != .contextMenu
+    }
 
     /// Whether `point` is on a part of the region that can be seen.
     func visible(_ point: LayoutPoint) -> Bool {
