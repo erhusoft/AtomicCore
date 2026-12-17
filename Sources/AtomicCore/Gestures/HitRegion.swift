@@ -17,6 +17,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case scroll
         /// One of the choices of a selection control, chosen by pressing it.
         case option
+        /// Hides what was drawn before from the pointer and the keyboard. Pressing it runs its action.
+        case barrier
     }
 
     /// Identifies the view that owns the region across renders.

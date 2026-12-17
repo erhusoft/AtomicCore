@@ -1,0 +1,132 @@
+import AtomicGraph
+
+/// A node drawn over the whole window, after everything else. It travels in the display list from the view that
+/// presents it until the root draws it, so that no clip or effect around the presenter applies to it.
+public final class WindowOverlay: Equatable, @unchecked Sendable {
+    let engine: LayoutEngineBox
+
+    init(engine: LayoutEngineBox) {
+        self.engine = engine
+    }
+
+    public static func == (lhs: WindowOverlay, rhs: WindowOverlay) -> Bool {
+        lhs === rhs
+    }
+}
+
+extension Array where Element == DisplayListItem {
+    /// The items with every overlay drawn at the end, filling `area`. An overlay inside another goes over it.
+    func drawingOverlays(in area: LayoutSize) -> [DisplayListItem] {
+        var drawn: [DisplayListItem] = []
+        var overlays: [WindowOverlay] = []
+        func take(_ items: [DisplayListItem]) {
+            for item in items {
+                if case .overlay(let overlay)? = item.content {
+                    overlays.append(overlay)
+                } else {
+                    drawn.append(item)
+                }
+            }
+        }
+        take(self)
+        var next = 0
+        while next < overlays.count {
+            take(overlays[next].engine.items(in: LayoutRect(size: area)))
+            next += 1
+        }
+        return drawn
+    }
+}
+
+/// Takes its content out of the layout and draws it over the window.
+public struct _WindowOverlayModifier: ViewModifier {
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_WindowOverlayModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let identity = displayIdentity(UInt64(value.id.rawValue))
+            return LayoutEngineBox(measure: { _ in .zero }, draw: { frame in
+                [DisplayListItem(
+                    frame: frame.origin, size: .zero, version: DisplayVersion(value: 1), identity: identity,
+                    payload: 4, content: .overlay(WindowOverlay(engine: child)))]
+            })
+        }
+        return outputs
+    }
+}
+
+/// Keeps the pointer and the keyboard from everything drawn before its view.
+public struct _BarrierModifier: ViewModifier {
+    public var action: () -> Void
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_BarrierModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+            HitRegion(id: $1, kind: .barrier, action: $0.action)
+        }
+        return outputs
+    }
+}
+
+/// Runs something more after any button inside is pressed, as the buttons of an alert close it.
+public struct _AfterPressModifier: ViewModifier {
+    public var action: () -> Void
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_AfterPressModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let after = value.value.action
+            return child.redrawing { frame in
+                child.items(in: frame).map { item in
+                    guard case .hitRegion(let region)? = item.content, region.kind == .press else { return item }
+                    var item = item
+                    item.content = .hitRegion(HitRegion(id: region.id, kind: .press, action: {
+                        region.action()
+                        after()
+                    }))
+                    return item
+                }
+            }
+        }
+        return outputs
+    }
+}
+
+extension View {
+    nonisolated public func _windowOverlay() -> ModifiedContent<Self, _WindowOverlayModifier> {
+        modifier(_WindowOverlayModifier())
+    }
+
+    nonisolated public func _barrier(perform action: @escaping () -> Void) -> ModifiedContent<Self, _BarrierModifier> {
+        modifier(_BarrierModifier(action: action))
+    }
+
+    nonisolated public func _afterPress(perform action: @escaping () -> Void) -> ModifiedContent<Self, _AfterPressModifier> {
+        modifier(_AfterPressModifier(action: action))
+    }
+}

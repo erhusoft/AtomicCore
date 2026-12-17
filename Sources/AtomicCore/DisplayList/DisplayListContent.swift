@@ -62,6 +62,8 @@ public enum DisplayListContent: Equatable, Sendable {
     
     /// Ends the latest effect still open.
     case endEffect
+    /// Something to draw over the window. The root replaces it with its items.
+    case overlay(WindowOverlay)
     
     /// What a view wants to hear about its life. It is not drawn.
     case lifecycle(LifecycleMarker)

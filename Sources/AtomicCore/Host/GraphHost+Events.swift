@@ -73,7 +73,7 @@ extension GraphHost {
                 return false
             case .scroll:
                 return false
-            case .press, .option:
+            case .press, .option, .barrier:
                 guard contains(item, point) else { return false }
             case let .tap(count):
                 guard recognized, contains(item, point) else { return false }
@@ -180,6 +180,7 @@ extension GraphHost {
         for item in readRootOutput(for: DisplayListOutputKey.self)?.items ?? [] {
             switch item.content {
             case .hitRegion(let region)?:
+                if region.kind == .barrier { regions.removeAll() }
                 regions.append(PlacedRegion(item: item, region: region, clip: clips[clips.count - 1]))
             case .beginClip?:
                 var x = item.frame.x

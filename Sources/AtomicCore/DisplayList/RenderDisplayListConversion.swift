@@ -105,7 +105,7 @@ extension DisplayList {
             case let .layer(alpha, radius):
                 commands.append(.opacity(alpha))
                 if let radius { commands.append(.clip(.roundedRect(rect, radius: radius))) }
-            case .hitRegion, .lifecycle: break
+            case .hitRegion, .lifecycle, .overlay: break
             }
         }
         guard endings.isEmpty else { throw DisplayListConversionError.unbalancedEffects }
