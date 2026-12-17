@@ -68,8 +68,11 @@ extension GraphHost {
             pointerState.held = nil
             pointerState.pressed = nil
             pointerState.selecting = nil
-            // The last item drawn is in front.
-            let hit = regions.last { $0.takesPresses && $0.visible(point) }
+            // The last item drawn is in front, unless a gesture of high priority around it takes the press first. A
+            // barrier hides what was drawn before it.
+            let under = regions.filter { $0.takesPresses && $0.visible(point) }
+            let reachable = under.lastIndex { $0.region.kind == .barrier }.map { Array(under[$0...]) } ?? under
+            let hit = reachable.last { $0.region.priority == .high } ?? reachable.last
             var told = setFocus(hit?.region.kind == .textInput ? hit?.region : nil, among: regions) || released
             if let hit {
                 var tap = TapRecognizer()
@@ -159,7 +162,17 @@ extension GraphHost {
                 }
                 pointerState.lastTap = nil
             }
-            update { region.action() }
+            // The gestures that run together with the one that won: single taps around the point, in front of any
+            // barrier, from the innermost out.
+            let under = regions.filter { $0.takesPresses && $0.contains(point) }
+            let reachable = under.lastIndex { $0.region.kind == .barrier }.map { Array(under[$0...]) } ?? under
+            let together = reachable.reversed().filter {
+                $0.region.priority == .simultaneous && $0.region.id != region.id && $0.region.kind == .tap(count: 1)
+            }
+            update {
+                region.action()
+                for other in together { other.region.action() }
+            }
             return true
         }
     }

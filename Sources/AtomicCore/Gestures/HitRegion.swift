@@ -31,8 +31,20 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case scrollTarget
     }
 
+    /// How a gesture competes with the gestures of the views inside its view.
+    public enum Priority: Equatable, Sendable {
+        /// The front one wins: a view inside takes the press before the view around it.
+        case normal
+        /// Wins over the gestures of the views inside (`highPriorityGesture`).
+        case high
+        /// Runs together with the gesture that wins, as well as on its own (`simultaneousGesture`).
+        case simultaneous
+    }
+
     /// Identifies the view that owns the region across renders.
     public let id: UInt64
+    /// How it competes with the regions of the views inside its view.
+    let priority: Priority
     public let kind: Kind
     let action: () -> Void
     /// Whether the pointer is being held over a button.
@@ -82,8 +94,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         cancel: (() -> Void)? = nil,
         takesReturn: Bool = false,
         menu: @escaping () -> [_MenuEntry] = { [] },
-        hover: @escaping (LayoutPoint?, Bool) -> Void = { _, _ in }
+        hover: @escaping (LayoutPoint?, Bool) -> Void = { _, _ in },
+        priority: Priority = .normal
     ) {
+        self.priority = priority
         self.hover = hover
         self.menu = menu
         self.shortcut = shortcut

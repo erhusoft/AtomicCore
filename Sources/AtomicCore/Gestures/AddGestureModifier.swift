@@ -4,10 +4,18 @@ import AtomicGraph
 public struct AddGestureModifier<G: Gesture>: ViewModifier {
     public var gesture: G
     public var mask: GestureMask
+    /// How the gesture competes with the gestures of the views inside.
+    var priority: HitRegion.Priority = .normal
 
     public init(gesture: G, mask: GestureMask = .all) {
         self.gesture = gesture
         self.mask = mask
+    }
+
+    init(gesture: G, mask: GestureMask, priority: HitRegion.Priority) {
+        self.gesture = gesture
+        self.mask = mask
+        self.priority = priority
     }
 
     public func body(content: Content) -> some View {
@@ -28,10 +36,11 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
                 let settings = provider._longPress
                 return HitRegion(id: identity,
                                  kind: .longPress(duration: settings.duration, distance: settings.distance),
-                                 action: settings.action, pressing: settings.pressing)
+                                 action: settings.action, pressing: settings.pressing, priority: modifier.priority)
             }
             guard let tap = modifier.gesture as? TapActionProviding else { return nil }
-            return HitRegion(id: identity, kind: .tap(count: tap.tapCount), action: tap.tapAction)
+            return HitRegion(id: identity, kind: .tap(count: tap.tapCount), action: tap.tapAction,
+                             priority: modifier.priority)
         }
         return outputs
     }
@@ -52,6 +61,20 @@ extension View {
     /// Attaches a gesture to the view with the specified mask.
     public func gesture<G: Gesture>(_ gesture: G, including mask: GestureMask = .all) -> ModifiedContent<Self, AddGestureModifier<G>> {
         modifier(AddGestureModifier(gesture: gesture, mask: mask))
+    }
+
+    /// Attaches a gesture that wins over the gestures of the views inside this one
+    /// (`SwiftUI.View.highPriorityGesture(_:including:)`).
+    public func highPriorityGesture<G: Gesture>(_ gesture: G, including mask: GestureMask = .all)
+        -> ModifiedContent<Self, AddGestureModifier<G>> {
+        modifier(AddGestureModifier(gesture: gesture, mask: mask, priority: .high))
+    }
+
+    /// Attaches a gesture that is recognized together with the gestures of the views inside this one
+    /// (`SwiftUI.View.simultaneousGesture(_:including:)`).
+    public func simultaneousGesture<G: Gesture>(_ gesture: G, including mask: GestureMask = .all)
+        -> ModifiedContent<Self, AddGestureModifier<G>> {
+        modifier(AddGestureModifier(gesture: gesture, mask: mask, priority: .simultaneous))
     }
 
     /// Adds an action to perform when this view is tapped.
