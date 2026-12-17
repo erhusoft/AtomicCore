@@ -86,6 +86,23 @@ extension ForEach: RowProducingView {
         arrangement: StackArrangement?,
         inputs: ViewInputs
     ) -> ViewOutputs {
+        arrangeOutputs(rowOutputs(source: source, inputs: inputs), as: arrangement, in: inputs.owner)
+    }
+
+    /// The only row, as it is: it is proposed what its container is.
+    static func makeSingleRow(source: @escaping () -> Self, inputs: ViewInputs) -> ViewOutputs {
+        let current = rowOutputs(source: source, inputs: inputs)
+        var outputs = makeNodeOutputs(in: inputs.owner) {
+            childEngine(current().first?[LayoutOutputKey.self])
+        }
+        outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: inputs.owner) {
+            current().map { $0[PreferenceOutputKey.self] }
+        }
+        return outputs
+    }
+
+    /// Makes the rows, and returns a way to read the ones there are.
+    private static func rowOutputs(source: @escaping () -> Self, inputs: ViewInputs) -> () -> [ViewOutputs] {
         let owner = inputs.owner
         // The data may come from an observable object too.
         let dataObservation = BodyObservation(host: inputs.base.host)
@@ -98,14 +115,19 @@ extension ForEach: RowProducingView {
                 Attribute(RowContentRule(index: index, id: id, observation: observation))
             }
             observation.attach(row)
-            return Content._makeView(view: _GraphValue(value: row), inputs: childInputs)
+            var outputs = Content._makeView(view: _GraphValue(value: row), inputs: childInputs)
+            let environment = childInputs.base.environment
+            wrapNode(&outputs, owner: childInputs.owner) { child in
+                guard environment.value._marksScrollTargets else { return child }
+                return markScrollTarget(child, id: AnyHashable(id), identity: UInt64(row.id.rawValue))
+            }
+            return outputs
         }
         let rows = owner.apply { Attribute(RowsRule(index: index, state: state)) }
         let current: () -> [ViewOutputs] = {
             _ = rows.value
             return state.container?.items.map(\.outputs) ?? []
         }
-
-        return arrangeOutputs(current, as: arrangement, in: owner)
+        return current
     }
 }

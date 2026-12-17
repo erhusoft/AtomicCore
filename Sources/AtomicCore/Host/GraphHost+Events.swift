@@ -105,7 +105,7 @@ extension GraphHost {
                 return true
             case .textInput:
                 return false
-            case .scroll, .caret, .contextMenu, .hover:
+            case .scroll, .caret, .contextMenu, .hover, .scrollTarget:
                 return false
             case .press, .option, .barrier:
                 guard contains(item, point) else { return false }
@@ -353,7 +353,7 @@ private struct PlacedRegion {
     /// Whether the pointer goes to it when pressed. The others wait for something else.
     var takesPresses: Bool {
         switch region.kind {
-        case .scroll, .caret, .contextMenu, .hover: false
+        case .scroll, .caret, .contextMenu, .hover, .scrollTarget: false
         default: true
         }
     }

@@ -1,0 +1,179 @@
+import AtomicGraph
+
+private struct MarksScrollTargetsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether there is a `ScrollViewReader` around, which needs to know where views are.
+    public var _marksScrollTargets: Bool {
+        get { self[MarksScrollTargetsKey.self] }
+        set { self[MarksScrollTargetsKey.self] = newValue }
+    }
+}
+
+/// The node `child`, marked as the place to scroll to for `id`.
+func markScrollTarget(_ child: LayoutEngineBox, id: AnyHashable, identity: UInt64) -> LayoutEngineBox {
+    let region = HitRegion(id: identity, kind: .scrollTarget, tag: id)
+    let node = child.redrawing { frame in
+        [hitItem(region, frame: frame, identity: displayIdentity(identity))] + child.items(in: frame)
+    }
+    node.gridCells = child.gridCells
+    node.gridRows = child.gridRows
+    node.gridRowAlignment = child.gridRowAlignment
+    return node
+}
+
+/// What a `ScrollViewReader` holds, as last drawn, so that its scroll views can be moved to a part of it.
+public final class _ScrollTargets {
+    var items: [DisplayListItem] = []
+
+    public init() {}
+
+    /// Moves the scroll views around the view marked `id`, the inner one first. With no anchor they move as little
+    /// as it takes to show it.
+    public func scroll(to id: AnyHashable, anchor: UnitPoint?) {
+        // The scroll views that are open at each point of the list, `nil` standing for other clips and effects.
+        var open: [DisplayListItem?] = []
+        var scroller: DisplayListItem?
+        for item in items {
+            switch item.content {
+            case .hitRegion(let region)? where region.kind == .scroll:
+                scroller = item
+            case .hitRegion(let region)? where region.kind == .scrollTarget && region.tag == id:
+                reveal(item, in: open.compactMap { $0 }, anchor: anchor)
+                return
+            case .beginClip?:
+                // A scroll view draws its region and then the clip of the same frame.
+                let own = scroller.flatMap { $0.frame == item.frame && $0.size == item.size ? $0 : nil }
+                open.append(own)
+                scroller = nil
+            case .beginShadow?, .beginOpacity?, .beginScale?, .beginAnimation?, .beginTransition?:
+                open.append(nil)
+            case .endEffect?:
+                _ = open.popLast()
+            default:
+                break
+            }
+        }
+    }
+
+    private func reveal(_ target: DisplayListItem, in scrollers: [DisplayListItem], anchor: UnitPoint?) {
+        var origin = target.frame
+        var size = target.size
+        for scroller in scrollers.reversed() {
+            guard case .hitRegion(let region)? = scroller.content else { continue }
+            /// How far the content has to move along one axis.
+            func movement(_ start: Double, _ length: Double, _ from: Double, _ room: Double, _ anchor: Double?)
+                -> Double {
+                if let anchor { return from + anchor * room - (start + anchor * length) }
+                if start < from { return from - start }
+                return min(0, max(from - start, from + room - (start + length)))
+            }
+            _ = region.scroll(
+                movement(origin.x, size.width, scroller.frame.x, scroller.size.width, anchor.map { Double($0.x) }),
+                movement(origin.y, size.height, scroller.frame.y, scroller.size.height, anchor.map { Double($0.y) }))
+            // Further out, what has to be seen is the scroll view just moved.
+            origin = scroller.frame
+            size = scroller.size
+        }
+    }
+}
+
+/// Keeps what is drawn inside, for `_ScrollTargets`.
+public struct _ScrollReaderModifier: ViewModifier {
+    public var targets: _ScrollTargets
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_ScrollReaderModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let targets = value.value.targets
+            return child.redrawing { frame in
+                let items = child.items(in: frame)
+                targets.items = items
+                return items
+            }
+        }
+        return outputs
+    }
+}
+
+/// Marks a view as the place to scroll to for an identifier.
+public struct _ScrollTargetModifier: ViewModifier {
+    public var id: AnyHashable?
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_ScrollTargetModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        let environment = inputs.base.environment
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            guard environment.value._marksScrollTargets, let id = value.value.id else { return child.redrawing { child.items(in: $0) } }
+            return markScrollTarget(child, id: id, identity: UInt64(value.id.rawValue))
+        }
+        return outputs
+    }
+}
+
+extension View {
+    nonisolated public func _scrollReader(_ targets: _ScrollTargets) -> ModifiedContent<Self, _ScrollReaderModifier> {
+        modifier(_ScrollReaderModifier(targets: targets))
+    }
+
+    nonisolated public func _scrollTarget(_ id: AnyHashable?) -> ModifiedContent<Self, _ScrollTargetModifier> {
+        modifier(_ScrollTargetModifier(id: id))
+    }
+
+    /// Gives this view an identity: with another one it starts again, and `scrollTo` finds it by it.
+    nonisolated public func id<ID: Hashable>(_ id: ID) -> _IdentifiedContent<Self, ID> {
+        _IdentifiedContent(content: self, identifier: id)
+    }
+}
+
+/// A view that is made anew when its identifier changes.
+public struct _IdentifiedContent<Content: View, ID: Hashable>: View {
+    public typealias Body = Never
+
+    var content: Content
+    var identifier: ID
+
+    public var body: Never {
+        fatalError("_IdentifiedContent.body cannot be evaluated directly")
+    }
+
+    nonisolated public static func _makeView(
+        view: _GraphValue<_IdentifiedContent>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        let source = view.value
+        // One row, keyed by the identifier, so that a new one replaces it.
+        let row = { () -> ForEach<CollectionOfOne<ID>, ID, Content> in
+            let value = source.value
+            return ForEach(CollectionOfOne(value.identifier), id: \.self) { _ in value.content }
+        }
+        return ForEach<CollectionOfOne<ID>, ID, Content>.makeSingleRow(source: row, inputs: inputs)
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<_IdentifiedContent>,
+        inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
+    }
+}

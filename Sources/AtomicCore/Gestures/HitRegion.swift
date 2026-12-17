@@ -25,6 +25,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case contextMenu
         /// Hears of the pointer being over it, without being pressed.
         case hover
+        /// Where `scrollTo` can take a scroll view.
+        case scrollTarget
     }
 
     /// Identifies the view that owns the region across renders.
