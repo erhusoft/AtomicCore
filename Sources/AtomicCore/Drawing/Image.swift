@@ -1,10 +1,30 @@
 import AtomicGraph
+import Foundation
+
+/// An image that was read while the app ran, as it arrived, with the size it takes.
+public final class _ImageData: Equatable, Sendable {
+    public let data: Data
+    public let width: Double
+    public let height: Double
+
+    public init(_ data: Data, width: Double, height: Double) {
+        self.data = data
+        self.width = width
+        self.height = height
+    }
+
+    /// Comparing the bytes on every render would cost too much; each load is its own image.
+    public static func == (lhs: _ImageData, rhs: _ImageData) -> Bool {
+        lhs === rhs
+    }
+}
 
 /// A view that displays an image (`SwiftUI.Image`).
 public struct Image: View, Equatable, Sendable {
     public enum Storage: Equatable, Sendable {
         case named(String, bundle: String?)
         case system(String)
+        case loaded(_ImageData)
     }
 
     public enum Scale: Equatable, Sendable {
@@ -43,6 +63,16 @@ public struct Image: View, Equatable, Sendable {
         self.scale = .medium
     }
 
+    /// An image made from bytes, such as one that was downloaded.
+    public init(_loaded image: _ImageData) {
+        self.storage = .loaded(image)
+        self.label = nil
+        self.isResizable = false
+        self.capInsets = EdgeInsets()
+        self.resizingMode = .stretch
+        self.scale = .medium
+    }
+
     public init(decorative name: String, bundle: String? = nil) {
         self.storage = .named(name, bundle: bundle)
         self.label = nil
@@ -69,12 +99,19 @@ public struct Image: View, Equatable, Sendable {
             let scale = img.scale == .small ? 0.8 : img.scale == .large ? 1.25 : 1
             let pointSize = Font.resolve(values.font).size * scale
             let color = values.foregroundStyle.color ?? Color(red: 0, green: 0, blue: 0)
-            let intrinsic = values.imageProvider.size(of: img.storage, pointSize: pointSize)
-                ?? LayoutSize(width: 24, height: 24)
+            let intrinsic: LayoutSize
+            if case .loaded(let image) = img.storage {
+                intrinsic = LayoutSize(width: image.width, height: image.height)
+            } else {
+                intrinsic = values.imageProvider.size(of: img.storage, pointSize: pointSize)
+                    ?? LayoutSize(width: 24, height: 24)
+            }
             let content: DisplayListContent
             switch img.storage {
             case .named(let name, let bundle):
                 content = .image(name: name, bundle: bundle, isSystem: false)
+            case .loaded(let image):
+                content = .encodedImage(image)
             case .system(let name):
                 content = .symbol(
                     name: name, pointSize: pointSize,

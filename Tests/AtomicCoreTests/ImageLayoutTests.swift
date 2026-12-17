@@ -7,6 +7,7 @@ private struct FakeImages: PlatformImageProvider {
         switch image {
         case .named: LayoutSize(width: 40, height: 30)
         case .system: LayoutSize(width: pointSize, height: pointSize)
+        case .loaded: nil
         }
     }
 }

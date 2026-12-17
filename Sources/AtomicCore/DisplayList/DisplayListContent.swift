@@ -32,6 +32,9 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Image reference, destination mode and bundle identifier.
     case image(name: String, bundle: String?, isSystem: Bool)
     
+    /// An image carried as bytes.
+    case encodedImage(_ImageData)
+    
     /// Endpoints are unit coordinates within the item. Stops retain colors and positions.
     case linearGradient(startX: Double, startY: Double, endX: Double, endY: Double, stopCount: Int, stops: [Gradient.Stop] = [])
     case radialGradient(centerX: Double, centerY: Double, startRadius: Double, endRadius: Double, stops: [Gradient.Stop])
