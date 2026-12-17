@@ -180,3 +180,69 @@ extension View {
         modifier(_AnchorWritingModifier(anchor: value, transform: transform))
     }
 }
+
+/// Reads a value from the geometry its view is drawn with, and hears of it: first when the view is drawn, then each
+/// time the value changes (`onGeometryChange`).
+public struct _GeometryChangeModifier<Value: Equatable>: ViewModifier {
+    let transform: (GeometryProxy) -> Value
+    /// The value before, or `nil` the first time, and the value now.
+    let action: (Value?, Value) -> Void
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_GeometryChangeModifier<Value>>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let attribute = modifier.value
+        let host = inputs.base.host
+        let last = GeometryChangeLast<Value>()
+        weak let weakHost = host
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let modifier = attribute.value
+            return LayoutEngineBox(
+                priority: child.priority,
+                measure: { child.size($0) },
+                draw: { frame in
+                    // Layout runs while the graph is read, so the action runs in a transaction, at the next render.
+                    let value = modifier.transform(GeometryProxy(size: frame.size))
+                    if last.value != value, let host = weakHost {
+                        let old = last.value
+                        last.value = value
+                        host.asyncTransaction { _ in modifier.action(old, value) }
+                    }
+                    return child.items(in: frame)
+                })
+        }
+        return outputs
+    }
+}
+
+/// The value a geometry change modifier last heard of.
+private final class GeometryChangeLast<Value>: @unchecked Sendable {
+    var value: Value?
+}
+
+extension View {
+    /// Runs `action` with the value `transform` reads from this view's geometry when it is first drawn and each time
+    /// the value changes (`SwiftUI.View.onGeometryChange(for:of:action:)`).
+    nonisolated public func onGeometryChange<T: Equatable>(
+        for type: T.Type, of transform: @escaping (GeometryProxy) -> T, action: @escaping (T) -> Void
+    ) -> some View {
+        modifier(_GeometryChangeModifier(transform: transform) { _, new in action(new) })
+    }
+
+    /// Runs `action` with the value before and the value now each time the value `transform` reads from this view's
+    /// geometry changes (`SwiftUI.View.onGeometryChange(for:of:action:)`).
+    nonisolated public func onGeometryChange<T: Equatable>(
+        for type: T.Type, of transform: @escaping (GeometryProxy) -> T, action: @escaping (T, T) -> Void
+    ) -> some View {
+        modifier(_GeometryChangeModifier(transform: transform) { old, new in
+            if let old { action(old, new) }
+        })
+    }
+}
