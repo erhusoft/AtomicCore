@@ -67,6 +67,7 @@ extension _TagTraitWritingModifier {
             let identity = UInt64(value.id.rawValue)
             let region = HitRegion(id: identity, kind: .option, action: { selection.select(tag) }, tag: tag)
             let appearance = values._optionAppearance
+            let palette = _ControlPalette(values.colorScheme)
             let selected = selection.selected == tag
             // Room around the content for what marks it: leading, trailing and above and below.
             let (leading, trailing, vertical): (Double, Double, Double) = switch appearance {
@@ -93,7 +94,7 @@ extension _TagTraitWritingModifier {
                     var items = [hitItem(region, frame: frame, identity: small)]
                     if appearance == .segmented, selected {
                         items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
-                            cornerRadius: 5, colorRed: 1, colorGreen: 1, colorBlue: 1, colorAlpha: 1)))
+                            cornerRadius: 5, colorRed: palette.segment.red, colorGreen: palette.segment.green, colorBlue: palette.segment.blue, colorAlpha: palette.segment.opacity)))
                     }
                     if appearance == .radio {
                         let top = frame.origin.y + (frame.height - 13) / 2
@@ -134,6 +135,7 @@ public struct _OptionMenuModifier: ViewModifier {
             let presenter = values._optionMenuPresenter
             let selection = values._optionSelection
             let enabled = values.isEnabled
+            let palette = _ControlPalette(values.colorScheme)
             let identity = UInt64(source.id.rawValue)
             let font = Font.resolve(Font.body)
             /// The options the content draws, with their titles.
@@ -179,9 +181,9 @@ public struct _OptionMenuModifier: ViewModifier {
                     }
                     let drawn = [
                         item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
-                            cornerRadius: 5, colorRed: 0.94, colorGreen: 0.94, colorBlue: 0.94, colorAlpha: 1)),
+                            cornerRadius: 5, colorRed: palette.subtle.red, colorGreen: palette.subtle.green, colorBlue: palette.subtle.blue, colorAlpha: palette.subtle.opacity)),
                         item(frame.origin.x, frame.origin.y, frame.width, frame.height, .strokeRoundedRect(
-                            cornerRadius: 5, colorRed: 0.78, colorGreen: 0.78, colorBlue: 0.78, colorAlpha: 1,
+                            cornerRadius: 5, colorRed: palette.subtleBorder.red, colorGreen: palette.subtleBorder.green, colorBlue: palette.subtleBorder.blue, colorAlpha: palette.subtleBorder.opacity,
                             lineWidth: 1)),
                         text(title(), x: frame.origin.x + 8),
                         text("⌵", x: frame.origin.x + frame.width - 18),

@@ -138,6 +138,7 @@ public struct _EditableText: View {
         return makeNodeOutputs(in: inputs.owner) {
             let input = source.value
             let values = environment.value
+            let palette = _ControlPalette(values.colorScheme)
             let measurer = values.textMeasurer
             let identity = displayIdentity(source.id)
             func styled(_ string: String) -> Text {
@@ -261,7 +262,7 @@ public struct _EditableText: View {
                                 let start = box.x(from, row)
                                 let width = min(box.x(to, row) - start + (breaks ? 4 : 0), frame.width - start)
                                 items.append(item(frame.origin.x + start, top, width, height,
-                                                  .fillRect(colorRed: 0.7, colorGreen: 0.84, colorBlue: 1, colorAlpha: 1)))
+                                                  .fillRect(colorRed: palette.selection.red, colorGreen: palette.selection.green, colorBlue: palette.selection.blue, colorAlpha: palette.selection.opacity)))
                             }
                         }
                         if !range.isEmpty {
@@ -283,7 +284,7 @@ public struct _EditableText: View {
                         let bar = max(20, frame.height * frame.height / total)
                         items.append(item(frame.origin.x + frame.width - 4,
                                           frame.origin.y + (frame.height - bar) * scroll / limit, 4, bar,
-                                          .capsule(colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 0.25)))
+                                          .capsule(colorRed: palette.indicator.red, colorGreen: palette.indicator.green, colorBlue: palette.indicator.blue, colorAlpha: palette.indicator.opacity)))
                     }
                     items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .endEffect))
                     return items

@@ -344,6 +344,7 @@ public struct _SliderTrack: View {
         return makeNodeOutputs(in: inputs.owner) {
             let track = source.value
             let enabled = environment.value.isEnabled
+            let palette = _ControlPalette(environment.value.colorScheme)
             let identity = UInt64(source.id.rawValue)
             let region = HitRegion(id: identity, kind: .drag, drag: { point, size in
                 let travel = max(1, size.width - thumb)
@@ -370,7 +371,7 @@ public struct _SliderTrack: View {
                         item(frame.origin.x, line, knob + thumb / 2 - frame.origin.x, 4,
                              .capsule(colorRed: 0, colorGreen: 0.48, colorBlue: 1, colorAlpha: 1)),
                         item(knob + thumb / 2, line, frame.origin.x + frame.width - knob - thumb / 2, 4,
-                             .capsule(colorRed: 0.82, colorGreen: 0.82, colorBlue: 0.82, colorAlpha: 1)),
+                             .capsule(colorRed: palette.emptyTrack.red, colorGreen: palette.emptyTrack.green, colorBlue: palette.emptyTrack.blue, colorAlpha: palette.emptyTrack.opacity)),
                         item(knob, top, thumb, thumb, .ellipse(colorRed: 1, colorGreen: 1, colorBlue: 1, colorAlpha: 1)),
                         item(knob, top, thumb, thumb, .strokeEllipse(
                             colorRed: 0.75, colorGreen: 0.75, colorBlue: 0.75, colorAlpha: 1, lineWidth: 1)),

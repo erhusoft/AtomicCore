@@ -156,6 +156,7 @@ public struct _EditableLine: View {
         return makeNodeOutputs(in: inputs.owner) {
             let line = source.value
             let values = environment.value
+            let palette = _ControlPalette(values.colorScheme)
             let measurer = values.textMeasurer
             let identity = displayIdentity(source.id)
             func styled(_ string: String) -> Text {
@@ -236,7 +237,7 @@ public struct _EditableLine: View {
                     if line.isFocused && !selection.isEmpty {
                         let start = x(selection.range.lowerBound)
                         items.append(item(left + start, x(selection.range.upperBound) - start,
-                                          .fillRect(colorRed: 0.7, colorGreen: 0.84, colorBlue: 1, colorAlpha: 1)))
+                                          .fillRect(colorRed: palette.selection.red, colorGreen: palette.selection.green, colorBlue: palette.selection.blue, colorAlpha: palette.selection.opacity)))
                     }
                     if characters.isEmpty {
                         if !line.prompt.isEmpty { items.append(words(line.prompt, opacity: 0.45)) }
