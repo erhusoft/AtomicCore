@@ -71,7 +71,7 @@ public struct _ForegroundLayerViewModifier: ViewModifier, Equatable, Sendable {
 // MARK: - _GrayscaleEffect
 
 /// An internal view modifier applying a grayscale color effect.
-public struct _GrayscaleEffect: ViewModifier, Equatable, Sendable {
+public struct _GrayscaleEffect: _ColorMatrixModifier, Equatable, Sendable {
     public var amount: Double
 
     public init(amount: Double) {
@@ -86,7 +86,7 @@ public struct _GrayscaleEffect: ViewModifier, Equatable, Sendable {
 // MARK: - _LuminanceToAlphaEffect
 
 /// An internal view modifier mapping luminance to alpha transparency.
-public struct _LuminanceToAlphaEffect: ViewModifier, Equatable, Sendable {
+public struct _LuminanceToAlphaEffect: _ColorMatrixModifier, Equatable, Sendable {
     public init() {}
 
     public func body(content: Content) -> some View {
@@ -97,7 +97,7 @@ public struct _LuminanceToAlphaEffect: ViewModifier, Equatable, Sendable {
 // MARK: - _SaturationEffect
 
 /// An internal view modifier adjusting color saturation.
-public struct _SaturationEffect: ViewModifier, Equatable, Sendable {
+public struct _SaturationEffect: _ColorMatrixModifier, Equatable, Sendable {
     public var amount: Double
 
     public init(amount: Double) {

@@ -72,7 +72,7 @@ extension View {
 // MARK: - _BrightnessEffect
 
 /// An internal view modifier adjusting the brightness of rendered content.
-public struct _BrightnessEffect: ViewModifier, Equatable, Sendable {
+public struct _BrightnessEffect: _ColorMatrixModifier, Equatable, Sendable {
     public var amount: Double
 
     public init(amount: Double) {
@@ -87,7 +87,7 @@ public struct _BrightnessEffect: ViewModifier, Equatable, Sendable {
 // MARK: - _ColorInvertEffect
 
 /// An internal view modifier that inverts the colors of visual content.
-public struct _ColorInvertEffect: ViewModifier, Equatable, Sendable {
+public struct _ColorInvertEffect: _ColorMatrixModifier, Equatable, Sendable {
     public init() {}
 
     public func body(content: Content) -> some View {

@@ -68,6 +68,9 @@ public enum DisplayListContent: Equatable, Sendable {
 
     /// Blurs what follows, up to the matching `endEffect`. Its item has the frame of the view.
     case beginBlur(radius: Double, isOpaque: Bool)
+
+    /// Recolors what follows, up to the matching `endEffect`, with a color matrix. Its item has the frame of the view.
+    case beginColorMatrix(_ColorMatrix)
     
     /// Ends the latest effect still open.
     case endEffect

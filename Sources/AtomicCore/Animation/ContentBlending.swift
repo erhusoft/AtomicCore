@@ -48,6 +48,8 @@ extension DisplayListContent {
             return .beginOpacity(mix(a, b))
         case let (.beginBlur(a, _), .beginBlur(b, opaque)):
             return .beginBlur(radius: mix(a, b), isOpaque: opaque)
+        case let (.beginColorMatrix(a), .beginColorMatrix(b)):
+            return .beginColorMatrix(_ColorMatrix(rows: zip(a.rows, b.rows).map { zip($0, $1).map { mix($0, $1) } }))
         case let (.beginTransform(a), .beginTransform(b)):
             return .beginTransform(a.blended(with: b, progress))
         default:

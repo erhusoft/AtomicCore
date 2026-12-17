@@ -94,6 +94,11 @@ extension DisplayList {
                 endings.append(.endLayer)
             case let .beginBlur(radius, _):
                 commands.append(.beginBlur(radius: radius, bounds: rect)); endings.append(.endBlur)
+            case let .beginColorMatrix(matrix):
+                let rows = matrix.rows
+                commands.append(.beginColorMatrix(
+                    RenderColorMatrix(r: rows[0], g: rows[1], b: rows[2], a: rows[3]), bounds: rect))
+                endings.append(.endColorMatrix)
             case let .beginOpacity(alpha):
                 commands.append(.beginLayer(opacity: alpha)); endings.append(.endLayer)
             case let .beginTransform(transform):

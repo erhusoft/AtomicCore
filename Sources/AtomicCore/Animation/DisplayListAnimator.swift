@@ -133,7 +133,7 @@ import AtomicGraph
             switch item.content {
             case .beginTransition(let scope)?:
                 open.append((ObjectIdentifier(scope.identity), index))
-            case .beginClip?, .beginShadow?, .beginBlur?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?:
+            case .beginClip?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?:
                 open.append((nil, index))
             case .endEffect?:
                 if let (identity, start) = open.popLast(), let identity {
@@ -208,7 +208,7 @@ import AtomicGraph
                 }
                 seen[key] = scope
                 open.append(applies ? scope.animation : around)
-            case .beginClip?, .beginShadow?, .beginBlur?, .beginOpacity?, .beginScale?, .beginTransform?, .beginTransition?:
+            case .beginClip?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginTransition?:
                 open.append(around)
             case .endEffect?:
                 if open.count > 1 { open.removeLast() }
@@ -377,7 +377,7 @@ import AtomicGraph
         if old.frame != new.frame || old.size != new.size { return true }
         // Markers and regions are made anew on every render, and are not seen. How much an effect does is.
         switch new.content {
-        case .beginOpacity?, .beginTransform?, .beginBlur?: return old.content != new.content
+        case .beginOpacity?, .beginTransform?, .beginBlur?, .beginColorMatrix?: return old.content != new.content
         default: return isVisible(new) ? old.content != new.content : false
         }
     }
@@ -399,7 +399,7 @@ import AtomicGraph
 
     private func isBegin(_ item: DisplayListItem) -> Bool {
         switch item.content {
-        case .beginClip?, .beginShadow?, .beginBlur?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?: true
+        case .beginClip?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?: true
         default: false
         }
     }

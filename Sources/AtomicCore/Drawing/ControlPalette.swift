@@ -1,10 +1,15 @@
 /// The colors the controls are drawn with, for a color scheme. Text takes its own from the system.
 public struct _ControlPalette: Sendable {
     private let isDark: Bool
+    private let tint: Color?
 
-    public init(_ scheme: ColorScheme) {
+    public init(_ scheme: ColorScheme, tint: Color? = nil) {
         isDark = scheme == .dark
+        self.tint = tint
     }
+
+    /// What marks a control that is on or chosen: the tint set with `tint(_:)`, or the system blue.
+    public var accent: Color { tint ?? .accentColor }
 
     private func gray(_ light: Double, _ dark: Double) -> Color {
         Color(white: isDark ? dark : light)
@@ -48,6 +53,7 @@ public struct _ControlPalette: Sendable {
 /// Builds a view with the colors of the color scheme around it.
 public struct _WithControlPalette<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\._tint) private var tint
     private let content: (_ControlPalette) -> Content
 
     public init(@ViewBuilder content: @escaping (_ControlPalette) -> Content) {
@@ -55,6 +61,26 @@ public struct _WithControlPalette<Content: View>: View {
     }
 
     public var body: some View {
-        content(_ControlPalette(scheme))
+        content(_ControlPalette(scheme, tint: tint))
+    }
+}
+
+private struct TintKey: EnvironmentKey {
+    static let defaultValue: Color? = nil
+}
+
+extension EnvironmentValues {
+    /// The color set with `tint(_:)` for the controls inside, if any.
+    public var _tint: Color? {
+        get { self[TintKey.self] }
+        set { self[TintKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Sets the color that controls inside this view use to stand out, such as an on switch or a progress bar; `nil`
+    /// goes back to the system color (`SwiftUI.View.tint(_:)`).
+    nonisolated public func tint(_ tint: Color?) -> some View {
+        environment(\._tint, tint)
     }
 }

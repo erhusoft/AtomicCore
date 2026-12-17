@@ -67,7 +67,7 @@ public struct _ContentShapeKindModifier<S: Shape>: ViewModifier, Sendable where 
 // MARK: - _ContrastEffect
 
 /// An internal view modifier adjusting contrast of visual content.
-public struct _ContrastEffect: ViewModifier, Equatable, Sendable {
+public struct _ContrastEffect: _ColorMatrixModifier, Equatable, Sendable {
     public var amount: Double
 
     public init(amount: Double) {
