@@ -13,6 +13,10 @@ public struct _TextStyle: Equatable, Hashable, Sendable {
     public var lineLimit: Int?
     public var alignment: TextAlignment = .leading
     public var truncation: Text.TruncationMode = .tail
+    /// How small the text may become to fit, as a fraction of its size.
+    public var minimumScaleFactor: Double = 1
+    /// Whether the characters may come closer to fit.
+    public var allowsTightening = false
 
     public init() {}
 
@@ -26,6 +30,8 @@ struct _TextParagraph: Equatable, Hashable, Sendable {
     var alignment: TextAlignment = .leading
     var truncation: Text.TruncationMode = .tail
     var textCase: Text.Case?
+    var minimumScaleFactor: Double = 1
+    var allowsTightening = false
 }
 
 extension Text {
@@ -43,7 +49,8 @@ extension Text {
         copy.modifiers.insert(surrounding, at: 0)
         copy.paragraph = _TextParagraph(
             lineSpacing: values.lineSpacing, lineLimit: values.lineLimit, alignment: values.multilineTextAlignment,
-            truncation: values.truncationMode, textCase: values.textCase)
+            truncation: values.truncationMode, textCase: values.textCase,
+            minimumScaleFactor: values.minimumScaleFactor, allowsTightening: values.allowsTightening)
         return copy
     }
 
@@ -73,6 +80,8 @@ extension Text {
         style.lineLimit = paragraph.lineLimit
         style.alignment = paragraph.alignment
         style.truncation = paragraph.truncation
+        style.minimumScaleFactor = paragraph.minimumScaleFactor
+        style.allowsTightening = paragraph.allowsTightening
         return style
     }
 
@@ -178,4 +187,42 @@ extension View {
 
     /// Shows the text in this view in upper or lower case; `nil` leaves it as written (`SwiftUI.View.textCase(_:)`).
     nonisolated public func textCase(_ textCase: Text.Case?) -> some View { environment(\.textCase, textCase) }
+}
+
+private struct MinimumScaleFactorKey: EnvironmentKey {
+    static let defaultValue: Double = 1
+}
+
+private struct AllowsTighteningKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// How small the texts within may become to fit, as a fraction of their size
+    /// (`SwiftUI.EnvironmentValues.minimumScaleFactor`).
+    public var minimumScaleFactor: Double {
+        get { self[MinimumScaleFactorKey.self] }
+        set { self[MinimumScaleFactorKey.self] = newValue }
+    }
+
+    /// Whether the characters of the texts within may come closer to fit
+    /// (`SwiftUI.EnvironmentValues.allowsTightening`).
+    public var allowsTightening: Bool {
+        get { self[AllowsTighteningKey.self] }
+        set { self[AllowsTighteningKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Lets the texts within shrink, down to `factor` of their size, before they are truncated
+    /// (`SwiftUI.View.minimumScaleFactor(_:)`).
+    nonisolated public func minimumScaleFactor(_ factor: Double) -> some View {
+        environment(\.minimumScaleFactor, min(1, max(0.01, factor)))
+    }
+
+    /// Lets the characters of the texts within come closer to fit before they shrink or are truncated
+    /// (`SwiftUI.View.allowsTightening(_:)`).
+    nonisolated public func allowsTightening(_ flag: Bool) -> some View {
+        environment(\.allowsTightening, flag)
+    }
 }

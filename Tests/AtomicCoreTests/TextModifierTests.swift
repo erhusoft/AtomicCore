@@ -67,6 +67,15 @@ private func text<V: View>(_ view: V) -> (string: String, style: _TextStyle, siz
         #expect(spaced.size.height > free.size.height)
     }
 
+    @Test func scaleFactorAndTighteningReachTheTextAndItsRendering() throws {
+        let plain = try #require(text(Text("hola")))
+        #expect(plain.style.minimumScaleFactor == 1 && !plain.style.allowsTightening)
+        let fitted = try #require(text(VStack { Text("hola") }.minimumScaleFactor(0.5).allowsTightening(true)))
+        #expect(fitted.style.minimumScaleFactor == 0.5 && fitted.style.allowsTightening)
+        let rendered = renderText("hola", "", 13, false, false, .black, fitted.style)
+        #expect(rendered.minimumScaleFactor == 0.5 && rendered.allowsTightening)
+    }
+
     @Test func kerningAndTrackingWidenTheText() throws {
         let plain = try #require(text(Text("hola").fixedSize()))
         let kerned = try #require(text(Text("hola").kerning(2).fixedSize()))
