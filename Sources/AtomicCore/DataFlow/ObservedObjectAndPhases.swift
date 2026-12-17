@@ -57,15 +57,38 @@ public struct OpacityTransition: Equatable, Sendable {
 
 /// An action that opens a URL (`SwiftUI.OpenURLAction`).
 public struct OpenURLAction: Sendable {
-    public enum Result: Sendable {
-        case handled
-        case discarded
-        case systemAction
-        case customAction(URL)
+    /// What became of a URL (`SwiftUI.OpenURLAction.Result`).
+    public struct Result: Sendable, Equatable {
+        enum Kind: Sendable, Equatable {
+            case handled
+            case discarded
+            case systemAction(URL?)
+        }
+
+        let kind: Kind
+
+        /// The action opened the URL itself.
+        public static let handled = Result(kind: .handled)
+        /// The action chose not to open the URL.
+        public static let discarded = Result(kind: .discarded)
+        /// The system should open the URL.
+        public static let systemAction = Result(kind: .systemAction(nil))
+
+        /// The system should open `url` instead.
+        public static func systemAction(_ url: URL) -> Result {
+            Result(kind: .systemAction(url))
+        }
+
+        /// The URL the system should open for a request to open `original`, or nil when it opens none.
+        public func urlForSystem(opening original: URL) -> URL? {
+            guard case let .systemAction(url) = kind else { return nil }
+            return url ?? original
+        }
     }
 
     private let handler: @Sendable (URL) -> Result
 
+    /// An action that hands each URL to `handler` (`OpenURLAction(handler:)`).
     public init(handler: @escaping @Sendable (URL) -> Result) {
         self.handler = handler
     }

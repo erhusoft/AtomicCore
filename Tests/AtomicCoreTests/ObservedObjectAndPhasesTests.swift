@@ -24,13 +24,11 @@ struct ObservedObjectAndPhasesTests {
         #expect(opacity == OpacityTransition())
 
         var env = EnvironmentValues()
-        let result = env.openURL(URL(string: "https://apple.com")!)
-        switch result {
-        case .systemAction:
-            #expect(true)
-        default:
-            Issue.record("Expected systemAction")
-        }
+        let url = URL(string: "https://apple.com")!
+        let result = env.openURL(url)
+        #expect(result == .systemAction)
+        #expect(result.urlForSystem(opening: url) == url)
+        #expect(OpenURLAction.Result.handled.urlForSystem(opening: url) == nil)
     }
 
     @Test
