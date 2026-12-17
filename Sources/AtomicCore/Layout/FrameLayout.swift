@@ -45,8 +45,8 @@
         return LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, draw: { frame in
             let measured = child.size(ProposedLayoutSize(width: width ?? frame.width, height: height ?? frame.height))
             let region = LayoutRect(
-                x: frame.origin.x + max(0, frame.width - measured.width) * alignment.horizontal.factor,
-                y: frame.origin.y + max(0, frame.height - measured.height) * alignment.vertical.factor,
+                x: frame.origin.x + (frame.width - measured.width) * alignment.horizontal.factor,
+                y: frame.origin.y + (frame.height - measured.height) * alignment.vertical.factor,
                 width: measured.width,
                 height: measured.height)
             return child.items(in: region)
@@ -62,8 +62,8 @@
             let measured = child.size(ProposedLayoutSize(width: cap(frame.width, maximum: constraints.maxWidth),
                                                          height: cap(frame.height, maximum: constraints.maxHeight)))
             return child.items(in: LayoutRect(
-                x: frame.origin.x + max(0, frame.width - measured.width) * alignment.horizontal.factor,
-                y: frame.origin.y + max(0, frame.height - measured.height) * alignment.vertical.factor,
+                x: frame.origin.x + (frame.width - measured.width) * alignment.horizontal.factor,
+                y: frame.origin.y + (frame.height - measured.height) * alignment.vertical.factor,
                 width: measured.width,
                 height: measured.height))
         })

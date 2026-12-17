@@ -73,6 +73,14 @@ extension DisplayListItem {
         if case .lifecycle? = content { return true }
         return false
     }
+
+    /// Whether this item is something to see or touch, and not only a note about the items around it.
+    var isDrawing: Bool {
+        switch content {
+        case .lifecycle?, .beginClip?, .beginShadow?, .endEffect?: false
+        default: true
+        }
+    }
 }
 
 extension View {

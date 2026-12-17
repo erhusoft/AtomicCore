@@ -36,7 +36,7 @@ enum StackNode {
     /// Whether a child neither draws nor takes room, like an optional view that is not there. It gets no spacing.
     private static func isPresent(_ child: LayoutEngineBox) -> Bool {
         let size = child.size(ProposedLayoutSize.unspecified)
-        return size.width > 0 || size.height > 0 || child.items(in: LayoutRect(size: size)).contains { !$0.isLifecycleMarker }
+        return size.width > 0 || size.height > 0 || child.items(in: LayoutRect(size: size)).contains { $0.isDrawing }
     }
 
     private static func line(

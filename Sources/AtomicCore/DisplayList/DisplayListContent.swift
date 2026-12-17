@@ -41,6 +41,15 @@ public enum DisplayListContent: Equatable, Sendable {
     /// A system symbol in a color.
     case symbol(name: String, pointSize: Double, red: Double, green: Double, blue: Double, alpha: Double)
     
+    /// Keeps what follows, up to the matching `endEffect`, inside the shape that fills this item's frame.
+    case beginClip(cornerRadius: Double, isEllipse: Bool)
+    
+    /// Gives what follows, up to the matching `endEffect`, a shadow.
+    case beginShadow(radius: Double, x: Double, y: Double, red: Double, green: Double, blue: Double, alpha: Double)
+    
+    /// Ends the latest effect still open.
+    case endEffect
+    
     /// What a view wants to hear about its life. It is not drawn.
     case lifecycle(LifecycleMarker)
     
