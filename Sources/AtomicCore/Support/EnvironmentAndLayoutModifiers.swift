@@ -1,13 +1,15 @@
 import Foundation
+import AtomicGraph
 
 // MARK: - _EnvironmentKeyTransformModifier
 
-/// An internal view modifier transforming an environment value via key path.
-public struct _EnvironmentKeyTransformModifier<KeyPath, Value>: ViewModifier {
-    public var keyPath: KeyPath
-    public var transform: @Sendable (Value) -> Value
+/// A modifier that changes an environment value from the one set further out
+/// (`SwiftUI._EnvironmentKeyTransformModifier`).
+public struct _EnvironmentKeyTransformModifier<Value>: ViewModifier {
+    public var keyPath: WritableKeyPath<EnvironmentValues, Value>
+    public var transform: (inout Value) -> Void
 
-    public init(keyPath: KeyPath, transform: @escaping @Sendable (Value) -> Value) {
+    public init(keyPath: WritableKeyPath<EnvironmentValues, Value>, transform: @escaping (inout Value) -> Void) {
         self.keyPath = keyPath
         self.transform = transform
     }
@@ -15,9 +17,45 @@ public struct _EnvironmentKeyTransformModifier<KeyPath, Value>: ViewModifier {
     public func body(content: Content) -> some View {
         content
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_EnvironmentKeyTransformModifier<Value>>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        let parentEnv = inputs.base.environment
+        let modifierAttr = modifier.value
+        let childEnvAttr = inputs.owner.apply {
+            Attribute(
+                ChildEnvironment(parent: parentEnv) { env in
+                    let mod = modifierAttr.value
+                    mod.transform(&env[keyPath: mod.keyPath])
+                }
+            )
+        }
+        var childInputs = inputs
+        childInputs.base = GraphInputs(
+            time: inputs.base.time,
+            environment: childEnvAttr,
+            transaction: inputs.base.transaction,
+            host: inputs.base.host
+        )
+        return body(_Graph(), childInputs)
+    }
 }
 
 extension _EnvironmentKeyTransformModifier: @unchecked Sendable {}
+
+extension View {
+    /// Changes the environment value of `keyPath` that this view and its descendants read, starting from the value set
+    /// further out (`SwiftUI.View.transformEnvironment(_:transform:)`).
+    nonisolated public func transformEnvironment<V>(
+        _ keyPath: WritableKeyPath<EnvironmentValues, V>,
+        transform: @escaping (inout V) -> Void
+    ) -> some View {
+        modifier(_EnvironmentKeyTransformModifier(keyPath: keyPath, transform: transform))
+    }
+}
 
 // MARK: - _EnvironmentBackgroundStyleModifier
 

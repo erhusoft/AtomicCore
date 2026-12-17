@@ -1,6 +1,26 @@
 import Testing
 import Foundation
-@testable import AtomicCore
+import AtomicGraph
+@_spi(Host) @testable import AtomicCore
+
+private struct LimitReader: View {
+    @Environment(\.lineLimit) private var limit
+    var body: some View { Text("limit \(limit.map(String.init) ?? "none")") }
+}
+
+private func readLineLimit<V: View>(_ view: V) -> String? {
+    let host = GraphHost(sharedGraph: Graph())
+    var outputs: ViewOutputs?
+    host.onInstantiateOutputs = { h in
+        outputs = h.makeRootView(view) { value, inputs in V._makeView(view: value, inputs: inputs) }
+    }
+    host.instantiateIfNeeded()
+    host.render(at: Time(seconds: 0)) { _ in }
+    let items = withExtendedLifetime(host) { outputs?[DisplayListOutputKey.self]?.value.items ?? [] }
+    return items.compactMap {
+        if case let .text(string, _, _, _, _, _, _, _, _) = $0.content { return string } else { return nil }
+    }.first
+}
 
 @Suite("Environment, Fixed Layout, and Foreground Modifiers Tests")
 struct EnvironmentFixedLayoutAndForegroundModifiersTests {
@@ -12,10 +32,19 @@ struct EnvironmentFixedLayoutAndForegroundModifiersTests {
         }
 
         let modifier = _EnvironmentKeyTransformModifier(keyPath: \EnvironmentValues.lineLimit) { limit in
-            limit + 1
+            limit = (limit ?? 0) + 1
         }
         let view = Text("Hello").modifier(modifier)
         #expect(view.modifier.keyPath == \EnvironmentValues.lineLimit)
+    }
+
+    @Test("transformEnvironment changes the value set further out")
+    func transformEnvironmentChangesTheOuterValue() {
+        #expect(readLineLimit(LimitReader().transformEnvironment(\.lineLimit) { $0 = ($0 ?? 0) + 1 }
+            .environment(\.lineLimit, 4)) == "limit 5")
+        #expect(readLineLimit(LimitReader().transformEnvironment(\.lineLimit) { $0 = ($0 ?? 0) + 1 }) == "limit 1")
+        #expect(readLineLimit(LimitReader().transformEnvironment(\.lineLimit) { _ in }
+            .environment(\.lineLimit, 4)) == "limit 4")
     }
 
     @Test("_EnvironmentBackgroundStyleModifier creation")

@@ -8,6 +8,10 @@ public struct _ScrollModifier: ViewModifier {
     /// How far the content has been scrolled from its beginning.
     public var offset: LayoutPoint
     public var onScroll: (LayoutPoint) -> Void
+    /// Whether scrolling is turned off: the content is still clipped, and a scroll goes on to what is around it.
+    public var isDisabled = false
+    /// The axes whose indicator is drawn, among those that scroll.
+    public var indicatorAxes: Axis.Set = [.horizontal, .vertical]
 
     public func body(content: Content) -> some View {
         content
@@ -51,7 +55,9 @@ public struct _ScrollModifier: ViewModifier {
                 let maxY = vertical ? max(0, size.height - frame.height) : 0
                 let x = min(max(offset.x, 0), maxX)
                 let y = min(max(offset.y, 0), maxY)
+                let isDisabled = isDisabled
                 let region = HitRegion(id: identity, kind: .scroll, scroll: { deltaX, deltaY in
+                    guard !isDisabled else { return false }
                     let next = LayoutPoint(x: min(max(x - deltaX, 0), maxX), y: min(max(y - deltaY, 0), maxY))
                     guard next.x != x || next.y != y else { return false }
                     onScroll(next)
@@ -72,14 +78,14 @@ public struct _ScrollModifier: ViewModifier {
                              item(frame, .beginClip(cornerRadius: 0, isEllipse: false))]
                 items += child.items(in: place)
                 items.append(item(frame, .endEffect))
-                if showsIndicators, maxY > 0 {
+                if showsIndicators, indicatorAxes.contains(.vertical), maxY > 0 {
                     let length = max(20, frame.height * frame.height / size.height)
                     let top = frame.origin.y + (frame.height - length) * y / maxY
                     items.append(item(
                         LayoutRect(x: frame.origin.x + frame.width - 6, y: top, width: 4, height: length),
                         .capsule(colorRed: 0.5, colorGreen: 0.5, colorBlue: 0.5, colorAlpha: 0.5)))
                 }
-                if showsIndicators, maxX > 0 {
+                if showsIndicators, indicatorAxes.contains(.horizontal), maxX > 0 {
                     let length = max(20, frame.width * frame.width / size.width)
                     let left = frame.origin.x + (frame.width - length) * x / maxX
                     items.append(item(
@@ -120,9 +126,11 @@ public struct _PageModifier: ViewModifier {
 
 extension View {
     nonisolated public func _scrollable(
-        _ axes: Axis.Set, showsIndicators: Bool, offset: LayoutPoint, onScroll: @escaping (LayoutPoint) -> Void
+        _ axes: Axis.Set, showsIndicators: Bool, offset: LayoutPoint, isDisabled: Bool = false,
+        indicatorAxes: Axis.Set = [.horizontal, .vertical], onScroll: @escaping (LayoutPoint) -> Void
     ) -> ModifiedContent<Self, _ScrollModifier> {
-        modifier(_ScrollModifier(axes: axes, showsIndicators: showsIndicators, offset: offset, onScroll: onScroll))
+        modifier(_ScrollModifier(axes: axes, showsIndicators: showsIndicators, offset: offset, onScroll: onScroll,
+                                 isDisabled: isDisabled, indicatorAxes: indicatorAxes))
     }
 
     nonisolated public func _page(isActive: Bool) -> ModifiedContent<Self, _PageModifier> {
