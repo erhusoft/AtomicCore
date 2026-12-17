@@ -170,3 +170,52 @@ private func offset(_ point: LayoutPoint, by dx: Double) -> LayoutPoint {
         #expect(log.taps == ["press"])
     }
 }
+
+private struct HeldGesture: Gesture, _LongPressProviding {
+    typealias Value = Bool
+    typealias Body = Never
+    let _longPress: _LongPressSettings
+}
+
+extension PointerEventTests {
+    @Test func longPressDeadlineDistanceAndSingleDelivery() {
+        var count = 0
+        var pressing: [Bool] = []
+        let view = Mounted(Text("hold").gesture(HeldGesture(_longPress:
+            _LongPressSettings(duration: 0.5, distance: 10, pressing: { pressing.append($0) }))
+            .onEnded { if $0 { count += 1 } }))
+        let point = view.center(of: "hold")
+        view.host.send(.down(point, time: 1))
+        #expect(view.host.longPressDeadline == 1.5)
+        view.host.send(.move(offset(point, by: 10), time: 1.49))
+        #expect(count == 0)
+        view.host.advanceLongPress(at: 1.5)
+        view.host.advanceLongPress(at: 2)
+        view.host.send(.up(point, time: 3))
+        #expect(count == 1)
+        #expect(pressing == [true, false])
+    }
+
+    @Test func disappearingLongPressCancelsBeforeItsDeadline() {
+        let probe = Probe()
+        var pressing: [Bool] = []
+        var count = 0
+        let view = Mounted(Changing(probe: probe) { changed in
+            VStack {
+                if !changed {
+                    Text("hold").gesture(HeldGesture(_longPress:
+                        _LongPressSettings(duration: 0.5, distance: 10, pressing: { pressing.append($0) },
+                                           action: { count += 1 })))
+                }
+            }
+        })
+        view.host.send(.down(view.center(of: "hold"), time: 0))
+        probe.change?()
+        view.render()
+        view.host.advanceLongPress(at: 0.1)
+        #expect(view.host.longPressDeadline == nil)
+        #expect(pressing == [true, false])
+        view.host.advanceLongPress(at: 1)
+        #expect(count == 0)
+    }
+}

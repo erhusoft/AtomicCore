@@ -20,10 +20,17 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        // Only tap gestures receive events so far.
+        // Gesture declarations supply portable recognition settings.
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value,
                      environment: inputs.base.environment) { modifier, identity in
-            guard modifier.mask != .none, let tap = modifier.gesture as? TapActionProviding else { return nil }
+            guard modifier.mask != .none else { return nil }
+            if let provider = modifier.gesture as? _LongPressProviding {
+                let settings = provider._longPress
+                return HitRegion(id: identity,
+                                 kind: .longPress(duration: settings.duration, distance: settings.distance),
+                                 action: settings.action, pressing: settings.pressing)
+            }
+            guard let tap = modifier.gesture as? TapActionProviding else { return nil }
             return HitRegion(id: identity, kind: .tap(count: tap.tapCount), action: tap.tapAction)
         }
         return outputs
@@ -50,5 +57,35 @@ extension View {
     /// Adds an action to perform when this view is tapped.
     public func onTapGesture(count: Int = 1, perform action: @escaping () -> Void) -> ModifiedContent<Self, AddGestureModifier<_EndedGesture<TapGesture>>> {
         gesture(TapGesture(count: count).onEnded { _ in action() })
+    }
+}
+
+/// Portable settings supplied by a long-press gesture declaration.
+public struct _LongPressSettings {
+    public var duration: Double
+    public var distance: Double
+    public var pressing: (Bool) -> Void
+    public var action: () -> Void
+
+    public init(duration: Double, distance: Double, pressing: @escaping (Bool) -> Void = { _ in },
+                action: @escaping () -> Void = {}) {
+        self.duration = duration
+        self.distance = distance
+        self.pressing = pressing
+        self.action = action
+    }
+}
+
+/// Connects gesture declarations to the host without a dependency on AtomicUI.
+public protocol _LongPressProviding {
+    var _longPress: _LongPressSettings { get }
+}
+
+extension _EndedGesture: _LongPressProviding where Wrapped: _LongPressProviding, Wrapped.Value == Bool {
+    public var _longPress: _LongPressSettings {
+        var settings = gesture._longPress
+        let previous = settings.action
+        settings.action = { previous(); action(true) }
+        return settings
     }
 }

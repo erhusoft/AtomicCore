@@ -9,6 +9,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case press
         /// This many quick taps.
         case tap(count: Int)
+        /// A press held for a duration without moving beyond the allowed distance.
+        case longPress(duration: Double, distance: Double)
         /// The pointer is followed from the press to the release, wherever it goes.
         case drag
         /// Takes the keyboard when pressed.
@@ -187,7 +189,7 @@ func addHitRegion<Value>(
         guard environment.value.isEnabled || hit.kind == .hover else {
             // A disabled control looks it; a view that only listens for taps or has a menu does not.
             switch hit.kind {
-            case .tap, .contextMenu: return child.redrawing { child.items(in: $0) }
+            case .tap, .longPress, .contextMenu: return child.redrawing { child.items(in: $0) }
             default: break
             }
             return child.redrawing { child.items(in: $0).faded(by: disabledOpacity) }

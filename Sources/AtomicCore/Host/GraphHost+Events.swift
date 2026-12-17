@@ -9,6 +9,7 @@ import Foundation
 
 /// What the host remembers between pointer events.
 struct PointerState {
+    var longPress: (region: HitRegion, origin: LayoutPoint, deadline: Double, distance: Double)?
     /// The region the pointer went down on.
     var pressed: (id: UInt64, tap: TapRecognizer)?
     /// The button held down, and whether the pointer is over it.
@@ -62,7 +63,8 @@ extension GraphHost {
         switch event {
         case let .down(point, time):
             // A release may have been lost.
-            let released = hold(false)
+            let cancelled = cancelLongPress()
+            let released = hold(false) || cancelled
             pointerState.held = nil
             pointerState.pressed = nil
             pointerState.selecting = nil
@@ -73,6 +75,13 @@ extension GraphHost {
                 var tap = TapRecognizer()
                 tap.process(event)
                 pointerState.pressed = (hit.region.id, tap)
+                if case let .longPress(duration, distance) = hit.region.kind,
+                   duration.isFinite, distance.isFinite, time.isFinite {
+                    pointerState.longPress = (hit.region, point, time + max(0, duration), max(0, distance))
+                    update { hit.region.pressing(true) }
+                    told = true
+                    _ = advanceLongPress(at: time)
+                }
                 if hit.region.kind == .press {
                     pointerState.held = (hit.region, false)
                     told = hold(true)
@@ -94,7 +103,11 @@ extension GraphHost {
                 }
             }
             return told
-        case let .move(point, _):
+        case let .move(point, time):
+            if pointerState.longPress != nil {
+                if longPressMovedTooFar(point) { return cancelLongPress() }
+                return advanceLongPress(at: time)
+            }
             pointerState.pressed?.tap.process(event)
             if let id = pointerState.selecting,
                let characters = regions.last(where: { $0.region.id == id && $0.region.kind == .caret }) {
@@ -108,12 +121,17 @@ extension GraphHost {
             update { current.region.drag(current.relative(point), current.item.size) }
             return true
         case let .up(point, time):
+            var longPressChanged = false
+            if pointerState.longPress != nil {
+                if !longPressMovedTooFar(point) { longPressChanged = advanceLongPress(at: time) }
+                longPressChanged = cancelLongPress() || longPressChanged
+            }
             pointerState.pressed?.tap.process(event)
             let current = pressedRegion()
             let recognized = pointerState.pressed?.tap.recognized ?? false
             pointerState.pressed = nil
             pointerState.selecting = nil
-            let released = hold(false)
+            let released = hold(false) || longPressChanged
             pointerState.held = nil
             guard let current else { return released }
             let (item, region) = (current.item, current.region)
@@ -121,6 +139,8 @@ extension GraphHost {
             case .drag:
                 update { region.drag(current.relative(point), item.size) }
                 return true
+            case .longPress:
+                return released
             case .textInput:
                 return false
             case .scroll, .caret, .contextMenu, .hover, .scrollTarget:
@@ -142,6 +162,42 @@ extension GraphHost {
             update { region.action() }
             return true
         }
+    }
+
+    /// The next pending recognition time, in the same clock as pointer events.
+    @_spi(Host) public var longPressDeadline: Double? { pointerState.longPress?.deadline }
+
+    /// Cancels a pending press and balances its pressing callback.
+    @discardableResult
+    @_spi(Host) public func cancelLongPress() -> Bool {
+        guard let pending = pointerState.longPress else { return false }
+        pointerState.longPress = nil
+        Update.begin()
+        pending.region.pressing(false)
+        Update.end()
+        return true
+    }
+
+    private func longPressMovedTooFar(_ point: LayoutPoint) -> Bool {
+        guard let pending = pointerState.longPress else { return false }
+        let dx = point.x - pending.origin.x
+        let dy = point.y - pending.origin.y
+        return dx * dx + dy * dy > pending.distance * pending.distance
+    }
+
+    /// Advances a stationary press. The platform schedules this without requiring pointer movement.
+    @discardableResult
+    @_spi(Host) public func advanceLongPress(at time: Double) -> Bool {
+        guard let pending = pointerState.longPress else { return false }
+        guard let current = hitRegions().last(where: { $0.region.id == pending.region.id }),
+              current.region.kind == pending.region.kind else { return cancelLongPress() }
+        guard time.isFinite, time >= pending.deadline else { return false }
+        pointerState.longPress = nil
+        Update.begin()
+        current.region.pressing(false)
+        current.region.action()
+        Update.end()
+        return true
     }
 
     /// Tells the views under the pointer where it is, and those it has left that it is gone. `nil` means that it is
