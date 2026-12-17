@@ -68,7 +68,8 @@ private struct Rows: View {
         _ = animator.items(for: [box(1, x: 0), box(1, x: 20)], animation: nil, at: 0)
         _ = animator.items(for: [box(1, x: 10), box(1, x: 40), box(2, x: 90)], animation: second, at: 0)
         let middle = animator.items(for: [box(1, x: 10), box(1, x: 40), box(2, x: 90)], animation: nil, at: 0.5)
-        #expect(middle.map(\.frame.x) == [5, 30, 90])
+        // The new one fades in where it is, between its opacity markers.
+        #expect(middle.filter(\.isDrawing).map(\.frame.x) == [5, 30, 90])
     }
 
     @Test func aRowThatReusesTheSlotOfAGoneOneDoesNotStartFromIt() {

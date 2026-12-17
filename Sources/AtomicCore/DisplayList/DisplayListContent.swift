@@ -47,6 +47,12 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Gives what follows, up to the matching `endEffect`, a shadow.
     case beginShadow(radius: Double, x: Double, y: Double, red: Double, green: Double, blue: Double, alpha: Double)
     
+    /// Draws what follows, up to the matching `endEffect`, with this opacity.
+    case beginOpacity(Double)
+    
+    /// Says how the changes of what follows, up to the matching `endEffect`, are animated.
+    case beginAnimation(AnimationScope)
+    
     /// Ends the latest effect still open.
     case endEffect
     
