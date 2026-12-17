@@ -37,6 +37,10 @@ public struct _ControlPalette: Sendable {
     public var rowSelection: Color {
         isDark ? Color(red: 0.15, green: 0.31, blue: 0.55) : Color(red: 0.8, green: 0.88, blue: 1)
     }
+    /// The text or the filling of what destroys something.
+    public var destructive: Color {
+        isDark ? Color(red: 1, green: 0.41, blue: 0.38) : Color(red: 0.85, green: 0.1, blue: 0.1)
+    }
     /// The bar that shows how far a text has been scrolled.
     public var indicator: Color { Color(white: isDark ? 1 : 0, opacity: 0.25) }
 }
