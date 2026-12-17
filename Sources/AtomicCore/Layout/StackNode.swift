@@ -30,11 +30,15 @@ enum StackNode {
             return node
         case .layers(let alignment):
             return layers(children, alignment: alignment())
+        case .cells:
+            let node = line(children, horizontal: false, spacing: 0, factor: 0)
+            node.lazyCells = children.flatMap { $0.lazyCells ?? [$0] }
+            return node
         }
     }
 
     /// Whether a child neither draws nor takes room, like an optional view that is not there. It gets no spacing.
-    private static func isPresent(_ child: LayoutEngineBox) -> Bool {
+    static func isPresent(_ child: LayoutEngineBox) -> Bool {
         let size = child.size(ProposedLayoutSize.unspecified)
         return size.width > 0 || size.height > 0 || child.items(in: LayoutRect(size: size)).contains { $0.isDrawing }
     }

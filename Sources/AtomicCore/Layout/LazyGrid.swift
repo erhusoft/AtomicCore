@@ -32,12 +32,17 @@ public struct LazyVGrid<Content: View>: View {
         view: _GraphValue<LazyVGrid<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let contentOutputs = Content._makeView(
+        var outputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LazyVGridContentRule(grid: view.value)) }),
-            inputs: inputs.arranged(.column(spacing: { view.value.value.spacing ?? 8 }, alignment: { view.value.value.alignment }))
+            inputs: inputs.arranged(.cells)
         )
-
-        return contentOutputs
+        let grid = view.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            LazyGridLayout.engine(
+                cells: child.lazyCells ?? [child], items: grid.value.columns, vertical: true,
+                spacing: grid.value.spacing ?? 8, factor: grid.value.alignment.factor, priority: child.priority)
+        }
+        return outputs
     }
 
     nonisolated public static func _makeViewList(
@@ -88,12 +93,17 @@ public struct LazyHGrid<Content: View>: View {
         view: _GraphValue<LazyHGrid<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let contentOutputs = Content._makeView(
+        var outputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LazyHGridContentRule(grid: view.value)) }),
-            inputs: inputs.arranged(.row(spacing: { view.value.value.spacing ?? 8 }, alignment: { view.value.value.alignment }))
+            inputs: inputs.arranged(.cells)
         )
-
-        return contentOutputs
+        let grid = view.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            LazyGridLayout.engine(
+                cells: child.lazyCells ?? [child], items: grid.value.rows, vertical: false,
+                spacing: grid.value.spacing ?? 8, factor: grid.value.alignment.factor, priority: child.priority)
+        }
+        return outputs
     }
 
     nonisolated public static func _makeViewList(

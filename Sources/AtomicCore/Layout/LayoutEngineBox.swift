@@ -18,6 +18,8 @@
     var gridRowAlignment: VerticalAlignment?
     /// The rows of a grid being built in parts, such as a `ForEach` among other rows.
     var gridRows: [LayoutEngineBox]?
+    /// The cells of a lazy grid being built in parts.
+    var lazyCells: [LayoutEngineBox]?
 
     /// Creates an engine with the measuring function `measure`.
     @_spi(Host) public init(measure: @escaping (ProposedLayoutSize) -> LayoutSize) {

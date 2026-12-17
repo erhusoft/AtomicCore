@@ -24,7 +24,7 @@ public struct Spacer: View, Equatable, Sendable {
         switch inputs.arrangement {
         case .row: horizontal = true
         case .column: horizontal = false
-        case .gridRow, .grid, .layers, nil: return _ViewOutputs()
+        case .gridRow, .grid, .layers, .cells, nil: return _ViewOutputs()
         }
         let spacer = view.value
         return makeNodeOutputs(in: inputs.owner) {

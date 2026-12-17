@@ -12,6 +12,8 @@ enum StackArrangement {
     case grid(spacing: () -> Double, columnSpacing: () -> Double, alignment: () -> Alignment)
     /// One on top of another.
     case layers(alignment: () -> Alignment)
+    /// The cells of a lazy grid, kept apart until the grid places them.
+    case cells
 }
 
 extension HorizontalAlignment {
