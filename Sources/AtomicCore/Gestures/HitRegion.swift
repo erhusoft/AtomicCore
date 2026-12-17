@@ -57,8 +57,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let cancel: (() -> Void)?
     /// Whether a text input does something of its own with Return.
     let takesReturn: Bool
-    /// The items of a context menu, as they are now.
-    let menu: () -> [(title: String, action: () -> Void)]
+    /// The entries of a context menu or a submenu, as they are now.
+    let menu: () -> [_MenuEntry]
     /// Where the pointer is over the region, or `nil` when it has left, and whether it just came or went.
     let hover: (LayoutPoint?, _ changed: Bool) -> Void
     /// Whether the state tied to a text input asks for the keyboard, or `nil` when there is none.
@@ -81,7 +81,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         isCancel: Bool = false,
         cancel: (() -> Void)? = nil,
         takesReturn: Bool = false,
-        menu: @escaping () -> [(title: String, action: () -> Void)] = { [] },
+        menu: @escaping () -> [_MenuEntry] = { [] },
         hover: @escaping (LayoutPoint?, Bool) -> Void = { _, _ in }
     ) {
         self.hover = hover
@@ -247,7 +247,7 @@ public struct _ContextMenuModifier: ViewModifier {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
             let source = $0.source
-            return HitRegion(id: $1, kind: .contextMenu, menu: { source.items() })
+            return HitRegion(id: $1, kind: .contextMenu, menu: { source.entries() })
         }
         return outputs
     }

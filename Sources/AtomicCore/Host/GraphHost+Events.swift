@@ -3,7 +3,7 @@ import Foundation
 
 /// What a secondary click asks for.
 @_spi(Host) public enum SecondaryClick {
-    case menu([(title: String, action: () -> Void)])
+    case menu([_MenuEntry])
     case textInput
 }
 
