@@ -8,7 +8,7 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
     }
 
     private var _value: Value
-    private let storage = Storage()
+    private var storage = Storage()
 
     /// Creates a state property that stores an initial wrapped value.
     public init(wrappedValue value: Value) {
@@ -38,6 +38,10 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
     private struct SignalRule: Rule {
         static var comparisonMode: ComparisonMode { .equatableAlways }
         var value: Void { () }
+    }
+
+    mutating func _detachStorage() {
+        storage = Storage()
     }
 
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {

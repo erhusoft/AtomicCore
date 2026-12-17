@@ -30,7 +30,7 @@ extension GraphHost {
         /// The pressed region as it is drawn now: it may have moved or gone since the press.
         func pressedRegion() -> (item: DisplayListItem, region: HitRegion)? {
             guard let id = pointerState.pressed?.id else { return nil }
-            return regions.last { $0.region.id == id }
+            return regions.last { $0.region.id == id }.map { ($0.item, $0.region) }
         }
         func update(_ body: () -> Void) {
             Update.begin()
@@ -42,7 +42,7 @@ extension GraphHost {
         case let .down(point, _):
             pointerState.pressed = nil
             // The last item drawn is in front.
-            let hit = regions.last { contains($0.item, point) }
+            let hit = regions.last { $0.region.kind != .scroll && $0.visible(point) }
             var told = setFocus(hit?.region.kind == .textInput ? hit?.region : nil, among: regions)
             if let hit {
                 var tap = TapRecognizer()
@@ -71,7 +71,9 @@ extension GraphHost {
                 return true
             case .textInput:
                 return false
-            case .press:
+            case .scroll:
+                return false
+            case .press, .option:
                 guard contains(item, point) else { return false }
             case let .tap(count):
                 guard recognized, contains(item, point) else { return false }
@@ -88,6 +90,21 @@ extension GraphHost {
             update { region.action() }
             return true
         }
+    }
+
+    /// Scrolls what is under `point` by a movement of its content, in the coordinates of the drawing: a negative
+    /// `deltaY` shows what is further down. The innermost view that can still move takes it.
+    ///
+    /// - Returns: Whether anything moved.
+    @discardableResult
+    @_spi(Host) public func send(scrollAt point: LayoutPoint, deltaX: Double, deltaY: Double) -> Bool {
+        for hit in hitRegions().reversed() where hit.region.kind == .scroll && hit.visible(point) {
+            Update.begin()
+            let moved = hit.region.scroll(deltaX, deltaY)
+            Update.end()
+            if moved { return true }
+        }
+        return false
     }
 
     /// Delivers what was typed to the region that has the keyboard.
@@ -143,7 +160,7 @@ extension GraphHost {
     ///
     /// - Returns: Whether the focus moved.
     @discardableResult
-    private func setFocus(_ target: HitRegion?, among regions: [(item: DisplayListItem, region: HitRegion)]) -> Bool {
+    private func setFocus(_ target: HitRegion?, among regions: [PlacedRegion]) -> Bool {
         guard target?.id != pointerState.focused?.id else { return false }
         // The one that had it may be gone or disabled; what was last seen of it still has to hear.
         let previous = regions.last { $0.region.id == pointerState.focused?.id }?.region ?? pointerState.focused
@@ -155,11 +172,51 @@ extension GraphHost {
         return true
     }
 
-    /// The regions of the drawing, back to front.
-    private func hitRegions() -> [(item: DisplayListItem, region: HitRegion)] {
-        (readRootOutput(for: DisplayListOutputKey.self)?.items ?? []).compactMap { item in
-            guard case let .hitRegion(region)? = item.content else { return nil }
-            return (item, region)
+    /// The regions of the drawing, back to front, each with the part of the drawing that clips leave of it.
+    private func hitRegions() -> [PlacedRegion] {
+        var regions: [PlacedRegion] = []
+        // What each open effect lets through, `nil` standing for everything.
+        var clips: [LayoutRect?] = [nil]
+        for item in readRootOutput(for: DisplayListOutputKey.self)?.items ?? [] {
+            switch item.content {
+            case .hitRegion(let region)?:
+                regions.append(PlacedRegion(item: item, region: region, clip: clips[clips.count - 1]))
+            case .beginClip?:
+                var x = item.frame.x
+                var y = item.frame.y
+                var right = x + item.size.width
+                var bottom = y + item.size.height
+                if let outer = clips[clips.count - 1] {
+                    x = max(x, outer.origin.x)
+                    y = max(y, outer.origin.y)
+                    right = min(right, outer.origin.x + outer.width)
+                    bottom = min(bottom, outer.origin.y + outer.height)
+                }
+                clips.append(LayoutRect(x: x, y: y, width: max(0, right - x), height: max(0, bottom - y)))
+            case .beginShadow?, .beginOpacity?, .beginScale?, .beginAnimation?, .beginTransition?:
+                clips.append(clips[clips.count - 1])
+            case .endEffect?:
+                if clips.count > 1 { clips.removeLast() }
+            default:
+                break
+            }
         }
+        return regions
+    }
+}
+
+/// A hit region where it is drawn.
+private struct PlacedRegion {
+    let item: DisplayListItem
+    let region: HitRegion
+    let clip: LayoutRect?
+
+    /// Whether `point` is on a part of the region that can be seen.
+    func visible(_ point: LayoutPoint) -> Bool {
+        func inside(_ x: Double, _ y: Double, _ width: Double, _ height: Double) -> Bool {
+            point.x >= x && point.x < x + width && point.y >= y && point.y < y + height
+        }
+        guard inside(item.frame.x, item.frame.y, item.size.width, item.size.height) else { return false }
+        return clip.map { inside($0.origin.x, $0.origin.y, $0.width, $0.height) } ?? true
     }
 }

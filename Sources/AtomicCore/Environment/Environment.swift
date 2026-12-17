@@ -12,7 +12,7 @@ import AtomicGraph
     }
 
     private let keyPath: KeyPath<EnvironmentValues, Value>
-    private let storage = Storage()
+    private var storage = Storage()
 
     /// Creates an environment property to read the specified key path.
     public init(_ keyPath: KeyPath<EnvironmentValues, Value>) {
@@ -76,6 +76,10 @@ import AtomicGraph
             storage.hasCached = true
             return storage.cachedValue ?? EnvironmentValues()[keyPath: keyPath]
         }
+    }
+
+    mutating func _detachStorage() {
+        storage = Storage()
     }
 
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {

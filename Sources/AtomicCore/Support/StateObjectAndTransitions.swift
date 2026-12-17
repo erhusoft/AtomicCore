@@ -35,7 +35,7 @@ public struct StateObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPrope
         }
     }
 
-    private let storage: Storage
+    private var storage: Storage
 
     public init(wrappedValue thunk: @autoclosure @escaping () -> ObjectType) {
         self.storage = Storage(thunk: thunk)
@@ -49,6 +49,10 @@ public struct StateObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPrope
 
     public var projectedValue: ObjectBindings<ObjectType> {
         ObjectBindings(object: wrappedValue)
+    }
+
+    mutating func _detachStorage() {
+        storage = Storage(thunk: storage.thunk)
     }
 
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {

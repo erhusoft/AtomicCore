@@ -14,7 +14,7 @@ public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPr
     }
 
     private var object: ObjectType
-    private let storage = Storage()
+    private var storage = Storage()
 
     public init(wrappedValue: ObjectType) {
         self.object = wrappedValue
@@ -30,6 +30,10 @@ public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPr
 
     public var projectedValue: ObjectBindings<ObjectType> {
         ObjectBindings(object: wrappedValue)
+    }
+
+    mutating func _detachStorage() {
+        storage = Storage()
     }
 
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {

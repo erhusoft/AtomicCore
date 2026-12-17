@@ -13,6 +13,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case drag
         /// Takes the keyboard when pressed.
         case textInput
+        /// Moves its content when the wheel or the trackpad scrolls over it.
+        case scroll
+        /// One of the choices of a selection control, chosen by pressing it.
+        case option
     }
 
     /// Identifies the view that owns the region across renders.
@@ -23,6 +27,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let drag: (LayoutPoint, LayoutSize) -> Void
     let focus: (Bool) -> Void
     let input: (TextInputEvent) -> Void
+    /// Scrolls by the movement of the content, and returns whether it could.
+    let scroll: (Double, Double) -> Bool
+    /// The value an option stands for.
+    let tag: AnyHashable?
     /// Whether the state tied to a text input asks for the keyboard, or `nil` when there is none.
     let wantsFocus: Bool?
 
@@ -33,8 +41,12 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         drag: @escaping (LayoutPoint, LayoutSize) -> Void = { _, _ in },
         focus: @escaping (Bool) -> Void = { _ in },
         input: @escaping (TextInputEvent) -> Void = { _ in },
-        wantsFocus: Bool? = nil
+        wantsFocus: Bool? = nil,
+        scroll: @escaping (Double, Double) -> Bool = { _, _ in false },
+        tag: AnyHashable? = nil
     ) {
+        self.scroll = scroll
+        self.tag = tag
         self.wantsFocus = wantsFocus
         self.id = id
         self.kind = kind

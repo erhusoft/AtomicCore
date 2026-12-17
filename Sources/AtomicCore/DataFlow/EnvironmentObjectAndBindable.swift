@@ -9,7 +9,7 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
         var watch: ObjectWatch?
     }
 
-    private let storage = Storage()
+    private var storage = Storage()
 
     public init() {}
 
@@ -28,6 +28,10 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
 
     mutating func _makeEnvironmentProperty(environment: Attribute<EnvironmentValues>?) {
         storage.environment = environment
+    }
+
+    mutating func _detachStorage() {
+        storage = Storage()
     }
 
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {

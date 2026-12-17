@@ -14,6 +14,10 @@ extension DynamicProperty {
 
 /// Internal protocol used to connect `DynamicProperty` fields to a `GraphHost` and `Subgraph`.
 protocol _DynamicPropertyBox {
+    /// Gives this copy of the property storage of its own. A view value may be put in the hierarchy again, after the
+    /// attributes of the place it was in are gone; what a place creates is its own and `_updateProperty` hands it to
+    /// the value before each body.
+    mutating func _detachStorage()
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost)
     mutating func _updateProperty(from cached: Any)
 }
@@ -50,6 +54,7 @@ package enum DynamicPropertyCache {
             if !cachedBoxes.isEmpty {
                 var boxIndex = 0
                 var stack: [Any] = [value]
+                var isRoot = true
                 while let current = stack.popLast() {
                     if var box = current as? _DynamicPropertyBox {
                         if boxIndex < cachedBoxes.count {
@@ -58,10 +63,10 @@ package enum DynamicPropertyCache {
                         boxIndex += 1
                         continue
                     }
-                    let mirror = Mirror(reflecting: current)
-                    for child in mirror.children.reversed() {
+                    for child in DynamicPropertyCache.stored(in: current, isRoot: isRoot).reversed() {
                         stack.append(child.value)
                     }
+                    isRoot = false
                 }
             }
             if var prop = value as? DynamicProperty {
@@ -126,24 +131,35 @@ package enum DynamicPropertyCache {
         let discovered = fields(for: value)
         var boxes: [Any] = []
         var stack: [Any] = [value]
+        var isRoot = true
         while let current = stack.popLast() {
             if var envBox = current as? _EnvironmentPropertyBox {
+                envBox._detachStorage()
                 envBox._makeEnvironmentProperty(environment: environment ?? host.data.environment)
                 envBox._makeProperty(in: subgraph, host: host)
                 boxes.append(envBox)
                 continue
             }
             if var box = current as? _DynamicPropertyBox {
+                box._detachStorage()
                 box._makeProperty(in: subgraph, host: host)
                 boxes.append(box)
                 continue
             }
-            let mirror = Mirror(reflecting: current)
-            for child in mirror.children.reversed() {
+            for child in stored(in: current, isRoot: isRoot).reversed() {
                 stack.append(child.value)
             }
+            isRoot = false
         }
         return Instance(hasFields: !discovered.isEmpty, cachedBoxes: boxes)
+    }
+
+    /// The stored properties of `value` that may hold its dynamic properties. A view or modifier kept by the one
+    /// being installed is not looked into: its properties belong to the place where it is put, which may have another
+    /// environment.
+    fileprivate static func stored(in value: Any, isRoot: Bool) -> [Mirror.Child] {
+        guard isRoot || !(value is any View || value is any ViewModifier) else { return [] }
+        return Array(Mirror(reflecting: value).children)
     }
 
     private static func discoverFields(in root: Any) -> [PropertyField] {
@@ -155,8 +171,7 @@ package enum DynamicPropertyCache {
                 fields.append(PropertyField(label: current.label, offsetPath: current.path))
                 continue
             }
-            let mirror = Mirror(reflecting: current.value)
-            let children = Array(mirror.children)
+            let children = stored(in: current.value, isRoot: current.path.isEmpty)
             for index in stride(from: children.count - 1, through: 0, by: -1) {
                 let child = children[index]
                 stack.append((child.label, child.value, current.path + [index]))
