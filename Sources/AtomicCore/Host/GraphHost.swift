@@ -464,7 +464,9 @@ import AtomicGraph
         let rootSubgraph = data.rootSubgraph
         return GraphHost.inScope(of: rootSubgraph, in: graph) {
             let input = Attribute(value: view)
+            // A root that is several views stacks them, as a vertical stack does.
             let inputs = ViewInputs(base: GraphInputs(host: self), owner: rootSubgraph)
+                .arranged(.column(spacing: { 8 }, alignment: { .center }))
             var outputs = make(GraphValue(value: input), inputs)
             if let layout = outputs[LayoutOutputKey.self] {
                 let viewport = Attribute(value: viewportSize)
