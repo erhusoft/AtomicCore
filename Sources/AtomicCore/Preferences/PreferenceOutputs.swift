@@ -181,3 +181,11 @@ extension View {
         modifier(_PreferenceTransformModifier(key: key, transform: callback))
     }
 }
+
+extension GraphHost {
+    /// The value the whole view exports for `key`, or `nil` when no view exports it. A platform reads it to show what
+    /// views ask of their window, such as a toolbar.
+    @_spi(Host) public func readRootPreference<K: PreferenceKey>(_ key: K.Type) -> K.Value? {
+        readRootOutput(for: PreferenceOutputKey.self)?[key]
+    }
+}
