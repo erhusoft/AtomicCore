@@ -93,8 +93,13 @@ public enum TextMovement: Equatable, Sendable {
     case right
     case wordLeft
     case wordRight
+    /// The start of the line.
     case start
     case end
+    case up
+    case down
+    case documentStart
+    case documentEnd
 }
 
 /// The item that puts `region` over `frame`.
@@ -161,9 +166,12 @@ public struct _TextInputModifier: ViewModifier {
     public var focus: (Bool) -> Void
     public var input: (TextInputEvent) -> Void
     public var selection: () -> String?
+    /// Whether Return is typed into the input, as in a text of several lines, rather than submitting it.
+    public var takesReturn: Bool
 
     public init(focus: @escaping (Bool) -> Void, input: @escaping (TextInputEvent) -> Void,
-                selection: @escaping () -> String? = { nil }) {
+                selection: @escaping () -> String? = { nil }, takesReturn: Bool = false) {
+        self.takesReturn = takesReturn
         self.selection = selection
         self.focus = focus
         self.input = input
@@ -193,7 +201,7 @@ public struct _TextInputModifier: ViewModifier {
                     modifier.focus(focused)
                 },
                 input: { event in
-                    if event == .submit, let submit {
+                    if event == .submit, let submit, !modifier.takesReturn {
                         submit.action()
                     } else {
                         modifier.input(event)
@@ -281,9 +289,10 @@ extension View {
     nonisolated public func _onTextInput(
         focus: @escaping (Bool) -> Void,
         input: @escaping (TextInputEvent) -> Void,
-        selection: @escaping () -> String? = { nil }
+        selection: @escaping () -> String? = { nil },
+        takesReturn: Bool = false
     ) -> ModifiedContent<Self, _TextInputModifier> {
-        modifier(_TextInputModifier(focus: focus, input: input, selection: selection))
+        modifier(_TextInputModifier(focus: focus, input: input, selection: selection, takesReturn: takesReturn))
     }
 
     /// Runs `action` when the pointer is pressed and released on this view. Controls are built on it.

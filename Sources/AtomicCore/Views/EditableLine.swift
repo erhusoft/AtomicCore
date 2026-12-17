@@ -1,4 +1,5 @@
 import AtomicGraph
+import Foundation
 
 /// The selection of a line of text, in characters. It is empty when both ends are the cursor.
 public struct _TextSelection: Equatable, Sendable {
@@ -27,7 +28,7 @@ public struct _TextSelection: Equatable, Sendable {
     }
 
     /// Edits `text` and moves the selection as `event` asks.
-    public mutating func apply(_ event: TextInputEvent, to text: inout String) {
+    public mutating func apply(_ event: TextInputEvent, to text: inout String, multiline: Bool = false) {
         self = clamped(to: text.count)
         let characters = Array(text)
         func replace(_ range: Range<Int>, with inserted: String) {
@@ -39,8 +40,16 @@ public struct _TextSelection: Equatable, Sendable {
         }
         switch event {
         case .insert(let typed):
-            // A single line: no control characters or line breaks.
-            let printable = String(typed.unicodeScalars.filter { $0.properties.generalCategory != .control })
+            // Control characters are dropped. Several lines keep their breaks, and take a tab as spaces.
+            var typed = typed
+            if multiline {
+                typed = typed.replacingOccurrences(of: "\r\n", with: "\n")
+                    .replacingOccurrences(of: "\r", with: "\n")
+                    .replacingOccurrences(of: "\t", with: "    ")
+            }
+            let printable = String(typed.unicodeScalars.filter {
+                $0.properties.generalCategory != .control || (multiline && $0 == "\n")
+            })
             if !printable.isEmpty { replace(range, with: printable) }
         case .deleteBackward:
             apply(.delete(.left), to: &text)
@@ -75,8 +84,8 @@ public struct _TextSelection: Equatable, Sendable {
         switch movement {
         case .left: offset -= 1
         case .right: offset += 1
-        case .start: offset = 0
-        case .end: offset = characters.count
+        case .start, .up, .documentStart: offset = 0
+        case .end, .down, .documentEnd: offset = characters.count
         case .wordLeft:
             while offset > 0 && !isWord(characters[offset - 1]) { offset -= 1 }
             while offset > 0 && isWord(characters[offset - 1]) { offset -= 1 }
@@ -89,14 +98,15 @@ public struct _TextSelection: Equatable, Sendable {
 
     /// The word, or the run of other characters, at `offset`.
     static func word(at offset: Int, in text: String) -> _TextSelection {
+        // A line break is not part of a word or of the spaces around one.
         let characters = Array(text)
         guard !characters.isEmpty else { return _TextSelection(anchor: 0, head: 0) }
         let index = max(0, min(offset, characters.count - 1))
         let word = isWord(characters[index])
         var start = index
         var end = index + 1
-        while start > 0 && isWord(characters[start - 1]) == word { start -= 1 }
-        while end < characters.count && isWord(characters[end]) == word { end += 1 }
+        while start > 0 && characters[start - 1] != "\n" && isWord(characters[start - 1]) == word { start -= 1 }
+        while end < characters.count && characters[end] != "\n" && isWord(characters[end]) == word { end += 1 }
         return _TextSelection(anchor: start, head: end)
     }
 }
