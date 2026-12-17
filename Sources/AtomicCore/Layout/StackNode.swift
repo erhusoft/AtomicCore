@@ -37,10 +37,15 @@ enum StackNode {
         }
     }
 
-    /// Whether a child neither draws nor takes room, like an optional view that is not there. It gets no spacing.
+    /// Whether a child draws or takes room; one that does neither, like an optional view that is not there, gets no
+    /// spacing. A child that takes nothing until it is offered room, like a spacer with no minimum length, is there.
     static func isPresent(_ child: LayoutEngineBox) -> Bool {
         let size = child.size(ProposedLayoutSize.unspecified)
-        return size.width > 0 || size.height > 0 || child.items(in: LayoutRect(size: size)).contains { $0.isDrawing }
+        if size.width > 0 || size.height > 0 || child.items(in: LayoutRect(size: size)).contains(where: { $0.isDrawing }) {
+            return true
+        }
+        let offered = child.size(ProposedLayoutSize(width: .infinity, height: .infinity))
+        return offered.width > 0 || offered.height > 0
     }
 
     private static func line(
