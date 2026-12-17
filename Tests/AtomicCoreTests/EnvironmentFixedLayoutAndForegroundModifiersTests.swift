@@ -22,6 +22,11 @@ private func readLineLimit<V: View>(_ view: V) -> String? {
     }.first
 }
 
+private struct TintReader: View {
+    @Environment(\._tint) private var tint
+    var body: some View { Text(tint == Color(red: 1, green: 0, blue: 0) ? "red" : "other") }
+}
+
 @Suite("Environment, Fixed Layout, and Foreground Modifiers Tests")
 struct EnvironmentFixedLayoutAndForegroundModifiersTests {
 
@@ -36,6 +41,12 @@ struct EnvironmentFixedLayoutAndForegroundModifiersTests {
         }
         let view = Text("Hello").modifier(modifier)
         #expect(view.modifier.keyPath == \EnvironmentValues.lineLimit)
+    }
+
+    @Test("accentColor sets the tint")
+    func accentColorSetsTheTint() {
+        #expect(readLineLimit(TintReader().accentColor(Color(red: 1, green: 0, blue: 0))) == "red")
+        #expect(readLineLimit(TintReader()) == "other")
     }
 
     @Test("transformEnvironment changes the value set further out")

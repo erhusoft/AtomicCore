@@ -83,4 +83,10 @@ extension View {
     nonisolated public func tint(_ tint: Color?) -> some View {
         environment(\._tint, tint)
     }
+
+    /// Sets the accent color of the controls within; the older name of `tint(_:)`
+    /// (`SwiftUI.View.accentColor(_:)`).
+    nonisolated public func accentColor(_ accentColor: Color?) -> some View {
+        tint(accentColor)
+    }
 }

@@ -157,9 +157,14 @@ package enum DynamicPropertyCache {
     /// The stored properties of `value` that may hold its dynamic properties. A view or modifier kept by the one
     /// being installed is not looked into: its properties belong to the place where it is put, which may have another
     /// environment.
+    ///
+    /// Objects are not looked into either: a dynamic property is a stored value, never part of an object, and objects
+    /// may point at each other, so walking into them could go on for ever.
     fileprivate static func stored(in value: Any, isRoot: Bool) -> [Mirror.Child] {
         guard isRoot || !(value is any View || value is any ViewModifier) else { return [] }
-        return Array(Mirror(reflecting: value).children)
+        let mirror = Mirror(reflecting: value)
+        guard isRoot || mirror.displayStyle != .class else { return [] }
+        return Array(mirror.children)
     }
 
     private static func discoverFields(in root: Any) -> [PropertyField] {

@@ -207,7 +207,11 @@ import AtomicGraph
                     applies = false
                 }
                 seen[key] = scope
-                open.append(applies ? scope.animation : around)
+                if let transform = scope.transform {
+                    open.append(transform(around))
+                } else {
+                    open.append(applies ? scope.animation : around)
+                }
             case .beginClip?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginTransition?:
                 open.append(around)
             case .endEffect?:

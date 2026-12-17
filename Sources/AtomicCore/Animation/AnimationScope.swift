@@ -11,12 +11,17 @@ public final class AnimationScope: Equatable, @unchecked Sendable {
     /// The value watched, or `nil` to apply the animation to every change.
     let value: Any?
     let isSame: (Any) -> Bool
+    /// Set by `transaction(_:)`: makes the animation inside from the one that comes from outside, in place of
+    /// `animation`.
+    let transform: ((Animation?) -> Animation?)?
 
-    init(identity: Identity, animation: Animation?, value: Any?, isSame: @escaping (Any) -> Bool) {
+    init(identity: Identity, animation: Animation?, value: Any?, isSame: @escaping (Any) -> Bool,
+         transform: ((Animation?) -> Animation?)? = nil) {
         self.identity = identity
         self.animation = animation
         self.value = value
         self.isSame = isSame
+        self.transform = transform
     }
 
     public static func == (lhs: AnimationScope, rhs: AnimationScope) -> Bool {
@@ -69,5 +74,47 @@ extension _AnimationModifier {
             AnimationScope(identity: identity, animation: attribute.value.animation, value: nil) { _ in false }
         }
         return outputs
+    }
+}
+
+/// A modifier that changes the transaction of the changes to what it surrounds (`SwiftUI._TransactionModifier`).
+public struct _TransactionModifier: ViewModifier {
+    public var transform: (inout Transaction) -> Void
+
+    public init(transform: @escaping (inout Transaction) -> Void) {
+        self.transform = transform
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_TransactionModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let attribute = modifier.value
+        addScope(to: &outputs, inputs: inputs, attribute: attribute.id) { identity in
+            let transform = attribute.value.transform
+            return AnimationScope(identity: identity, animation: nil, value: nil, isSame: { _ in false }) { outside in
+                var transaction = Transaction(animation: outside)
+                transform(&transaction)
+                return transaction.disablesAnimations ? nil : transaction.animation
+            }
+        }
+        return outputs
+    }
+}
+
+extension _TransactionModifier: @unchecked Sendable {}
+
+extension View {
+    /// Changes the transaction of the changes to this view, for instance to take the animation away with
+    /// `{ $0.animation = nil }` (`SwiftUI.View.transaction(_:)`).
+    nonisolated public func transaction(_ transform: @escaping (inout Transaction) -> Void)
+        -> ModifiedContent<Self, _TransactionModifier> {
+        modifier(_TransactionModifier(transform: transform))
     }
 }

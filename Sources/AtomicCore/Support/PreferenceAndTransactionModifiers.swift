@@ -108,19 +108,4 @@ public struct _PushPopTransactionModifier: ViewModifier {
 
 extension _PushPopTransactionModifier: @unchecked Sendable {}
 
-// MARK: - _TransactionModifier
 
-/// An internal view modifier modifying the active transaction for content.
-public struct _TransactionModifier: ViewModifier {
-    public var transform: (inout Transaction) -> Void
-
-    public init(transform: @escaping (inout Transaction) -> Void) {
-        self.transform = transform
-    }
-
-    public func body(content: Content) -> some View {
-        content
-    }
-}
-
-extension _TransactionModifier: @unchecked Sendable {}
