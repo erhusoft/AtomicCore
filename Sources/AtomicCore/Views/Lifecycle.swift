@@ -77,7 +77,7 @@ extension DisplayListItem {
     /// Whether this item is something to see or touch, and not only a note about the items around it.
     var isDrawing: Bool {
         switch content {
-        case .lifecycle?, .beginClip?, .beginShadow?, .beginOpacity?, .beginAnimation?, .beginTransition?, .beginScale?, .endEffect?, .overlay?: false
+        case .lifecycle?, .beginClip?, .beginShadow?, .beginOpacity?, .beginAnimation?, .beginTransition?, .beginScale?, .beginTransform?, .endEffect?, .overlay?: false
         default: true
         }
     }

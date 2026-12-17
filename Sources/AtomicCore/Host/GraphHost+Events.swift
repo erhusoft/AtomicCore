@@ -1,4 +1,5 @@
 import AtomicGraph
+import Foundation
 
 /// What a secondary click asks for.
 @_spi(Host) public enum SecondaryClick {
@@ -38,17 +39,10 @@ extension GraphHost {
     @discardableResult
     @_spi(Host) public func send(_ event: PointerEvent) -> Bool {
         let regions = hitRegions()
-        func contains(_ item: DisplayListItem, _ point: LayoutPoint) -> Bool {
-            point.x >= item.frame.x && point.x < item.frame.x + item.size.width
-                && point.y >= item.frame.y && point.y < item.frame.y + item.size.height
-        }
-        func relative(_ point: LayoutPoint, to item: DisplayListItem) -> LayoutPoint {
-            LayoutPoint(x: point.x - item.frame.x, y: point.y - item.frame.y)
-        }
         /// The pressed region as it is drawn now: it may have moved or gone since the press.
-        func pressedRegion() -> (item: DisplayListItem, region: HitRegion)? {
+        func pressedRegion() -> PlacedRegion? {
             guard let id = pointerState.pressed?.id else { return nil }
-            return regions.last { $0.region.id == id }.map { ($0.item, $0.region) }
+            return regions.last { $0.region.id == id }
         }
         func update(_ body: () -> Void) {
             Update.begin()
@@ -84,7 +78,7 @@ extension GraphHost {
                     told = hold(true)
                 }
                 if hit.region.kind == .drag {
-                    update { hit.region.drag(relative(point, to: hit.item), hit.item.size) }
+                    update { hit.region.drag(hit.relative(point), hit.item.size) }
                     told = true
                 }
                 if hit.region.kind == .textInput,
@@ -95,7 +89,7 @@ extension GraphHost {
                     }
                     pointerState.lastClick = (characters.region.id, time, clicks)
                     pointerState.selecting = characters.region.id
-                    update { characters.region.caret(relative(point, to: characters.item), clicks) }
+                    update { characters.region.caret(characters.relative(point), clicks) }
                     told = true
                 }
             }
@@ -104,14 +98,14 @@ extension GraphHost {
             pointerState.pressed?.tap.process(event)
             if let id = pointerState.selecting,
                let characters = regions.last(where: { $0.region.id == id && $0.region.kind == .caret }) {
-                update { characters.region.caret(relative(point, to: characters.item), 0) }
+                update { characters.region.caret(characters.relative(point), 0) }
                 return true
             }
             if let held = pointerState.held {
-                return hold(regions.last { $0.region.id == held.region.id }.map { contains($0.item, point) } ?? false)
+                return hold(regions.last { $0.region.id == held.region.id }.map { $0.contains(point) } ?? false)
             }
             guard let current = pressedRegion(), current.region.kind == .drag else { return false }
-            update { current.region.drag(relative(point, to: current.item), current.item.size) }
+            update { current.region.drag(current.relative(point), current.item.size) }
             return true
         case let .up(point, time):
             pointerState.pressed?.tap.process(event)
@@ -121,19 +115,20 @@ extension GraphHost {
             pointerState.selecting = nil
             let released = hold(false)
             pointerState.held = nil
-            guard let (item, region) = current else { return released }
+            guard let current else { return released }
+            let (item, region) = (current.item, current.region)
             switch region.kind {
             case .drag:
-                update { region.drag(relative(point, to: item), item.size) }
+                update { region.drag(current.relative(point), item.size) }
                 return true
             case .textInput:
                 return false
             case .scroll, .caret, .contextMenu, .hover, .scrollTarget:
                 return false
             case .press, .option, .barrier:
-                guard contains(item, point) else { return released }
+                guard current.contains(point) else { return released }
             case let .tap(count):
-                guard recognized, contains(item, point) else { return false }
+                guard recognized, current.contains(point) else { return false }
                 var taps = 1
                 if let last = pointerState.lastTap, last.id == region.id, time - last.time <= 0.5 {
                     taps = last.count + 1
@@ -182,7 +177,7 @@ extension GraphHost {
         for placed in inside {
             let entered = !pointerState.hovered.contains { $0.id == placed.region.id }
             guard entered || moved, let point = pointerState.hoverPoint else { continue }
-            let place = LayoutPoint(x: point.x - placed.item.frame.x, y: point.y - placed.item.frame.y)
+            let place = placed.relative(point)
             calls.append { placed.region.hover(place, entered) }
         }
         // A view that moves away from under the pointer because it is over it, and back, would do so for ever. After
@@ -333,45 +328,70 @@ extension GraphHost {
         return true
     }
 
-    /// The regions of the drawing, back to front, each with the part of the drawing that clips leave of it.
+    /// The regions of the drawing, back to front, each with what clips and effects do to it.
     private func hitRegions() -> [PlacedRegion] {
         var regions: [PlacedRegion] = []
-        // What each open effect lets through, `nil` standing for everything.
-        var clips: [LayoutRect?] = [nil]
+        var open = [PointerSpace()]
         for item in readRootOutput(for: DisplayListOutputKey.self)?.items ?? [] {
+            var space = open[open.count - 1]
             switch item.content {
             case .hitRegion(let region)?:
                 if region.kind == .barrier { regions.removeAll() }
-                regions.append(PlacedRegion(item: item, region: region, clip: clips[clips.count - 1]))
+                // What cannot be seen at all cannot be pressed.
+                if !space.isHidden { regions.append(PlacedRegion(item: item, region: region, space: space)) }
+                continue
             case .beginClip?:
-                var x = item.frame.x
-                var y = item.frame.y
-                var right = x + item.size.width
-                var bottom = y + item.size.height
-                if let outer = clips[clips.count - 1] {
-                    x = max(x, outer.origin.x)
-                    y = max(y, outer.origin.y)
-                    right = min(right, outer.origin.x + outer.width)
-                    bottom = min(bottom, outer.origin.y + outer.height)
-                }
-                clips.append(LayoutRect(x: x, y: y, width: max(0, right - x), height: max(0, bottom - y)))
-            case .beginShadow?, .beginOpacity?, .beginScale?, .beginAnimation?, .beginTransition?:
-                clips.append(clips[clips.count - 1])
-            case .endEffect?:
-                if clips.count > 1 { clips.removeLast() }
-            default:
+                space.clips.append((LayoutRect(origin: item.frame, size: item.size), space.fromDrawing))
+            case .beginOpacity(let opacity)?:
+                space.isHidden = space.isHidden || opacity <= 0
+            case .beginTransform(let transform)?:
+                let matrix = transform.affine(origin: item.frame, size: item.size)
+                space.fromDrawing = space.fromDrawing.concatenating(matrix.inverted())
+            case .beginShadow?, .beginScale?, .beginAnimation?, .beginTransition?:
                 break
+            case .endEffect?:
+                if open.count > 1 { open.removeLast() }
+                continue
+            default:
+                continue
             }
+            open.append(space)
         }
         return regions
     }
+}
+
+/// Where the pointer is for what is inside some effects.
+private struct PointerSpace {
+    /// Takes a point of the drawing to the coordinates in which the content was laid out.
+    var fromDrawing = CGAffineTransform.identity
+    /// What clips let through, each in the coordinates it was laid out in.
+    var clips: [(rect: LayoutRect, fromDrawing: CGAffineTransform)] = []
+    var isHidden = false
 }
 
 /// A hit region where it is drawn.
 private struct PlacedRegion {
     let item: DisplayListItem
     let region: HitRegion
-    let clip: LayoutRect?
+    let space: PointerSpace
+
+    /// `point` of the drawing, in the coordinates in which the region was laid out.
+    func local(_ point: LayoutPoint) -> LayoutPoint {
+        let moved = CGPoint(x: point.x, y: point.y).applying(space.fromDrawing)
+        return LayoutPoint(x: moved.x, y: moved.y)
+    }
+
+    /// Where `point` is from the corner of the region.
+    func relative(_ point: LayoutPoint) -> LayoutPoint {
+        let local = local(point)
+        return LayoutPoint(x: local.x - item.frame.x, y: local.y - item.frame.y)
+    }
+
+    func contains(_ point: LayoutPoint) -> Bool {
+        let relative = relative(point)
+        return relative.x >= 0 && relative.x < item.size.width && relative.y >= 0 && relative.y < item.size.height
+    }
 
     /// Whether the pointer goes to it when pressed. The others wait for something else.
     var takesPresses: Bool {
@@ -383,10 +403,10 @@ private struct PlacedRegion {
 
     /// Whether `point` is on a part of the region that can be seen.
     func visible(_ point: LayoutPoint) -> Bool {
-        func inside(_ x: Double, _ y: Double, _ width: Double, _ height: Double) -> Bool {
-            point.x >= x && point.x < x + width && point.y >= y && point.y < y + height
+        contains(point) && space.clips.allSatisfy { clip in
+            let local = CGPoint(x: point.x, y: point.y).applying(clip.fromDrawing)
+            return local.x >= clip.rect.origin.x && local.x < clip.rect.origin.x + clip.rect.width
+                && local.y >= clip.rect.origin.y && local.y < clip.rect.origin.y + clip.rect.height
         }
-        guard inside(item.frame.x, item.frame.y, item.size.width, item.size.height) else { return false }
-        return clip.map { inside($0.origin.x, $0.origin.y, $0.width, $0.height) } ?? true
     }
 }

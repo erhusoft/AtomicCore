@@ -143,25 +143,6 @@ import AtomicGraph
     public static func == (lhs: _OpacityEffect, rhs: _OpacityEffect) -> Bool {
         lhs.opacity == rhs.opacity
     }
-
-    nonisolated public static func _makeView(
-        modifier: _GraphValue<_OpacityEffect>,
-        inputs: _ViewInputs,
-        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
-    ) -> _ViewOutputs {
-        var contentOutputs = body(_Graph(), inputs)
-        let opacity = modifier[\.opacity].value
-
-        wrapNode(&contentOutputs, owner: inputs.owner) { child in
-            let opacityVal = opacity.value
-            return child.redrawing { frame in
-                let drawn = child.items(in: frame)
-                return drawn.faded(by: opacityVal)
-            }
-        }
-
-        return contentOutputs
-    }
 }
 
 /// A modifier that clips a view to a shape.

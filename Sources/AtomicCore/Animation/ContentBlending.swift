@@ -44,6 +44,10 @@ extension DisplayListContent {
             return .beginShadow(
                 radius: mix(radius, radius2), x: mix(x, x2), y: mix(y, y2),
                 red: mix(r, r2), green: mix(g, g2), blue: mix(b, b2), alpha: mix(a, a2))
+        case let (.beginOpacity(a), .beginOpacity(b)):
+            return .beginOpacity(mix(a, b))
+        case let (.beginTransform(a), .beginTransform(b)):
+            return .beginTransform(a.blended(with: b, progress))
         default:
             return other
         }

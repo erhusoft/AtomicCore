@@ -63,6 +63,9 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Draws what follows, up to the matching `endEffect`, scaled about the centre of this item's frame.
     case beginScale(Double)
     
+    /// Turns, resizes or moves what follows until the matching `endEffect`. Its item has the frame of the view.
+    case beginTransform(_ViewTransform)
+    
     /// Ends the latest effect still open.
     case endEffect
     /// Something to draw over the window. The root replaces it with its items.

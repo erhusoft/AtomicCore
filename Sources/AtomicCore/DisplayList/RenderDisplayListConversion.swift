@@ -94,6 +94,11 @@ extension DisplayList {
                 endings.append(.endLayer)
             case let .beginOpacity(alpha):
                 commands.append(.beginLayer(opacity: alpha)); endings.append(.endLayer)
+            case let .beginTransform(transform):
+                let matrix = transform.affine(origin: item.frame, size: item.size)
+                commands.append(.save); endings.append(.restore)
+                commands.append(.transform(.init(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d,
+                                                 tx: matrix.tx, ty: matrix.ty)))
             case let .beginScale(scale):
                 commands.append(.save); endings.append(.restore)
                 let scale = max(scale, 0.001)

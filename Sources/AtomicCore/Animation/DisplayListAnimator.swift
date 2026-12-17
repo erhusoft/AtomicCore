@@ -133,7 +133,7 @@ import AtomicGraph
             switch item.content {
             case .beginTransition(let scope)?:
                 open.append((ObjectIdentifier(scope.identity), index))
-            case .beginClip?, .beginShadow?, .beginOpacity?, .beginScale?, .beginAnimation?:
+            case .beginClip?, .beginShadow?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?:
                 open.append((nil, index))
             case .endEffect?:
                 if let (identity, start) = open.popLast(), let identity {
@@ -208,7 +208,7 @@ import AtomicGraph
                 }
                 seen[key] = scope
                 open.append(applies ? scope.animation : around)
-            case .beginClip?, .beginShadow?, .beginOpacity?, .beginScale?, .beginTransition?:
+            case .beginClip?, .beginShadow?, .beginOpacity?, .beginScale?, .beginTransform?, .beginTransition?:
                 open.append(around)
             case .endEffect?:
                 if open.count > 1 { open.removeLast() }
@@ -375,8 +375,11 @@ import AtomicGraph
 
     private func hasChanged(_ old: DisplayListItem, _ new: DisplayListItem) -> Bool {
         if old.frame != new.frame || old.size != new.size { return true }
-        // Markers and regions are made anew on every render, and are not seen.
-        return isVisible(new) ? old.content != new.content : false
+        // Markers and regions are made anew on every render, and are not seen. How much an effect does is.
+        switch new.content {
+        case .beginOpacity?, .beginTransform?: return old.content != new.content
+        default: return isVisible(new) ? old.content != new.content : false
+        }
     }
 
     /// Whether the content is part of the picture, either something seen or an effect on it.
@@ -396,7 +399,7 @@ import AtomicGraph
 
     private func isBegin(_ item: DisplayListItem) -> Bool {
         switch item.content {
-        case .beginClip?, .beginShadow?, .beginOpacity?, .beginScale?, .beginAnimation?, .beginTransition?: true
+        case .beginClip?, .beginShadow?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?: true
         default: false
         }
     }
