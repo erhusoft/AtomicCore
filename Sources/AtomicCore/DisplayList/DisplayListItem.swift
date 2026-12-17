@@ -1,3 +1,4 @@
+import AtomicGraph
 /// One item of a display list [O, FASE8 §1 `DisplayList.Item`]. Equality compares only `identity` and `version`; the
 /// frame and the payload do not take part [O, FASE8 §1 `Item.==`].
 ///
@@ -37,4 +38,10 @@
     @_spi(Host) public static func == (lhs: DisplayListItem, rhs: DisplayListItem) -> Bool {
         lhs.identity == rhs.identity && lhs.version == rhs.version
     }
+}
+
+/// The identity of the items drawn for one attribute. Its slot is reused once it is gone, so the generation of the
+/// slot, in the high bits, is mixed in to tell the new owner apart.
+func displayIdentity(_ raw: UInt64) -> UInt32 {
+    UInt32(truncatingIfNeeded: raw) &+ UInt32(truncatingIfNeeded: raw >> 48) &* 0x9E37_79B1
 }

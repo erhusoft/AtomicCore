@@ -88,7 +88,7 @@ func addHitRegion<Value>(
             return child.redrawing { child.items(in: $0).faded(by: disabledOpacity) }
         }
         return child.redrawing { frame in
-            [hitItem(hit, frame: frame, identity: UInt32(truncatingIfNeeded: identity))] + child.items(in: frame)
+            [hitItem(hit, frame: frame, identity: displayIdentity(identity))] + child.items(in: frame)
         }
     }
 }
@@ -201,7 +201,7 @@ public struct _SliderTrack: View {
                     return LayoutSize(width: max(thumb, width), height: height)
                 },
                 draw: { frame in
-                    let small = UInt32(truncatingIfNeeded: identity)
+                    let small = displayIdentity(identity)
                     let knob = frame.origin.x + (frame.width - thumb) * fraction
                     let top = frame.origin.y + (height - thumb) / 2
                     let line = frame.origin.y + (height - 4) / 2

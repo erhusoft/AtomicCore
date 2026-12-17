@@ -84,7 +84,7 @@ public struct Text: View, Equatable, Sendable {
             let values = environment.value
             let text = source.value.inheriting(font: values.font, color: values.foregroundStyle.color)
             let measurer = values.textMeasurer
-            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            let identity = displayIdentity(source.id)
             let font = Font.resolve(text.resolvedFont)
             let color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
             return LayoutEngineBox(

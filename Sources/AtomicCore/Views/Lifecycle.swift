@@ -52,7 +52,7 @@ public struct _LifecycleModifier: ViewModifier {
         let identity = LifecycleMarker.Identity()
         wrapNode(&outputs, owner: inputs.owner) { child in
             let marker = LifecycleMarker(identity: identity, event: value.value.event)
-            let small = UInt32(truncatingIfNeeded: value.id.rawValue)
+            let small = displayIdentity(value.id)
             return child.redrawing { frame in
                 [DisplayListItem(
                     frame: frame.origin,

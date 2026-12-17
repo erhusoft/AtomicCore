@@ -155,7 +155,7 @@ extension Path: View {
         return makeNodeOutputs(in: inputs.owner) {
             let path = source.value
             let bounds = path.boundingRect
-            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            let identity = displayIdentity(source.id)
             return LayoutEngineBox(
                 measure: { proposal in
                     LayoutSize(

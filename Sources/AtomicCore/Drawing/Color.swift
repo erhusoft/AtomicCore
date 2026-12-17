@@ -54,7 +54,7 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
         let color = view.value
         return makeNodeOutputs(in: inputs.owner) {
             let value = color.value
-            let identity = UInt32(truncatingIfNeeded: color.id.rawValue)
+            let identity = displayIdentity(color.id)
             return LayoutEngineBox(
                 measure: { proposal in LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0) },
                 draw: { frame in [colorItem(value, frame: frame, identity: identity)] })

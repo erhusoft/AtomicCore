@@ -48,7 +48,7 @@ public final class StoredLocation<Value> {
         let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
         guard !compareValues(_value, newValue, options: options) else { return }
         _value = newValue
-        host.asyncTransaction(mutation: StoredLocationWrite(location: self, signal: signal))
+        host.asyncTransaction(_currentTransaction, mutation: StoredLocationWrite(location: self, signal: signal))
     }
 
     fileprivate func publishWrite() {

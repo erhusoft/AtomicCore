@@ -32,7 +32,7 @@ extension _ClipEffect {
         let value = modifier.value
         wrapNode(&outputs, owner: inputs.owner) { child in
             let shape = value.value.shape
-            return child.surrounded(identity: UInt32(truncatingIfNeeded: value.id.rawValue)) { frame in
+            return child.surrounded(identity: displayIdentity(value.id)) { frame in
                 // The shape may not fill the frame, as a circle in a rectangle does not.
                 var size = shape.sizeThatFits(ProposedLayoutSize(width: frame.width, height: frame.height))
                 if shape is Circle {
@@ -80,7 +80,7 @@ extension _ShadowEffect {
                 green: shadow.color.green,
                 blue: shadow.color.blue,
                 alpha: shadow.color.opacity)
-            return child.surrounded(identity: UInt32(truncatingIfNeeded: value.id.rawValue)) { (content, $0) }
+            return child.surrounded(identity: displayIdentity(value.id)) { (content, $0) }
         }
         return outputs
     }

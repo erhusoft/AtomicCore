@@ -65,7 +65,7 @@ public struct Image: View, Equatable, Sendable {
         return makeNodeOutputs(in: inputs.owner) {
             let img = source.value
             let values = environment.value
-            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            let identity = displayIdentity(source.id)
             let scale = img.scale == .small ? 0.8 : img.scale == .large ? 1.25 : 1
             let pointSize = Font.resolve(values.font).size * scale
             let color = values.foregroundStyle.color ?? Color(red: 0, green: 0, blue: 0)

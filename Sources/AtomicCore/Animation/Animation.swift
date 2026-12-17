@@ -92,26 +92,37 @@ public enum AnimationCurve: Hashable, Sendable {
             return (v, fraction >= 1.0)
 
         case .easeIn:
-            let t = min(1.0, max(0.0, time / duration))
-            let fraction = t * t
-            return (from + (to - from) * fraction, t >= 1.0)
+            return eased(from: from, to: to, time: time, 0.42, 0, 1, 1)
 
         case .easeOut:
-            let t = min(1.0, max(0.0, time / duration))
-            let fraction = t * (2.0 - t)
-            return (from + (to - from) * fraction, t >= 1.0)
+            return eased(from: from, to: to, time: time, 0, 0, 0.58, 1)
 
         case .easeInOut:
-            let t = min(1.0, max(0.0, time / duration))
-            let fraction = t < 0.5 ? 2.0 * t * t : -1.0 + (4.0 - 2.0 * t) * t
-            return (from + (to - from) * fraction, t >= 1.0)
+            return eased(from: from, to: to, time: time, 0.42, 0, 0.58, 1)
 
-        case .timingCurve:
-            // Approximate cubic bezier easing
-            let t = min(1.0, max(0.0, time / duration))
-            let fraction = t < 0.5 ? 2.0 * t * t : -1.0 + (4.0 - 2.0 * t) * t
-            return (from + (to - from) * fraction, t >= 1.0)
+        case let .timingCurve(x1, y1, x2, y2):
+            return eased(from: from, to: to, time: time, x1, y1, x2, y2)
         }
+    }
+
+    /// Follows the cubic bezier from (0, 0) to (1, 1) with these control points, whose x is time.
+    private func eased(
+        from: Double, to: Double, time: TimeInterval, _ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double
+    ) -> (value: Double, isFinished: Bool) {
+        let fraction = min(1.0, max(0.0, time / duration))
+        guard fraction < 1 else { return (to, true) }
+        func bezier(_ first: Double, _ second: Double, _ t: Double) -> Double {
+            let s = 1 - t
+            return 3 * s * s * t * first + 3 * s * t * t * second + t * t * t
+        }
+        // Find the parameter whose x is the fraction. x grows with it, so halving converges.
+        var low = 0.0
+        var high = 1.0
+        for _ in 0..<40 {
+            let middle = (low + high) / 2
+            if bezier(x1, x2, middle) < fraction { low = middle } else { high = middle }
+        }
+        return (from + (to - from) * bezier(y1, y2, (low + high) / 2), false)
     }
 }
 
@@ -122,7 +133,7 @@ extension Animation {
     }
 
     /// Spring animation with optional parameters.
-    public static func spring(response: Double = 0.55, dampingRatio: Double = 0.825, blendDuration: Double = 0) -> Animation {
-        .spring(Spring(mass: 1.0, stiffness: 100.0, damping: 10.0))
+    public static func spring(response: Double = 0.55, dampingFraction: Double = 0.825, blendDuration: Double = 0) -> Animation {
+        .spring(Spring(response: response, dampingRatio: dampingFraction))
     }
 }

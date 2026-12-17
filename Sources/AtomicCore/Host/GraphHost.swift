@@ -352,6 +352,9 @@ import AtomicGraph
         pendingTransactions.removeAll(keepingCapacity: true)
         for entry in queued {
             data.transaction.value = entry.transaction
+            if let animation = entry.transaction.animation, !entry.transaction.disablesAnimations {
+                changeAnimation = animation
+            }
             let nextTxSeed = data.transactionSeed.value.advancing()
             data.transactionSeed.value = nextTxSeed
             entry.mutation.apply(to: self)
@@ -417,6 +420,15 @@ import AtomicGraph
     @_spi(Host) public func readRootOutput<K: ViewOutputKey>(for key: K.Type) -> K.Value? {
         guard let weakOutput = rootOutputs[key] else { return nil }
         return readWeakRootOutput(weakOutput)
+    }
+
+    /// The animation of the changes applied since it was last taken.
+    private var changeAnimation: Animation?
+
+    /// The animation that the changes applied since the last call were made with, if any.
+    @_spi(Host) public func takeChangeAnimation() -> Animation? {
+        defer { changeAnimation = nil }
+        return changeAnimation
     }
 
     /// The views that asked to hear about their life, see `processLifecycle()`.

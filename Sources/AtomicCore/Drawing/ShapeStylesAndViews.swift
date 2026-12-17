@@ -73,7 +73,7 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
         let source = view.value
         return makeNodeOutputs(in: inputs.owner) {
             let shapeView = source.value
-            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            let identity = displayIdentity(source.id)
             return LayoutEngineBox(
                 measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                 draw: { frame in
@@ -108,7 +108,7 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Placeholder: Vi
         let source = view.value
         return makeNodeOutputs(in: inputs.owner) {
             let shapeView = source.value
-            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            let identity = displayIdentity(source.id)
             return LayoutEngineBox(
                 measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                 draw: { frame in
@@ -144,7 +144,7 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
         let source = view.value
         return makeNodeOutputs(in: inputs.owner) {
             let shapeView = source.value
-            let identity = UInt32(truncatingIfNeeded: source.id.rawValue)
+            let identity = displayIdentity(source.id)
             return LayoutEngineBox(
                 measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                 draw: { frame in

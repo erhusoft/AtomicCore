@@ -32,6 +32,6 @@ final class BodyObservation: @unchecked Sendable {
     /// Called just before the change is made, so the body is only invalidated at the next render.
     private func changed() {
         guard let invalidate, let host else { return }
-        host.asyncTransaction { _ in invalidate() }
+        host.asyncTransaction(_currentTransaction) { _ in invalidate() }
     }
 }
