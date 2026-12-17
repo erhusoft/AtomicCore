@@ -37,8 +37,8 @@ struct ObservedObjectAndPhasesTests {
     func testPeriodicTimelineScheduleAndConcentricRectangle() {
         let now = Date()
         let periodic = PeriodicTimelineSchedule(from: now, by: 2.0)
-        let entries = periodic.entries(from: now)
-        #expect(entries.count == 5)
+        let entries = Array(periodic.entries(from: now).prefix(3))
+        #expect(entries == [now, now.addingTimeInterval(2), now.addingTimeInterval(4)])
 
         let concentric = ConcentricRectangle(inset: 10)
         let rect = LayoutRect(origin: .zero, size: LayoutSize(width: 100, height: 100))

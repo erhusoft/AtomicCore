@@ -76,16 +76,32 @@ public struct OpenURLAction: Sendable {
 }
 
 /// A timeline schedule that updates at regular intervals (`SwiftUI.PeriodicTimelineSchedule`).
+///
+/// Its dates are `start + k·interval`. The entries begin at the last of them at or before the date asked for.
 public struct PeriodicTimelineSchedule: TimelineSchedule, Sendable {
+    public var startDate: Date
     public var interval: TimeInterval
 
     public init(from startDate: Date = Date(), by interval: TimeInterval) {
+        self.startDate = startDate
         self.interval = max(0.001, interval)
     }
 
-    public func entries(from startDate: Date, mode: TimelineScheduleMode = .normal) -> [Date] {
-        (0..<5).map { index in
-            startDate.addingTimeInterval(Double(index) * interval)
+    public func entries(from startDate: Date, mode: TimelineScheduleMode = .normal) -> Entries {
+        let elapsed = startDate.timeIntervalSince(self.startDate)
+        let first = elapsed <= 0 ? self.startDate
+            : self.startDate.addingTimeInterval((elapsed / interval).rounded(.down) * interval)
+        return Entries(upcoming: first, interval: interval)
+    }
+
+    /// An endless sequence of evenly spaced dates.
+    public struct Entries: Sequence, IteratorProtocol, Sendable {
+        var upcoming: Date
+        let interval: TimeInterval
+
+        public mutating func next() -> Date? {
+            defer { upcoming = upcoming.addingTimeInterval(interval) }
+            return upcoming
         }
     }
 }
