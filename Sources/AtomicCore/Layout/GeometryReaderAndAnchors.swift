@@ -66,16 +66,40 @@ public struct GeometryProxy: Sendable {
         view: _GraphValue<GeometryReader<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let proxy = GeometryProxy(size: LayoutSize(width: 100, height: 100))
         let source = view.value
+        let host = inputs.base.host
+        // The size the reader was last drawn at. Layout runs while the graph is being read, so a new size is written
+        // in a transaction and the content is built again at the next render.
+        let size = inputs.owner.apply { Attribute(value: LayoutSize(width: 0, height: 0)) }
+        let weakSize = WeakAttribute(size)
+        let requested = GeometryReaderRequestedSize()
 
-        let observation = BodyObservation(host: inputs.base.host)
+        let observation = BodyObservation(host: host)
         let content = inputs.owner.apply {
-            Attribute(GeometryReaderContentRule(reader: source, proxy: proxy, observation: observation))
+            Attribute(GeometryReaderContentRule(reader: source, size: size, observation: observation))
         }
         observation.attach(content)
-        let childOutputs = Content._makeView(view: _GraphValue(value: content), inputs: inputs)
-        return childOutputs
+        var outputs = Content._makeView(view: _GraphValue(value: content), inputs: inputs)
+        weak let weakHost = host
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            LayoutEngineBox(
+                // It takes all the space it is offered, and 10 points along a side left unspecified.
+                measure: { proposal in LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10) },
+                draw: { frame in
+                    if requested.size != frame.size, let host = weakHost {
+                        requested.size = frame.size
+                        let newSize = frame.size
+                        host.asyncTransaction { _ in
+                            guard let size = weakSize.attribute, size.value != newSize else { return }
+                            size.value = newSize
+                        }
+                    }
+                    // The content sits at the top leading corner of the reader.
+                    let placed = child.size(proposing: frame.size)
+                    return child.items(in: LayoutRect(origin: frame.origin, size: placed))
+                })
+        }
+        return outputs
     }
 
     nonisolated public static func _makeViewList(
@@ -88,13 +112,19 @@ public struct GeometryProxy: Sendable {
 
 private struct GeometryReaderContentRule<Content: View>: Rule {
     let reader: Attribute<GeometryReader<Content>>
-    let proxy: GeometryProxy
+    let size: Attribute<LayoutSize>
     let observation: BodyObservation
 
     var value: Content {
         let reader = reader.value
+        let proxy = GeometryProxy(size: size.value)
         return observation.track { reader.content(proxy) }
     }
+}
+
+/// The last size a reader asked to be built at, so that each size is asked for once.
+private final class GeometryReaderRequestedSize: @unchecked Sendable {
+    var size: LayoutSize?
 }
 
 /// A modifier that produces an anchor value and writes it to a preference key.
