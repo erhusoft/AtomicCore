@@ -33,6 +33,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     public let id: UInt64
     public let kind: Kind
     let action: () -> Void
+    /// Whether the pointer is being held over a button.
+    let pressing: (Bool) -> Void
     /// Where the pointer is, relative to the region, and the size of the region.
     let drag: (LayoutPoint, LayoutSize) -> Void
     let focus: (Bool) -> Void
@@ -64,6 +66,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         id: UInt64,
         kind: Kind,
         action: @escaping () -> Void = {},
+        pressing: @escaping (Bool) -> Void = { _ in },
         drag: @escaping (LayoutPoint, LayoutSize) -> Void = { _, _ in },
         focus: @escaping (Bool) -> Void = { _ in },
         input: @escaping (TextInputEvent) -> Void = { _ in },
@@ -93,6 +96,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.id = id
         self.kind = kind
         self.action = action
+        self.pressing = pressing
         self.drag = drag
         self.focus = focus
         self.input = input
@@ -100,7 +104,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
 
     /// The same button, doing `action` or taking `shortcut`.
     func pressing(shortcut: _KeyShortcut?, action: @escaping () -> Void) -> HitRegion {
-        HitRegion(id: id, kind: kind, action: action, shortcut: shortcut, isCancel: isCancel)
+        HitRegion(id: id, kind: kind, action: action, pressing: pressing, shortcut: shortcut, isCancel: isCancel)
     }
 
     public static func == (lhs: HitRegion, rhs: HitRegion) -> Bool {
@@ -199,10 +203,13 @@ public struct _PressModifier: ViewModifier {
     public var action: () -> Void
     /// Whether it cancels what is presented, so that Escape presses it there.
     public var isCancel: Bool
+    /// Hears whether the pointer is being held over the view.
+    public var pressing: (Bool) -> Void
 
-    public init(action: @escaping () -> Void, isCancel: Bool = false) {
+    public init(action: @escaping () -> Void, isCancel: Bool = false, pressing: @escaping (Bool) -> Void = { _ in }) {
         self.action = action
         self.isCancel = isCancel
+        self.pressing = pressing
     }
 
     public func body(content: Content) -> some View {
@@ -216,7 +223,7 @@ public struct _PressModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
-            HitRegion(id: $1, kind: .press, action: $0.action, isCancel: $0.isCancel)
+            HitRegion(id: $1, kind: .press, action: $0.action, pressing: $0.pressing, isCancel: $0.isCancel)
         }
         return outputs
     }
@@ -413,8 +420,11 @@ extension View {
     }
 
     /// Runs `action` when the pointer is pressed and released on this view. Controls are built on it.
-    nonisolated public func _onPress(isCancel: Bool = false, perform action: @escaping () -> Void)
-        -> ModifiedContent<Self, _PressModifier> {
-        modifier(_PressModifier(action: action, isCancel: isCancel))
+    nonisolated public func _onPress(
+        isCancel: Bool = false,
+        pressing: @escaping (Bool) -> Void = { _ in },
+        perform action: @escaping () -> Void
+    ) -> ModifiedContent<Self, _PressModifier> {
+        modifier(_PressModifier(action: action, isCancel: isCancel, pressing: pressing))
     }
 }

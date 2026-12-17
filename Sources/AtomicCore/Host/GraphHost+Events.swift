@@ -10,6 +10,8 @@ import AtomicGraph
 struct PointerState {
     /// The region the pointer went down on.
     var pressed: (id: UInt64, tap: TapRecognizer)?
+    /// The button held down, and whether the pointer is over it.
+    var held: (region: HitRegion, isInside: Bool)?
     /// The last tap, to count consecutive ones.
     var lastTap: (id: UInt64, time: Double, count: Int)?
     /// The region that has the keyboard, as it was when last seen.
@@ -54,17 +56,33 @@ extension GraphHost {
             Update.end()
         }
 
+        /// Tells the held button whether the pointer is over it, when that changes.
+        func hold(_ isInside: Bool) -> Bool {
+            guard let held = pointerState.held, held.isInside != isInside else { return false }
+            pointerState.held?.isInside = isInside
+            let current = regions.last { $0.region.id == held.region.id }?.region ?? held.region
+            update { current.pressing(isInside) }
+            return true
+        }
+
         switch event {
         case let .down(point, time):
+            // A release may have been lost.
+            let released = hold(false)
+            pointerState.held = nil
             pointerState.pressed = nil
             pointerState.selecting = nil
             // The last item drawn is in front.
             let hit = regions.last { $0.takesPresses && $0.visible(point) }
-            var told = setFocus(hit?.region.kind == .textInput ? hit?.region : nil, among: regions)
+            var told = setFocus(hit?.region.kind == .textInput ? hit?.region : nil, among: regions) || released
             if let hit {
                 var tap = TapRecognizer()
                 tap.process(event)
                 pointerState.pressed = (hit.region.id, tap)
+                if hit.region.kind == .press {
+                    pointerState.held = (hit.region, false)
+                    told = hold(true)
+                }
                 if hit.region.kind == .drag {
                     update { hit.region.drag(relative(point, to: hit.item), hit.item.size) }
                     told = true
@@ -89,6 +107,9 @@ extension GraphHost {
                 update { characters.region.caret(relative(point, to: characters.item), 0) }
                 return true
             }
+            if let held = pointerState.held {
+                return hold(regions.last { $0.region.id == held.region.id }.map { contains($0.item, point) } ?? false)
+            }
             guard let current = pressedRegion(), current.region.kind == .drag else { return false }
             update { current.region.drag(relative(point, to: current.item), current.item.size) }
             return true
@@ -98,7 +119,9 @@ extension GraphHost {
             let recognized = pointerState.pressed?.tap.recognized ?? false
             pointerState.pressed = nil
             pointerState.selecting = nil
-            guard let (item, region) = current else { return false }
+            let released = hold(false)
+            pointerState.held = nil
+            guard let (item, region) = current else { return released }
             switch region.kind {
             case .drag:
                 update { region.drag(relative(point, to: item), item.size) }
@@ -108,7 +131,7 @@ extension GraphHost {
             case .scroll, .caret, .contextMenu, .hover, .scrollTarget:
                 return false
             case .press, .option, .barrier:
-                guard contains(item, point) else { return false }
+                guard contains(item, point) else { return released }
             case let .tap(count):
                 guard recognized, contains(item, point) else { return false }
                 var taps = 1
