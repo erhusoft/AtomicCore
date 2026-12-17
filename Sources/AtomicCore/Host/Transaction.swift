@@ -1,3 +1,5 @@
+import Foundation
+
 /// Transaction value carried in graph evaluation (`SwiftUI.Transaction` [O, FASE2 §1.1, FASE5 §2]).
 public struct Transaction: Equatable, Sendable {
     /// Provisional transaction identifier / seed for host tests.
@@ -42,24 +44,29 @@ public struct Transaction: Equatable, Sendable {
 
 // MARK: - Global Transaction & Animation Functions
 
-private final class TransactionContext: @unchecked Sendable {
-    static let shared = TransactionContext()
-    var currentTransaction: Transaction?
+/// Each thread has its own, so that the animation of one is never picked up by the changes of another.
+private enum TransactionContext {
+    private static let key = "AtomicCore.currentTransaction"
+
+    static var current: Transaction? {
+        get { Thread.current.threadDictionary[key] as? Transaction }
+        set { Thread.current.threadDictionary[key] = newValue }
+    }
 }
 
 /// Executes a closure within the context of a given transaction (`SwiftUI.withTransaction`).
 public func withTransaction<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
-    let previous = TransactionContext.shared.currentTransaction
-    TransactionContext.shared.currentTransaction = transaction
+    let previous = TransactionContext.current
+    TransactionContext.current = transaction
     defer {
-        TransactionContext.shared.currentTransaction = previous
+        TransactionContext.current = previous
     }
     return try body()
 }
 
 /// Returns the current active transaction in the calling context, or a default transaction if none is active.
 public var _currentTransaction: Transaction {
-    TransactionContext.shared.currentTransaction ?? Transaction()
+    TransactionContext.current ?? Transaction()
 }
 
 /// Executes a closure with an animation (`SwiftUI.withAnimation`).
