@@ -44,7 +44,6 @@ struct DynamicPropertyCacheTests {
             current = DeepNode(next: current, marker: i)
         }
 
-        DynamicPropertyCache.resetForTesting()
         let fields = DynamicPropertyCache.fields(for: DeepModel(root: current))
         #expect(fields.count == 1)
         #expect(fields.first?.label == "_leaf")
