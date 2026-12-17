@@ -58,8 +58,8 @@ extension DisplayList {
                 let geometry = path.renderPath(offsetX: rect.x - bounds.origin.x, offsetY: rect.y - bounds.origin.y)
                 if isStroke { stroke(geometry, r, g, b, a, width) } else { fill(geometry, r, g, b, a) }
             case let .text(string, name, size, bold, italic, r, g, b, a):
-                commands.append(.text(.init(string, fontName: name, fontSize: size, isBold: bold,
-                                            isItalic: italic, color: color(r, g, b, a)), in: rect))
+                commands.append(.text(renderText(string, name, size, bold, italic, color(r, g, b, a), item.textStyle),
+                                      in: rect))
             case let .image(name, bundle, system):
                 guard rect.width > 0, rect.height > 0 else { continue }
                 let source: RenderImage.Source = system
@@ -126,4 +126,38 @@ extension DisplayList {
         guard endings.isEmpty else { throw DisplayListConversionError.unbalancedEffects }
         return RenderDisplayList(commands: commands)
     }
+}
+
+extension Text {
+    /// The text as the renderer draws it, without its color, for measuring it the same way.
+    @_spi(Host) public var renderText: RenderText {
+        let font = measuredStyle
+        return AtomicCore.renderText(displayString, font.fontName, font.size, font.isBold, font.isItalic, .black, textStyle)
+    }
+}
+
+/// The text the renderer draws for a text item set with `style`.
+func renderText(_ string: String, _ name: String, _ size: Double, _ bold: Bool, _ italic: Bool,
+                        _ color: RenderColor, _ style: _TextStyle) -> RenderText {
+    var text = RenderText(string, fontName: name, fontSize: size, isBold: bold, isItalic: italic, color: color,
+                          alignment: style.alignment == .center ? .center : style.alignment == .trailing ? .trailing : .leading)
+    text.weight = style.weight
+    text.design = switch style.design {
+    case .default: .default
+    case .serif: .serif
+    case .rounded: .rounded
+    case .monospaced: .monospaced
+    }
+    text.isUnderlined = style.isUnderlined
+    text.isStrikethrough = style.isStrikethrough
+    text.kerning = style.kerning + style.tracking
+    text.lineSpacing = style.lineSpacing
+    text.lineLimit = style.lineLimit
+    text.truncation = switch style.truncation {
+    case .head: .head
+    case .middle: .middle
+    case .tail: .tail
+    }
+    text.monospacedDigit = style.monospacedDigit
+    return text
 }

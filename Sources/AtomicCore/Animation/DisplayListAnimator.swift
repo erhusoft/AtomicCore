@@ -374,7 +374,7 @@ import AtomicGraph
     }
 
     private func hasChanged(_ old: DisplayListItem, _ new: DisplayListItem) -> Bool {
-        if old.frame != new.frame || old.size != new.size { return true }
+        if old.frame != new.frame || old.size != new.size || old.textStyle != new.textStyle { return true }
         // Markers and regions are made anew on every render, and are not seen. How much an effect does is.
         switch new.content {
         case .beginOpacity?, .beginTransform?, .beginBlur?, .beginColorMatrix?: return old.content != new.content

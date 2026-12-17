@@ -19,6 +19,13 @@ public struct Text: View, Equatable, Sendable {
         public var foregroundColor: Color?
         public var bold: Bool = false
         public var italic: Bool = false
+        public var weight: Font.Weight?
+        public var design: Font.Design?
+        public var underline: Bool?
+        public var strikethrough: Bool?
+        public var kerning: Double?
+        public var tracking: Double?
+        public var monospacedDigit: Bool?
 
         public init(font: Font? = nil, foregroundColor: Color? = nil, bold: Bool = false, italic: Bool = false) {
             self.font = font
@@ -28,8 +35,16 @@ public struct Text: View, Equatable, Sendable {
         }
     }
 
+    /// The case text is shown in (`SwiftUI.Text.Case`).
+    public enum Case: Hashable, Sendable {
+        case uppercase
+        case lowercase
+    }
+
     public var storage: Storage
     public var modifiers: [Modifier]
+    /// How the lines are set, from the text's surroundings.
+    var paragraph = _TextParagraph()
 
     public init(verbatim content: String) {
         self.storage = .verbatim(content)
@@ -83,14 +98,16 @@ public struct Text: View, Equatable, Sendable {
         return makeNodeOutputs(in: inputs.owner) {
             let values = environment.value
             let text = source.value.inheriting(font: values.font, color: values.foregroundStyle.color)
+                .styled(in: values)
             let measurer = values.textMeasurer
             let identity = displayIdentity(source.id)
             let font = Font.resolve(text.resolvedFont)
             let color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
+            let style = text.textStyle
             return LayoutEngineBox(
                 measure: { proposal in text.sizeThatFits(proposal: proposal, measurer: measurer) },
                 draw: { frame in
-                    [DisplayListItem(
+                    var item = DisplayListItem(
                         frame: frame.origin,
                         size: text.sizeThatFits(
                             proposal: ProposedLayoutSize(width: frame.width, height: nil), measurer: measurer),
@@ -98,7 +115,7 @@ public struct Text: View, Equatable, Sendable {
                         identity: identity,
                         payload: 1,
                         content: .text(
-                            string: text.rawString,
+                            string: text.displayString,
                             fontName: font.name,
                             fontSize: font.size,
                             isBold: text.isBold || font.isBold,
@@ -108,7 +125,9 @@ public struct Text: View, Equatable, Sendable {
                             colorBlue: color.blue,
                             colorAlpha: color.opacity
                         )
-                    )]
+                    )
+                    item.textStyle = style
+                    return [item]
                 })
         }
     }
@@ -176,6 +195,37 @@ public struct Text: View, Equatable, Sendable {
         copy.modifiers.append(mod)
         return copy
     }
+
+    private func with(_ change: (inout Modifier) -> Void) -> Text {
+        var copy = self
+        var mod = copy.modifiers.popLast() ?? Modifier()
+        change(&mod)
+        copy.modifiers.append(mod)
+        return copy
+    }
+
+    /// Sets the weight of this text's font (`SwiftUI.Text.fontWeight(_:)`).
+    public func fontWeight(_ weight: Font.Weight?) -> Text { with { $0.weight = weight } }
+
+    /// Sets the design of this text's font (`SwiftUI.Text.fontDesign(_:)`).
+    public func fontDesign(_ design: Font.Design?) -> Text { with { $0.design = design } }
+
+    /// Underlines this text (`SwiftUI.Text.underline(_:color:)`; the color is the text's).
+    public func underline(_ isActive: Bool = true, color: Color? = nil) -> Text { with { $0.underline = isActive } }
+
+    /// Strikes this text through (`SwiftUI.Text.strikethrough(_:color:)`; the color is the text's).
+    public func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> Text {
+        with { $0.strikethrough = isActive }
+    }
+
+    /// Adds `kerning` points after each character (`SwiftUI.Text.kerning(_:)`).
+    public func kerning(_ kerning: CGFloat) -> Text { with { $0.kerning = Double(kerning) } }
+
+    /// Adds `tracking` points after each character (`SwiftUI.Text.tracking(_:)`).
+    public func tracking(_ tracking: CGFloat) -> Text { with { $0.tracking = Double(tracking) } }
+
+    /// Gives all digits the same width (`SwiftUI.Text.monospacedDigit()`).
+    public func monospacedDigit() -> Text { with { $0.monospacedDigit = true } }
 }
 
 extension Text {

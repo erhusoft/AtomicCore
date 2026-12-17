@@ -82,6 +82,7 @@ extension Font {
         var name: String
         var size: Double
         var weight: Weight
+        var design: Design = .default
 
         var isBold: Bool { weight.value >= Weight.semibold.value }
     }
@@ -94,12 +95,13 @@ extension Font {
         case nil:
             return Resolved(name: defaultName, size: defaultSize, weight: .regular)
         case let .system(size, weight, design):
-            return Resolved(name: name(of: design), size: size, weight: weight)
+            return Resolved(name: name(of: design), size: size, weight: weight, design: design)
         case let .textStyle(style, design, weight):
             return Resolved(
                 name: name(of: design),
                 size: size(of: style),
-                weight: weight ?? (style == .headline ? .semibold : .regular))
+                weight: weight ?? (style == .headline ? .semibold : .regular),
+                design: design)
         case let .custom(name, size):
             return Resolved(name: name, size: size, weight: .regular)
         }

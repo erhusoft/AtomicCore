@@ -27,17 +27,21 @@ public struct DefaultTextMeasurer: PlatformTextMeasurer {
     ) -> LayoutSize {
         // Approximate font metrics: at 16 points, 8 per character and lines of 20.
         let fontSize = Font.resolve(text.resolvedFont).size
-        let characterWidth = fontSize / 2
+        let style = text.textStyle
+        let characterWidth = fontSize / 2 + style.kerning + style.tracking
         let lineHeight = fontSize * 1.25
 
         var capacity = Int.max
         if let width = proposal.width, width.isFinite {
             capacity = max(1, Int(min(width / max(characterWidth, 0.5), Double(Int32.max))))
         }
-        let lines = Self.lineLengths(of: text.rawString, capacity: capacity)
+        var lines = Self.lineLengths(of: text.displayString, capacity: capacity)
+        if let limit = style.lineLimit, lines.count > max(1, limit) {
+            lines = Array(lines.prefix(max(1, limit)))
+        }
         return LayoutSize(
             width: Double(lines.max() ?? 0) * characterWidth,
-            height: Double(lines.count) * lineHeight
+            height: Double(lines.count) * lineHeight + Double(max(0, lines.count - 1)) * style.lineSpacing
         )
     }
 
