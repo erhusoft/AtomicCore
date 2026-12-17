@@ -146,12 +146,38 @@ extension GraphHost {
             setFocus(fields[next], among: regions)
             return true
         default:
+            if input == .submit, perform(_KeyShortcut.accept) { return true }
             guard let target = regions.last(where: { $0.region.id == pointerState.focused?.id }) else { return false }
             Update.begin()
             target.region.input(input)
             Update.end()
             return true
         }
+    }
+
+    /// Presses the button that has `shortcut`, or cancels what is presented when it is Escape. A text input with
+    /// the keyboard keeps the keys it types with, and Return when it does something with it.
+    ///
+    /// - Returns: Whether the keys were taken.
+    @discardableResult
+    @_spi(Host) public func perform(_ shortcut: _KeyShortcut) -> Bool {
+        let regions = hitRegions().map(\.region)
+        if let focused = regions.last(where: { $0.id == pointerState.focused?.id && $0.kind == .textInput }) {
+            if shortcut == .accept {
+                if focused.takesReturn { return false }
+            } else if shortcut != .cancel && shortcut.modifiers.subtracting(.shift).isEmpty {
+                return false
+            }
+        }
+        var action = regions.first { $0.kind == .press && $0.shortcut == shortcut }?.action
+        if action == nil, shortcut == .cancel, let barrier = regions.first(where: { $0.kind == .barrier }) {
+            action = regions.first { $0.kind == .press && $0.isCancel }?.action ?? barrier.cancel
+        }
+        guard let action else { return false }
+        Update.begin()
+        action()
+        Update.end()
+        return true
     }
 
     /// Whether a text input has the keyboard.

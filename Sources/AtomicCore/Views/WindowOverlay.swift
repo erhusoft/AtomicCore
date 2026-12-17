@@ -66,6 +66,7 @@ public struct _WindowOverlayModifier: ViewModifier {
 /// Keeps the pointer and the keyboard from everything drawn before its view.
 public struct _BarrierModifier: ViewModifier {
     public var action: () -> Void
+    public var cancel: (() -> Void)?
 
     public func body(content: Content) -> some View {
         content
@@ -78,7 +79,7 @@ public struct _BarrierModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
-            HitRegion(id: $1, kind: .barrier, action: $0.action)
+            HitRegion(id: $1, kind: .barrier, action: $0.action, cancel: $0.cancel)
         }
         return outputs
     }
@@ -105,10 +106,42 @@ public struct _AfterPressModifier: ViewModifier {
                 child.items(in: frame).map { item in
                     guard case .hitRegion(let region)? = item.content, region.kind == .press else { return item }
                     var item = item
-                    item.content = .hitRegion(HitRegion(id: region.id, kind: .press, action: {
+                    item.content = .hitRegion(region.pressing(shortcut: region.shortcut) {
                         region.action()
                         after()
-                    }))
+                    })
+                    return item
+                }
+            }
+        }
+        return outputs
+    }
+}
+
+/// Gives the buttons inside a shortcut. The first one drawn is the one it presses.
+public struct _ShortcutModifier: ViewModifier {
+    public var shortcut: _KeyShortcut?
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_ShortcutModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let shortcut = value.value.shortcut
+            return child.redrawing { frame in
+                child.items(in: frame).map { item in
+                    // A shortcut set further in stays.
+                    guard case .hitRegion(let region)? = item.content, region.kind == .press,
+                          region.shortcut == nil else { return item }
+                    var item = item
+                    item.content = .hitRegion(region.pressing(shortcut: shortcut, action: region.action))
                     return item
                 }
             }
@@ -118,12 +151,17 @@ public struct _AfterPressModifier: ViewModifier {
 }
 
 extension View {
+    nonisolated public func _keyShortcut(_ shortcut: _KeyShortcut?) -> ModifiedContent<Self, _ShortcutModifier> {
+        modifier(_ShortcutModifier(shortcut: shortcut))
+    }
+
     nonisolated public func _windowOverlay() -> ModifiedContent<Self, _WindowOverlayModifier> {
         modifier(_WindowOverlayModifier())
     }
 
-    nonisolated public func _barrier(perform action: @escaping () -> Void) -> ModifiedContent<Self, _BarrierModifier> {
-        modifier(_BarrierModifier(action: action))
+    nonisolated public func _barrier(cancel: (() -> Void)? = nil, perform action: @escaping () -> Void)
+        -> ModifiedContent<Self, _BarrierModifier> {
+        modifier(_BarrierModifier(action: action, cancel: cancel))
     }
 
     nonisolated public func _afterPress(perform action: @escaping () -> Void) -> ModifiedContent<Self, _AfterPressModifier> {

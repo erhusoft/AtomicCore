@@ -39,6 +39,14 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let caret: (LayoutPoint, Int) -> Void
     /// The selected characters of a text input, or `nil` when there is nothing to copy.
     let selection: () -> String?
+    /// The keys that run the action.
+    let shortcut: _KeyShortcut?
+    /// Whether it is the button that cancels what is presented.
+    let isCancel: Bool
+    /// What Escape does to a barrier, if anything.
+    let cancel: (() -> Void)?
+    /// Whether a text input does something of its own with Return.
+    let takesReturn: Bool
     /// Whether the state tied to a text input asks for the keyboard, or `nil` when there is none.
     let wantsFocus: Bool?
 
@@ -53,8 +61,16 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         scroll: @escaping (Double, Double) -> Bool = { _, _ in false },
         tag: AnyHashable? = nil,
         caret: @escaping (LayoutPoint, Int) -> Void = { _, _ in },
-        selection: @escaping () -> String? = { nil }
+        selection: @escaping () -> String? = { nil },
+        shortcut: _KeyShortcut? = nil,
+        isCancel: Bool = false,
+        cancel: (() -> Void)? = nil,
+        takesReturn: Bool = false
     ) {
+        self.shortcut = shortcut
+        self.isCancel = isCancel
+        self.cancel = cancel
+        self.takesReturn = takesReturn
         self.caret = caret
         self.selection = selection
         self.scroll = scroll
@@ -68,9 +84,31 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.input = input
     }
 
+    /// The same button, doing `action` or taking `shortcut`.
+    func pressing(shortcut: _KeyShortcut?, action: @escaping () -> Void) -> HitRegion {
+        HitRegion(id: id, kind: kind, action: action, shortcut: shortcut, isCancel: isCancel)
+    }
+
     public static func == (lhs: HitRegion, rhs: HitRegion) -> Bool {
         lhs === rhs
     }
+}
+
+/// A key with modifiers that presses a control.
+public struct _KeyShortcut: Equatable, Sendable {
+    public let key: Character
+    public let modifiers: EventModifiers
+
+    public init(_ key: Character, modifiers: EventModifiers) {
+        // Shift gives the capital of a letter.
+        self.key = key.lowercased().first ?? key
+        self.modifiers = modifiers.intersection([.command, .shift, .option, .control])
+    }
+
+    /// Return, without modifiers.
+    static let accept = _KeyShortcut("\r", modifiers: [])
+    /// Escape, without modifiers.
+    static let cancel = _KeyShortcut("\u{1b}", modifiers: [])
 }
 
 /// What the keyboard asks of the view that has it.
@@ -141,9 +179,12 @@ func addHitRegion<Value>(
 /// The modifier with which controls mark the area that activates them.
 public struct _PressModifier: ViewModifier {
     public var action: () -> Void
+    /// Whether it cancels what is presented, so that Escape presses it there.
+    public var isCancel: Bool
 
-    public init(action: @escaping () -> Void) {
+    public init(action: @escaping () -> Void, isCancel: Bool = false) {
         self.action = action
+        self.isCancel = isCancel
     }
 
     public func body(content: Content) -> some View {
@@ -157,7 +198,7 @@ public struct _PressModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
-            HitRegion(id: $1, kind: .press, action: $0.action)
+            HitRegion(id: $1, kind: .press, action: $0.action, isCancel: $0.isCancel)
         }
         return outputs
     }
@@ -210,7 +251,8 @@ public struct _TextInputModifier: ViewModifier {
                     }
                 },
                 wantsFocus: request?.get(),
-                selection: modifier.selection)
+                selection: modifier.selection,
+                takesReturn: modifier.takesReturn || submit != nil)
         }
         return outputs
     }
@@ -298,7 +340,8 @@ extension View {
     }
 
     /// Runs `action` when the pointer is pressed and released on this view. Controls are built on it.
-    nonisolated public func _onPress(perform action: @escaping () -> Void) -> ModifiedContent<Self, _PressModifier> {
-        modifier(_PressModifier(action: action))
+    nonisolated public func _onPress(isCancel: Bool = false, perform action: @escaping () -> Void)
+        -> ModifiedContent<Self, _PressModifier> {
+        modifier(_PressModifier(action: action, isCancel: isCancel))
     }
 }
