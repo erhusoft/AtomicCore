@@ -1,3 +1,6 @@
+#if canImport(Accessibility)
+import Accessibility
+#endif
 import Foundation
 
 // MARK: - AttributedTextFormatting & Protocols
@@ -21,11 +24,20 @@ public enum AttributedTextFormatting: Sendable, Equatable, Hashable {
 
 // MARK: - AXChartDescriptorRepresentable
 
-/// A protocol that generates an accessibility chart descriptor (`SwiftUICore.AXChartDescriptorRepresentable`).
+#if canImport(Accessibility)
+/// Describes a chart to assistive technologies, which read it as data (`SwiftUI.AXChartDescriptorRepresentable`).
 public protocol AXChartDescriptorRepresentable {
-    associatedtype ChartDescriptorType: Sendable
-    func makeChartDescriptor() -> ChartDescriptorType
+    /// The description of the chart, made when an assistive technology first asks for it.
+    func makeChartDescriptor() -> AXChartDescriptor
+
+    /// Brings `descriptor` up to date with the chart, when the view changes.
+    func updateChartDescriptor(_ descriptor: AXChartDescriptor)
 }
+
+extension AXChartDescriptorRepresentable {
+    public func updateChartDescriptor(_ descriptor: AXChartDescriptor) {}
+}
+#endif
 
 // MARK: - WorldRecenterPhase
 

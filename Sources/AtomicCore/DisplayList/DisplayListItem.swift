@@ -18,6 +18,8 @@ import AtomicGraph
     @_spi(Host) public var content: DisplayListContent?
     @_spi(Host) public internal(set) var accessibilityName: _AccessibilityName?
     @_spi(Host) public internal(set) var isHiddenFromAccessibility = false
+    /// What assistive technologies are told of the item besides its name.
+    @_spi(Host) public internal(set) var accessibilityDetails: _AccessibilityDetails?
     var matchedGeometry: MatchedGeometryScope?
     var contentTransition: ContentTransition?
     /// The shape a path was drawn from, when its data can be animated.

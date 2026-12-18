@@ -26,22 +26,6 @@ struct AttributedTextAndCoreEnumsTests {
         #expect(format == .plain)
     }
 
-    // 2. AXChartDescriptorRepresentable
-    struct MockChartDescriptor: Sendable {}
-
-    struct MyChart: AXChartDescriptorRepresentable {
-        func makeChartDescriptor() -> MockChartDescriptor {
-            MockChartDescriptor()
-        }
-    }
-
-    @Test("AXChartDescriptorRepresentable protocol")
-    func chartDescriptorBasics() {
-        let chart = MyChart()
-        let descriptor = chart.makeChartDescriptor()
-        #expect(type(of: descriptor) == MockChartDescriptor.self)
-    }
-
     // 3. Enums: WorldRecenterPhase & _DeviceVariant
     @Test("WorldRecenterPhase & _DeviceVariant enums")
     func enumsBasics() {

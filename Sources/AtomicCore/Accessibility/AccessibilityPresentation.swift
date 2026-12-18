@@ -9,6 +9,7 @@ import AtomicGraph
 private struct _AccessibilityPresentationModifier: ViewModifier {
     let label: String?
     let hidden: Bool
+    let details: _AccessibilityDetails?
 
     func body(content: Content) -> some View { content }
 
@@ -26,6 +27,9 @@ private struct _AccessibilityPresentationModifier: ViewModifier {
                 child.items(in: frame).map { item in
                     var accessible = item
                     if let name { accessible.accessibilityName = name }
+                    if let details = value.details, !details.isEmpty {
+                        accessible.accessibilityDetails = details.applied(over: item.accessibilityDetails)
+                    }
                     accessible.isHiddenFromAccessibility = value.hidden || item.isHiddenFromAccessibility
                     return accessible
                 }
@@ -37,8 +41,10 @@ private struct _AccessibilityPresentationModifier: ViewModifier {
 
 extension View {
     /// Adds metadata for the platform accessibility tree.
-    @_spi(Host) nonisolated public func _accessibilityPresentation(label: String?, hidden: Bool) -> some View {
-        modifier(_AccessibilityPresentationModifier(label: label, hidden: hidden))
+    @_spi(Host) nonisolated public func _accessibilityPresentation(
+        label: String?, hidden: Bool, details: _AccessibilityDetails? = nil
+    ) -> some View {
+        modifier(_AccessibilityPresentationModifier(label: label, hidden: hidden, details: details))
     }
 }
 
