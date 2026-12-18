@@ -109,7 +109,8 @@ extension EnvironmentValues {
 
     /// The foreground shape style in this environment.
     public var foregroundStyle: AnyShapeStyle {
-        get { explicitForegroundStyle ?? AnyShapeStyle(Color.black) }
+        // The primary color of the scheme, as the Mac's label color: black in the light, mostly opaque white in the dark.
+        get { explicitForegroundStyle ?? AnyShapeStyle(colorScheme == .dark ? Color(white: 1, opacity: 0.85) : Color.black) }
         set { self[ForegroundStyleKey.self] = newValue }
     }
 
