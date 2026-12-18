@@ -28,9 +28,11 @@ public struct HStack<Content: View>: View {
     ) -> _ViewOutputs {
         let spacing = view[\.spacing].value
         let alignment = view[\.alignment].value
+        let environment = inputs.base.environment
         return Content._makeView(
             view: view[\.content],
-            inputs: inputs.arranged(.row(spacing: { spacing.value ?? 8.0 }, alignment: { alignment.value }))
+            inputs: inputs.arranged(.row(spacing: { spacing.value ?? 8.0 }, alignment: { alignment.value },
+                                         mirrored: { environment.value.layoutDirection == .rightToLeft }))
         )
     }
 

@@ -2,9 +2,12 @@
 /// measures and places its subviews itself.
 final class LayoutAdapter {
     private let layout: () -> any Layout
+    /// Whether rows go from the trailing side, as in a right-to-left layout.
+    private let mirrored: () -> Bool
 
-    init(_ layout: @escaping () -> any Layout) {
+    init(mirrored: @escaping () -> Bool = { false }, _ layout: @escaping () -> any Layout) {
         self.layout = layout
+        self.mirrored = mirrored
     }
 
     /// The axis the layout lines its subviews up along, if it is a stack that does.
@@ -19,7 +22,7 @@ final class LayoutAdapter {
     /// A node that arranges `children` with the current layout.
     func engine(children: [LayoutEngineBox]) -> LayoutEngineBox {
         let node: LayoutEngineBox
-        if let arrangement = Self.arrangement(of: layout()) {
+        if let arrangement = Self.arrangement(of: layout(), mirrored: mirrored) {
             node = StackNode.engine(children: children, arrangement: arrangement)
         } else {
             node = Self.custom(layout(), children: children.filter(StackNode.isPresent))
@@ -29,13 +32,14 @@ final class LayoutAdapter {
     }
 
     /// The stack arrangement a built-in layout stands for, or `nil` for any other layout.
-    private static func arrangement(of layout: any Layout) -> StackArrangement? {
+    private static func arrangement(of layout: any Layout, mirrored: @escaping () -> Bool = { false })
+        -> StackArrangement? {
         switch layout {
-        case let any as AnyLayout: return arrangement(of: any.base)
+        case let any as AnyLayout: return arrangement(of: any.base, mirrored: mirrored)
         case let stack as HStackLayout:
-            return .row(spacing: { stack.spacing ?? 8 }, alignment: { stack.alignment })
+            return .row(spacing: { stack.spacing ?? 8 }, alignment: { stack.alignment }, mirrored: mirrored)
         case let stack as _HStackLayout:
-            return .row(spacing: { stack.spacing ?? 8 }, alignment: { stack.alignment })
+            return .row(spacing: { stack.spacing ?? 8 }, alignment: { stack.alignment }, mirrored: mirrored)
         case let stack as VStackLayout:
             return .column(spacing: { stack.spacing ?? 8 }, alignment: { stack.alignment })
         case let stack as _VStackLayout:

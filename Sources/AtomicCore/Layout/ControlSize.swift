@@ -60,3 +60,37 @@ extension View {
         environment(\.prominence, prominence)
     }
 }
+
+extension EnvironmentValues {
+    private struct HeaderProminenceKey: EnvironmentKey {
+        static let defaultValue: Prominence = .standard
+    }
+
+    private struct ButtonSizingKey: EnvironmentKey {
+        static let defaultValue: ButtonSizing = .automatic
+    }
+
+    /// How prominent section headers are drawn (`SwiftUI.EnvironmentValues.headerProminence`).
+    public var headerProminence: Prominence {
+        get { self[HeaderProminenceKey.self] }
+        set { self[HeaderProminenceKey.self] = newValue }
+    }
+
+    /// How buttons inside size themselves (`SwiftUI.EnvironmentValues.buttonSizing`).
+    public var buttonSizing: ButtonSizing {
+        get { self[ButtonSizingKey.self] }
+        set { self[ButtonSizingKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Sets how prominent section headers inside are drawn (`SwiftUI.View.headerProminence(_:)`).
+    nonisolated public func headerProminence(_ prominence: Prominence) -> some View {
+        environment(\.headerProminence, prominence)
+    }
+
+    /// Sets how buttons inside size themselves (`SwiftUI.View.buttonSizing(_:)`).
+    nonisolated public func buttonSizing(_ sizing: ButtonSizing) -> some View {
+        environment(\.buttonSizing, sizing)
+    }
+}

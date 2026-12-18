@@ -171,7 +171,10 @@ public struct LayoutContainer<L: Layout, Content: View>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let container = view.value
-        let adapter = LayoutAdapter { container.value.layout }
+        let environment = inputs.base.environment
+        let adapter = LayoutAdapter(mirrored: { environment.value.layoutDirection == .rightToLeft }) {
+            container.value.layout
+        }
         let contentOutputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LayoutContainerContentRule(container: view.value)) }),
             inputs: inputs.arranged(.custom(adapter))

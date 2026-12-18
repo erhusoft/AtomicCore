@@ -3,7 +3,8 @@ import AtomicGraph
 /// How a container places the parts of its content.
 enum StackArrangement {
     /// Side by side, with a gap, aligned across the row.
-    case row(spacing: () -> Double, alignment: () -> VerticalAlignment)
+    /// With `mirrored`, the children go from the trailing side, as in a right-to-left layout.
+    case row(spacing: () -> Double, alignment: () -> VerticalAlignment, mirrored: () -> Bool = { false })
     /// One above the other, with a gap, aligned across the column.
     case column(spacing: () -> Double, alignment: () -> HorizontalAlignment)
     /// The cells of a grid row, side by side until a grid places them in its columns.

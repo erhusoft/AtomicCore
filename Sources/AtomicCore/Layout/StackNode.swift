@@ -14,8 +14,9 @@ enum StackNode {
                     return (child, child.items(in: LayoutRect(origin: frame.origin, size: size)))
                 })
             })
-        case .row(let spacing, let alignment):
-            return line(children, horizontal: true, spacing: spacing(), guide: alignment().guide)
+        case .row(let spacing, let alignment, let mirrored):
+            return line(mirrored() ? children.reversed() : children, horizontal: true, spacing: spacing(),
+                        guide: alignment().guide)
         case .column(let spacing, let alignment):
             return line(children, horizontal: false, spacing: spacing(), guide: alignment().guide)
         case .gridRow(let spacing, let alignment):
