@@ -71,13 +71,15 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let shapeView = source.value
+            let style = resolvedShapeStyle(shapeView.style, environment: environment.value)
             let identity = displayIdentity(source.id)
             return LayoutEngineBox(
                 measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                 draw: { frame in
-                    [shapeItem(shapeView.shape, style: shapeView.style, frame: frame, identity: identity)]
+                    [shapeItem(shapeView.shape, style: style, frame: frame, identity: identity)]
                 })
         }
     }
@@ -106,13 +108,15 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Placeholder: Vi
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let shapeView = source.value
+            let style = resolvedShapeStyle(shapeView.style, environment: environment.value)
             let identity = displayIdentity(source.id)
             return LayoutEngineBox(
                 measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                 draw: { frame in
-                    [outline(shapeItem(shapeView.shape, style: shapeView.style, frame: frame, identity: identity),
+                    [outline(shapeItem(shapeView.shape, style: style, frame: frame, identity: identity),
                              lineWidth: shapeView.strokeStyle.lineWidth)]
                 })
         }
@@ -142,8 +146,10 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let shapeView = source.value
+            let style = resolvedShapeStyle(shapeView.style, environment: environment.value)
             let identity = displayIdentity(source.id)
             return LayoutEngineBox(
                 measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
@@ -155,7 +161,7 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
                         y: frame.origin.y + width / 2,
                         width: max(0, frame.width - width),
                         height: max(0, frame.height - width))
-                    return [outline(shapeItem(shapeView.shape, style: shapeView.style, frame: inner, identity: identity),
+                    return [outline(shapeItem(shapeView.shape, style: style, frame: inner, identity: identity),
                                     lineWidth: width)]
                 })
         }
@@ -227,15 +233,28 @@ private func outline(_ item: DisplayListItem, lineWidth: Double) -> DisplayListI
     return item
 }
 
+private func resolvedShapeStyle(_ style: some ShapeStyle, environment: EnvironmentValues) -> AnyShapeStyle {
+    if style is ForegroundStyle {
+        return environment.explicitForegroundStyle ?? AnyShapeStyle(Color.white)
+    }
+    return AnyShapeStyle(style).inheriting(environment.foregroundStyle)
+}
+
 /// The display item of a filled shape; a color style replaces the shape's default colors.
-private func shapeItem<S: Shape, Style: ShapeStyle>(
+func shapeItem<S: Shape>(
     _ shape: S,
-    style: Style,
+    style: AnyShapeStyle,
     frame: LayoutRect,
     identity: UInt32
 ) -> DisplayListItem {
+    var frame = frame
+    if shape is Circle {
+        let side = min(frame.width, frame.height)
+        frame = LayoutRect(x: frame.origin.x + (frame.width - side) / 2,
+                           y: frame.origin.y + (frame.height - side) / 2, width: side, height: side)
+    }
     var content = shape.displayListContent
-    if let color = style as? Color {
+    if let color = style.color {
         let (r, g, b, a) = (color.red, color.green, color.blue, color.opacity)
         switch content {
         case .ellipse:
@@ -250,7 +269,7 @@ private func shapeItem<S: Shape, Style: ShapeStyle>(
             break
         }
     }
-    return DisplayListItem(
+    var item = DisplayListItem(
         frame: frame.origin,
         size: frame.size,
         version: DisplayVersion(value: 1),
@@ -258,4 +277,6 @@ private func shapeItem<S: Shape, Style: ShapeStyle>(
         payload: 4,
         content: content
     )
+    item.foregroundGradient = style.gradient
+    return item
 }

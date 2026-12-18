@@ -63,11 +63,7 @@ private func _viewTransform(of effect: some GeometryEffect, size: CGSize) -> _Vi
         result.anchorX = scale.anchor.x
         result.anchorY = scale.anchor.y
     case let rotation as _Rotation3DEffect:
-        // Without depth, a turn out of the plane only narrows the view.
-        result.scaleX = cos(rotation.angle.radians * rotation.axis.y)
-        result.scaleY = cos(rotation.angle.radians * rotation.axis.x)
-        result.anchorX = rotation.anchor.x
-        result.anchorY = rotation.anchor.y
+        result.projective = rotation.effectValue(size: size)
     default:
         let matrix = effect.effectValue(size: size)
         result.a = matrix.m11

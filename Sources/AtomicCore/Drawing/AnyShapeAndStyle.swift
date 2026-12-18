@@ -25,25 +25,46 @@ public struct AnyShape: Shape, @unchecked Sendable {
 }
 
 /// A type-erased shape style (`SwiftUI.AnyShapeStyle`).
-public struct AnyShapeStyle: ShapeStyle, @unchecked Sendable {
-    private let _asColor: @Sendable () -> Color?
+public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
+    let color: Color?
+    let gradient: DisplayListContent?
+    let emphasis: HierarchicalShapeStyle.Level?
 
     public init<S: ShapeStyle>(_ style: S) {
-        if let color = style as? Color {
-            self._asColor = { color }
-        } else {
-            self._asColor = { nil }
+        if let erased = style as? AnyShapeStyle { self = erased; return }
+        if let foreground = style as? ForegroundStyle { self = foreground.style; return }
+        color = style as? Color
+        emphasis = (style as? HierarchicalShapeStyle)?.level
+        switch style {
+        case let linear as LinearGradient:
+            gradient = .linearGradient(startX: linear.startPoint.x, startY: linear.startPoint.y,
+                endX: linear.endPoint.x, endY: linear.endPoint.y, stopCount: linear.gradient.stops.count,
+                stops: linear.gradient.stops)
+        case let radial as RadialGradient:
+            gradient = .radialGradient(centerX: radial.center.x, centerY: radial.center.y, startRadius: radial.startRadius,
+                endRadius: radial.endRadius, stops: radial.gradient.stops)
+        case let any as AnyGradient:
+            gradient = .linearGradient(startX: 0.5, startY: 0, endX: 0.5, endY: 1,
+                                       stopCount: any.stops.count, stops: any.stops)
+        default:
+            gradient = nil
         }
     }
 
-    /// The color of the style, when it is a plain color.
-    var color: Color? {
-        _asColor()
+    func inheriting(_ base: AnyShapeStyle) -> AnyShapeStyle {
+        guard let emphasis else { return self }
+        guard let color = base.color else { return base }
+        let factor: Double = switch emphasis {
+        case .primary: 1
+        case .secondary: 0.6
+        case .tertiary: 0.35
+        case .quaternary: 0.2
+        case .quinary: 0.1
+        }
+        return AnyShapeStyle(color.opacity(factor))
     }
 
-    public func _apply(to shape: inout any Shape) {
-        // Type-erased style application
-    }
+    public func _apply(to shape: inout any Shape) {}
 }
 
 /// A type-erased gradient (`SwiftUI.AnyGradient`).

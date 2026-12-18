@@ -38,6 +38,26 @@ import Foundation
         m13 == 0 && m23 == 0 && m33 == 1
     }
 
+    func concatenating(_ next: Self) -> Self {
+        Self(
+            m11: m11 * next.m11 + m12 * next.m21 + m13 * next.m31,
+            m12: m11 * next.m12 + m12 * next.m22 + m13 * next.m32,
+            m13: m11 * next.m13 + m12 * next.m23 + m13 * next.m33,
+            m21: m21 * next.m11 + m22 * next.m21 + m23 * next.m31,
+            m22: m21 * next.m12 + m22 * next.m22 + m23 * next.m32,
+            m23: m21 * next.m13 + m22 * next.m23 + m23 * next.m33,
+            m31: m31 * next.m11 + m32 * next.m21 + m33 * next.m31,
+            m32: m31 * next.m12 + m32 * next.m22 + m33 * next.m32,
+            m33: m31 * next.m13 + m32 * next.m23 + m33 * next.m33)
+    }
+
+    func projected(_ point: CGPoint) -> CGPoint {
+        let x = point.x, y = point.y
+        let depth = x * m13 + y * m23 + m33
+        return CGPoint(x: (x * m11 + y * m21 + m31) / depth,
+                       y: (x * m12 + y * m22 + m32) / depth)
+    }
+
     public mutating func invert() -> Bool {
         // Determinant of 3x3 matrix
         let det = m11 * (m22 * m33 - m23 * m32) -

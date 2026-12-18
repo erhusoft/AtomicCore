@@ -48,7 +48,7 @@ extension View {
 
     /// Masks this view using the alpha channel of the view produced by a closure.
     @inlinable public func mask<Mask: View>(alignment: Alignment = .center, @ViewBuilder _ mask: () -> Mask) -> ModifiedContent<Self, _MaskEffect<Mask>> {
-        self.mask(mask())
+        modifier(_MaskEffect(mask: mask(), alignment: alignment))
     }
 
     /// Adds a shadow to this view.

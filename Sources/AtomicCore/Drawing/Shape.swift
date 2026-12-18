@@ -29,7 +29,17 @@ extension Shape {
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        let source = view.value
+        let environment = inputs.base.environment
+        guard environment.value.explicitForegroundStyle != nil else { return _ViewOutputs() }
+        return makeNodeOutputs(in: inputs.owner) {
+            let shape = source.value
+            let style = environment.value.foregroundStyle
+            let identity = displayIdentity(source.id)
+            return LayoutEngineBox(measure: { shape.sizeThatFits($0) }, draw: { frame in
+                [shapeItem(shape, style: style, frame: frame, identity: identity)]
+            })
+        }
     }
 
     nonisolated public static func _makeViewList(

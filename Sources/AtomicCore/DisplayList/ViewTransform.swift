@@ -17,6 +17,7 @@ public struct _ViewTransform: Equatable, Sendable {
     public var d = 1.0
     public var tx = 0.0
     public var ty = 0.0
+    var projective: ProjectionTransform?
     /// Marks a geometry group: no change to the drawing, but the views inside that do not move on their own follow
     /// the group as it moves.
     public var isGeometryGroup = false
@@ -40,6 +41,15 @@ public struct _ViewTransform: Equatable, Sendable {
             .concatenating(CGAffineTransform(translationX: origin.x, y: origin.y))
     }
 
+    func matrix(origin: LayoutPoint, size: LayoutSize) -> ProjectionTransform {
+        if let projective {
+            return ProjectionTransform(CGAffineTransform(translationX: -origin.x, y: -origin.y))
+                .concatenating(projective)
+                .concatenating(ProjectionTransform(CGAffineTransform(translationX: origin.x, y: origin.y)))
+        }
+        return ProjectionTransform(affine(origin: origin, size: size))
+    }
+
     func blended(with other: _ViewTransform, _ progress: Double) -> _ViewTransform {
         var result = other
         let paths: [WritableKeyPath<_ViewTransform, Double>] = [
@@ -47,6 +57,16 @@ public struct _ViewTransform: Equatable, Sendable {
         ]
         for path in paths {
             result[keyPath: path] = self[keyPath: path] + (other[keyPath: path] - self[keyPath: path]) * progress
+        }
+        if let first = projective, let second = other.projective {
+            var blend = second
+            let entries: [WritableKeyPath<ProjectionTransform, CGFloat>] = [
+                \.m11, \.m12, \.m13, \.m21, \.m22, \.m23, \.m31, \.m32, \.m33,
+            ]
+            for entry in entries {
+                blend[keyPath: entry] = first[keyPath: entry] + (second[keyPath: entry] - first[keyPath: entry]) * progress
+            }
+            result.projective = blend
         }
         return result
     }

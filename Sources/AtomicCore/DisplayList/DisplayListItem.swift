@@ -16,6 +16,7 @@ import AtomicGraph
     @_spi(Host) public var payload: Int
     /// Optional structured graphics primitive for direct backend rasterization.
     @_spi(Host) public var content: DisplayListContent?
+    var foregroundGradient: DisplayListContent?
     var allowsHitTesting = true
     var contentHitShapes: [ContentHitShape] = []
     /// How a text item is set: weight, decorations, spacing and lines. Plain for any other item.

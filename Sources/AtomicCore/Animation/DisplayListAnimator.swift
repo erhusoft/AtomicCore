@@ -134,7 +134,7 @@ import AtomicGraph
             switch item.content {
             case .beginTransition(let scope)?:
                 open.append((ObjectIdentifier(scope.identity), index))
-            case .beginClip?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?:
+            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?:
                 open.append((nil, index))
             case .endEffect?:
                 if let (identity, start) = open.popLast(), let identity {
@@ -213,7 +213,7 @@ import AtomicGraph
                 } else {
                     open.append(applies ? scope.animation : around)
                 }
-            case .beginClip?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginTransition?:
+            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginTransition?:
                 open.append(around)
             case .endEffect?:
                 if open.count > 1 { open.removeLast() }
@@ -343,7 +343,7 @@ import AtomicGraph
             case .beginTransform(let transform)? where transform.isGeometryGroup:
                 let drawnAt = drawn[index].first?.frame ?? item.frame
                 displacement.append((drawnAt.x - item.frame.x, drawnAt.y - item.frame.y))
-            case .beginClip?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?,
+            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?,
                  .beginTransform?, .beginAnimation?, .beginTransition?:
                 displacement.append(current)
             case .endEffect?:
@@ -435,7 +435,7 @@ import AtomicGraph
 
     private func isBegin(_ item: DisplayListItem) -> Bool {
         switch item.content {
-        case .beginClip?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?: true
+        case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?: true
         default: false
         }
     }

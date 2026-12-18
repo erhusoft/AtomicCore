@@ -35,14 +35,29 @@ extension DisplayList {
             func color(_ r: Double, _ g: Double, _ b: Double, _ a: Double) -> RenderColor {
                 .init(red: r, green: g, blue: b, alpha: a)
             }
-            func fill(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double) {
-                commands.append(.fill(path, paint: .color(color(r, g, b, a))))
-            }
-            func stroke(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double, _ width: Double) {
-                commands.append(.stroke(path, paint: .color(color(r, g, b, a)), style: .init(width: width)))
-            }
             func stops(_ values: [Gradient.Stop]) -> [RenderGradientStop] {
                 values.map { .init(color: color($0.color.red, $0.color.green, $0.color.blue, $0.color.opacity), location: $0.location) }
+            }
+            let foreground: RenderPaint? = switch item.foregroundGradient {
+            case let .linearGradient(sx, sy, ex, ey, _, values)? where !values.isEmpty:
+                .linearGradient(stops: stops(values), start: .init(x: rect.x + sx * rect.width, y: rect.y + sy * rect.height),
+                                end: .init(x: rect.x + ex * rect.width, y: rect.y + ey * rect.height))
+            case let .radialGradient(cx, cy, start, end, values)? where !values.isEmpty:
+                .radialGradient(stops: stops(values), center: .init(x: rect.x + cx * rect.width, y: rect.y + cy * rect.height),
+                                startRadius: start, endRadius: end)
+            default: nil
+            }
+            func fill(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double) {
+                commands.append(.fill(path, paint: foreground ?? .color(color(r, g, b, a))))
+            }
+            func stroke(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double, _ width: Double) {
+                commands.append(.stroke(path, paint: foreground ?? .color(color(r, g, b, a)), style: .init(width: width)))
+            }
+            let local = RenderRect(x: 0, y: 0, width: rect.width, height: rect.height)
+            func drawForeground(_ paint: RenderPaint, through stencil: RenderCommand) {
+                commands.append(.beginMask(RenderDisplayList(commands: [stencil]), bounds: rect))
+                commands.append(.fill(.rect(rect), paint: paint))
+                commands.append(.endMask)
             }
             switch content {
             case let .fillRect(r, g, b, a): fill(.rect(rect), r, g, b, a)
@@ -58,8 +73,10 @@ extension DisplayList {
                 let geometry = path.renderPath(offsetX: rect.x - bounds.origin.x, offsetY: rect.y - bounds.origin.y)
                 if isStroke { stroke(geometry, r, g, b, a, width) } else { fill(geometry, r, g, b, a) }
             case let .text(string, name, size, bold, italic, r, g, b, a):
-                commands.append(.text(renderText(string, name, size, bold, italic, color(r, g, b, a), item.textStyle),
-                                      in: rect))
+                let text = renderText(string, name, size, bold, italic,
+                                      foreground == nil ? color(r, g, b, a) : .white, item.textStyle)
+                if let foreground { drawForeground(foreground, through: .text(text, in: local)) }
+                else { commands.append(.text(text, in: rect)) }
             case let .image(name, bundle, system):
                 guard rect.width > 0, rect.height > 0 else { continue }
                 let source: RenderImage.Source = system
@@ -78,8 +95,13 @@ extension DisplayList {
                 case .palette?: .palette([tint])
                 default: .monochrome
                 }
-                commands.append(.image(.init(source: .systemSymbol(name, pointSize: size, tint: tint, mode: rendered)),
-                                       in: rect))
+                if let foreground {
+                    let stencil = RenderImage(source: .systemSymbol(name, pointSize: size, tint: .white))
+                    drawForeground(foreground, through: .image(stencil, in: local))
+                } else {
+                    commands.append(.image(.init(source: .systemSymbol(name, pointSize: size, tint: tint, mode: rendered)),
+                                           in: rect))
+                }
             case let .linearGradient(sx, sy, ex, ey, count, values):
                 guard count == values.count else { throw DisplayListConversionError.incompleteGradient }
                 if !values.isEmpty {
@@ -98,6 +120,11 @@ extension DisplayList {
                     ?? (ellipse ? RenderPath.ellipse(in: rect) : .roundedRect(rect, radius: radius))
                 let rule: RenderFillRule = evenOdd ? .evenOdd : .nonZero
                 commands.append(antialiased ? .clip(path, rule: rule) : .clipAliased(path, rule: rule))
+            case let .beginMask(stencil):
+                commands.append(.beginMask(stencil, bounds: rect)); endings.append(.endMask)
+            case let .beginBlend(mode):
+                commands.append(.beginBlend(RenderBlendMode(rawValue: mode.rawValue) ?? .normal))
+                endings.append(.endLayer)
             case let .beginShadow(radius, x, y, r, g, b, a):
                 commands.append(.beginLayer(shadow: .init(offset: .init(x: x, y: y), blur: radius * 2, color: color(r, g, b, a))))
                 endings.append(.endLayer)
@@ -111,10 +138,18 @@ extension DisplayList {
             case let .beginOpacity(alpha):
                 commands.append(.beginLayer(opacity: alpha)); endings.append(.endLayer)
             case let .beginTransform(transform):
-                let matrix = transform.affine(origin: item.frame, size: item.size)
-                commands.append(.save); endings.append(.restore)
-                commands.append(.transform(.init(a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d,
-                                                 tx: matrix.tx, ty: matrix.ty)))
+                if let matrix = transform.projective, !matrix.isAffine {
+                    let affine = RenderTransform(a: matrix.m11, b: matrix.m12, c: matrix.m21, d: matrix.m22,
+                                                 tx: matrix.m31, ty: matrix.m32)
+                    commands.append(.beginProjection(.init(affine: affine, xPerspective: matrix.m13,
+                                                           yPerspective: matrix.m23, depth: matrix.m33), bounds: rect))
+                    endings.append(.endProjection)
+                } else {
+                    let matrix = transform.matrix(origin: item.frame, size: item.size)
+                    commands.append(.save); endings.append(.restore)
+                    commands.append(.transform(.init(a: matrix.m11, b: matrix.m12, c: matrix.m21, d: matrix.m22,
+                                                     tx: matrix.m31, ty: matrix.m32)))
+                }
             case let .beginScale(scale):
                 commands.append(.save); endings.append(.restore)
                 let scale = max(scale, 0.001)

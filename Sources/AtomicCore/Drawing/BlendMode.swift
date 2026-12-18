@@ -1,7 +1,8 @@
 import Foundation
+import AtomicGraph
 
 /// Modes for compositing overlapping visual content (`SwiftUI.BlendMode`).
-public enum BlendMode: CaseIterable, Hashable, Sendable {
+public enum BlendMode: String, CaseIterable, Hashable, Sendable {
     case normal
     case multiply
     case screen
@@ -49,6 +50,21 @@ private struct _BlendModeModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+    }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let mode = value.value.blendMode
+            guard mode != .normal else { return child }
+            return child.surrounded(identity: displayIdentity(value.id)) { (.beginBlend(mode), $0) }
+        }
+        return outputs
     }
 }
 

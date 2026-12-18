@@ -95,6 +95,70 @@ import UniformTypeIdentifiers
         #expect(converted.commands[4] == .restore)
     }
 
+    #if os(macOS)
+    @MainActor
+    private func pixel(_ image: CGImage, x: Int, y: Int) throws -> [UInt8] {
+        let data = try #require(image.dataProvider?.data)
+        let bytes = try #require(CFDataGetBytePtr(data))
+        return (0..<4).map { bytes[y * image.bytesPerRow + x * 4 + $0] }
+    }
+
+    @MainActor @Test func maskUsesAlphaAndPlacesAViewAtTheRequestedAlignment() throws {
+        let content = Color(red: 1, green: 0, blue: 0).frame(width: 60, height: 40)
+        let masked = try list(content.mask(alignment: .bottomTrailing) {
+            HStack(spacing: 0) {
+                Color.black.opacity(0.5).frame(width: 10, height: 10)
+                Color.white.opacity(0.5).frame(width: 10, height: 10)
+            }
+        })
+        let bitmap = try NativeMacRenderer().image(masked.renderDisplayList(), width: 60, height: 40)
+        #expect(try pixel(bitmap, x: 5, y: 5)[3] == 0)
+        #expect(try pixel(bitmap, x: 45, y: 35)[3] == 128)
+        #expect(try pixel(bitmap, x: 55, y: 35)[3] == 128)
+    }
+
+    @MainActor @Test func blendModeMultipliesTheBackdropOnlyUnderTheModifiedView() throws {
+        let scene = try list(ZStack {
+            Color(red: 0, green: 0, blue: 1).frame(width: 40, height: 40)
+            Color(red: 1, green: 0, blue: 0).frame(width: 20, height: 20).blendMode(.multiply)
+        })
+        let bitmap = try NativeMacRenderer().image(scene.renderDisplayList(), width: 40, height: 40)
+        #expect(try pixel(bitmap, x: 2, y: 2) == [0, 0, 255, 255])
+        #expect(try pixel(bitmap, x: 20, y: 20) == [0, 0, 0, 255])
+    }
+
+    @MainActor @Test func foregroundStylePaintsShapesAndMasksTextWithTheGradient() throws {
+        let gradient = LinearGradient(colors: [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)],
+                                      startPoint: .leading, endPoint: .trailing)
+        let shape = try list(Rectangle().frame(width: 60, height: 30).foregroundStyle(gradient))
+        let bitmap = try NativeMacRenderer().image(shape.renderDisplayList(), width: 60, height: 30)
+        let left = try pixel(bitmap, x: 2, y: 15)
+        let right = try pixel(bitmap, x: 57, y: 15)
+        #expect(left[0] > 220 && left[2] < 35)
+        #expect(right[0] < 35 && right[2] > 220)
+        let text = try list(Text("Gradient").foregroundStyle(gradient))
+        let textCommands = try text.renderDisplayList().commands
+        #expect(textCommands.contains { if case .beginMask = $0 { true } else { false } })
+        #expect(textCommands.contains { if case .fill(_, .linearGradient, _) = $0 { true } else { false } })
+    }
+
+    @MainActor @Test func rotation3DEffectRotatesAroundZAndProjectsDepthAroundY() throws {
+        let shape = Color(red: 1, green: 0, blue: 0).frame(width: 40, height: 20)
+        let rotated = try list(shape.rotation3DEffect(.degrees(90), axis: (x: 0, y: 0, z: 2)).padding(20))
+        let bitmap = try NativeMacRenderer().image(rotated.renderDisplayList(), width: 80, height: 60)
+        #expect(try pixel(bitmap, x: 40, y: 14)[3] == 255)
+        #expect(try pixel(bitmap, x: 22, y: 30)[3] == 0)
+
+        let y = try list(shape.rotation3DEffect(.degrees(45), axis: (x: 0, y: 1, z: 0)).padding(20))
+        let projected = try y.renderDisplayList()
+        #expect(projected.commands.contains { if case .beginProjection = $0 { true } else { false } })
+        let perspective = try NativeMacRenderer().image(projected, width: 80, height: 60)
+        #expect(try pixel(perspective, x: 40, y: 30)[3] == 255)
+        #expect(try pixel(perspective, x: 20, y: 30)[3] == 255)
+        #expect(try pixel(perspective, x: 60, y: 30)[3] == 0)
+    }
+    #endif
+
     @Test func conversionRejectsMalformedEffectsAndIncompleteLegacyGradients() throws {
         func item(_ content: DisplayListContent) -> DisplayListItem {
             .init(frame: .init(), size: .init(width: 10, height: 10),

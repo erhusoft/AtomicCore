@@ -125,14 +125,15 @@ public struct Image: View, Equatable, Sendable {
                     let size = img.sizeThatFits(
                         proposal: ProposedLayoutSize(width: frame.width, height: frame.height),
                         intrinsicSize: intrinsic)
-                    return [DisplayListItem(
+                    var item = DisplayListItem(
                         frame: frame.origin,
                         size: size,
                         version: DisplayVersion(value: 1),
                         identity: identity,
                         payload: 2,
-                        content: redacted ? .redactionPlaceholder(size: size, color: color) : content
-                    )]
+                        content: redacted ? .redactionPlaceholder(size: size, color: color) : content)
+                    if !redacted, case .system = img.storage { item.foregroundGradient = values.foregroundStyle.gradient }
+                    return [item]
                 })
         }
     }

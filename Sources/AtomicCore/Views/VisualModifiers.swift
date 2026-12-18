@@ -1,5 +1,6 @@
 import Foundation
 import AtomicGraph
+import AtomicRender
 
 /// A modifier that layers a secondary view behind a primary view.
 @frozen public struct _BackgroundModifier<Background: View>: ViewModifier {
@@ -168,9 +169,36 @@ import AtomicGraph
     public typealias Body = Never
 
     public var mask: Mask
+    public var alignment: Alignment
 
-    @inlinable public init(mask: Mask) {
+    @inlinable public init(mask: Mask, alignment: Alignment = .center) {
         self.mask = mask
+        self.alignment = alignment
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let mask = Mask._makeView(view: modifier[\.mask], inputs: inputs.arranged(nil))[LayoutOutputKey.self]
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let stencil = childEngine(mask)
+            let alignment = value.value.alignment
+            return child.surrounded(identity: displayIdentity(value.id)) { frame in
+                let size = stencil.size(proposing: frame.size)
+                let drawing = DisplayList(items: stencil.items(in: LayoutRect(size: size)))
+                let bounds = LayoutRect(
+                    x: frame.origin.x + alignment.horizontal.factor * (frame.width - size.width),
+                    y: frame.origin.y + alignment.vertical.factor * (frame.height - size.height),
+                    width: size.width, height: size.height)
+                let commands = (try? drawing.renderDisplayList()) ?? RenderDisplayList()
+                return (.beginMask(commands), bounds)
+            }
+        }
+        return outputs
     }
 }
 

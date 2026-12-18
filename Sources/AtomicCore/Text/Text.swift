@@ -17,6 +17,7 @@ public struct Text: View, Equatable, Sendable {
     public struct Modifier: Equatable, Sendable {
         public var font: Font?
         public var foregroundColor: Color?
+        var foregroundStyle: AnyShapeStyle?
         public var bold: Bool = false
         public var italic: Bool = false
         var boldOverride: Bool?
@@ -99,8 +100,12 @@ public struct Text: View, Equatable, Sendable {
         let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let values = environment.value
-            let text = source.value.inheriting(font: values.font, color: values.foregroundStyle.color)
-                .styled(in: values)
+            let original = source.value
+            let foreground = original.modifiers.last { $0.foregroundStyle != nil || $0.foregroundColor != nil }
+            let styleInEnvironment = foreground?.foregroundStyle?.inheriting(values.foregroundStyle)
+                ?? foreground?.foregroundColor.map(AnyShapeStyle.init)
+                ?? values.foregroundStyle
+            let text = original.inheriting(font: values.font, color: styleInEnvironment.color).styled(in: values)
             let measurer = values.textMeasurer
             let identity = displayIdentity(source.id)
             let font = Font.resolve(text.resolvedFont)
@@ -134,6 +139,7 @@ public struct Text: View, Equatable, Sendable {
                         item.content = .redactionPlaceholder(size: size, color: color)
                     } else {
                         item.textStyle = style
+                        item.foregroundGradient = styleInEnvironment.gradient
                     }
                     return [item]
                 })
@@ -184,8 +190,18 @@ public struct Text: View, Equatable, Sendable {
         var copy = self
         var mod = copy.modifiers.popLast() ?? Modifier()
         mod.foregroundColor = color
+        mod.foregroundStyle = nil
         copy.modifiers.append(mod)
         return copy
+    }
+
+    /// Sets the style used to paint this text.
+    public func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text {
+        with { modifier in
+            let erased = AnyShapeStyle(style)
+            modifier.foregroundStyle = erased
+            modifier.foregroundColor = erased.color
+        }
     }
 
     /// Emphasizes the text.

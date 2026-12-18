@@ -586,9 +586,9 @@ extension GraphHost {
             case .beginOpacity(let opacity)?:
                 space.isHidden = space.isHidden || opacity <= 0
             case .beginTransform(let transform)?:
-                let matrix = transform.affine(origin: item.frame, size: item.size)
+                let matrix = transform.matrix(origin: item.frame, size: item.size)
                 space.fromDrawing = space.fromDrawing.concatenating(matrix.inverted())
-            case .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginScale?, .beginAnimation?, .beginTransition?:
+            case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginScale?, .beginAnimation?, .beginTransition?:
                 break
             case .endEffect?:
                 if open.count > 1 { open.removeLast() }
@@ -605,9 +605,9 @@ extension GraphHost {
 /// Where the pointer is for what is inside some effects.
 private struct PointerSpace {
     /// Takes a point of the drawing to the coordinates in which the content was laid out.
-    var fromDrawing = CGAffineTransform.identity
+    var fromDrawing = ProjectionTransform()
     /// What clips let through, each in the coordinates it was laid out in.
-    var clips: [(rect: LayoutRect, fromDrawing: CGAffineTransform)] = []
+    var clips: [(rect: LayoutRect, fromDrawing: ProjectionTransform)] = []
     var isHidden = false
 }
 
@@ -619,7 +619,7 @@ private struct PlacedRegion {
 
     /// `point` of the drawing, in the coordinates in which the region was laid out.
     func local(_ point: LayoutPoint) -> LayoutPoint {
-        let moved = CGPoint(x: point.x, y: point.y).applying(space.fromDrawing)
+        let moved = space.fromDrawing.projected(CGPoint(x: point.x, y: point.y))
         return LayoutPoint(x: moved.x, y: moved.y)
     }
 
@@ -647,7 +647,7 @@ private struct PlacedRegion {
     /// Whether `point` is on a part of the region that can be seen.
     func visible(_ point: LayoutPoint) -> Bool {
         contains(point) && space.clips.allSatisfy { clip in
-            let local = CGPoint(x: point.x, y: point.y).applying(clip.fromDrawing)
+            let local = clip.fromDrawing.projected(CGPoint(x: point.x, y: point.y))
             return local.x >= clip.rect.origin.x && local.x < clip.rect.origin.x + clip.rect.width
                 && local.y >= clip.rect.origin.y && local.y < clip.rect.origin.y + clip.rect.height
         }

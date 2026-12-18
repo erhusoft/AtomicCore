@@ -80,20 +80,22 @@ public struct DefaultGlassEffectShape: Shape, Sendable {
 
 extension EnvironmentValues {
     private struct ForegroundStyleKey: EnvironmentKey {
-        static let defaultValue: AnyShapeStyle = AnyShapeStyle(Color.black)
+        static let defaultValue: AnyShapeStyle? = nil
     }
 
     /// The foreground shape style in this environment.
     public var foregroundStyle: AnyShapeStyle {
-        get { self[ForegroundStyleKey.self] }
+        get { explicitForegroundStyle ?? AnyShapeStyle(Color.black) }
         set { self[ForegroundStyleKey.self] = newValue }
     }
+
+    var explicitForegroundStyle: AnyShapeStyle? { self[ForegroundStyleKey.self] }
 }
 
 extension View {
     /// Sets a foreground style for this view and its child hierarchy.
     public func foregroundStyle<S: ShapeStyle>(_ style: S) -> some View {
-        environment(\.foregroundStyle, AnyShapeStyle(style))
+        transformEnvironment(\.foregroundStyle) { $0 = AnyShapeStyle(style).inheriting($0) }
     }
 
     /// Sets the color of the text in this view and its child hierarchy.

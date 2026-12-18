@@ -124,11 +124,24 @@ import Foundation
     }
 
     public func effectValue(size: CGSize) -> ProjectionTransform {
-        // Simplified projection transform preserving perspective representation
-        let rad = CGFloat(angle.radians)
-        var t = CGAffineTransform.identity
-        t = t.scaledBy(x: cos(rad * axis.y), y: cos(rad * axis.x))
-        return ProjectionTransform(t)
+        let length = hypot(hypot(axis.x, axis.y), axis.z)
+        guard length.isFinite, length > 0 else { return ProjectionTransform() }
+        let x = axis.x / length, y = axis.y / length, z = axis.z / length
+        let cosine = cos(angle.radians), sine = sin(angle.radians), complement = 1 - cosine
+        let r13 = x * z * complement + y * sine
+        let r23 = y * z * complement - x * sine
+        let r31 = z * x * complement - y * sine
+        let r32 = z * y * complement + x * sine
+        let r33 = cosine + z * z * complement
+        let perspectiveScale = perspective / max(1, max(size.width, size.height))
+        let rotation = ProjectionTransform(
+            m11: cosine + x * x * complement, m12: y * x * complement + z * sine, m13: -perspectiveScale * r31,
+            m21: x * y * complement - z * sine, m22: cosine + y * y * complement, m23: -perspectiveScale * r32,
+            m31: -anchorZ * r13, m32: -anchorZ * r23, m33: 1 - perspectiveScale * anchorZ * (1 - r33))
+        let pivotX = anchor.x * size.width, pivotY = anchor.y * size.height
+        return ProjectionTransform(CGAffineTransform(translationX: -pivotX, y: -pivotY))
+            .concatenating(rotation)
+            .concatenating(ProjectionTransform(CGAffineTransform(translationX: pivotX, y: pivotY)))
     }
 
     public typealias AnimatableData = Double

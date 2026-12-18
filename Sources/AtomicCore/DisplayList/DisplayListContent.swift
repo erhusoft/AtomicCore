@@ -1,4 +1,5 @@
 import Foundation
+import AtomicRender
 
 /// Structured visual representation for a display list item (`SwiftUICore.DisplayListContent`).
 public enum DisplayListContent: Equatable, Sendable {
@@ -49,6 +50,12 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Keeps what follows, up to the matching `endEffect`, inside the shape that fills this item's frame.
     case beginClip(cornerRadius: Double, isEllipse: Bool, elements: [Path.Element]? = nil, isEOFilled: Bool = false, antialiased: Bool = true)
     
+    /// Masks what follows using a resolved visual list in the mask frame's local coordinates.
+    case beginMask(RenderDisplayList)
+
+    /// Composites what follows with its backdrop in the chosen mode.
+    case beginBlend(BlendMode)
+
     /// Gives what follows, up to the matching `endEffect`, a shadow.
     case beginShadow(radius: Double, x: Double, y: Double, red: Double, green: Double, blue: Double, alpha: Double)
     
