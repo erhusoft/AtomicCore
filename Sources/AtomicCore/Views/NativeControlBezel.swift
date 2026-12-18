@@ -20,14 +20,7 @@ import AtomicRender
         let bezel = view.value
         let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
-            var control = bezel.value.control
-            control.isDark = environment.value.colorScheme == .dark
-            // Controls show the accent color only in the key window.
-            control.isActive = environment.value.controlActiveState == .key
-            if let tint = environment.value._tint {
-                control.tint = RenderColor(red: tint.red, green: tint.green, blue: tint.blue, alpha: tint.opacity)
-            }
-            if !environment.value.isEnabled { control.isEnabled = false }
+            let control = bezel.value.control.resolved(in: environment.value)
             let identity = displayIdentity(bezel.id)
             return LayoutEngineBox(
                 measure: { proposal in LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0) },
@@ -40,5 +33,20 @@ import AtomicRender
 
     nonisolated public static func _makeViewList(view: _GraphValue<Self>, inputs: _ViewListInputs) -> _ViewListOutputs {
         _ViewListOutputs()
+    }
+}
+
+extension RenderControl {
+    /// The control as its surroundings draw it: in their color scheme and tint, and active only in the key window.
+    func resolved(in environment: EnvironmentValues) -> RenderControl {
+        var control = self
+        control.isDark = environment.colorScheme == .dark
+        // Controls show the accent color only in the key window.
+        control.isActive = environment.controlActiveState == .key
+        if let tint = environment._tint {
+            control.tint = RenderColor(red: tint.red, green: tint.green, blue: tint.blue, alpha: tint.opacity)
+        }
+        if !environment.isEnabled { control.isEnabled = false }
+        return control
     }
 }

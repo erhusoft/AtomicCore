@@ -1,4 +1,5 @@
 import AtomicGraph
+import AtomicRender
 
 /// An area of the drawing that answers to the pointer. It travels in the display list, so it is laid out, moved and
 /// removed together with what is seen.
@@ -417,24 +418,40 @@ public struct _SliderTrack: View {
 
     public var fraction: Double
     public var onChange: (Double) -> Void
+    /// The platform's own slider, drawn in place of the track's shapes.
+    public var native: RenderControl?
+    /// The height of the track, and the width of its thumb, which the pointer moves the middle of.
+    public var height: Double
+    public var thumb: Double
 
     public init(fraction: Double, onChange: @escaping (Double) -> Void) {
         self.fraction = fraction
         self.onChange = onChange
+        self.native = nil
+        self.height = 20
+        self.thumb = 16
+    }
+
+    /// A track drawn as `native`, the platform's slider, `height` tall with a thumb `thumb` wide.
+    public init(fraction: Double, native: RenderControl, height: Double, thumb: Double,
+                onChange: @escaping (Double) -> Void) {
+        self.fraction = fraction
+        self.onChange = onChange
+        self.native = native
+        self.height = height
+        self.thumb = thumb
     }
 
     public var body: Never {
         fatalError("_SliderTrack.body cannot be evaluated directly")
     }
 
-    private static let thumb = 16.0
-    private static let height = 20.0
-
     nonisolated public static func _makeView(view: _GraphValue<_SliderTrack>, inputs: _ViewInputs) -> _ViewOutputs {
         let source = view.value
         let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let track = source.value
+            let thumb = track.thumb, height = track.height
             let enabled = environment.value.isEnabled
             let palette = _ControlPalette(environment.value.colorScheme)
             let identity = UInt64(source.id.rawValue)
@@ -458,6 +475,12 @@ public struct _SliderTrack: View {
                         DisplayListItem(
                             frame: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height),
                             version: DisplayVersion(value: 1), identity: small, payload: 4, content: content)
+                    }
+                    if var native = track.native {
+                        native.value = fraction
+                        let control = item(frame.origin.x, frame.origin.y, frame.width, height,
+                                           .control(native.resolved(in: environment.value)))
+                        return enabled ? [hitItem(region, frame: frame, identity: small), control] : [control]
                     }
                     let drawn = [
                         item(frame.origin.x, line, knob + thumb / 2 - frame.origin.x, 4,
