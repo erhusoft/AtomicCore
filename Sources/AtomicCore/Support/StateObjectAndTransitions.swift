@@ -81,16 +81,15 @@ public struct SlideTransition: Equatable, Sendable {
 
 // MARK: - PreferredColorSchemeKey
 
-/// An environment key for the preferred color scheme (`SwiftUI.PreferredColorSchemeKey`).
-public struct PreferredColorSchemeKey: EnvironmentKey {
-    public static let defaultValue: ColorScheme? = nil
-}
+/// The color scheme views ask of the presentation they are in, such as their window (`SwiftUI.PreferredColorSchemeKey`).
+/// The first view to ask for one, in the order the views are drawn, has it.
+public struct PreferredColorSchemeKey: PreferenceKey {
+    public typealias Value = ColorScheme?
 
-extension EnvironmentValues {
-    /// The user's preferred color scheme override.
-    public var preferredColorScheme: ColorScheme? {
-        get { self[PreferredColorSchemeKey.self] }
-        set { self[PreferredColorSchemeKey.self] = newValue }
+    public static var defaultValue: ColorScheme? { nil }
+
+    public static func reduce(value: inout ColorScheme?, nextValue: () -> ColorScheme?) {
+        if value == nil { value = nextValue() }
     }
 }
 

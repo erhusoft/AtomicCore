@@ -41,10 +41,10 @@ struct StateObjectAndTransitionTests {
 
     @Test
     func testPreferredColorSchemeKey() {
-        var env = EnvironmentValues()
-        #expect(env[PreferredColorSchemeKey.self] == nil)
-        env[PreferredColorSchemeKey.self] = .dark
-        #expect(env[PreferredColorSchemeKey.self] == .dark)
+        var scheme = PreferredColorSchemeKey.defaultValue
+        PreferredColorSchemeKey.reduce(value: &scheme) { .dark }
+        PreferredColorSchemeKey.reduce(value: &scheme) { .light }
+        #expect(scheme == .dark)
     }
 
     @Test

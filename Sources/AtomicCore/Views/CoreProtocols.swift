@@ -1,3 +1,4 @@
+import AtomicGraph
 import Foundation
 #if canImport(CoreGraphics)
 import CoreGraphics
@@ -132,6 +133,27 @@ public protocol EnvironmentalModifier: ViewModifier where Self.Body == Never {
 extension EnvironmentalModifier {
     public static var _requiresMainThread: Bool { true }
     public static var _tracksEnvironmentDependencies: Bool { true }
+
+    /// Applies the modifier this one resolves to in the environment, again whenever the environment changes.
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        let resolved = inputs.owner.apply {
+            Attribute(ResolvedEnvironmentalModifier(modifier: modifier.value, environment: inputs.base.environment))
+        }
+        return ResolvedModifier._makeView(modifier: _GraphValue(value: resolved), inputs: inputs, body: body)
+    }
+}
+
+private struct ResolvedEnvironmentalModifier<Modifier: EnvironmentalModifier>: Rule {
+    let modifier: Attribute<Modifier>
+    let environment: Attribute<EnvironmentValues>
+
+    var value: Modifier.ResolvedModifier {
+        modifier.value.resolve(in: environment.value)
+    }
 }
 
 // MARK: - AnimationStateKey

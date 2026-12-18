@@ -75,8 +75,8 @@ public struct Bindable<Value: AnyObject>: @unchecked Sendable {
 }
 
 /// A container for values passed from child views to custom containers (`SwiftUI.ContainerValues`).
-public struct ContainerValues: Sendable {
-    private var values: [ObjectIdentifier: any Sendable] = [:]
+public struct ContainerValues: @unchecked Sendable {
+    private var values: [ObjectIdentifier: Any] = [:]
 
     public init() {}
 
@@ -94,8 +94,8 @@ public struct ContainerValues: Sendable {
 }
 
 /// A key for custom container values.
-public protocol ContainerValueKey: Sendable {
-    associatedtype Value: Sendable
+public protocol ContainerValueKey {
+    associatedtype Value
     static var defaultValue: Value { get }
 }
 
