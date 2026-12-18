@@ -106,6 +106,7 @@ public struct Image: View, Equatable, Sendable {
                 intrinsic = values.imageProvider.size(of: img.storage, pointSize: pointSize)
                     ?? LayoutSize(width: 24, height: 24)
             }
+            let redacted = values.redactionReasons.obscuresContent
             let content: DisplayListContent
             switch img.storage {
             case .named(let name, let bundle):
@@ -121,15 +122,16 @@ public struct Image: View, Equatable, Sendable {
             return LayoutEngineBox(
                 measure: { proposal in img.sizeThatFits(proposal: proposal, intrinsicSize: intrinsic) },
                 draw: { frame in
-                    [DisplayListItem(
+                    let size = img.sizeThatFits(
+                        proposal: ProposedLayoutSize(width: frame.width, height: frame.height),
+                        intrinsicSize: intrinsic)
+                    return [DisplayListItem(
                         frame: frame.origin,
-                        size: img.sizeThatFits(
-                            proposal: ProposedLayoutSize(width: frame.width, height: frame.height),
-                            intrinsicSize: intrinsic),
+                        size: size,
                         version: DisplayVersion(value: 1),
                         identity: identity,
                         payload: 2,
-                        content: content
+                        content: redacted ? .redactionPlaceholder(size: size, color: color) : content
                     )]
                 })
         }

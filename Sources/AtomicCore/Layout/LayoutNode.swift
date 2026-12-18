@@ -60,7 +60,9 @@ func wrapNode(
 extension LayoutEngineBox {
     /// A node that keeps the measure of `child` and changes what it draws.
     func redrawing(_ draw: @escaping (LayoutRect) -> [DisplayListItem]) -> LayoutEngineBox {
-        LayoutEngineBox(priority: priority, measure: { self.size($0) }, draw: draw)
+        let node = LayoutEngineBox(priority: priority, measure: { self.size($0) }, draw: draw)
+        node.contentHitShapes = contentHitShapes
+        return node
     }
 
     /// The size of the node proposed exactly `size`.

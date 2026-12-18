@@ -39,6 +39,8 @@ extension Text {
     func styled(in values: EnvironmentValues) -> Text {
         var copy = self
         var surrounding = Modifier()
+        surrounding.boldOverride = values.textBold
+        surrounding.italicOverride = values.textItalic
         surrounding.weight = values._textWeight
         surrounding.design = values._fontDesign
         surrounding.underline = values._underline
@@ -95,6 +97,8 @@ extension Text {
     }
 }
 
+private struct TextBoldKey: EnvironmentKey { static let defaultValue: Bool? = nil }
+private struct TextItalicKey: EnvironmentKey { static let defaultValue: Bool? = nil }
 private struct TextWeightKey: EnvironmentKey { static let defaultValue: Font.Weight? = nil }
 private struct FontDesignKey: EnvironmentKey { static let defaultValue: Font.Design? = nil }
 private struct UnderlineKey: EnvironmentKey { static let defaultValue: Bool? = nil }
@@ -106,6 +110,16 @@ private struct LineSpacingKey: EnvironmentKey { static let defaultValue: Double 
 private struct TextCaseKey: EnvironmentKey { static let defaultValue: Text.Case? = nil }
 
 extension EnvironmentValues {
+    fileprivate var textBold: Bool? {
+        get { self[TextBoldKey.self] }
+        set { self[TextBoldKey.self] = newValue }
+    }
+
+    fileprivate var textItalic: Bool? {
+        get { self[TextItalicKey.self] }
+        set { self[TextItalicKey.self] = newValue }
+    }
+
     public var _textWeight: Font.Weight? {
         get { self[TextWeightKey.self] }
         set { self[TextWeightKey.self] = newValue }
@@ -155,6 +169,16 @@ extension EnvironmentValues {
 }
 
 extension View {
+    /// Applies or removes bold styling from text in this view.
+    nonisolated public func bold(_ isActive: Bool = true) -> some View {
+        environment(\.textBold, isActive)
+    }
+
+    /// Applies or removes italic styling from text in this view.
+    nonisolated public func italic(_ isActive: Bool = true) -> some View {
+        environment(\.textItalic, isActive)
+    }
+
     /// Sets the font weight of the text in this view (`SwiftUI.View.fontWeight(_:)`).
     nonisolated public func fontWeight(_ weight: Font.Weight?) -> some View { environment(\._textWeight, weight) }
 

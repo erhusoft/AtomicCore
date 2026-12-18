@@ -18,6 +18,8 @@
     var zIndex: Double?
     /// How many grid columns the node takes, set by `gridCellColumns`; `nil` keeps what the node inside it set.
     var gridColumns: Int?
+    /// A shape to apply to a region that wraps this node without changing its layout.
+    var contentHitShapes: [_ContentShapeModifier] = []
     /// The order the node is drawn in among its siblings: higher is drawn later, over the others.
     var drawingOrder: Double { zIndex ?? 0 }
     /// The grid columns the node takes.

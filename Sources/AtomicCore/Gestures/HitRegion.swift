@@ -257,7 +257,11 @@ func addHitRegion<Value>(
             return child.redrawing { child.items(in: $0).faded(by: disabledOpacity) }
         }
         return child.redrawing { frame in
-            [hitItem(hit, frame: frame, identity: displayIdentity(identity))] + child.items(in: frame)
+            var item = hitItem(hit, frame: frame, identity: displayIdentity(identity))
+            for shape in child.contentHitShapes {
+                item.contentHitShapes.append(ContentHitShape(modifier: shape, frame: frame, relativeTo: item.frame))
+            }
+            return [item] + child.items(in: frame)
         }
     }
 }

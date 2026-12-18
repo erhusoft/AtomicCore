@@ -1,4 +1,5 @@
 import Foundation
+import AtomicGraph
 
 // MARK: - UnitCurve
 
@@ -101,6 +102,26 @@ public struct _AllowsHitTestingModifier: ViewModifier, Equatable, Sendable {
 
     public func body(content: Content) -> some View {
         content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            guard !modifier.value.value.allowsHitTesting else { return child }
+            return child.redrawing { frame in
+                child.items(in: frame).map { item in
+                    guard case .hitRegion = item.content else { return item }
+                    var passthrough = item
+                    passthrough.allowsHitTesting = false
+                    return passthrough
+                }
+            }
+        }
+        return outputs
     }
 }
 

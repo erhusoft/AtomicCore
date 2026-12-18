@@ -570,7 +570,7 @@ extension GraphHost {
             var space = open[open.count - 1]
             switch item.content {
             case .hitRegion(let region)?:
-                if region.kind == .barrier { regions.removeAll() }
+                if region.kind == .barrier && item.allowsHitTesting { regions.removeAll() }
                 // What cannot be seen at all cannot be pressed.
                 if !space.isHidden { regions.append(PlacedRegion(item: item, region: region, space: space)) }
                 continue
@@ -624,7 +624,9 @@ private struct PlacedRegion {
 
     func contains(_ point: LayoutPoint) -> Bool {
         let relative = relative(point)
-        return relative.x >= 0 && relative.x < item.size.width && relative.y >= 0 && relative.y < item.size.height
+        return item.allowsHitTesting
+            && relative.x >= 0 && relative.x < item.size.width && relative.y >= 0 && relative.y < item.size.height
+            && item.contentHitShapes.allSatisfy { $0.contains(relative, for: region.kind) }
     }
 
     /// Whether the pointer goes to it when pressed. The others wait for something else.

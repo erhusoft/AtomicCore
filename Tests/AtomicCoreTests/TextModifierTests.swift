@@ -57,6 +57,43 @@ private func text<V: View>(_ view: V) -> (string: String, style: _TextStyle, siz
         #expect(try #require(text(Text("hola").font(.headline))).style.weight == 600)
     }
 
+    @Test func boldAppliesToDescendantsAndCanBeClearedOnText() throws {
+        let items = draw(VStack {
+            Text("emphasized")
+            Text("regular").bold().bold(false)
+        }.bold()).items
+        let styles = items.compactMap { item -> Bool? in
+            guard case let .text(_, _, _, bold, _, _, _, _, _)? = item.content else { return nil }
+            return bold
+        }
+        #expect(styles == [true, false])
+        #expect(items.first?.textStyle.weight == 700)
+    }
+
+    @Test func italicAppliesToDescendantsAndCanBeClearedOnText() {
+        let styles = draw(HStack {
+            Text("italic")
+            Text("upright").italic().italic(false)
+        }.italic()).items.compactMap { item -> Bool? in
+            guard case let .text(_, _, _, _, italic, _, _, _, _)? = item.content else { return nil }
+            return italic
+        }
+        #expect(styles == [true, false])
+    }
+
+    @Test func redactedContentKeepsItsLayoutAndUnredactedRestoresTheText() {
+        let normal = draw(HStack { Text("Summary"); Image(systemName: "star"); Text("Visible") }).items
+        let redacted = draw(HStack {
+            Text("Summary").redacted(reason: [])
+            Image(systemName: "star")
+            Text("Visible").unredacted()
+        }.redacted(reason: .placeholder)).items
+        #expect(redacted.map(\.frame) == normal.map(\.frame))
+        #expect(redacted.map(\.size) == normal.map(\.size))
+        #expect(redacted.prefix(2).allSatisfy { if case .roundedRect? = $0.content { true } else { false } })
+        #expect(redacted.last?.content == normal.last?.content)
+    }
+
     @Test func aLineLimitCapsTheHeightAndSpacingAddsBetweenLines() throws {
         let long = "una frase que ocupa varias lineas seguro"
         let free = try #require(text(Text(long).frame(width: 40)))

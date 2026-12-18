@@ -1,4 +1,5 @@
 import Foundation
+import AtomicGraph
 #if canImport(CoreGraphics)
 import CoreGraphics
 #elseif canImport(AtomicGraphics)
@@ -96,6 +97,71 @@ public struct _ContentShapeModifier: ViewModifier, Sendable {
 
     public func body(content: Content) -> some View {
         content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let contentShape = modifier.value.value
+            guard !contentShape.kind.intersection([.interaction, .hover]).isEmpty else { return child }
+            let node = child.redrawing { frame in
+                child.items(in: frame).map { item in
+                    guard case .hitRegion = item.content else { return item }
+                    var shaped = item
+                    shaped.contentHitShapes.append(ContentHitShape(modifier: contentShape, frame: frame, relativeTo: item.frame))
+                    return shaped
+                }
+            }
+            node.contentHitShapes.append(contentShape)
+            return node
+        }
+        return outputs
+    }
+}
+
+/// A shape in the region's coordinate space, so layout offsets move it with the region.
+struct ContentHitShape {
+    let kind: ContentShapeKinds
+    let offset: LayoutPoint
+    let evenOdd: Bool
+    #if canImport(CoreGraphics)
+    let path: CGPath
+    #endif
+
+    init(modifier: _ContentShapeModifier, frame: LayoutRect, relativeTo origin: LayoutPoint) {
+        kind = modifier.kind
+        offset = LayoutPoint(x: origin.x - frame.origin.x, y: origin.y - frame.origin.y)
+        evenOdd = modifier.eoFill
+        #if canImport(CoreGraphics)
+        let geometry = modifier.shape.path(in: LayoutRect(size: frame.size))
+        let native = CGMutablePath()
+        func point(_ p: LayoutPoint) -> CGPoint { CGPoint(x: p.x, y: p.y) }
+        for element in geometry.elements {
+            switch element {
+            case .move(let p): native.move(to: point(p))
+            case .line(let p): native.addLine(to: point(p))
+            case .quadCurve(let p, let c): native.addQuadCurve(to: point(p), control: point(c))
+            case .curve(let p, let c1, let c2): native.addCurve(to: point(p), control1: point(c1), control2: point(c2))
+            case .closeSubpath: native.closeSubpath()
+            }
+        }
+        path = native
+        #endif
+    }
+
+    func contains(_ point: LayoutPoint, for region: HitRegion.Kind) -> Bool {
+        #if canImport(CoreGraphics)
+        let relevant: ContentShapeKinds = region == .hover ? .hover : .interaction
+        guard kind.contains(relevant) else { return true }
+        return path.contains(CGPoint(x: point.x + offset.x, y: point.y + offset.y),
+                             using: evenOdd ? .evenOdd : .winding)
+        #else
+        return true
+        #endif
     }
 }
 

@@ -19,6 +19,8 @@ public struct Text: View, Equatable, Sendable {
         public var foregroundColor: Color?
         public var bold: Bool = false
         public var italic: Bool = false
+        var boldOverride: Bool?
+        var italicOverride: Bool?
         public var weight: Font.Weight?
         public var design: Font.Design?
         public var underline: Bool?
@@ -78,11 +80,11 @@ public struct Text: View, Equatable, Sendable {
     }
 
     public var isBold: Bool {
-        modifiers.contains(where: { $0.bold })
+        modifiers.reversed().lazy.compactMap { $0.boldOverride ?? ($0.bold ? true : nil) }.first ?? false
     }
 
     public var isItalic: Bool {
-        modifiers.contains(where: { $0.italic })
+        modifiers.reversed().lazy.compactMap { $0.italicOverride ?? ($0.italic ? true : nil) }.first ?? false
     }
 
     public var body: Never {
@@ -104,13 +106,15 @@ public struct Text: View, Equatable, Sendable {
             let font = Font.resolve(text.resolvedFont)
             let color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
             let style = text.textStyle
+            let redacted = values.redactionReasons.obscuresContent
             return LayoutEngineBox(
                 measure: { proposal in text.sizeThatFits(proposal: proposal, measurer: measurer) },
                 draw: { frame in
+                    let size = text.sizeThatFits(
+                        proposal: ProposedLayoutSize(width: frame.width, height: nil), measurer: measurer)
                     var item = DisplayListItem(
                         frame: frame.origin,
-                        size: text.sizeThatFits(
-                            proposal: ProposedLayoutSize(width: frame.width, height: nil), measurer: measurer),
+                        size: size,
                         version: DisplayVersion(value: 1),
                         identity: identity,
                         payload: 1,
@@ -126,7 +130,11 @@ public struct Text: View, Equatable, Sendable {
                             colorAlpha: color.opacity
                         )
                     )
-                    item.textStyle = style
+                    if redacted {
+                        item.content = .redactionPlaceholder(size: size, color: color)
+                    } else {
+                        item.textStyle = style
+                    }
                     return [item]
                 })
         }
@@ -180,20 +188,26 @@ public struct Text: View, Equatable, Sendable {
         return copy
     }
 
-    public func bold() -> Text {
-        var copy = self
-        var mod = copy.modifiers.popLast() ?? Modifier()
-        mod.bold = true
-        copy.modifiers.append(mod)
-        return copy
+    /// Emphasizes the text.
+    public func bold() -> Text { bold(true) }
+
+    /// Applies or removes bold styling.
+    public func bold(_ isActive: Bool) -> Text {
+        with { modifier in
+            modifier.bold = isActive
+            modifier.boldOverride = isActive
+        }
     }
 
-    public func italic() -> Text {
-        var copy = self
-        var mod = copy.modifiers.popLast() ?? Modifier()
-        mod.italic = true
-        copy.modifiers.append(mod)
-        return copy
+    /// Italicizes the text.
+    public func italic() -> Text { italic(true) }
+
+    /// Applies or removes italic styling.
+    public func italic(_ isActive: Bool) -> Text {
+        with { modifier in
+            modifier.italic = isActive
+            modifier.italicOverride = isActive
+        }
     }
 
     private func with(_ change: (inout Modifier) -> Void) -> Text {

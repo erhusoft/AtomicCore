@@ -75,6 +75,14 @@ private final class Mounted {
     }
 }
 
+private struct Ring: Shape {
+    func path(in rect: LayoutRect) -> Path {
+        var path = Path(rect)
+        path.addRect(LayoutRect(x: 10, y: 10, width: 20, height: 20))
+        return path
+    }
+}
+
 private func offset(_ point: LayoutPoint, by dx: Double) -> LayoutPoint {
     LayoutPoint(x: point.x + dx, y: point.y)
 }
@@ -106,6 +114,33 @@ private func offset(_ point: LayoutPoint, by dx: Double) -> LayoutPoint {
         nested.click("inner")
         nested.click("outer")
         #expect(log.taps == ["over", "inner", "row"])
+    }
+
+    @Test func allowsHitTestingPassesThroughVisibleContent() {
+        let log = Log()
+        let view = Mounted(ZStack {
+            Text("back").frame(width: 80, height: 30).onTapGesture { log.taps.append("back") }
+            VStack { Text("front").frame(width: 80, height: 30).onTapGesture { log.taps.append("front") } }
+                .allowsHitTesting(false)
+        })
+        let front = view.center(of: "front")
+        #expect(front.x > 0)
+        view.click(front)
+        #expect(log.taps == ["back"])
+    }
+
+    @Test func contentShapeControlsHitTestingBeforeAndAfterTheGesture() {
+        let log = Log()
+        let view = Mounted(HStack(spacing: 0) {
+            Color.red.frame(width: 40, height: 40).contentShape(Circle()).onTapGesture { log.taps.append("circle") }
+            Color.blue.frame(width: 40, height: 40).onTapGesture { log.taps.append("ring") }
+                .contentShape(.interaction, Ring(), eoFill: true)
+        })
+        view.click(LayoutPoint(x: 1, y: 1))
+        view.click(LayoutPoint(x: 20, y: 20))
+        view.click(LayoutPoint(x: 60, y: 20))
+        view.click(LayoutPoint(x: 42, y: 2))
+        #expect(log.taps == ["circle", "ring"])
     }
 
     @Test func releasingAwayFromTheViewCancels() {

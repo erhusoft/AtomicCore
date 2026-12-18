@@ -18,6 +18,8 @@ public struct RedactionReasons: OptionSet, Sendable {
 
     /// Redacts content to protect sensitive user information.
     public static let privacy = RedactionReasons(rawValue: 1 << 1)
+
+    var obscuresContent: Bool { !intersection([.placeholder, .privacy]).isEmpty }
 }
 
 /// A shape that applies a rotation to another shape (`SwiftUI.RotatedShape`).
@@ -105,7 +107,7 @@ extension EnvironmentValues {
 extension View {
     /// Applies a redaction reason to this view hierarchy.
     public func redacted(reason: RedactionReasons) -> some View {
-        environment(\.redactionReasons, reason)
+        transformEnvironment(\.redactionReasons) { $0.formUnion(reason) }
     }
 
     /// Removes all redaction reasons from this view hierarchy.
@@ -118,5 +120,13 @@ extension Shape {
     /// Returns a new shape rotated by the specified angle around an anchor.
     public func rotation(_ angle: Angle, anchor: UnitPoint = .center) -> RotatedShape<Self> {
         RotatedShape(shape: self, angle: angle, anchor: anchor)
+    }
+}
+
+extension DisplayListContent {
+    static func redactionPlaceholder(size: LayoutSize, color: Color) -> Self {
+        .roundedRect(cornerRadius: max(0, min(4, min(size.width, size.height) / 2)),
+                     colorRed: color.red, colorGreen: color.green, colorBlue: color.blue,
+                     colorAlpha: color.opacity * 0.2)
     }
 }
