@@ -27,27 +27,6 @@ struct SymbolAndSubviewsCollectionTests {
         #expect(SymbolVariableValueMode.color != .draw)
     }
 
-    @Test("SubviewsCollection and SubviewsCollectionSlice behavior")
-    func subviewsCollectionAndSlice() {
-        let sub1 = Subview(id: 1)
-        let sub2 = Subview(id: 2)
-        let sub3 = Subview(id: 3)
-        
-        let collection = SubviewsCollection(subviews: [sub1, sub2, sub3])
-        #expect(collection.count == 3)
-        #expect(!collection.isEmpty)
-        #expect(collection[0].id == 1)
-        #expect(collection[2].id == 3)
-        
-        let slice = collection[1..<3]
-        #expect(slice.count == 2)
-        #expect(slice.first?.id == 2)
-        #expect(slice.last?.id == 3)
-        
-        let reSubviews = SubviewsCollection(slice)
-        #expect(reSubviews.count == 2)
-        #expect(reSubviews[0].id == 2)
-    }
 
     @Test("KeyframeAnimator view construction and body evaluation")
     func keyframeAnimatorBasics() {

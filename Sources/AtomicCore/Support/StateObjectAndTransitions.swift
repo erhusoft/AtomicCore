@@ -79,19 +79,6 @@ public struct SlideTransition: Equatable, Sendable {
     }
 }
 
-// MARK: - Subview Proxy
-
-/// A concrete subview proxy for layout containers (`SwiftUI.Subview`).
-public struct Subview: Identifiable, Sendable, Equatable {
-    public var id: Int
-    public var size: LayoutSize
-
-    public init(id: Int, size: LayoutSize = .zero) {
-        self.id = id
-        self.size = size
-    }
-}
-
 // MARK: - PreferredColorSchemeKey
 
 /// An environment key for the preferred color scheme (`SwiftUI.PreferredColorSchemeKey`).

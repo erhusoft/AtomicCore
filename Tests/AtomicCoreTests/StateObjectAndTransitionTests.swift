@@ -38,13 +38,6 @@ struct StateObjectAndTransitionTests {
         #expect(customSlide != slide)
     }
 
-    @Test
-    func testSubviewProxy() {
-        let subview = Subview(id: 1, size: LayoutSize(width: 50, height: 20))
-        #expect(subview.id == 1)
-        #expect(subview.size.width == 50)
-        #expect(subview.size.height == 20)
-    }
 
     @Test
     func testPreferredColorSchemeKey() {

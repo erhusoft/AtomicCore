@@ -98,24 +98,6 @@ public struct ScrollTarget: Equatable, Sendable {
     }
 }
 
-/// A collection of sections within a container view (`SwiftUI.SectionCollection`).
-public struct SectionCollection: Sendable {
-    public var count: Int
-
-    public init(count: Int = 0) {
-        self.count = count
-    }
-}
-
-/// Configuration values for rendering section content (`SwiftUI.SectionConfiguration`).
-public struct SectionConfiguration: Sendable {
-    public var isExpanded: Bool
-
-    public init(isExpanded: Bool = true) {
-        self.isExpanded = isExpanded
-    }
-}
-
 @_spi(Host) public struct _ScrollPositionRequest {
     let position: Binding<ScrollPosition>
     let anchor: UnitPoint?

@@ -40,14 +40,6 @@ struct ScrollGeometryAndPositionTests {
         #expect(target.velocity.dy == 15)
     }
 
-    @Test
-    func testSectionCollectionAndConfiguration() {
-        let collection = SectionCollection(count: 3)
-        #expect(collection.count == 3)
-
-        let config = SectionConfiguration(isExpanded: false)
-        #expect(!config.isExpanded)
-    }
 
     @Test
     func testScrollModifiers() {
