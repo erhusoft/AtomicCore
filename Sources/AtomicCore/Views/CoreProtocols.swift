@@ -148,12 +148,7 @@ public protocol AnimationStateKey {
 extension AnimationState {
     /// Accesses custom animation state by key.
     public subscript<K: AnimationStateKey>(key: K.Type) -> K.Value {
-        get {
-            // Default placeholder storage in cross-platform core
-            K.defaultValue
-        }
-        set {
-            // Placeholder setter for custom animation state
-        }
+        get { stored[ObjectIdentifier(key)] as? K.Value ?? K.defaultValue }
+        set { stored[ObjectIdentifier(key)] = newValue }
     }
 }

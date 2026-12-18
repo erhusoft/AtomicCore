@@ -41,13 +41,64 @@ private final class Mounted {
     func positions(at time: Double) -> [Double] {
         host.render(at: Time(seconds: time + 1)) { _ in }
         let list = outputs?[DisplayListOutputKey.self]?.value.items ?? []
-        return animator.items(for: list, animation: host.takeChangeAnimation(), at: time)
+        return animator.items(for: list, transaction: host.takeChangeTransaction(), at: time)
             .filter { if case .fillRect? = $0.content { true } else { false } }
             .map(\.frame.x)
     }
 }
 
+/// Whether a change is to go faster.
+private struct Hurried: TransactionKey {
+    static let defaultValue = false
+}
+
+extension Transaction {
+    fileprivate var hurried: Bool {
+        get { self[Hurried.self] }
+        set { self[Hurried.self] = newValue }
+    }
+}
+
 @Suite(.serialized) struct TransactionModifierTests {
+    @Test func completionsRunOnceTheAnimationIsDone() {
+        let view = Mounted { _ in }
+        var done = 0
+        withAnimation(.linear(duration: 1), completionCriteria: .removed) { view.probe.move?() } completion: { done += 1 }
+        _ = view.positions(at: 0)
+        _ = view.positions(at: 0.5)
+        #expect(done == 0)
+        #expect(view.positions(at: 1) == [100, 100])
+        #expect(done == 1)
+        _ = view.positions(at: 2)
+        #expect(done == 1)
+
+        // Without an animation it is done at once.
+        var transaction = Transaction()
+        transaction.addAnimationCompletion { done += 1 }
+        withTransaction(transaction) { view.probe.move?() }
+        _ = view.positions(at: 3)
+        #expect(done == 2)
+    }
+
+    @Test func valuesOfTransactionKeysReachTheViewsThatChange() {
+        let hurry: (inout Transaction) -> Void = { if $0.hurried { $0.animation = .linear(duration: 0.5) } }
+        let hurried = Mounted(hurry)
+        withAnimation(.linear(duration: 1)) { withTransaction(\.hurried, true) { hurried.probe.move?() } }
+        #expect(hurried.positions(at: 0) == [0, 0])
+        #expect(hurried.positions(at: 0.5) == [100, 50])
+        let calm = Mounted(hurry)
+        withAnimation(.linear(duration: 1)) { calm.probe.move?() }
+        _ = calm.positions(at: 0)
+        #expect(calm.positions(at: 0.5) == [50, 50])
+
+        var one = Transaction()
+        var two = one
+        one.hurried = true
+        #expect(!two.hurried && one != two)
+        two.hurried = true
+        #expect(one == two)
+    }
+
     @Test func aTransactionWithoutAnimationStopsItForWhatIsInside() {
         let view = Mounted { $0.animation = nil }
         withAnimation(.linear(duration: 1)) { view.probe.move?() }

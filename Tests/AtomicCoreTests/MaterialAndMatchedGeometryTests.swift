@@ -35,7 +35,7 @@ struct MaterialAndMatchedGeometryTests {
         #expect(state.value == 10.0)
         #expect(state.velocity == 2.0)
 
-        let crit1 = AnimationCompletionCriteria.logisticallyComplete
+        let crit1 = AnimationCompletionCriteria.logicallyComplete
         let _ = crit1
     }
 

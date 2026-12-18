@@ -352,6 +352,8 @@ import AtomicGraph
         pendingTransactions.removeAll(keepingCapacity: true)
         for entry in queued {
             data.transaction.value = entry.transaction
+            changeValues = entry.transaction.values
+            changeCompletions.actions += entry.transaction.completions.actions
             if let animation = entry.transaction.animation, !entry.transaction.disablesAnimations {
                 changeAnimation = animation
             }
@@ -424,11 +426,26 @@ import AtomicGraph
 
     /// The animation of the changes applied since it was last taken.
     private var changeAnimation: Animation?
+    /// The values under transaction keys of the last change.
+    private var changeValues = TransactionValues()
+    private var changeCompletions = TransactionCompletions()
 
     /// The animation that the changes applied since the last call were made with, if any.
     @_spi(Host) public func takeChangeAnimation() -> Animation? {
-        defer { changeAnimation = nil }
-        return changeAnimation
+        takeChangeTransaction().animation
+    }
+
+    /// The transaction the changes since the last call were made in: its animation and its keys' values.
+    @_spi(Host) public func takeChangeTransaction() -> Transaction {
+        defer {
+            changeAnimation = nil
+            changeValues = TransactionValues()
+            changeCompletions = TransactionCompletions()
+        }
+        var transaction = Transaction(animation: changeAnimation)
+        transaction.values = changeValues
+        transaction.completions = changeCompletions
+        return transaction
     }
 
     /// The views that asked to hear about their life, see `processLifecycle()`.

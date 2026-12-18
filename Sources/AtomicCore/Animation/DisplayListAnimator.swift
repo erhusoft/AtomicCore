@@ -19,6 +19,8 @@ import Foundation
         var fromOpacity: Double
         /// What was drawn before, when it cannot turn into the new content and both are cross-faded.
         var replaced: DisplayListContent?
+        /// The shape it was drawn from, when its data is animated.
+        var fromShape: AnimatableShapeSource?
         var animation: Animation
         var start: Double
     }
@@ -53,6 +55,7 @@ import Foundation
         var content: DisplayListContent?
         var opacity = 1.0
         var replaced: DisplayListContent?
+        var shape: AnimatableShapeSource?
         var isFinished = true
     }
 
@@ -73,6 +76,23 @@ import Foundation
     }
 
     /// The items to draw at `time` for the list `items`. `animation` is the one its changes were made with.
+    /// The items to draw at `time` for the list `items`, changed in `transaction`.
+    @_spi(Host) public mutating func items(
+        for items: [DisplayListItem], transaction: Transaction, at time: Double
+    ) -> [DisplayListItem] {
+        transactionValues = transaction.values
+        defer { transactionValues = TransactionValues() }
+        completions += transaction.completions.actions
+        let drawn = self.items(for: items, animation: transaction.animation, at: time)
+        // What waited for the animations runs once nothing moves any more.
+        if !isAnimating, !completions.isEmpty {
+            let done = completions
+            completions = []
+            done.forEach { $0() }
+        }
+        return drawn
+    }
+
     @_spi(Host) public mutating func items(
         for items: [DisplayListItem], animation: Animation?, at time: Double
     ) -> [DisplayListItem] {
@@ -104,10 +124,15 @@ import Foundation
                         let from: DisplayListContent? = transition == .identity ? item.content : now.content
                         let crossfades = (transition == .opacity || numericDirection(from, item) != nil)
                             && from != item.content
-                        let replaced = !crossfades && canBlend(from, item.content) ? nil : from
+                        let fromShape = now.shape
+                        let shapeBlends = fromShape.flatMap { from in
+                            item.animatableShape.flatMap { from.blended(to: $0, 0) }
+                        } != nil
+                        let replaced = shapeBlends || (!crossfades && canBlend(from, item.content)) ? nil : from
                         return Motion(
                             fromRect: now.rect, fromContent: from, fromOpacity: now.opacity,
-                            replaced: replaced, animation: animation, start: time)
+                            replaced: replaced, fromShape: shapeBlends ? fromShape : nil, animation: animation,
+                            start: time)
                     }
                 }
             } else if hasDrawn, !carried.contains(index), isVisible(item), let animation = animations[index] {
@@ -237,7 +262,9 @@ import Foundation
                 }
                 seen[key] = scope
                 if let transform = scope.transform {
-                    open.append(transform(around))
+                    var outside = Transaction(animation: around)
+                    outside.values = transactionValues
+                    open.append(transform(outside))
                 } else {
                     open.append(applies ? scope.animation : around)
                 }
@@ -326,6 +353,10 @@ import Foundation
     }
 
     private var transactionAnimation: Animation?
+    /// The values under transaction keys of the change being drawn.
+    private var transactionValues = TransactionValues()
+    /// What to run once the animations under way are done.
+    private var completions: [() -> Void] = []
 
     /// The drawn items of the new list with the ghosts in the places they left.
     private func merged(_ drawn: [[DisplayListItem]], keys: [Key], at time: Double) -> [DisplayListItem] {
@@ -383,7 +414,7 @@ import Foundation
     }
 
     private func frame(of entry: Tracked, at time: Double) -> Frame {
-        var result = Frame(rect: rect(of: entry.item), content: entry.item.content)
+        var result = Frame(rect: rect(of: entry.item), content: entry.item.content, shape: entry.item.animatableShape)
         guard let motion = entry.motion else { return result }
         let progress = motion.animation.evaluate(from: 0, to: 1, initialVelocity: 0, time: time - motion.start)
         guard !progress.isFinished else { return result }
@@ -403,6 +434,20 @@ import Foundation
         if let replaced = motion.replaced {
             result.replaced = replaced
             result.opacity = progress.value
+        } else if let fromShape = motion.fromShape, let toShape = result.shape,
+                  let (shape, path) = fromShape.blended(to: toShape, progress.value),
+                  case let .path(description, r, g, b, a, isStroke, width, _)? = result.content {
+            // The shape is drawn again with its data that far along.
+            var color = (r, g, b, a)
+            if case let .path(_, r0, g0, b0, a0, _, _, _)? = motion.fromContent {
+                func mix(_ from: Double, _ to: Double) -> Double { from + (to - from) * progress.value }
+                color = (mix(r0, r), mix(g0, g), mix(b0, b), mix(a0, a))
+            }
+            result.shape = shape
+            result.rect = path.boundingRect
+            result.content = .path(description: description, colorRed: color.0, colorGreen: color.1,
+                                   colorBlue: color.2, colorAlpha: color.3, isStroke: isStroke, lineWidth: width,
+                                   elements: path.elements)
         } else if let from = motion.fromContent, let to = result.content {
             result.content = from.blended(with: to, progress.value)
         }

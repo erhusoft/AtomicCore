@@ -13,10 +13,11 @@ public final class AnimationScope: Equatable, @unchecked Sendable {
     let isSame: (Any) -> Bool
     /// Set by `transaction(_:)`: makes the animation inside from the one that comes from outside, in place of
     /// `animation`.
-    let transform: ((Animation?) -> Animation?)?
+    /// What a `transaction` modifier makes of the transaction around it.
+    let transform: ((Transaction) -> Animation?)?
 
     init(identity: Identity, animation: Animation?, value: Any?, isSame: @escaping (Any) -> Bool,
-         transform: ((Animation?) -> Animation?)? = nil) {
+         transform: ((Transaction) -> Animation?)? = nil) {
         self.identity = identity
         self.animation = animation
         self.value = value
@@ -99,7 +100,7 @@ public struct _TransactionModifier: ViewModifier {
         addScope(to: &outputs, inputs: inputs, attribute: attribute.id) { identity in
             let transform = attribute.value.transform
             return AnimationScope(identity: identity, animation: nil, value: nil, isSame: { _ in false }) { outside in
-                var transaction = Transaction(animation: outside)
+                var transaction = outside
                 transform(&transaction)
                 return transaction.disablesAnimations ? nil : transaction.animation
             }

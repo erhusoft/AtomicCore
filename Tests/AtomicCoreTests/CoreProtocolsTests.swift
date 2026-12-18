@@ -107,6 +107,6 @@ struct CoreProtocolsTests {
         #expect(state[TestVelocityStateKey.self] == 42.0)
 
         state[TestVelocityStateKey.self] = 100.0
-        #expect(state[TestVelocityStateKey.self] == 42.0) // Returns default placeholder
+        #expect(state[TestVelocityStateKey.self] == 100.0)
     }
 }

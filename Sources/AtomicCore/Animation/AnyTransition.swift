@@ -11,6 +11,8 @@ public struct AnyTransition: Equatable, Sendable {
         indirect case asymmetric(insertion: AnyTransition, removal: AnyTransition)
         indirect case combined(AnyTransition, AnyTransition)
         indirect case animated(AnyTransition, Animation)
+        /// A `Transition`, which says with its body how the view looks in each phase.
+        case custom(CustomTransitionBox)
     }
 
     public let effect: Effect

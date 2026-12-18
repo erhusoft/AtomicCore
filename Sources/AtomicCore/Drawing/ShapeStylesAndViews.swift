@@ -351,7 +351,9 @@ func shapeItem<S: Shape>(
                            y: frame.origin.y + (frame.height - side) / 2, width: side, height: side)
     }
     var content = shape.displayListContent
+    var animatableShape: AnimatableShapeSource?
     if case let .path(description, r, g, b, a, isStroke, width, elements) = content {
+        if elements.isEmpty { animatableShape = TypedShapeSource.make(shape, layoutFrame: frame) }
         // A shape without content of its own is drawn from its path, laid out in its own frame.
         let local = elements.isEmpty
             ? shape.path(in: LayoutRect(origin: .zero, size: frame.size))
@@ -395,5 +397,6 @@ func shapeItem<S: Shape>(
                                                   endRadius: fractions.end * side, stops: stops)
     }
     item.isEOFilled = fillStyle.isEOFilled
+    item.animatableShape = animatableShape
     return item
 }

@@ -37,7 +37,13 @@ extension _TransitionModifier {
 
 /// What a transition does to a view in one direction, arriving or leaving.
 struct TransitionPlan {
-    var fades = false
+    /// Its opacity while absent.
+    var opacity = 1.0
+    /// How far it is from its place while absent, in points.
+    var offsetX = 0.0
+    var offsetY = 0.0
+    /// How blurred it is while absent.
+    var blur = 0.0
     /// How far the view is from its place while absent, in widths and heights of its own.
     var shiftX = 0.0
     var shiftY = 0.0
@@ -54,7 +60,7 @@ struct TransitionPlan {
             case .identity:
                 break
             case .opacity:
-                fades = true
+                opacity = 0
             case .move(let edge):
                 switch edge {
                 case .top: shiftY -= 1
@@ -74,21 +80,37 @@ struct TransitionPlan {
             case let .animated(inner, own):
                 animation = own
                 pending.append(inner)
+            case .custom(let custom):
+                merge(custom.absentEffects(arriving: arriving))
             }
         }
     }
 
     /// Whether the view looks any different on its way.
     var changesAnything: Bool {
-        fades || shiftX != 0 || shiftY != 0 || scale != 1
+        opacity != 1 || shiftX != 0 || shiftY != 0 || offsetX != 0 || offsetY != 0 || scale != 1 || blur != 0
+    }
+
+    init() {}
+
+    /// Adds what `other` does to what this plan does.
+    mutating func merge(_ other: TransitionPlan) {
+        opacity *= other.opacity
+        shiftX += other.shiftX
+        shiftY += other.shiftY
+        offsetX += other.offsetX
+        offsetY += other.offsetY
+        scale *= other.scale
+        blur += other.blur
+        if let own = other.animation { animation = own }
     }
 
     /// The items of `groups` as they look when the view is `presence` there, from 0 (absent) to 1. The view takes up
     /// `bounds`.
     func apply(_ presence: Double, to groups: inout [[DisplayListItem]], in range: ClosedRange<Int>, bounds: DisplayListItem) {
         let absent = 1 - presence
-        let dx = shiftX * bounds.size.width * absent
-        let dy = shiftY * bounds.size.height * absent
+        let dx = (shiftX * bounds.size.width + offsetX) * absent
+        let dy = (shiftY * bounds.size.height + offsetY) * absent
         for index in range {
             for position in groups[index].indices {
                 groups[index][position].frame.x += dx
@@ -99,8 +121,9 @@ struct TransitionPlan {
         frame.frame.x += dx
         frame.frame.y += dy
         var effects: [DisplayListContent] = []
-        if fades { effects.append(.beginOpacity(presence)) }
+        if opacity != 1 { effects.append(.beginOpacity(opacity + (1 - opacity) * presence)) }
         if scale != 1 { effects.append(.beginScale(scale + (1 - scale) * presence)) }
+        if blur != 0 { effects.append(.beginBlur(radius: blur * absent, isOpaque: false)) }
         for effect in effects {
             var begin = frame
             begin.content = effect

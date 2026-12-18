@@ -27,29 +27,41 @@ extension TransactionKey where Self.Value: Equatable {
     }
 }
 
+/// The values of a transaction kept under `TransactionKey`s, compared as their keys say.
+struct TransactionValues: Equatable, @unchecked Sendable {
+    struct Entry {
+        let value: Any
+        let isEqual: (Any) -> Bool
+    }
+
+    var entries: [ObjectIdentifier: Entry] = [:]
+
+    static func == (lhs: TransactionValues, rhs: TransactionValues) -> Bool {
+        lhs.entries.count == rhs.entries.count && lhs.entries.allSatisfy { key, entry in
+            rhs.entries[key].map { entry.isEqual($0.value) } ?? false
+        }
+    }
+}
+
 extension Transaction {
-    private final class StorageBox: @unchecked Sendable {
-        var values: [ObjectIdentifier: Any] = [:]
-    }
-
-    private static let lock = NSLock()
-    private nonisolated(unsafe) static var storageBoxes: [Int: StorageBox] = [:]
-
-    /// Accesses a custom transaction value by key.
+    /// The value under `key`, or its default (`SwiftUI.Transaction.subscript(_:)`).
     public subscript<K: TransactionKey>(key: K.Type) -> K.Value {
-        get {
-            Transaction.lock.lock()
-            defer { Transaction.lock.unlock() }
-            return Transaction.storageBoxes[id]?.values[ObjectIdentifier(key)] as? K.Value ?? K.defaultValue
-        }
+        get { values.entries[ObjectIdentifier(key)]?.value as? K.Value ?? K.defaultValue }
         set {
-            Transaction.lock.lock()
-            defer { Transaction.lock.unlock() }
-            let box = Transaction.storageBoxes[id] ?? StorageBox()
-            box.values[ObjectIdentifier(key)] = newValue
-            Transaction.storageBoxes[id] = box
+            values.entries[ObjectIdentifier(key)] = TransactionValues.Entry(value: newValue) { other in
+                (other as? K.Value).map { K._valuesEqual(newValue, $0) } ?? false
+            }
         }
     }
+}
+
+/// Runs `body` in the current transaction with `value` at `keyPath` (`SwiftUI.withTransaction(_:_:_:)`).
+public func withTransaction<V, Result>(
+    _ keyPath: WritableKeyPath<Transaction, V>, _ value: V, _ body: () throws -> Result
+) rethrows -> Result {
+    var transaction = _currentTransaction
+    transaction[keyPath: keyPath] = value
+    return try withTransaction(transaction, body)
 }
 
 // MARK: - Transition Protocol & Properties
@@ -117,20 +129,142 @@ extension VisualEffect {
 
 extension EmptyVisualEffect: VisualEffect {}
 
+/// One step of a visual effect, applied in order.
+enum _VisualEffectStep: Sendable, Equatable {
+    case offset(LayoutSize)
+    case opacity(Double)
+    case scale(LayoutSize, UnitPoint)
+    case rotation(Double, UnitPoint)
+    case blur(Double, opaque: Bool)
+}
+
+/// The steps a visual effect takes.
+protocol _VisualEffectSteps {
+    var _steps: [_VisualEffectStep] { get }
+}
+
+extension EmptyVisualEffect: _VisualEffectSteps {
+    var _steps: [_VisualEffectStep] { [] }
+}
+
+/// The visual effect that the methods of `VisualEffect` build: the steps before, and one more.
+public struct _VisualEffectChain: VisualEffect, _VisualEffectSteps, Equatable {
+    let _steps: [_VisualEffectStep]
+}
+
+extension VisualEffect {
+    private func adding(_ step: _VisualEffectStep) -> _VisualEffectChain {
+        _VisualEffectChain(_steps: ((self as? any _VisualEffectSteps)?._steps ?? []) + [step])
+    }
+
+    /// Moves what is drawn by `offset` (`SwiftUI.VisualEffect.offset(_:)`).
+    public func offset(_ offset: CGSize) -> _VisualEffectChain {
+        adding(.offset(LayoutSize(width: offset.width, height: offset.height)))
+    }
+
+    /// Moves what is drawn by `x` and `y` (`SwiftUI.VisualEffect.offset(x:y:)`).
+    public func offset(x: CGFloat = 0, y: CGFloat = 0) -> _VisualEffectChain {
+        adding(.offset(LayoutSize(width: x, height: y)))
+    }
+
+    /// Draws with `opacity` (`SwiftUI.VisualEffect.opacity(_:)`).
+    public func opacity(_ opacity: Double) -> _VisualEffectChain {
+        adding(.opacity(min(max(opacity, 0), 1)))
+    }
+
+    /// Scales what is drawn about `anchor` (`SwiftUI.VisualEffect.scaleEffect(_:anchor:)`).
+    public func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> _VisualEffectChain {
+        adding(.scale(LayoutSize(width: scale.width, height: scale.height), anchor))
+    }
+
+    /// Scales what is drawn by `scale` about `anchor`.
+    public func scaleEffect(_ scale: CGFloat, anchor: UnitPoint = .center) -> _VisualEffectChain {
+        scaleEffect(CGSize(width: scale, height: scale), anchor: anchor)
+    }
+
+    /// Scales what is drawn by `x` and `y` about `anchor`.
+    public func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> _VisualEffectChain {
+        scaleEffect(CGSize(width: x, height: y), anchor: anchor)
+    }
+
+    /// Turns what is drawn by `angle` about `anchor` (`SwiftUI.VisualEffect.rotationEffect(_:anchor:)`).
+    public func rotationEffect(_ angle: Angle, anchor: UnitPoint = .center) -> _VisualEffectChain {
+        adding(.rotation(angle.radians, anchor))
+    }
+
+    /// Blurs what is drawn (`SwiftUI.VisualEffect.blur(radius:opaque:)`).
+    public func blur(radius: CGFloat, opaque: Bool = false) -> _VisualEffectChain {
+        adding(.blur(Double(radius), opaque: opaque))
+    }
+}
+
 extension View {
-    /// Applies an animatable visual effect to this view based on its geometry.
-    public func visualEffect(
+    /// Applies the effect that `effect` makes from where and how big the view is drawn
+    /// (`SwiftUI.View.visualEffect(_:)`). It changes what is drawn, not the layout.
+    nonisolated public func visualEffect(
         _ effect: @escaping @Sendable (EmptyVisualEffect, GeometryProxy) -> some VisualEffect
     ) -> some View {
         modifier(_VisualEffectModifier(effect: effect))
     }
 }
 
-private struct _VisualEffectModifier<Effect: VisualEffect>: ViewModifier {
+struct _VisualEffectModifier<Effect: VisualEffect>: ViewModifier {
     let effect: @Sendable (EmptyVisualEffect, GeometryProxy) -> Effect
 
     func body(content: Content) -> some View {
         content
+    }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let identity = displayIdentity(value.id)
+            let make = value.value.effect
+            return child.redrawing { frame in
+                let proxy = GeometryProxy(placement: GeometryPlacement(frame: frame, spaces: DrawingCoordinateSpaces.current))
+                let steps = (make(EmptyVisualEffect(), proxy) as? any _VisualEffectSteps)?._steps ?? []
+                return Self.apply(steps, to: child, in: frame, identity: identity)
+            }
+        }
+        return outputs
+    }
+
+    /// The items of `child` drawn in `frame` with `steps`, the first step outermost.
+    private static func apply(_ steps: [_VisualEffectStep], to child: LayoutEngineBox, in frame: LayoutRect,
+                              identity: UInt32) -> [DisplayListItem] {
+        var area = frame
+        var opening: [DisplayListContent] = []
+        for step in steps {
+            switch step {
+            case .offset(let offset):
+                area = LayoutRect(x: area.origin.x + offset.width, y: area.origin.y + offset.height,
+                                  width: area.width, height: area.height)
+            case .opacity(let opacity):
+                opening.append(.beginOpacity(opacity))
+            case let .scale(scale, anchor):
+                var transform = _ViewTransform()
+                (transform.scaleX, transform.scaleY) = (scale.width, scale.height)
+                (transform.anchorX, transform.anchorY) = (anchor.x, anchor.y)
+                opening.append(.beginTransform(transform))
+            case let .rotation(angle, anchor):
+                var transform = _ViewTransform()
+                transform.angle = angle
+                (transform.anchorX, transform.anchorY) = (anchor.x, anchor.y)
+                opening.append(.beginTransform(transform))
+            case let .blur(radius, opaque):
+                opening.append(.beginBlur(radius: radius, isOpaque: opaque))
+            }
+        }
+        func marker(_ content: DisplayListContent) -> DisplayListItem {
+            DisplayListItem(frame: area.origin, size: area.size, version: DisplayVersion(value: 1), identity: identity,
+                            payload: 7, content: content)
+        }
+        return opening.map(marker) + child.items(in: area) + opening.map { _ in marker(.endEffect) }
     }
 }
 

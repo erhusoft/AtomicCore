@@ -11,6 +11,19 @@ public struct Transaction: Equatable, Sendable {
     /// The animation carried by this transaction, if any.
     public var animation: Animation?
 
+    /// The values under `TransactionKey`s.
+    var values = TransactionValues()
+    /// What to run once the animations of this transaction are done.
+    var completions = TransactionCompletions()
+
+    /// Runs `completion` once the animations this transaction starts are done
+    /// (`SwiftUI.Transaction.addAnimationCompletion(criteria:_:)`).
+    public mutating func addAnimationCompletion(
+        criteria: AnimationCompletionCriteria = .logicallyComplete, _ completion: @escaping () -> Void
+    ) {
+        completions.actions.append(completion)
+    }
+
     /// Duration in seconds of the animation, preserving backwards-compatibility.
     public var animationDuration: Double? {
         get { animation?.duration }
@@ -40,6 +53,13 @@ public struct Transaction: Equatable, Sendable {
             self.animation = nil
         }
     }
+}
+
+/// The completions of a transaction. They take no part in comparing transactions.
+struct TransactionCompletions: Equatable, @unchecked Sendable {
+    var actions: [() -> Void] = []
+
+    static func == (lhs: TransactionCompletions, rhs: TransactionCompletions) -> Bool { true }
 }
 
 // MARK: - Global Transaction & Animation Functions
@@ -76,3 +96,17 @@ public func withAnimation<Result>(_ animation: Animation? = .default, _ body: ()
     return try withTransaction(transaction, body)
 }
 
+
+/// Runs `body` with `animation`, and `completion` once what it changed has finished animating
+/// (`SwiftUI.withAnimation(_:completionCriteria:_:completion:)`).
+public func withAnimation<Result>(
+    _ animation: Animation? = .default,
+    completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
+    _ body: () throws -> Result,
+    completion: @escaping () -> Void
+) rethrows -> Result {
+    var transaction = Transaction()
+    transaction.animation = animation
+    transaction.addAnimationCompletion(criteria: completionCriteria, completion)
+    return try withTransaction(transaction, body)
+}

@@ -70,13 +70,13 @@ public struct MatchedGeometryProperties: OptionSet, Sendable {
 /// The criteria used to determine when an animation completes (`SwiftUI.AnimationCompletionCriteria`).
 public struct AnimationCompletionCriteria: Sendable {
     private enum Kind: Sendable {
-        case logisticallyComplete
+        case logicallyComplete
         case removed
     }
 
     private let kind: Kind
 
-    public static let logisticallyComplete = AnimationCompletionCriteria(kind: .logisticallyComplete)
+    public static let logicallyComplete = AnimationCompletionCriteria(kind: .logicallyComplete)
     public static let removed = AnimationCompletionCriteria(kind: .removed)
 }
 
@@ -84,6 +84,8 @@ public struct AnimationCompletionCriteria: Sendable {
 public struct AnimationState<Value: VectorArithmetic>: @unchecked Sendable {
     public var value: Value
     public var velocity: Value
+    /// The values kept under `AnimationStateKey`s.
+    var stored: [ObjectIdentifier: Any] = [:]
 
     public init(value: Value, velocity: Value = .zero) {
         self.value = value

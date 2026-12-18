@@ -3,14 +3,16 @@ import AtomicGraph
 
 // MARK: - UnitCurve
 
-/// A curve that maps an input value in the range [0, 1] to an output value.
+/// A function from 0 to 1 that shapes how an animation or keyframe moves over its time (`SwiftUI.UnitCurve`).
 public struct UnitCurve: Equatable, Hashable, Sendable {
     private enum Kind: Equatable, Hashable, Sendable {
         case linear
-        case easeInOut
-        case easeIn
-        case easeOut
-        case bezier(p1: LayoutPoint, p2: LayoutPoint)
+        case bezier(LayoutPoint, LayoutPoint)
+        case circularEaseIn
+        case circularEaseOut
+        case circularEaseInOut
+        /// The curve whose values are the progress of another.
+        indirect case inverse(UnitCurve)
     }
 
     private let kind: Kind
@@ -20,32 +22,79 @@ public struct UnitCurve: Equatable, Hashable, Sendable {
     }
 
     public static let linear = UnitCurve(kind: .linear)
-    public static let easeInOut = UnitCurve(kind: .easeInOut)
-    public static let easeIn = UnitCurve(kind: .easeIn)
-    public static let easeOut = UnitCurve(kind: .easeOut)
+    public static let easeInOut = bezier(startControlPoint: LayoutPoint(x: 0.42, y: 0), endControlPoint: LayoutPoint(x: 0.58, y: 1))
+    public static let easeIn = bezier(startControlPoint: LayoutPoint(x: 0.42, y: 0), endControlPoint: LayoutPoint(x: 1, y: 1))
+    public static let easeOut = bezier(startControlPoint: LayoutPoint(x: 0, y: 0), endControlPoint: LayoutPoint(x: 0.58, y: 1))
+    /// Starts slowly and speeds up along a quarter circle.
+    public static let circularEaseIn = UnitCurve(kind: .circularEaseIn)
+    /// Starts fast and slows down along a quarter circle.
+    public static let circularEaseOut = UnitCurve(kind: .circularEaseOut)
+    /// Circular at both ends.
+    public static let circularEaseInOut = UnitCurve(kind: .circularEaseInOut)
 
+    /// A cubic Bézier curve from (0, 0) to (1, 1) with the two control points.
     public static func bezier(startControlPoint: LayoutPoint, endControlPoint: LayoutPoint) -> UnitCurve {
-        UnitCurve(kind: .bezier(p1: startControlPoint, p2: endControlPoint))
+        UnitCurve(kind: .bezier(startControlPoint, endControlPoint))
     }
 
-    /// Evaluates the curve output for a normalized progress value `t` in [0, 1].
+    /// The curve that gives back the progress for a value of this one.
+    public var inverse: UnitCurve {
+        if case .inverse(let curve) = kind { return curve }
+        return UnitCurve(kind: .inverse(self))
+    }
+
+    /// The value at `progress`, from 0 to 1.
     public func value(at progress: Double) -> Double {
         let t = max(0.0, min(1.0, progress))
+        if t == 0 || t == 1 { return t }
         switch kind {
         case .linear:
             return t
-        case .easeInOut:
-            // Smoothstep curve: 3t^2 - 2t^3
-            return t * t * (3.0 - 2.0 * t)
-        case .easeIn:
-            return t * t
-        case .easeOut:
-            return t * (2.0 - t)
-        case .bezier(let p1, let p2):
-            // Approximate cubic bezier evaluation
-            let invT = 1.0 - t
-            return 3.0 * invT * invT * t * p1.y + 3.0 * invT * t * t * p2.y + t * t * t
+        case let .bezier(first, second):
+            return Self.bezier(first.y, second.y, Self.parameter(forX: t, first.x, second.x))
+        case .circularEaseIn:
+            return 1 - (1 - t * t).squareRoot()
+        case .circularEaseOut:
+            return (1 - (1 - t) * (1 - t)).squareRoot()
+        case .circularEaseInOut:
+            return t < 0.5
+                ? (1 - (1 - 4 * t * t).squareRoot()) / 2
+                : ((1 - (2 * t - 2) * (2 * t - 2)).squareRoot() + 1) / 2
+        case .inverse(let curve):
+            // The values grow with the progress, so halving finds the progress for a value.
+            var low = 0.0
+            var high = 1.0
+            for _ in 0..<60 {
+                let middle = (low + high) / 2
+                if curve.value(at: middle) < t { low = middle } else { high = middle }
+            }
+            return (low + high) / 2
         }
+    }
+
+    /// How fast the value changes at `progress`.
+    public func velocity(at progress: Double) -> Double {
+        let t = max(0.0, min(1.0, progress))
+        let step = 1e-4
+        let low = max(0, t - step)
+        let high = min(1, t + step)
+        return (value(at: high) - value(at: low)) / (high - low)
+    }
+
+    private static func bezier(_ first: Double, _ second: Double, _ t: Double) -> Double {
+        let s = 1 - t
+        return 3 * s * s * t * first + 3 * s * t * t * second + t * t * t
+    }
+
+    /// The parameter where the curve's x is `x`. x grows with the parameter, so halving converges.
+    private static func parameter(forX x: Double, _ first: Double, _ second: Double) -> Double {
+        var low = 0.0
+        var high = 1.0
+        for _ in 0..<60 {
+            let middle = (low + high) / 2
+            if bezier(first, second, middle) < x { low = middle } else { high = middle }
+        }
+        return (low + high) / 2
     }
 }
 

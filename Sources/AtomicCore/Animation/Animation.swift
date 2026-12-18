@@ -8,6 +8,45 @@ public enum AnimationCurve: Hashable, Sendable {
     case easeInOut
     case timingCurve(Double, Double, Double, Double)
     case spring(Spring)
+    /// Follows a unit curve over the duration.
+    case unitCurve(UnitCurve)
+    /// Asks a custom animation for each value.
+    case custom(AnyCustomAnimation)
+}
+
+/// A `CustomAnimation` kept in an `Animation`.
+public struct AnyCustomAnimation: Hashable, Sendable {
+    let base: any CustomAnimation
+
+    init(_ base: any CustomAnimation) {
+        self.base = base
+    }
+
+    public static func == (lhs: AnyCustomAnimation, rhs: AnyCustomAnimation) -> Bool {
+        equal(lhs.base, rhs.base)
+    }
+
+    private static func equal<A: CustomAnimation>(_ lhs: A, _ rhs: any CustomAnimation) -> Bool {
+        (rhs as? A) == lhs
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(ObjectIdentifier(type(of: base)))
+        hasher.combine(AnyHashable(base))
+    }
+
+    /// The part of `value` reached at `time`, or `nil` once the animation is over.
+    func animate(_ value: Double, time: TimeInterval) -> Double? {
+        var context = AnimationContext<Double>(state: AnimationState(value: value))
+        return base.animate(value: value, time: time, context: &context)
+    }
+
+    /// How long it runs, found by asking it frame by frame, up to a minute.
+    func estimatedDuration() -> TimeInterval {
+        var time = 0.0
+        while time < 60, animate(1, time: time) != nil { time += 1.0 / 60 }
+        return time
+    }
 }
 
 /// A value that defines how view attributes animate over time (`SwiftUI.Animation` in Apple's SwiftUICore).
@@ -69,6 +108,17 @@ public enum AnimationCurve: Hashable, Sendable {
     }
 
     /// Spring animation based on a `Spring` specification.
+    /// Follows `curve` over `duration` (`SwiftUI.Animation.timingCurve(_:duration:)`).
+    public static func timingCurve(_ curve: UnitCurve, duration: TimeInterval) -> Animation {
+        Animation(curve: .unitCurve(curve), duration: duration)
+    }
+
+    /// An animation that asks `base` for its values (`SwiftUI.Animation.init(_:)`).
+    public init<A: CustomAnimation>(_ base: A) {
+        let custom = AnyCustomAnimation(base)
+        self.init(curve: .custom(custom), duration: custom.estimatedDuration())
+    }
+
     public static func spring(_ spring: Spring) -> Animation {
         Animation(curve: .spring(spring), duration: spring.settlingDuration())
     }
@@ -102,6 +152,14 @@ public enum AnimationCurve: Hashable, Sendable {
 
         case let .timingCurve(x1, y1, x2, y2):
             return eased(from: from, to: to, time: time, x1, y1, x2, y2)
+
+        case .unitCurve(let unit):
+            let fraction = min(1.0, max(0.0, time / duration))
+            return (from + (to - from) * unit.value(at: fraction), fraction >= 1.0)
+
+        case .custom(let custom):
+            guard let reached = custom.animate(to - from, time: time) else { return (to, true) }
+            return (from + reached, false)
         }
     }
 

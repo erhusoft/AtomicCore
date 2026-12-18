@@ -20,6 +20,8 @@ import AtomicGraph
     @_spi(Host) public internal(set) var isHiddenFromAccessibility = false
     var matchedGeometry: MatchedGeometryScope?
     var contentTransition: ContentTransition?
+    /// The shape a path was drawn from, when its data can be animated.
+    var animatableShape: AnimatableShapeSource?
     var foregroundGradient: DisplayListContent?
     /// The whole style of a stroke, when it has more than a line width.
     var strokeStyle: StrokeStyle?
