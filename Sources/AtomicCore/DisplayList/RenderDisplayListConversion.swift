@@ -92,11 +92,12 @@ extension DisplayList {
                     commands.append(.fill(.rect(rect), paint: .radialGradient(stops: stops(values),
                         center: .init(x: rect.x + cx * rect.width, y: rect.y + cy * rect.height), startRadius: start, endRadius: end)))
                 }
-            case let .beginClip(radius, ellipse, elements, evenOdd):
+            case let .beginClip(radius, ellipse, elements, evenOdd, antialiased):
                 commands.append(.save); endings.append(.restore)
                 let path = elements.map { Path($0).renderPath(offsetX: rect.x, offsetY: rect.y) }
                     ?? (ellipse ? RenderPath.ellipse(in: rect) : .roundedRect(rect, radius: radius))
-                commands.append(.clip(path, rule: evenOdd ? .evenOdd : .nonZero))
+                let rule: RenderFillRule = evenOdd ? .evenOdd : .nonZero
+                commands.append(antialiased ? .clip(path, rule: rule) : .clipAliased(path, rule: rule))
             case let .beginShadow(radius, x, y, r, g, b, a):
                 commands.append(.beginLayer(shadow: .init(offset: .init(x: x, y: y), blur: radius * 2, color: color(r, g, b, a))))
                 endings.append(.endLayer)

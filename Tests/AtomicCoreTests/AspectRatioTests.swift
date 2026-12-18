@@ -8,8 +8,8 @@ private struct Photo: PlatformImageProvider {
     }
 }
 
-/// The size the only item of the view is drawn at.
-private func drawn<V: View>(_ view: V) -> LayoutSize? {
+/// The first item the view draws.
+private func drawn<V: View>(_ view: V) -> DisplayListItem? {
     let host = GraphHost(sharedGraph: Graph())
     var outputs: ViewOutputs?
     host.onInstantiateOutputs = { h in
@@ -18,25 +18,34 @@ private func drawn<V: View>(_ view: V) -> LayoutSize? {
     host.instantiateIfNeeded()
     host.data.environment.value.imageProvider = Photo()
     host.render(at: Time(seconds: 1)) { _ in }
-    return outputs?[DisplayListOutputKey.self]?.value.items.first?.size
+    return outputs?[DisplayListOutputKey.self]?.value.items.first
 }
 
 @Suite(.serialized) struct AspectRatioTests {
     private let photo = Image("p").resizable()
 
-    @Test func scalingKeepsTheShapeOfTheImage() {
-        #expect(drawn(photo.scaledToFit().frame(width: 100, height: 100)) == LayoutSize(width: 100, height: 50))
-        #expect(drawn(photo.scaledToFill().frame(width: 100, height: 100)) == LayoutSize(width: 200, height: 100))
+    @Test func scaledToFitCentersAnImageInsideItsParent() {
+        let item = drawn(photo.scaledToFit().frame(width: 100, height: 100))
+        #expect(item?.size == LayoutSize(width: 100, height: 50))
+        #expect(item?.frame == LayoutPoint(x: 0, y: 25))
+    }
+
+    @Test func scaledToFillOverflowsWithoutClipping() {
+        let item = drawn(photo.scaledToFill().frame(width: 100, height: 100))
+        #expect(item?.size == LayoutSize(width: 200, height: 100))
+        #expect(item?.frame == LayoutPoint(x: -50, y: 0))
     }
 
     @Test func aGivenRatioShapesTheSpaceOffered() {
+        let wide = Color.red.aspectRatio(LayoutSize(width: 3, height: 2), contentMode: .fit)
+        #expect(drawn(wide.frame(width: 120, height: 60))?.size == LayoutSize(width: 90, height: 60))
         let square = photo.aspectRatio(1, contentMode: .fit)
-        #expect(drawn(square.frame(width: 100, height: 60)) == LayoutSize(width: 60, height: 60))
-        #expect(drawn(photo.aspectRatio(2, contentMode: .fill).frame(width: 100, height: 60))
+        #expect(drawn(square.frame(width: 100, height: 60))?.size == LayoutSize(width: 60, height: 60))
+        #expect(drawn(photo.aspectRatio(2, contentMode: .fill).frame(width: 100, height: 60))?.size
             == LayoutSize(width: 120, height: 60))
     }
 
     @Test func inAStackOnlyTheWidthIsLimited() {
-        #expect(drawn(VStack { photo.scaledToFit() }.frame(width: 80)) == LayoutSize(width: 80, height: 40))
+        #expect(drawn(VStack { photo.scaledToFit() }.frame(width: 80))?.size == LayoutSize(width: 80, height: 40))
     }
 }

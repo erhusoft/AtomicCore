@@ -47,7 +47,7 @@ public enum DisplayListContent: Equatable, Sendable {
                 mode: SymbolRenderingMode? = nil)
     
     /// Keeps what follows, up to the matching `endEffect`, inside the shape that fills this item's frame.
-    case beginClip(cornerRadius: Double, isEllipse: Bool, elements: [Path.Element]? = nil, isEOFilled: Bool = false)
+    case beginClip(cornerRadius: Double, isEllipse: Bool, elements: [Path.Element]? = nil, isEOFilled: Bool = false, antialiased: Bool = true)
     
     /// Gives what follows, up to the matching `endEffect`, a shadow.
     case beginShadow(radius: Double, x: Double, y: Double, red: Double, green: Double, blue: Double, alpha: Double)

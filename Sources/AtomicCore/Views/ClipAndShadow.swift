@@ -45,20 +45,23 @@ extension _ClipEffect {
                         x: frame.origin.x + (frame.width - size.width) / 2,
                         y: frame.origin.y + (frame.height - size.height) / 2),
                     size: size)
+                func marker(radius: Double = 0, ellipse: Bool = false, elements: [Path.Element]? = nil) -> DisplayListContent {
+                    .beginClip(cornerRadius: radius, isEllipse: ellipse, elements: elements,
+                               isEOFilled: clip.style.isEOFilled, antialiased: clip.style.isAntialiased)
+                }
                 let content: DisplayListContent
                 switch shape.displayListContent {
                 case .roundedRect(let radius, _, _, _, _):
-                    content = .beginClip(cornerRadius: min(radius, min(size.width, size.height) / 2), isEllipse: false)
+                    content = marker(radius: min(radius, min(size.width, size.height) / 2))
                 case .capsule:
-                    content = .beginClip(cornerRadius: min(size.width, size.height) / 2, isEllipse: false)
+                    content = marker(radius: min(size.width, size.height) / 2)
                 case .ellipse:
-                    content = .beginClip(cornerRadius: 0, isEllipse: true)
+                    content = marker(ellipse: true)
                 case .fillRect where shape is Rectangle:
-                    content = .beginClip(cornerRadius: 0, isEllipse: false)
+                    content = marker()
                 default:
                     let local = LayoutRect(x: 0, y: 0, width: area.width, height: area.height)
-                    content = .beginClip(cornerRadius: 0, isEllipse: false,
-                        elements: shape.path(in: local).elements, isEOFilled: clip.style.isEOFilled)
+                    content = marker(elements: shape.path(in: local).elements)
                 }
                 return (content, area)
             }
@@ -94,6 +97,11 @@ extension _ShadowEffect {
 extension View {
     /// Rounds the corners of this view.
     nonisolated public func cornerRadius(_ radius: Double) -> some View {
-        clipShape(RoundedRectangle(cornerRadius: radius))
+        cornerRadius(radius, antialiased: true)
+    }
+
+    /// Rounds the corners of this view, optionally smoothing the clipping edges.
+    nonisolated public func cornerRadius(_ radius: Double, antialiased: Bool) -> some View {
+        clipShape(RoundedRectangle(cornerRadius: radius), style: FillStyle(antialiased: antialiased))
     }
 }
