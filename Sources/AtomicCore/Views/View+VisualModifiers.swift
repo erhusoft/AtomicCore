@@ -61,8 +61,9 @@ extension View {
         modifier(_ShadowEffect(color: color, radius: radius, offset: CGSize(width: x, height: y)))
     }
 
-    /// Controls the display order of overlapping views.
-    @inlinable public func zIndex(_ value: Double) -> some View {
-        self
+    /// Controls the display order of overlapping views: among its siblings, a view with a higher value is drawn later,
+    /// over the others (`SwiftUI.View.zIndex(_:)`).
+    nonisolated public func zIndex(_ value: Double) -> some View {
+        modifier(_ZIndexModifier(index: value))
     }
 }

@@ -49,7 +49,12 @@ func wrapNode(
     _ wrap: @escaping (LayoutEngineBox) -> LayoutEngineBox
 ) {
     let child = outputs[LayoutOutputKey.self]
-    setNode(makeLayoutOutput(in: owner) { wrap(childEngine(child)) }, in: &outputs, owner: owner)
+    setNode(makeLayoutOutput(in: owner) {
+        let inner = childEngine(child)
+        let node = wrap(inner)
+        node.inheritTraits(from: inner)
+        return node
+    }, in: &outputs, owner: owner)
 }
 
 extension LayoutEngineBox {

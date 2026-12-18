@@ -14,6 +14,21 @@
 
     /// The cells of a grid row, so that the grid can place them in its columns.
     var gridCells: [LayoutEngineBox]?
+    /// Where the node is drawn among its siblings, set by `zIndex`; `nil` keeps what the node inside it set.
+    var zIndex: Double?
+    /// How many grid columns the node takes, set by `gridCellColumns`; `nil` keeps what the node inside it set.
+    var gridColumns: Int?
+    /// The order the node is drawn in among its siblings: higher is drawn later, over the others.
+    var drawingOrder: Double { zIndex ?? 0 }
+    /// The grid columns the node takes.
+    var gridColumnSpan: Int { max(1, gridColumns ?? 1) }
+
+    /// Keeps the traits `inner` set that this node, built around it, does not set itself.
+    func inheritTraits(from inner: LayoutEngineBox) {
+        guard inner !== self else { return }
+        if zIndex == nil { zIndex = inner.zIndex }
+        if gridColumns == nil { gridColumns = inner.gridColumns }
+    }
     /// The vertical alignment a grid row asked for.
     var gridRowAlignment: VerticalAlignment?
     /// The rows of a grid being built in parts, such as a `ForEach` among other rows.

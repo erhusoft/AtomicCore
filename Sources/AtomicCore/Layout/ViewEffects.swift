@@ -79,3 +79,109 @@ private func _viewTransform(of effect: some GeometryEffect, size: CGSize) -> _Vi
     }
     return result
 }
+
+extension _CompositingGroupEffect {
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_CompositingGroupEffect>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        // A layer at full opacity: what is inside is drawn together first, and the effects outside apply to it.
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            surrounding(child, identity: displayIdentity(value.id)) { _ in .beginOpacity(1) }
+        }
+        return outputs
+    }
+}
+
+extension _DrawingGroupEffect {
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_DrawingGroupEffect>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        // Drawn as one layer like a compositing group; the renderer already draws every layer offscreen.
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            surrounding(child, identity: displayIdentity(value.id)) { _ in .beginOpacity(1) }
+        }
+        return outputs
+    }
+}
+
+/// Sets where a view is drawn among its siblings (`zIndex`).
+public struct _ZIndexModifier: ViewModifier, Equatable, Sendable {
+    public var index: Double
+
+    public init(index: Double) {
+        self.index = index
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_ZIndexModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let node = child.redrawing { child.items(in: $0) }
+            node.zIndex = value.value.index
+            return node
+        }
+        return outputs
+    }
+}
+
+/// Makes a grid cell take several columns (`gridCellColumns`).
+public struct _GridCellColumnsModifier: ViewModifier, Equatable, Sendable {
+    public var count: Int
+
+    public init(count: Int) {
+        self.count = count
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_GridCellColumnsModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let node = child.redrawing { child.items(in: $0) }
+            node.gridColumns = max(1, value.value.count)
+            return node
+        }
+        return outputs
+    }
+}
+
+extension View {
+    /// Draws this view and what is inside it as one layer before the effects applied after it, such as opacity
+    /// (`SwiftUI.View.compositingGroup()`).
+    nonisolated public func compositingGroup() -> some View {
+        modifier(_CompositingGroupEffect())
+    }
+
+    /// Draws this view and what is inside it as one layer before it is shown (`SwiftUI.View.drawingGroup(opaque:colorMode:)`).
+    nonisolated public func drawingGroup(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear) -> some View {
+        modifier(_DrawingGroupEffect(opaque: opaque, colorMode: colorMode))
+    }
+
+    /// Makes this grid cell take `count` columns of its row (`SwiftUI.View.gridCellColumns(_:)`).
+    nonisolated public func gridCellColumns(_ count: Int) -> some View {
+        modifier(_GridCellColumnsModifier(count: count))
+    }
+}
