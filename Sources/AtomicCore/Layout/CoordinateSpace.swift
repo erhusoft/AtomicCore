@@ -1,4 +1,5 @@
 import Foundation
+import AtomicGraph
 
 /// A coordinate space in which views and points are positioned.
 public enum CoordinateSpace: Hashable, @unchecked Sendable {
@@ -58,5 +59,40 @@ public struct GlobalCoordinateSpace: CoordinateSpaceProtocol, Equatable, Hashabl
 extension CoordinateSpaceProtocol where Self == GlobalCoordinateSpace {
     public static var global: GlobalCoordinateSpace {
         GlobalCoordinateSpace()
+    }
+}
+
+/// Named frames established while a subtree draws, in window coordinates.
+struct DrawingCoordinateSpaces: Equatable, @unchecked Sendable {
+    var frames: [AnyHashable: LayoutRect] = [:]
+    @TaskLocal static var current = DrawingCoordinateSpaces()
+}
+
+private struct _NamedCoordinateSpaceModifier: ViewModifier {
+    let name: AnyHashable
+
+    func body(content: Content) -> some View { content }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let name = modifier.value.value.name
+            return child.redrawing { frame in
+                var spaces = DrawingCoordinateSpaces.current
+                spaces.frames[name] = frame
+                return DrawingCoordinateSpaces.$current.withValue(spaces) { child.items(in: frame) }
+            }
+        }
+        return outputs
+    }
+}
+
+extension View {
+    @_spi(Host) nonisolated public func _assignCoordinateSpace(name: AnyHashable) -> some View {
+        modifier(_NamedCoordinateSpaceModifier(name: name))
     }
 }

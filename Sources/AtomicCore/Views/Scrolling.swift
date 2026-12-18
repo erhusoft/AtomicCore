@@ -1,4 +1,5 @@
 import AtomicGraph
+import Foundation
 
 /// Shows the part of its content that fits, moved by what has been scrolled. `ScrollView` is built on it and owns the
 /// position.
@@ -12,6 +13,7 @@ public struct _ScrollModifier: ViewModifier {
     public var isDisabled = false
     /// The axes whose indicator is drawn, among those that scroll.
     public var indicatorAxes: Axis.Set = [.horizontal, .vertical]
+    var settle: _ScrollTargetResolver? = nil
 
     public func body(content: Content) -> some View {
         content
@@ -24,13 +26,26 @@ public struct _ScrollModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
+        let environment = inputs.base.environment
+        weak let host = inputs.base.host
         wrapNode(&outputs, owner: inputs.owner) { child in
-            value.value.node(around: child, identity: UInt64(value.id.rawValue))
+            let values = environment.value
+            let request = values._scrollPositionRequest
+            let observers = values._scrollGeometryObservers
+            return value.value.node(around: child, identity: UInt64(value.id.rawValue), request: request) { geometry in
+                guard let host else { return }
+                let actions = observers.compactMap { $0.update(geometry) }
+                if !actions.isEmpty { host.asyncTransaction { _ in actions.forEach { $0() } } }
+            }
         }
         return outputs
     }
 
-    private func node(around child: LayoutEngineBox, identity: UInt64) -> LayoutEngineBox {
+    private func node(
+        around child: LayoutEngineBox, identity: UInt64, request: _ScrollPositionRequest?,
+        updateGeometry: @escaping (ScrollGeometry) -> Void
+    ) -> LayoutEngineBox {
+        let requested = request?.position.wrappedValue.type
         let horizontal = axes.contains(.horizontal)
         let vertical = axes.contains(.vertical)
         /// The size of the content in a viewport of `width` by `height`: unbounded along the axes that scroll.
@@ -53,30 +68,83 @@ public struct _ScrollModifier: ViewModifier {
                 let size = content(frame.width, frame.height)
                 let maxX = horizontal ? max(0, size.width - frame.width) : 0
                 let maxY = vertical ? max(0, size.height - frame.height) : 0
-                let x = min(max(offset.x, 0), maxX)
-                let y = min(max(offset.y, 0), maxY)
-                let isDisabled = isDisabled
-                let region = HitRegion(id: identity, kind: .scroll, scroll: { deltaX, deltaY in
+                func clamp(_ point: LayoutPoint) -> LayoutPoint {
+                    LayoutPoint(x: point.x.isFinite ? min(max(point.x, 0), maxX) : 0,
+                                y: point.y.isFinite ? min(max(point.y, 0), maxY) : 0)
+                }
+                func contentFrame(at point: LayoutPoint) -> LayoutRect {
+                    LayoutRect(
+                        x: horizontal ? frame.origin.x - point.x : frame.origin.x + (frame.width - size.width) / 2,
+                        y: vertical ? frame.origin.y - point.y : frame.origin.y + (frame.height - size.height) / 2,
+                        width: size.width, height: size.height)
+                }
+                var position = offset
+                switch requested {
+                case .point(let point): position = LayoutPoint(x: point.x, y: point.y)
+                case .edge(.top): position.y = 0
+                case .edge(.bottom): position.y = maxY
+                case .edge(.leading): position.x = 0
+                case .edge(.trailing): position.x = maxX
+                default: break
+                }
+                position = clamp(position)
+                var place = contentFrame(at: position)
+                var contentItems = child.items(in: place)
+                if case .id(let id) = requested,
+                   let target = contentItems.first(where: { item in
+                       if case let .hitRegion(region)? = item.content { return region.kind == .scrollTarget && region.tag == id }
+                       return false
+                   }) {
+                    let anchor = request?.anchor ?? .topLeading
+                    let next = clamp(LayoutPoint(
+                        x: target.frame.x - place.origin.x + anchor.x * (target.size.width - frame.width),
+                        y: target.frame.y - place.origin.y + anchor.y * (target.size.height - frame.height)))
+                    if position != next {
+                        position = next
+                        place = contentFrame(at: position)
+                        contentItems = child.items(in: place)
+                    }
+                }
+                let x = position.x, y = position.y
+                let current = position
+                let geometry = ScrollGeometry(
+                    contentOffset: CGPoint(x: x, y: y),
+                    contentSize: CGSize(width: size.width, height: size.height),
+                    containerSize: CGSize(width: frame.width, height: frame.height))
+                updateGeometry(geometry)
+                let targets = settle == nil ? [] : contentItems.compactMap { item -> LayoutRect? in
+                    guard case let .hitRegion(region)? = item.content, region.kind == .scrollTarget else { return nil }
+                    return LayoutRect(x: item.frame.x - place.origin.x, y: item.frame.y - place.origin.y,
+                                      width: item.size.width, height: item.size.height)
+                }
+                func scroll(_ deltaX: Double, _ deltaY: Double, phase: _ScrollWheelPhase, fromWheel: Bool) -> Bool {
                     guard !isDisabled else { return false }
-                    let next = LayoutPoint(x: min(max(x - deltaX, 0), maxX), y: min(max(y - deltaY, 0), maxY))
-                    guard next.x != x || next.y != y else { return false }
+                    let proposed = clamp(LayoutPoint(x: x - deltaX, y: y - deltaY))
+                    let next: LayoutPoint
+                    if fromWheel, phase != .active, let settle {
+                        next = clamp(settle(proposed, LayoutPoint(x: -deltaX, y: -deltaY), geometry, targets))
+                    } else {
+                        next = proposed
+                    }
+                    guard next != current else { return false }
                     onScroll(next)
+                    if let binding = request?.position, !binding.wrappedValue.isPositionedByUser {
+                        binding.wrappedValue = .positionedByUser
+                    }
                     return true
-                })
+                }
+                let region = HitRegion(id: identity, kind: .scroll,
+                    scroll: { scroll($0, $1, phase: .discrete, fromWheel: false) },
+                    wheel: { scroll($0, $1, phase: $2, fromWheel: true) })
                 let small = displayIdentity(identity)
                 func item(_ rect: LayoutRect, _ content: DisplayListContent) -> DisplayListItem {
                     DisplayListItem(
                         frame: rect.origin, size: rect.size, version: DisplayVersion(value: 1), identity: small,
                         payload: 5, content: content)
                 }
-                // Along an axis that does not scroll, the content is centred.
-                let place = LayoutRect(
-                    x: horizontal ? frame.origin.x - x : frame.origin.x + (frame.width - size.width) / 2,
-                    y: vertical ? frame.origin.y - y : frame.origin.y + (frame.height - size.height) / 2,
-                    width: size.width, height: size.height)
                 var items = [hitItem(region, frame: frame, identity: small),
                              item(frame, .beginClip(cornerRadius: 0, isEllipse: false))]
-                items += child.items(in: place)
+                items += contentItems
                 items.append(item(frame, .endEffect))
                 if showsIndicators, indicatorAxes.contains(.vertical), maxY > 0 {
                     let length = max(20, frame.height * frame.height / size.height)
@@ -124,6 +192,10 @@ public struct _PageModifier: ViewModifier {
     }
 }
 
+@_spi(Host) public typealias _ScrollTargetResolver = (
+    _ proposed: LayoutPoint, _ movement: LayoutPoint, _ geometry: ScrollGeometry, _ targets: [LayoutRect]
+) -> LayoutPoint
+
 extension View {
     nonisolated public func _scrollable(
         _ axes: Axis.Set, showsIndicators: Bool, offset: LayoutPoint, isDisabled: Bool = false,
@@ -131,6 +203,14 @@ extension View {
     ) -> ModifiedContent<Self, _ScrollModifier> {
         modifier(_ScrollModifier(axes: axes, showsIndicators: showsIndicators, offset: offset, onScroll: onScroll,
                                  isDisabled: isDisabled, indicatorAxes: indicatorAxes))
+    }
+
+    @_spi(Host) nonisolated public func _scrollable(
+        _ axes: Axis.Set, showsIndicators: Bool, offset: LayoutPoint, isDisabled: Bool,
+        indicatorAxes: Axis.Set, settle: _ScrollTargetResolver?, onScroll: @escaping (LayoutPoint) -> Void
+    ) -> ModifiedContent<Self, _ScrollModifier> {
+        modifier(_ScrollModifier(axes: axes, showsIndicators: showsIndicators, offset: offset, onScroll: onScroll,
+                                 isDisabled: isDisabled, indicatorAxes: indicatorAxes, settle: settle))
     }
 
     nonisolated public func _page(isActive: Bool) -> ModifiedContent<Self, _PageModifier> {

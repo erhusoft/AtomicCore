@@ -4,24 +4,56 @@ import AtomicGraph
 /// An anchor representing a geometric value in a view's coordinate space.
 @frozen public struct Anchor<Value>: Sendable where Value: Sendable {
     public let value: Value
+    let needsConversion: Bool
 
     public init(value: Value) {
+        self.init(value: value, needsConversion: false)
+    }
+
+    init(value: Value, needsConversion: Bool) {
         self.value = value
+        self.needsConversion = needsConversion
     }
 
     /// A source that produces an anchor.
     @frozen public struct Source: Sendable {
         public let value: Value
+        let resolve: (@Sendable (LayoutRect) -> Value)?
 
         public init(value: Value) {
+            self.init(value: value, resolve: nil)
+        }
+
+        init(value: Value, resolve: (@Sendable (LayoutRect) -> Value)?) {
             self.value = value
+            self.resolve = resolve
+        }
+
+        func anchor(in frame: LayoutRect) -> Anchor<Value> {
+            Anchor(value: resolve?(frame) ?? value, needsConversion: resolve != nil)
         }
     }
 }
 
+extension Anchor<LayoutRect>.Source {
+    /// The bounds of the attached view.
+    public static var bounds: Self { Self(value: .zero, resolve: { $0 }) }
+}
+
+extension Anchor<LayoutPoint>.Source {
+    /// A point relative to the bounds of the attached view.
+    public static func unitPoint(_ point: UnitPoint) -> Self {
+        Self(value: .zero, resolve: { frame in
+            LayoutPoint(x: frame.origin.x + frame.width * point.x, y: frame.origin.y + frame.height * point.y)
+        })
+    }
+
+    public static var center: Self { unitPoint(.center) }
+}
+
 extension Anchor: Equatable where Value: Equatable {
     public static func == (lhs: Anchor<Value>, rhs: Anchor<Value>) -> Bool {
-        lhs.value == rhs.value
+        lhs.value == rhs.value && lhs.needsConversion == rhs.needsConversion
     }
 }
 
@@ -29,18 +61,46 @@ extension Anchor: Equatable where Value: Equatable {
 public struct GeometryProxy: Sendable {
     public var size: LayoutSize
     public var safeAreaInsets: EdgeInsets
+    private var origin = LayoutPoint.zero
+    private var spaces = DrawingCoordinateSpaces()
 
     public init(size: LayoutSize = LayoutSize(width: 0, height: 0), safeAreaInsets: EdgeInsets = EdgeInsets()) {
         self.size = size
         self.safeAreaInsets = safeAreaInsets
     }
 
+    init(placement: GeometryPlacement) {
+        self.init(size: placement.frame.size)
+        origin = placement.frame.origin
+        spaces = placement.spaces
+    }
+
     public subscript<T>(anchor: Anchor<T>) -> T {
-        anchor.value
+        guard anchor.needsConversion else { return anchor.value }
+        func local(_ point: LayoutPoint) -> LayoutPoint {
+            LayoutPoint(x: point.x - origin.x, y: point.y - origin.y)
+        }
+        if let rect = anchor.value as? LayoutRect,
+           let converted = LayoutRect(origin: local(rect.origin), size: rect.size) as? T { return converted }
+        if let point = anchor.value as? LayoutPoint, let converted = local(point) as? T { return converted }
+        return anchor.value
     }
 
     public func frame(in coordinateSpace: CoordinateSpace) -> LayoutRect {
-        LayoutRect(origin: .zero, size: size)
+        let reference: LayoutPoint
+        switch coordinateSpace {
+        case .local: reference = origin
+        case .global: reference = .zero
+        case .named(let name): reference = spaces.frames[name]?.origin ?? .zero
+        }
+        return LayoutRect(x: origin.x - reference.x, y: origin.y - reference.y, width: size.width, height: size.height)
+    }
+
+    /// The named ancestor's bounds expressed in the reader's own coordinates.
+    public func bounds(of coordinateSpace: NamedCoordinateSpace) -> LayoutRect? {
+        guard let bounds = spaces.frames[coordinateSpace.name] else { return nil }
+        return LayoutRect(x: bounds.origin.x - origin.x, y: bounds.origin.y - origin.y,
+                          width: bounds.width, height: bounds.height)
     }
 
     public func frame(in coordinateSpace: some CoordinateSpaceProtocol) -> LayoutRect {
@@ -70,13 +130,13 @@ public struct GeometryProxy: Sendable {
         let host = inputs.base.host
         // The size the reader was last drawn at. Layout runs while the graph is being read, so a new size is written
         // in a transaction and the content is built again at the next render.
-        let size = inputs.owner.apply { Attribute(value: LayoutSize(width: 0, height: 0)) }
-        let weakSize = WeakAttribute(size)
-        let requested = GeometryReaderRequestedSize()
+        let placement = inputs.owner.apply { Attribute(value: GeometryPlacement(frame: .zero)) }
+        let weakPlacement = WeakAttribute(placement)
+        let requested = GeometryReaderRequestedPlacement()
 
         let observation = BodyObservation(host: host)
         let content = inputs.owner.apply {
-            Attribute(GeometryReaderContentRule(reader: source, size: size, observation: observation))
+            Attribute(GeometryReaderContentRule(reader: source, placement: placement, observation: observation))
         }
         observation.attach(content)
         var outputs = Content._makeView(view: _GraphValue(value: content), inputs: inputs)
@@ -86,12 +146,12 @@ public struct GeometryProxy: Sendable {
                 // It takes all the space it is offered, and 10 points along a side left unspecified.
                 measure: { proposal in LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10) },
                 draw: { frame in
-                    if requested.size != frame.size, let host = weakHost {
-                        requested.size = frame.size
-                        let newSize = frame.size
+                    let next = GeometryPlacement(frame: frame, spaces: DrawingCoordinateSpaces.current)
+                    if requested.value != next, let host = weakHost {
+                        requested.value = next
                         host.asyncTransaction { _ in
-                            guard let size = weakSize.attribute, size.value != newSize else { return }
-                            size.value = newSize
+                            guard let placement = weakPlacement.attribute, placement.value != next else { return }
+                            placement.value = next
                         }
                     }
                     // The content sits at the top leading corner of the reader.
@@ -112,19 +172,24 @@ public struct GeometryProxy: Sendable {
 
 private struct GeometryReaderContentRule<Content: View>: Rule {
     let reader: Attribute<GeometryReader<Content>>
-    let size: Attribute<LayoutSize>
+    let placement: Attribute<GeometryPlacement>
     let observation: BodyObservation
 
     var value: Content {
         let reader = reader.value
-        let proxy = GeometryProxy(size: size.value)
+        let proxy = GeometryProxy(placement: placement.value)
         return observation.track { reader.content(proxy) }
     }
 }
 
-/// The last size a reader asked to be built at, so that each size is asked for once.
-private final class GeometryReaderRequestedSize: @unchecked Sendable {
-    var size: LayoutSize?
+struct GeometryPlacement: Equatable, Sendable {
+    var frame: LayoutRect
+    var spaces = DrawingCoordinateSpaces()
+}
+
+/// The last placement a reader asked for so unchanged geometry triggers no transaction.
+private final class GeometryReaderRequestedPlacement: @unchecked Sendable {
+    var value: GeometryPlacement?
 }
 
 /// A modifier that produces an anchor value and writes it to a preference key.
@@ -209,7 +274,7 @@ public struct _GeometryChangeModifier<Value: Equatable>: ViewModifier {
                 measure: { child.size($0) },
                 draw: { frame in
                     // Layout runs while the graph is read, so the action runs in a transaction, at the next render.
-                    let value = modifier.transform(GeometryProxy(size: frame.size))
+                    let value = modifier.transform(GeometryProxy(placement: GeometryPlacement(frame: frame, spaces: DrawingCoordinateSpaces.current)))
                     if last.value != value, let host = weakHost {
                         let old = last.value
                         last.value = value

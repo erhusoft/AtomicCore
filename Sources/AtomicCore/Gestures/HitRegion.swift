@@ -68,6 +68,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let input: (TextInputEvent) -> Void
     /// Scrolls by the movement of the content, and returns whether it could.
     let scroll: (Double, Double) -> Bool
+    let wheel: ((Double, Double, _ScrollWheelPhase) -> Bool)?
     /// The value an option stands for.
     let tag: AnyHashable?
     /// Where the pointer pressed, with the count of quick clicks, or zero while it is dragged.
@@ -105,6 +106,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         input: @escaping (TextInputEvent) -> Void = { _ in },
         wantsFocus: Bool? = nil,
         scroll: @escaping (Double, Double) -> Bool = { _, _ in false },
+        wheel: ((Double, Double, _ScrollWheelPhase) -> Bool)? = nil,
         tag: AnyHashable? = nil,
         caret: @escaping (LayoutPoint, Int) -> Void = { _, _ in },
         selection: @escaping () -> String? = { nil },
@@ -132,6 +134,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.caret = caret
         self.selection = selection
         self.scroll = scroll
+        self.wheel = wheel
         self.tag = tag
         self.wantsFocus = wantsFocus
         self.id = id

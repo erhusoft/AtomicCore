@@ -56,7 +56,41 @@ private final class Mounted {
     }
 }
 
+private struct BoundsPreference: PreferenceKey {
+    static let defaultValue: Anchor<LayoutRect>? = nil
+    static func reduce(value: inout Anchor<LayoutRect>?, nextValue: () -> Anchor<LayoutRect>?) {
+        value = nextValue() ?? value
+    }
+}
+
+private struct AnchorScene: View {
+    @State private var bounds: Anchor<LayoutRect>?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(width: 100, height: 20)
+            Color.red.frame(width: 30, height: 10)
+                .anchorPreference(key: BoundsPreference.self, value: .bounds) { $0 }
+        }
+        .onPreferenceChange(BoundsPreference.self) { bounds = $0 }
+        .overlay(alignment: .topLeading) {
+            GeometryReader { proxy in
+                if let bounds {
+                    let frame = proxy[bounds]
+                    Text("\(Int(frame.origin.y))/\(Int(frame.width))/\(Int(frame.height))")
+                }
+            }
+        }
+        .padding(10)
+    }
+}
+
 @Suite(.serialized) struct GeometryChangeTests {
+    @Test func anchorPreferenceResolvesBoundsInTheReadersCoordinateSpace() {
+        let view = Mounted(AnchorScene())
+        #expect(view.settled() == ["20/30/10"])
+    }
+
     @Test func theActionHearsTheFirstValueAndEachChange() {
         let probe = Probe()
         let view = Mounted(Watched(probe: probe))

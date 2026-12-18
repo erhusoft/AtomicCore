@@ -1,6 +1,9 @@
 import AtomicGraph
 import Foundation
 
+/// Whether a scroll event is a complete wheel step or part of a trackpad gesture.
+@_spi(Host) public enum _ScrollWheelPhase { case discrete, active, ended }
+
 /// What a secondary click asks for.
 @_spi(Host) public enum SecondaryClick {
     case menu([_MenuEntry])
@@ -326,9 +329,13 @@ extension GraphHost {
     /// - Returns: Whether anything moved.
     @discardableResult
     @_spi(Host) public func send(scrollAt point: LayoutPoint, deltaX: Double, deltaY: Double) -> Bool {
+        send(scrollAt: point, deltaX: deltaX, deltaY: deltaY, phase: .discrete)
+    }
+
+    @_spi(Host) public func send(scrollAt point: LayoutPoint, deltaX: Double, deltaY: Double, phase: _ScrollWheelPhase) -> Bool {
         for hit in hitRegions().reversed() where hit.region.kind == .scroll && hit.visible(point) {
             Update.begin()
-            let moved = hit.region.scroll(deltaX, deltaY)
+            let moved = hit.region.wheel?(deltaX, deltaY, phase) ?? hit.region.scroll(deltaX, deltaY)
             Update.end()
             if moved { return true }
         }

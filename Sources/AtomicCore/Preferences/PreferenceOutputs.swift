@@ -109,6 +109,45 @@ private struct PreferenceActionRule<Key: PreferenceKey>: StatefulRule {
     }
 }
 
+extension _AnchorWritingModifier {
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        let child = outputs[PreferenceOutputKey.self]
+        let frame = inputs.owner.apply { Attribute(value: Optional<LayoutRect>.none) }
+        let weakFrame = WeakAttribute(frame)
+        let last = LastAnchorFrame()
+        weak let host = inputs.base.host
+        outputs[PreferenceOutputKey.self] = inputs.owner.apply {
+            Attribute(PreferenceUpdateRule(child: child) { values in
+                guard let frame = frame.value else { return }
+                let modifier = value.value
+                values[Key.self] = modifier.transform(modifier.anchor.anchor(in: frame))
+            })
+        }
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            child.redrawing { bounds in
+                if last.value != bounds, let host {
+                    last.value = bounds
+                    host.asyncTransaction { _ in
+                        weakFrame.attribute?.value = bounds
+                    }
+                }
+                return child.items(in: bounds)
+            }
+        }
+        return outputs
+    }
+}
+
+private final class LastAnchorFrame {
+    var value: LayoutRect?
+}
+
 extension _PreferenceWritingModifier {
     nonisolated public static func _makeView(
         modifier: _GraphValue<_PreferenceWritingModifier<K>>,
