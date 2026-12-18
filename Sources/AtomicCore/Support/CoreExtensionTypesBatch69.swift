@@ -32,7 +32,6 @@ extension UInt64 {
 // MARK: - Text Attributes & Values
 
 /// Underline style attribute key (`SwiftUICore.UnderlineStyleAttribute`).
-public enum UnderlineStyleAttribute: Sendable {}
 
 /// Generic value wrapper container (`SwiftUICore.Value`).
 public struct Value<Wrapped: Sendable>: Sendable {

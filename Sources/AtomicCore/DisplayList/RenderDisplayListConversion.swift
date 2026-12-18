@@ -239,5 +239,6 @@ func renderText(_ string: String, _ name: String, _ size: Double, _ bold: Bool, 
     text.monospacedDigit = style.monospacedDigit
     text.minimumScaleFactor = style.minimumScaleFactor
     text.allowsTightening = style.allowsTightening
+    text.runs = style.runs
     return text
 }

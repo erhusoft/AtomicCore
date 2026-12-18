@@ -29,6 +29,8 @@ public struct Text: View, Equatable, Sendable {
         public var kerning: Double?
         public var tracking: Double?
         public var monospacedDigit: Bool?
+        var backgroundColor: Color?
+        var baselineOffset: Double?
 
         public init(font: Font? = nil, foregroundColor: Color? = nil, bold: Bool = false, italic: Bool = false) {
             self.font = font
@@ -48,18 +50,26 @@ public struct Text: View, Equatable, Sendable {
     public var modifiers: [Modifier]
     /// How the lines are set, from the text's surroundings.
     var paragraph = _TextParagraph()
+    /// The date this text shows, formatted again where it is drawn.
+    var date: _TextDate?
 
     public init(verbatim content: String) {
         self.storage = .verbatim(content)
         self.modifiers = []
     }
 
+    /// A literal goes to the localized key instead, as in SwiftUI, so that its markdown is drawn.
+    @_disfavoredOverload
     public init<S: StringProtocol>(_ content: S) {
         self.storage = .verbatim(String(content))
         self.modifiers = []
     }
 
     public init(_ key: LocalizedStringKey) {
+        if let styled = Text.markdown(key.key) {
+            self = styled
+            return
+        }
         self.storage = .verbatim(key.key)
         self.modifiers = []
     }

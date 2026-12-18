@@ -19,7 +19,10 @@ let package = Package(
                 .product(name: "AtomicGraph", package: "swift"),
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
                 .product(name: "AtomicRender", package: "AtomicRender"),
-            ]
+            ],
+            // Members of modules this one does not import, such as the attribute scopes of the system's SwiftUI that
+            // AppKit brings along, stay out of sight.
+            swiftSettings: [.enableUpcomingFeature("MemberImportVisibility")]
         ),
         // Keeps the tests on the engine's deterministic layout model (`SAG_BACKGROUND_LAYOUTS=0`) unless the variable is set.
         .target(
@@ -28,7 +31,8 @@ let package = Package(
         ),
         .testTarget(
             name: "AtomicCoreTests",
-            dependencies: ["AtomicCore", "CoreDeterministicLayoutsForTesting"]
+            dependencies: ["AtomicCore", "CoreDeterministicLayoutsForTesting"],
+            swiftSettings: [.enableUpcomingFeature("MemberImportVisibility")]
         ),
         .testTarget(
             name: "SwiftUIPairTests",

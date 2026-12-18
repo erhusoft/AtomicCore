@@ -72,48 +72,6 @@ public enum Corner: Sendable, Hashable {
     case bottomRight
 }
 
-// MARK: - Attributed String Keys & Scopes
-
-extension AttributeScopes {
-    public struct SAGSwiftUIAttributes: Sendable, Equatable {
-        public enum BackgroundColorAttribute: Sendable, Hashable {
-            case color(Color)
-        }
-
-        public enum AdaptiveImageGlyphAttribute: Sendable, Hashable {
-            case glyphName(String)
-        }
-
-        public init() {}
-    }
-
-    public static var swiftUI: SAGSwiftUIAttributes {
-        SAGSwiftUIAttributes()
-    }
-}
-
-public typealias BackgroundColorAttribute = AttributeScopes.SAGSwiftUIAttributes.BackgroundColorAttribute
-public typealias AdaptiveImageGlyphAttribute = AttributeScopes.SAGSwiftUIAttributes.AdaptiveImageGlyphAttribute
-
-/// Attribute container proxy (`SwiftUICore.AttributeContainerProxy`).
-public struct AttributeContainerProxy: Sendable {
-    public var count: Int
-
-    public init(count: Int = 0) {
-        self.count = count
-    }
-}
-
-/// Dynamic lookup helper for attributes (`SwiftUICore.AttributeDynamicLookup`).
-public struct AttributeDynamicLookup: Sendable {
-    public var identifier: String
-
-    public init(identifier: String = "default") {
-        self.identifier = identifier
-    }
-}
-
-/// Generic definition container (`SwiftUICore.AnyDefinition`).
 public struct AnyDefinition: Sendable {
     public var name: String
 

@@ -1,0 +1,255 @@
+import Foundation
+import AtomicRender
+
+// MARK: - Parts of a text with styles of their own
+
+extension Text {
+    /// The texts this one is made of, in order, each with the modifiers of the texts between it and this one, its own
+    /// last. This text's own modifiers are not among them: they apply to all.
+    var segments: [(string: String, modifiers: [Modifier])] {
+        guard case let .combined(first, second) = storage else { return [] }
+        var result: [(String, [Modifier])] = []
+        var pending: [(Text, [Modifier])] = [(second, []), (first, [])]
+        while let (text, outer) = pending.popLast() {
+            let modifiers = outer + text.modifiers
+            switch text.storage {
+            case .verbatim(let string):
+                result.append((string, modifiers))
+            case let .combined(first, second):
+                pending.append((second, modifiers))
+                pending.append((first, modifiers))
+            }
+        }
+        return result
+    }
+
+    /// The parts of the text set differently from the rest, measured in the string the text shows.
+    var runs: [RenderTextRun] {
+        var location = 0
+        var result: [RenderTextRun] = []
+        for (string, modifiers) in segments {
+            let shown: String = switch paragraph.textCase {
+            case .uppercase?: string.uppercased()
+            case .lowercase?: string.lowercased()
+            case nil: string
+            }
+            let length = (shown as NSString).length
+            if let run = Self.run(location: location, length: length, modifiers: modifiers) {
+                result.append(run)
+            }
+            location += length
+        }
+        return result
+    }
+
+    /// The run of a part with `modifiers`, or `nil` when they change nothing.
+    private static func run(location: Int, length: Int, modifiers: [Modifier]) -> RenderTextRun? {
+        func last<V>(_ value: (Modifier) -> V?) -> V? { modifiers.reversed().lazy.compactMap(value).first }
+        var run = RenderTextRun(location: location, length: length)
+        var changed = false
+        if let font = last({ $0.font }) {
+            let resolved = Font.resolve(font)
+            run.fontName = resolved.name
+            run.fontSize = resolved.size
+            if resolved.weight != .regular { run.weight = resolved.weight.value }
+            changed = true
+        }
+        if let weight = last({ $0.weight }) {
+            run.weight = weight.value
+            changed = true
+        } else if let bold = last({ $0.boldOverride ?? ($0.bold ? true : nil) }) {
+            run.weight = bold ? Font.Weight.bold.value : Font.Weight.regular.value
+            changed = true
+        }
+        if let italic = last({ $0.italicOverride ?? ($0.italic ? true : nil) }) {
+            run.isItalic = italic
+            changed = true
+        }
+        if let color = last({ $0.foregroundColor }) {
+            run.color = RenderColor(red: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
+            changed = true
+        }
+        if let color = last({ $0.backgroundColor }) {
+            run.background = RenderColor(red: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
+            changed = true
+        }
+        if let underline = last({ $0.underline }) {
+            run.isUnderlined = underline
+            changed = true
+        }
+        if let strikethrough = last({ $0.strikethrough }) {
+            run.isStrikethrough = strikethrough
+            changed = true
+        }
+        let kerning = last { $0.kerning }
+        let tracking = last { $0.tracking }
+        if kerning != nil || tracking != nil {
+            run.kerning = (kerning ?? 0) + (tracking ?? 0)
+            changed = true
+        }
+        if let offset = last({ $0.baselineOffset }) {
+            run.baselineOffset = offset
+            changed = true
+        }
+        return changed ? run : nil
+    }
+
+    /// Raises the text by `offset` points above its line, or lowers it when negative (`SwiftUI.Text.baselineOffset(_:)`).
+    public func baselineOffset(_ offset: CGFloat) -> Text {
+        var copy = self
+        var modifier = copy.modifiers.popLast() ?? Modifier()
+        modifier.baselineOffset = Double(offset)
+        copy.modifiers.append(modifier)
+        return copy
+    }
+}
+
+// MARK: - Attributed strings
+
+extension AttributeScopes {
+    /// The attributes of an attributed string that `Text` draws (`SwiftUI.AttributeScopes.SwiftUIAttributes`).
+    public struct SwiftUIAttributes: AttributeScope {
+        public let font: FontAttribute
+        public let foregroundColor: ForegroundColorAttribute
+        public let backgroundColor: BackgroundColorAttribute
+        public let strikethroughStyle: StrikethroughStyleAttribute
+        public let underlineStyle: UnderlineStyleAttribute
+        public let kern: KerningAttribute
+        public let tracking: TrackingAttribute
+        public let baselineOffset: BaselineOffsetAttribute
+        public let adaptiveImageGlyph: AdaptiveImageGlyphAttribute
+        public let foundation: FoundationAttributes
+
+        /// The font of the characters.
+        public enum FontAttribute: AttributedStringKey {
+            public typealias Value = Font
+            public static let name = "SwiftUI.Font"
+        }
+
+        /// The color of the characters.
+        public enum ForegroundColorAttribute: AttributedStringKey {
+            public typealias Value = Color
+            public static let name = "SwiftUI.ForegroundColor"
+        }
+
+        /// The color behind the characters.
+        public enum BackgroundColorAttribute: AttributedStringKey {
+            public typealias Value = Color
+            public static let name = "SwiftUI.BackgroundColor"
+        }
+
+        /// A line through the characters.
+        public enum StrikethroughStyleAttribute: AttributedStringKey {
+            public typealias Value = Text.LineStyle
+            public static let name = "SwiftUI.StrikethroughStyle"
+        }
+
+        /// A line below the characters.
+        public enum UnderlineStyleAttribute: AttributedStringKey {
+            public typealias Value = Text.LineStyle
+            public static let name = "SwiftUI.UnderlineStyle"
+        }
+
+        /// Extra space after each character, in points.
+        public enum KerningAttribute: AttributedStringKey {
+            public typealias Value = CGFloat
+            public static let name = "SwiftUI.Kern"
+        }
+
+        /// Extra space after each character, in points.
+        public enum TrackingAttribute: AttributedStringKey {
+            public typealias Value = CGFloat
+            public static let name = "SwiftUI.Tracking"
+        }
+
+        /// How far the characters are raised above the line, in points.
+        public enum BaselineOffsetAttribute: AttributedStringKey {
+            public typealias Value = CGFloat
+            public static let name = "SwiftUI.BaselineOffset"
+        }
+
+        /// An image that stands in the text like a character. The data of its image is kept, not drawn.
+        public enum AdaptiveImageGlyphAttribute: AttributedStringKey {
+            public typealias Value = Data
+            public static let name = "SwiftUI.AdaptiveImageGlyph"
+        }
+    }
+
+    /// The attributes that `Text` draws (`SwiftUI.AttributeScopes.swiftUI`).
+    public var swiftUI: SwiftUIAttributes.Type { SwiftUIAttributes.self }
+}
+
+extension AttributeDynamicLookup {
+    /// Reads and writes the attributes `Text` draws by name, such as `string.foregroundColor = .red`.
+    public subscript<T: AttributedStringKey>(
+        dynamicMember keyPath: KeyPath<AttributeScopes.SwiftUIAttributes, T>
+    ) -> T {
+        self[T.self]
+    }
+}
+
+public typealias BackgroundColorAttribute = AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute
+public typealias AdaptiveImageGlyphAttribute = AttributeScopes.SwiftUIAttributes.AdaptiveImageGlyphAttribute
+public typealias FontAttribute = AttributeScopes.SwiftUIAttributes.FontAttribute
+public typealias ForegroundColorAttribute = AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute
+public typealias StrikethroughStyleAttribute = AttributeScopes.SwiftUIAttributes.StrikethroughStyleAttribute
+public typealias UnderlineStyleAttribute = AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute
+
+extension Text {
+    /// A text that shows `attributedContent` with the fonts, colors and lines of its runs
+    /// (`SwiftUI.Text.init(_:)` for `AttributedString`). Bold, italic, code and strikethrough presentation intents, as
+    /// markdown gives them, are drawn too.
+    @_disfavoredOverload
+    public init(_ attributedContent: AttributedString) {
+        var parts: [Text] = []
+        for run in attributedContent.runs {
+            let string = String(attributedContent[run.range].characters)
+            var modifier = Modifier()
+            let swiftUI = run.attributes
+            modifier.font = swiftUI[AttributeScopes.SwiftUIAttributes.FontAttribute.self]
+            modifier.foregroundColor = swiftUI[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self]
+            modifier.backgroundColor = swiftUI[AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute.self]
+            if swiftUI[AttributeScopes.SwiftUIAttributes.StrikethroughStyleAttribute.self] != nil {
+                modifier.strikethrough = true
+            }
+            if swiftUI[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] != nil {
+                modifier.underline = true
+            }
+            modifier.kerning = swiftUI[AttributeScopes.SwiftUIAttributes.KerningAttribute.self].map(Double.init)
+            modifier.tracking = swiftUI[AttributeScopes.SwiftUIAttributes.TrackingAttribute.self].map(Double.init)
+            modifier.baselineOffset = swiftUI[AttributeScopes.SwiftUIAttributes.BaselineOffsetAttribute.self]
+                .map(Double.init)
+            if let intent = run.inlinePresentationIntent {
+                if intent.contains(.stronglyEmphasized) { modifier.boldOverride = true }
+                if intent.contains(.emphasized) { modifier.italicOverride = true }
+                if intent.contains(.strikethrough) { modifier.strikethrough = true }
+                if intent.contains(.code) { modifier.design = .monospaced }
+            }
+            var part = Text(verbatim: string)
+            if modifier != Modifier() { part.modifiers = [modifier] }
+            parts.append(part)
+        }
+        guard var whole = parts.first else {
+            self.init(verbatim: "")
+            return
+        }
+        for part in parts.dropFirst() { whole = whole + part }
+        // A single part keeps its look as a part, so that it is drawn as a run like the rest.
+        self = parts.count == 1 ? Text(whole, Text(verbatim: "")) : whole
+    }
+
+    /// The text of `key`, with the bold, italic, code and strikethrough of its markdown drawn, as `Text` does with a
+    /// string literal. Without markdown in it, or where Foundation cannot read markdown, the key is shown as it is.
+    static func markdown(_ key: String) -> Text? {
+        #if canImport(Darwin)
+        guard key.contains(where: { "*_~`".contains($0) }),
+              let parsed = try? AttributedString(
+                markdown: key,
+                options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)),
+              parsed.runs.contains(where: { $0.inlinePresentationIntent != nil }) else { return nil }
+        return Text(parsed)
+        #else
+        return nil
+        #endif
+    }
+}

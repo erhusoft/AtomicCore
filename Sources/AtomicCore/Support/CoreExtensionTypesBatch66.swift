@@ -8,26 +8,6 @@ import AtomicGraph
 
 // MARK: - Date Formatting & DateStyle
 
-extension SystemFormatStyle {
-    /// Date offset format style (`SwiftUICore.SystemFormatStyle.DateOffset`).
-    public struct DateOffset: Sendable, Hashable {
-        public var anchor: Date
-
-        public init(anchor: Date) {
-            self.anchor = anchor
-        }
-    }
-
-    /// Date reference format style (`SwiftUICore.SystemFormatStyle.DateReference`).
-    public struct DateReference: Sendable, Hashable {
-        public var targetDate: Date
-
-        public init(targetDate: Date) {
-            self.targetDate = targetDate
-        }
-    }
-}
-
 extension Text {
     /// Date display style for text (`SwiftUICore.Text.DateStyle`).
     public struct DateStyle: Sendable, Hashable {
@@ -120,17 +100,3 @@ public struct IDView<Content: View, ID: Hashable>: View {
 }
 extension IDView: Sendable where Content: Sendable, ID: Sendable {}
 
-extension AttributeScopes.SAGSwiftUIAttributes {
-    /// Font attribute key for attributed strings (`SwiftUICore.FontAttribute`).
-    public enum FontAttribute: Sendable, Hashable {
-        case font(Font)
-    }
-
-    /// Foreground color attribute key for attributed strings (`SwiftUICore.ForegroundColorAttribute`).
-    public enum ForegroundColorAttribute: Sendable, Hashable {
-        case color(Color)
-    }
-}
-
-public typealias FontAttribute = AttributeScopes.SAGSwiftUIAttributes.FontAttribute
-public typealias ForegroundColorAttribute = AttributeScopes.SAGSwiftUIAttributes.ForegroundColorAttribute

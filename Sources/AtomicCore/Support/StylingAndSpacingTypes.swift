@@ -70,6 +70,38 @@ public struct TypesettingLanguage: Equatable, Hashable, Sendable {
     }
 
     public static let explicit = TypesettingLanguage()
+
+    /// The language of the text itself, or of the locale (`SwiftUI.TypesettingLanguage.automatic`).
+    public static let automatic = TypesettingLanguage()
+
+    /// Sets text as `language` is set (`SwiftUI.TypesettingLanguage.explicit(_:)`).
+    public static func explicit(_ language: Locale.Language) -> TypesettingLanguage {
+        TypesettingLanguage(languageCode: language.languageCode?.identifier, scriptCode: language.script?.identifier)
+    }
+}
+
+private struct TypesettingLanguageKey: EnvironmentKey {
+    static let defaultValue = TypesettingLanguage.automatic
+}
+
+extension EnvironmentValues {
+    /// The language texts inside are set in (`SwiftUI.EnvironmentValues.typesettingLanguage`).
+    public var typesettingLanguage: TypesettingLanguage {
+        get { self[TypesettingLanguageKey.self] }
+        set { self[TypesettingLanguageKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Sets the texts inside in `language` (`SwiftUI.View.typesettingLanguage(_:isEnabled:)`).
+    nonisolated public func typesettingLanguage(_ language: TypesettingLanguage, isEnabled: Bool = true) -> some View {
+        transformEnvironment(\.typesettingLanguage) { if isEnabled { $0 = language } }
+    }
+
+    /// Sets the texts inside in `language` (`SwiftUI.View.typesettingLanguage(_:isEnabled:)`).
+    nonisolated public func typesettingLanguage(_ language: Locale.Language, isEnabled: Bool = true) -> some View {
+        typesettingLanguage(.explicit(language), isEnabled: isEnabled)
+    }
 }
 
 // MARK: - UnevenRoundedRectangle

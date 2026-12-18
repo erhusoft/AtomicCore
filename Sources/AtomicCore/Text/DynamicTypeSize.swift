@@ -134,3 +134,28 @@ private struct _DynamicTypeSizeRangeModifier: ViewModifier {
     }
 }
 
+
+extension DynamicTypeSize {
+    /// The dynamic type size of `category` (`SwiftUI.DynamicTypeSize.init(_:)`).
+    public init?(_ category: ContentSizeCategory) {
+        guard let index = ContentSizeCategory.allCases.firstIndex(of: category) else { return nil }
+        self = DynamicTypeSize.allCases[index]
+    }
+}
+
+extension ContentSizeCategory {
+    /// The size category of `size` (`SwiftUI.ContentSizeCategory.init(_:)`).
+    public init?(_ size: DynamicTypeSize) {
+        guard let index = DynamicTypeSize.allCases.firstIndex(of: size) else { return nil }
+        self = ContentSizeCategory.allCases[index]
+    }
+}
+
+extension EnvironmentValues {
+    /// The size of content, as a category: the dynamic type size under its older name
+    /// (`SwiftUI.EnvironmentValues.sizeCategory`).
+    public var sizeCategory: ContentSizeCategory {
+        get { ContentSizeCategory(dynamicTypeSize) ?? .large }
+        set { dynamicTypeSize = DynamicTypeSize(newValue) ?? .large }
+    }
+}

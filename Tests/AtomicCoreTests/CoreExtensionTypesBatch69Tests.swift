@@ -20,8 +20,6 @@ final class CoreExtensionTypesBatch69Tests: XCTestCase {
     }
 
     func testUnderlineStyleAttributeAndValue() {
-        XCTAssertNotNil(UnderlineStyleAttribute.self)
-
         let val = Value(wrapped: "content")
         XCTAssertEqual(val.wrapped, "content")
     }

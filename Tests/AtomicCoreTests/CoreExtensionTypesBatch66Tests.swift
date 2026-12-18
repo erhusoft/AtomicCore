@@ -54,13 +54,4 @@ struct CoreExtensionTypesBatch66Tests {
         #expect(idView.id == "item-1")
         _ = type(of: idView.body)
     }
-
-    @Test("Test FontAttribute and ForegroundColorAttribute")
-    func testTextAttributes() {
-        let fontAttr = FontAttribute.font(.body)
-        #expect(fontAttr == .font(.body))
-
-        let colorAttr = ForegroundColorAttribute.color(.blue)
-        #expect(colorAttr == .color(.blue))
-    }
 }

@@ -49,20 +49,6 @@ struct CoreExtensionTypesTests {
 
     @Test("Test Attribute Scopes, Attributes, and Proxies")
     func testAttributesAndProxies() {
-        #expect(AttributeScopes.swiftUI == AttributeScopes.SAGSwiftUIAttributes())
-
-        let proxy = AttributeContainerProxy(count: 3)
-        #expect(proxy.count == 3)
-
-        let lookup = AttributeDynamicLookup(identifier: "custom-lookup")
-        #expect(lookup.identifier == "custom-lookup")
-
-        let bgAttr = BackgroundColorAttribute.color(.red)
-        #expect(bgAttr == .color(.red))
-
-        let glyph = AdaptiveImageGlyphAttribute.glyphName("star")
-        #expect(glyph == .glyphName("star"))
-
         let def = AnyDefinition(name: "Custom")
         #expect(def.name == "Custom")
     }

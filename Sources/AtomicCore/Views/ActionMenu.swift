@@ -1,3 +1,4 @@
+import Foundation
 import AtomicGraph
 
 /// Where a menu finds its items: the buttons of its content, as they are when it is opened.

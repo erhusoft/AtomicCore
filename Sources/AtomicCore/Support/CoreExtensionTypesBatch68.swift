@@ -33,7 +33,6 @@ public struct RunSlice: Sendable, Equatable {
 }
 
 /// Strikethrough style attribute key (`SwiftUICore.StrikethroughStyleAttribute`).
-public enum StrikethroughStyleAttribute: Sendable {}
 
 /// String interpolation wrapper (`SwiftUICore.StringInterpolation`).
 public struct StringInterpolation: Sendable {

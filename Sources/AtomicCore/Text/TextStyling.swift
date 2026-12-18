@@ -1,3 +1,5 @@
+import AtomicRender
+
 /// How a text is set: its weight and design, its decorations, its spacing and its lines. Everything here is plain by
 /// default, so that a text nobody styled has ``plain``.
 public struct _TextStyle: Equatable, Hashable, Sendable {
@@ -17,6 +19,8 @@ public struct _TextStyle: Equatable, Hashable, Sendable {
     public var minimumScaleFactor: Double = 1
     /// Whether the characters may come closer to fit.
     public var allowsTightening = false
+    /// The parts of the text set differently from the rest.
+    public var runs: [RenderTextRun] = []
 
     public init() {}
 
@@ -37,9 +41,10 @@ struct _TextParagraph: Equatable, Hashable, Sendable {
 extension Text {
     /// This text with the weight, design, decorations, spacing and lines its surroundings set. Its own settings win.
     func styled(in values: EnvironmentValues) -> Text {
-        var copy = self
+        var copy = formattingDate(in: values)
         var surrounding = Modifier()
-        surrounding.boldOverride = values.textBold
+        // Bold text, asked for to read more easily, makes the regular weight bold.
+        surrounding.boldOverride = values.textBold ?? (values.legibilityWeight == .bold ? true : nil)
         surrounding.italicOverride = values.textItalic
         surrounding.weight = values._textWeight
         surrounding.design = values._fontDesign
@@ -84,6 +89,7 @@ extension Text {
         style.truncation = paragraph.truncation
         style.minimumScaleFactor = paragraph.minimumScaleFactor
         style.allowsTightening = paragraph.allowsTightening
+        style.runs = runs
         return style
     }
 
