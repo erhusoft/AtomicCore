@@ -40,6 +40,9 @@ public actor _ImpossibleActor {
 public protocol RoundedRectangularShape: Shape {}
 
 extension RoundedRectangle: RoundedRectangularShape {}
+extension Capsule: RoundedRectangularShape {}
+extension UnevenRoundedRectangle: RoundedRectangularShape {}
+extension Rectangle: RoundedRectangularShape {}
 
 // MARK: - ButtonSizing
 

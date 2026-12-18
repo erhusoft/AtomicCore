@@ -10,9 +10,14 @@ public protocol Shape: Animatable, View {
 
     /// Produces the structured display list content for this shape.
     var displayListContent: DisplayListContent { get }
+
+    /// What the shape is drawn as; most shapes are filled (`SwiftUI.Shape.role`).
+    static var role: ShapeRole { get }
 }
 
 extension Shape {
+    public static var role: ShapeRole { .fill }
+
     /// A path with no elements, which stands for the shape's own `path(in:)`.
     public var displayListContent: DisplayListContent {
         .path(description: "Shape", colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0,

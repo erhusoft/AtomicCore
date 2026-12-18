@@ -9,18 +9,6 @@ import AtomicGraph
 @testable import AtomicCore
 
 final class CoreExtensionTypesBatch68Tests: XCTestCase {
-    func testResolvedVisualTypes() {
-        let img = ResolvedImage(name: "star", size: CGSize(width: 24, height: 24))
-        XCTAssertEqual(img.name, "star")
-        XCTAssertEqual(img.size, CGSize(width: 24, height: 24))
-
-        let sym = ResolvedSymbol(systemName: "circle.fill")
-        XCTAssertEqual(sym.systemName, "circle.fill")
-
-        let txt = ResolvedText(string: "Hello")
-        XCTAssertEqual(txt.string, "Hello")
-    }
-
     func testTextRunAndSliceAndAttributes() {
         let run = Run(text: "Hello World", count: 11)
         XCTAssertEqual(run.text, "Hello World")
@@ -57,9 +45,6 @@ final class CoreExtensionTypesBatch68Tests: XCTestCase {
 
         let tracker = Tracker(name: "RenderTracker")
         XCTAssertEqual(tracker.name, "RenderTracker")
-
-        let source = Source(origin: "core")
-        XCTAssertEqual(source.origin, "core")
 
         let storage = Storage(bytesCount: 64)
         XCTAssertEqual(storage.bytesCount, 64)

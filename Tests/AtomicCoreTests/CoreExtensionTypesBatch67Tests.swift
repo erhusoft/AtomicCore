@@ -38,12 +38,6 @@ final class CoreExtensionTypesBatch67Tests: XCTestCase {
 
         let renderer = Renderer(scale: 2.0)
         XCTAssertEqual(renderer.scale, 2.0)
-
-        let resolved = Resolved(value: "test")
-        XCTAssertEqual(resolved.value, "test")
-
-        let resolvedHDR = ResolvedHDR(isHDR: true)
-        XCTAssertTrue(resolvedHDR.isHDR)
     }
 
     func testLogAndOSLogAndPropertyModifier() {

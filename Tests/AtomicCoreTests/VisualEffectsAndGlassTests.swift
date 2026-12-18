@@ -15,9 +15,9 @@ struct VisualEffectsAndGlassTests {
 
     @Test
     func testColorMatrixIdentity() {
-        let matrix = ColorMatrix.identity
-        #expect(matrix.r0 == 1 && matrix.g1 == 1 && matrix.b2 == 1 && matrix.a3 == 1)
-        #expect(matrix.r1 == 0 && matrix.g0 == 0)
+        let matrix = ColorMatrix()
+        #expect(matrix.r1 == 1 && matrix.g2 == 1 && matrix.b3 == 1 && matrix.a4 == 1)
+        #expect(matrix.r2 == 0 && matrix.g1 == 0 && matrix.r5 == 0)
     }
 
     @Test
@@ -27,11 +27,12 @@ struct VisualEffectsAndGlassTests {
 
         let glass = Glass.regular
         #expect(glass.tint == nil)
-        #expect(!glass.interactive)
+        #expect(!glass.isInteractive)
 
-        let customGlass = Glass(tint: .blue, interactive: true)
+        let customGlass = Glass.regular.tint(.blue).interactive()
         #expect(customGlass.tint == .blue)
-        #expect(customGlass.interactive)
+        #expect(customGlass.isInteractive)
+        #expect(Glass.clear != Glass.regular && Glass.identity != Glass.clear)
     }
 
     @Test

@@ -188,6 +188,11 @@ public struct GraphicsContext: @unchecked Sendable {
             ])))
         }
 
+        /// Maps each color through `matrix`.
+        public static func colorMatrix(_ matrix: ColorMatrix) -> Filter {
+            Filter(effect: .beginColorMatrix(matrix.internalMatrix))
+        }
+
         /// Makes the luminance of each pixel its opacity, in black.
         public static var luminanceToAlpha: Filter {
             Filter(effect: .beginColorMatrix(_ColorMatrix(rows: [

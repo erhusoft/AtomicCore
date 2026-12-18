@@ -41,40 +41,75 @@ extension View {
     }
 }
 
-/// A mode that governs how colors are applied to individual symbol glyph layers.
+/// How a symbol's layers are filled with their colors (`SwiftUI.SymbolColorRenderingMode`).
 public struct SymbolColorRenderingMode: Equatable, Hashable, Sendable {
-    public let rawValue: Int
+    enum Kind: Hashable, Sendable { case flat, gradient }
+    let kind: Kind
 
-    public init(rawValue: Int) {
-        self.rawValue = rawValue
-    }
-
-    /// The default color rendering behavior for the system symbol.
-    public static let automatic = SymbolColorRenderingMode(rawValue: 0)
-
-    /// Forces a single color across all symbol components.
-    public static let monochrome = SymbolColorRenderingMode(rawValue: 1)
-
-    /// Uses palette colors assigned per layer.
-    public static let palette = SymbolColorRenderingMode(rawValue: 2)
+    /// Each layer is one flat color.
+    public static let flat = SymbolColorRenderingMode(kind: .flat)
+    /// Each layer is a gradient made from its color.
+    public static let gradient = SymbolColorRenderingMode(kind: .gradient)
 }
 
-/// A mode controlling how variable value percentages or animations affect symbol layers.
+/// How a symbol shows its variable value (`SwiftUI.SymbolVariableValueMode`).
 public struct SymbolVariableValueMode: Equatable, Hashable, Sendable {
-    public let rawValue: Int
+    enum Kind: Hashable, Sendable { case color, draw }
+    let kind: Kind
 
-    public init(rawValue: Int) {
-        self.rawValue = rawValue
+    /// Layers past the value are drawn fainter.
+    public static let color = SymbolVariableValueMode(kind: .color)
+    /// Layers are drawn only as far as the value goes.
+    public static let draw = SymbolVariableValueMode(kind: .draw)
+}
+
+private struct SymbolColorRenderingModeKey: EnvironmentKey {
+    static let defaultValue: SymbolColorRenderingMode? = nil
+}
+
+private struct SymbolVariableValueModeKey: EnvironmentKey {
+    static let defaultValue: SymbolVariableValueMode? = nil
+}
+
+private struct SymbolVariantsKey: EnvironmentKey {
+    static let defaultValue = SymbolVariants.none
+}
+
+extension EnvironmentValues {
+    /// How symbols fill their layers; `nil` lets each symbol choose (`SwiftUI.EnvironmentValues.symbolColorRenderingMode`).
+    public var symbolColorRenderingMode: SymbolColorRenderingMode? {
+        get { self[SymbolColorRenderingModeKey.self] }
+        set { self[SymbolColorRenderingModeKey.self] = newValue }
     }
 
-    /// Animates or renders layers continuously based on the variable value.
-    public static let continuous = SymbolVariableValueMode(rawValue: 0)
+    /// How symbols show their variable value (`SwiftUI.EnvironmentValues.symbolVariableValueMode`).
+    public var symbolVariableValueMode: SymbolVariableValueMode? {
+        get { self[SymbolVariableValueModeKey.self] }
+        set { self[SymbolVariableValueModeKey.self] = newValue }
+    }
 
-    /// Renders layers iteratively step-by-step.
-    public static let iterative = SymbolVariableValueMode(rawValue: 1)
+    /// The variants applied to system images (`SwiftUI.EnvironmentValues.symbolVariants`).
+    public var symbolVariants: SymbolVariants {
+        get { self[SymbolVariantsKey.self] }
+        set { self[SymbolVariantsKey.self] = newValue }
+    }
+}
 
-    /// Ignores the variable value and renders static layers.
-    public static let none = SymbolVariableValueMode(rawValue: 2)
+extension View {
+    /// Fills the layers of the symbols inside as `mode` says (`SwiftUI.View.symbolColorRenderingMode(_:)`).
+    nonisolated public func symbolColorRenderingMode(_ mode: SymbolColorRenderingMode?) -> some View {
+        environment(\.symbolColorRenderingMode, mode)
+    }
+
+    /// Shows the variable value of the symbols inside as `mode` says (`SwiftUI.View.symbolVariableValueMode(_:)`).
+    nonisolated public func symbolVariableValueMode(_ mode: SymbolVariableValueMode?) -> some View {
+        environment(\.symbolVariableValueMode, mode)
+    }
+
+    /// Draws the system images inside with `variant`, such as filled or in a circle (`SwiftUI.View.symbolVariant(_:)`).
+    nonisolated public func symbolVariant(_ variant: SymbolVariants) -> some View {
+        transformEnvironment(\.symbolVariants) { $0.formUnion(variant) }
+    }
 }
 
 /// A random-access collection representing the resolved subviews within a custom layout container.

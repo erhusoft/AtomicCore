@@ -99,6 +99,12 @@ extension View {
         environment(\.backgroundStyle, AnyShapeStyle(style))
     }
 
+    /// Fills the area behind this view with `style` (`SwiftUI.View.background(_:ignoresSafeAreaEdges:)`).
+    @_disfavoredOverload
+    nonisolated public func background<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
+        background(style, in: Rectangle())
+    }
+
     /// Draws the environment's background style behind this view (`SwiftUI.View.background(ignoresSafeAreaEdges:)`).
     nonisolated public func background(ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
         modifier(_EnvironmentBackgroundStyleModifier())

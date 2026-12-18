@@ -11,6 +11,7 @@ public struct MaterialActiveAppearance: Equatable, Hashable, Sendable {
         case automatic
         case active
         case inactive
+        case matchWindow
     }
 
     public let mode: Mode
@@ -22,6 +23,8 @@ public struct MaterialActiveAppearance: Equatable, Hashable, Sendable {
     public static let automatic = MaterialActiveAppearance(mode: .automatic)
     public static let active = MaterialActiveAppearance(mode: .active)
     public static let inactive = MaterialActiveAppearance(mode: .inactive)
+    /// Active when the window is.
+    public static let matchWindow = MaterialActiveAppearance(mode: .matchWindow)
 }
 
 /// A transition that moves a view from or toward a specific edge (`SwiftUI.MoveTransition`).

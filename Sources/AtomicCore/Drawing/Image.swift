@@ -99,16 +99,19 @@ public struct Image: View, Equatable, Sendable {
             let scale = img.scale == .small ? 0.8 : img.scale == .large ? 1.25 : 1
             let pointSize = Font.resolve(values.font).size * scale
             let color = values.foregroundStyle.color ?? Color(red: 0, green: 0, blue: 0)
+            // The variants of the environment pick the symbol drawn.
+            var storage = img.storage
+            if case .system(let name) = storage { storage = .system(values.symbolVariants.applied(to: name)) }
             let intrinsic: LayoutSize
-            if case .loaded(let image) = img.storage {
+            if case .loaded(let image) = storage {
                 intrinsic = LayoutSize(width: image.width, height: image.height)
             } else {
-                intrinsic = values.imageProvider.size(of: img.storage, pointSize: pointSize)
+                intrinsic = values.imageProvider.size(of: storage, pointSize: pointSize)
                     ?? LayoutSize(width: 24, height: 24)
             }
             let redacted = values.redactionReasons.obscuresContent
             let content: DisplayListContent
-            switch img.storage {
+            switch storage {
             case .named(let name, let bundle):
                 content = .image(name: name, bundle: bundle, isSystem: false)
             case .loaded(let image):
@@ -132,7 +135,13 @@ public struct Image: View, Equatable, Sendable {
                         identity: identity,
                         payload: 2,
                         content: redacted ? .redactionPlaceholder(size: size, color: color) : content)
-                    if !redacted, case .system = img.storage { item.foregroundGradient = values.foregroundStyle.gradient }
+                    if !redacted, case .system = storage {
+                        item.foregroundGradient = values.foregroundStyle.gradient
+                        // A gradient symbol is drawn with a gradient made from its color.
+                        if item.foregroundGradient == nil, values.symbolColorRenderingMode == .gradient {
+                            item.foregroundGradient = AnyShapeStyle(color.gradient).gradient
+                        }
+                    }
                     return [item]
                 })
         }

@@ -33,16 +33,23 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
     var radiusFractions: (start: Double, end: Double)?
     /// The shadow drawn under what the style fills.
     var shadow: ShadowStyle?
+    /// The image an image paint tiles over what the style fills.
+    var imagePaint: ImagePaint?
 
     public static func == (lhs: AnyShapeStyle, rhs: AnyShapeStyle) -> Bool {
         lhs.color == rhs.color && lhs.gradient == rhs.gradient && lhs.emphasis == rhs.emphasis
             && lhs.radiusFractions?.start == rhs.radiusFractions?.start
             && lhs.radiusFractions?.end == rhs.radiusFractions?.end && lhs.shadow == rhs.shadow
+            && lhs.imagePaint == rhs.imagePaint
     }
 
     public init<S: ShapeStyle>(_ style: S) {
         if let erased = style as? AnyShapeStyle { self = erased; return }
         if let foreground = style as? ForegroundStyle { self = foreground.style; return }
+        if let resolved = style as? Color.Resolved {
+            self = AnyShapeStyle(Color(resolved))
+            return
+        }
         if let separator = style as? SeparatorShapeStyle {
             self = AnyShapeStyle(separator._resolve(in: EnvironmentValues()))
             return

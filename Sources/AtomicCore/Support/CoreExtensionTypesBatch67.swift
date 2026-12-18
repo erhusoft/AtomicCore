@@ -97,24 +97,6 @@ public struct Renderer: Sendable, Equatable {
     }
 }
 
-/// Generic resolved wrapper container (`SwiftUICore.Resolved`).
-public struct Resolved<Value: Sendable>: Sendable {
-    public var value: Value
-
-    public init(value: Value) {
-        self.value = value
-    }
-}
-
-/// HDR resolved state descriptor (`SwiftUICore.ResolvedHDR`).
-public struct ResolvedHDR: Sendable, Equatable {
-    public var isHDR: Bool
-
-    public init(isHDR: Bool = false) {
-        self.isHDR = isHDR
-    }
-}
-
 // MARK: - Logging & Property Modifiers
 
 /// Diagnostic log descriptor (`SwiftUICore.Log`).

@@ -21,26 +21,10 @@ struct SymbolAndSubviewsCollectionTests {
         #expect(custom.identifier == "custom.mode")
     }
 
-    @Test("SymbolColorRenderingMode basics and values")
-    func symbolColorRenderingModeBasics() {
-        let automatic = SymbolColorRenderingMode.automatic
-        let monochrome = SymbolColorRenderingMode.monochrome
-        let palette = SymbolColorRenderingMode.palette
-        
-        #expect(automatic != monochrome)
-        #expect(monochrome != palette)
-        #expect(automatic == SymbolColorRenderingMode.automatic)
-    }
-
-    @Test("SymbolVariableValueMode basics")
-    func symbolVariableValueModeBasics() {
-        let continuous = SymbolVariableValueMode.continuous
-        let iterative = SymbolVariableValueMode.iterative
-        let none = SymbolVariableValueMode.none
-        
-        #expect(continuous != iterative)
-        #expect(iterative != none)
-        #expect(continuous == SymbolVariableValueMode.continuous)
+    @Test("Symbol color and variable value modes")
+    func symbolModesBasics() {
+        #expect(SymbolColorRenderingMode.flat != .gradient)
+        #expect(SymbolVariableValueMode.color != .draw)
     }
 
     @Test("SubviewsCollection and SubviewsCollectionSlice behavior")

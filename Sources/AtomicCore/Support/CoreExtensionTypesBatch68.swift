@@ -8,35 +8,6 @@ import AtomicGraph
 
 // MARK: - Resolved Visual Descriptors
 
-/// Resolved image representation (`SwiftUICore.ResolvedImage`).
-public struct ResolvedImage: Sendable, Equatable {
-    public var name: String
-    public var size: CGSize
-
-    public init(name: String, size: CGSize = .zero) {
-        self.name = name
-        self.size = size
-    }
-}
-
-/// Resolved symbol descriptor (`SwiftUICore.ResolvedSymbol`).
-public struct ResolvedSymbol: Sendable, Equatable {
-    public var systemName: String
-
-    public init(systemName: String) {
-        self.systemName = systemName
-    }
-}
-
-/// Resolved text descriptor (`SwiftUICore.ResolvedText`).
-public struct ResolvedText: Sendable, Equatable {
-    public var string: String
-
-    public init(string: String) {
-        self.string = string
-    }
-}
-
 // MARK: - Text Runs, Attributes & Styles
 
 /// Text layout run representation (`SwiftUICore.Run`).
@@ -152,15 +123,6 @@ public struct Tracker: Sendable, Equatable {
 
     public init(name: String) {
         self.name = name
-    }
-}
-
-/// Source origin identifier (`SwiftUICore.Source`).
-public struct Source: Sendable, Equatable {
-    public var origin: String
-
-    public init(origin: String) {
-        self.origin = origin
     }
 }
 

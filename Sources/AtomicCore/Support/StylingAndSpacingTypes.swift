@@ -16,6 +16,33 @@ public struct SymbolVariants: OptionSet, Sendable, Hashable {
     public static let circle = SymbolVariants(rawValue: 1 << 2)
     public static let square = SymbolVariants(rawValue: 1 << 3)
     public static let rectangle = SymbolVariants(rawValue: 1 << 4)
+
+    /// The variants added to a variant, as in `.circle.fill`.
+    public var fill: SymbolVariants { union(.fill) }
+    public var slash: SymbolVariants { union(.slash) }
+    public var circle: SymbolVariants { union(.circle) }
+    public var square: SymbolVariants { union(.square) }
+    public var rectangle: SymbolVariants { union(.rectangle) }
+
+    /// Whether this set holds `other`, ignoring the variants it adds (`SwiftUI.SymbolVariants.contains(_:)`).
+    public func contains(_ other: SymbolVariants) -> Bool {
+        isSuperset(of: other)
+    }
+
+    /// The name of the symbol `name` with these variants: slash, then the enclosing shape, then fill, as in
+    /// `bell.slash.circle.fill`. Suffixes the name already has are not repeated.
+    func applied(to name: String) -> String {
+        var result = name
+        func add(_ suffix: String) {
+            if !result.hasSuffix(suffix), !result.contains(suffix + ".") { result += suffix }
+        }
+        if isSuperset(of: .slash) { add(".slash") }
+        if isSuperset(of: .circle) { add(".circle") }
+        else if isSuperset(of: .square) { add(".square") }
+        else if isSuperset(of: .rectangle) { add(".rectangle") }
+        if isSuperset(of: .fill) { add(".fill") }
+        return result
+    }
 }
 
 // MARK: - TintShapeStyle

@@ -98,8 +98,6 @@ import AtomicRender
 
 /// A modifier that paints a shape style behind a view within a shape.
 @frozen public struct _BackgroundShapeModifier<Style: ShapeStyle, Bounds: Shape>: ViewModifier {
-    public typealias Body = Never
-
     public var style: Style
     public var shape: Bounds
     public var fillStyle: FillStyle
@@ -109,12 +107,14 @@ import AtomicRender
         self.shape = shape
         self.fillStyle = fillStyle
     }
+
+    public func body(content: Content) -> some View {
+        content.background(shape.fill(style, style: fillStyle))
+    }
 }
 
 /// A modifier that paints a shape style in front of a view within a shape.
 @frozen public struct _OverlayShapeModifier<Style: ShapeStyle, Bounds: Shape>: ViewModifier {
-    public typealias Body = Never
-
     public var style: Style
     public var shape: Bounds
     public var fillStyle: FillStyle
@@ -123,6 +123,10 @@ import AtomicRender
         self.style = style
         self.shape = shape
         self.fillStyle = fillStyle
+    }
+
+    public func body(content: Content) -> some View {
+        content.overlay(shape.fill(style, style: fillStyle))
     }
 }
 
@@ -256,6 +260,19 @@ public struct BackgroundProminence: Hashable, Sendable {
 
     public static let standard = BackgroundProminence(rawValue: 0)
     public static let increased = BackgroundProminence(rawValue: 1)
+}
+
+private struct BackgroundProminenceKey: EnvironmentKey {
+    static let defaultValue = BackgroundProminence.standard
+}
+
+extension EnvironmentValues {
+    /// How prominent the background behind the views is (`SwiftUI.EnvironmentValues.backgroundProminence`). Under
+    /// an increased one, the hierarchical styles are drawn in white.
+    public var backgroundProminence: BackgroundProminence {
+        get { self[BackgroundProminenceKey.self] }
+        set { self[BackgroundProminenceKey.self] = newValue }
+    }
 }
 
 /// A shape style representing the background style.

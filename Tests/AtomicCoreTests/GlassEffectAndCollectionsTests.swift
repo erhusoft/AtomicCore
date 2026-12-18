@@ -6,12 +6,11 @@ struct GlassEffectAndCollectionsTests {
 
     @Test
     func testGlassEffectContainerAndTransition() {
-        let container = GlassEffectContainer(glass: Glass.regular, shape: DefaultGlassEffectShape())
-        #expect(container.glass.interactive == false)
+        let container = GlassEffectContainer(spacing: 8) { Text("A") }
+        #expect(container.spacing == 8)
 
-        let transition = GlassEffectTransition(style: .blur)
-        #expect(transition.style == .blur)
-        #expect(GlassEffectTransition.Style.blur != GlassEffectTransition.Style.dissolve)
+        #expect(GlassEffectTransition.matchedGeometry != GlassEffectTransition.materialize)
+        #expect(GlassEffectTransition.identity == .identity)
     }
 
     @Test

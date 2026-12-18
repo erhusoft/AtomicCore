@@ -25,26 +25,25 @@ public struct EmptyVisualEffect: Equatable, Sendable {
     public init() {}
 }
 
-/// A 4x5 or 5x5 color transformation matrix (`SwiftUI.ColorMatrix`).
+/// A matrix that maps a color's red, green, blue and alpha to new ones (`SwiftUI.ColorMatrix`).
+///
+/// Each row gives one output component: the dot product of its first four numbers with the input red, green, blue
+/// and alpha, plus its fifth.
 public struct ColorMatrix: Equatable, Hashable, Sendable {
-    public var r0: Double; public var r1: Double; public var r2: Double; public var r3: Double; public var r4: Double
-    public var g0: Double; public var g1: Double; public var g2: Double; public var g3: Double; public var g4: Double
-    public var b0: Double; public var b1: Double; public var b2: Double; public var b3: Double; public var b4: Double
-    public var a0: Double; public var a1: Double; public var a2: Double; public var a3: Double; public var a4: Double
+    public var r1: Float = 1, r2: Float = 0, r3: Float = 0, r4: Float = 0, r5: Float = 0
+    public var g1: Float = 0, g2: Float = 1, g3: Float = 0, g4: Float = 0, g5: Float = 0
+    public var b1: Float = 0, b2: Float = 0, b3: Float = 1, b4: Float = 0, b5: Float = 0
+    public var a1: Float = 0, a2: Float = 0, a3: Float = 0, a4: Float = 1, a5: Float = 0
 
-    public init(
-        r0: Double = 1, r1: Double = 0, r2: Double = 0, r3: Double = 0, r4: Double = 0,
-        g0: Double = 0, g1: Double = 1, g2: Double = 0, g3: Double = 0, g4: Double = 0,
-        b0: Double = 0, b1: Double = 0, b2: Double = 1, b3: Double = 0, b4: Double = 0,
-        a0: Double = 0, a1: Double = 0, a2: Double = 0, a3: Double = 1, a4: Double = 0
-    ) {
-        self.r0 = r0; self.r1 = r1; self.r2 = r2; self.r3 = r3; self.r4 = r4
-        self.g0 = g0; self.g1 = g1; self.g2 = g2; self.g3 = g3; self.g4 = g4
-        self.b0 = b0; self.b1 = b1; self.b2 = b2; self.b3 = b3; self.b4 = b4
-        self.a0 = a0; self.a1 = a1; self.a2 = a2; self.a3 = a3; self.a4 = a4
+    /// The matrix that leaves colors as they are.
+    public init() {}
+
+    /// The matrix with the rows of the internal color matrix.
+    var internalMatrix: _ColorMatrix {
+        func row(_ v: [Float]) -> [Double] { v.map(Double.init) }
+        return _ColorMatrix(rows: [row([r1, r2, r3, r4, r5]), row([g1, g2, g3, g4, g5]),
+                                   row([b1, b2, b3, b4, b5]), row([a1, a2, a3, a4, a5])])
     }
-
-    public static let identity = ColorMatrix()
 }
 
 /// A transition that blurs and replaces content (`SwiftUI.BlurReplaceTransition`).
@@ -56,17 +55,42 @@ public struct BlurReplaceTransition: Equatable, Sendable {
     }
 }
 
-/// A material-like glass effect specification (`SwiftUI.Glass`).
+/// The look of a Liquid Glass surface (`SwiftUI.Glass`).
 public struct Glass: Hashable, Sendable {
-    public var tint: Color?
-    public var interactive: Bool
+    enum Variant: Hashable, Sendable { case regular, clear, identity }
 
-    public init(tint: Color? = nil, interactive: Bool = false) {
+    var variant: Variant
+    /// The color mixed into the glass, if any.
+    public internal(set) var tint: Color?
+    /// Whether the glass reacts to touches and the pointer.
+    public internal(set) var isInteractive: Bool
+
+    init(_ variant: Variant, tint: Color? = nil, isInteractive: Bool = false) {
+        self.variant = variant
         self.tint = tint
-        self.interactive = interactive
+        self.isInteractive = isInteractive
     }
 
-    public static let regular = Glass()
+    /// The standard glass.
+    public static var regular: Glass { Glass(.regular) }
+    /// A more transparent glass, for rich content behind it.
+    public static var clear: Glass { Glass(.clear) }
+    /// No glass at all: the content is drawn as it is.
+    public static var identity: Glass { Glass(.identity) }
+
+    /// This glass tinted with `color`.
+    public func tint(_ color: Color?) -> Glass {
+        var copy = self
+        copy.tint = color
+        return copy
+    }
+
+    /// This glass, reacting to interaction or not.
+    public func interactive(_ isEnabled: Bool = true) -> Glass {
+        var copy = self
+        copy.isInteractive = isEnabled
+        return copy
+    }
 }
 
 /// The default shape used for glass effects (`SwiftUI.DefaultGlassEffectShape`).

@@ -92,8 +92,13 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
             return LayoutEngineBox(
                 measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                 draw: { frame in
-                    shadowed([shapeItem(shapeView.shape, style: style, frame: frame, identity: identity,
-                                        fillStyle: shapeView.fillStyle)], by: style.shadow)
+                    let item = shapeItem(shapeView.shape, style: style, frame: frame, identity: identity,
+                                         fillStyle: shapeView.fillStyle)
+                    if let paint = style.imagePaint {
+                        return imagePaintItems(paint, filling: item, path: shapeView.shape.path(in: frame),
+                                               environment: environment.value)
+                    }
+                    return shadowed([item], by: style.shadow)
                 })
         }
     }
@@ -258,7 +263,64 @@ private func resolvedShapeStyle(_ style: some ShapeStyle, environment: Environme
     if style is ForegroundStyle {
         return environment.explicitForegroundStyle ?? AnyShapeStyle(Color.white)
     }
-    return AnyShapeStyle(style).inheriting(environment.foregroundStyle)
+    if let material = style as? Material {
+        return AnyShapeStyle(material.color(in: environment))
+    }
+    if let paint = style as? ImagePaint {
+        var erased = AnyShapeStyle(Color.clear)
+        erased.imagePaint = paint
+        return erased
+    }
+    // Over an increased background the hierarchical styles are white.
+    let base = environment.backgroundProminence == .increased ? AnyShapeStyle(Color.white) : environment.foregroundStyle
+    return AnyShapeStyle(style).inheriting(base)
+}
+
+/// The tiles of an image paint, clipped to the path of a filled shape's item.
+///
+/// Each tile is the image at `scale` times its size; an image of unknown size is drawn once over the whole shape.
+/// The source rectangle is not cropped.
+func imagePaintItems(_ paint: ImagePaint, filling item: DisplayListItem, path: Path,
+                     environment: EnvironmentValues) -> [DisplayListItem] {
+    let bounds = path.boundingRect
+    guard bounds.width > 0, bounds.height > 0 else { return [] }
+    let elements = path.elements
+    let content: DisplayListContent
+    let natural: LayoutSize?
+    switch paint.image.storage {
+    case let .named(name, bundle):
+        content = .image(name: name, bundle: bundle, isSystem: false)
+        natural = environment.imageProvider.size(of: paint.image.storage, pointSize: 17)
+    case let .loaded(image):
+        content = .encodedImage(image)
+        natural = LayoutSize(width: image.width, height: image.height)
+    case let .system(name):
+        let color = environment.foregroundStyle.color ?? .black
+        content = .symbol(name: name, pointSize: 17, red: color.red, green: color.green, blue: color.blue,
+                          alpha: color.opacity, mode: environment.symbolRenderingMode)
+        natural = environment.imageProvider.size(of: paint.image.storage, pointSize: 17)
+    }
+    var tile = bounds.size
+    if let natural, natural.width > 0, natural.height > 0 {
+        tile = LayoutSize(width: natural.width * paint.scale, height: natural.height * paint.scale)
+    }
+    func marker(_ content: DisplayListContent) -> DisplayListItem {
+        DisplayListItem(frame: .zero, size: .zero, version: DisplayVersion(value: 1), identity: item.identity,
+                        payload: 6, content: content)
+    }
+    var items = [marker(.beginClip(cornerRadius: 0, isEllipse: false, elements: elements, isEOFilled: item.isEOFilled))]
+    var y = bounds.origin.y
+    while y < bounds.maxY, items.count < 10_000 {
+        var x = bounds.origin.x
+        while x < bounds.maxX, items.count < 10_000 {
+            items.append(DisplayListItem(frame: LayoutPoint(x: x, y: y), size: tile, version: DisplayVersion(value: 1),
+                                         identity: item.identity, payload: 2, content: content))
+            x += tile.width
+        }
+        y += tile.height
+    }
+    items.append(marker(.endEffect))
+    return items
 }
 
 /// `items` wrapped in the drop shadow of a style; inner shadows are not drawn.

@@ -29,6 +29,20 @@ public struct Material: ShapeStyle, Sendable {
     public static let ultraThickMaterial = Material(thickness: .ultraThick)
 
     public static let bar = Material(thickness: .regular)
+
+    /// The translucent color the material is drawn with; what is behind it is not blurred.
+    func color(in environment: EnvironmentValues) -> Color {
+        var opacity: Double = switch thickness {
+        case .ultraThin: 0.35
+        case .thin: 0.5
+        case .regular: 0.7
+        case .thick: 0.82
+        case .ultraThick: 0.92
+        }
+        // An inactive material shows less of what is behind it.
+        if environment.materialActiveAppearance == .inactive { opacity = min(1, opacity + 0.15) }
+        return environment.colorScheme == .dark ? Color(white: 0.12, opacity: opacity) : Color(white: 0.98, opacity: opacity)
+    }
 }
 
 extension ShapeStyle where Self == Material {
