@@ -18,3 +18,6 @@ let bodyTextSize: Double = {
 /// taller.
 let bodyCharacterWidth = bodyTextSize / 2
 let bodyLineHeight = bodyTextSize * 1.25
+
+/// `value` up to the next whole pixel at a scale of 1, as a text's size is.
+func wholePixels(_ value: Double) -> Double { value.rounded(.up) }

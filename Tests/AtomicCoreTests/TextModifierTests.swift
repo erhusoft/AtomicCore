@@ -101,7 +101,7 @@ private func text<V: View>(_ view: V) -> (string: String, style: _TextStyle, siz
         let capped = try #require(text(Text(long).lineLimit(1).frame(width: 40)))
         let spaced = try #require(text(Text(long).lineSpacing(10).frame(width: 40)))
         #expect(free.size.height > bodyLineHeight)
-        #expect(capped.size.height == bodyLineHeight)
+        #expect(capped.size.height == wholePixels(bodyLineHeight))
         #expect(spaced.size.height > free.size.height)
     }
 

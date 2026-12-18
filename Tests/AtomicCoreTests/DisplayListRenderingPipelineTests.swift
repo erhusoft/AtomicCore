@@ -26,7 +26,7 @@ struct DisplayListRenderingPipelineTests {
             let list = attr.value
             #expect(list.items.count == 1)
             #expect(list.items[0].payload == 1)
-            #expect(list.items[0].size.width == 9 * bodyCharacterWidth)
+            #expect(list.items[0].size.width == wholePixels(9 * bodyCharacterWidth))
         }
     }
 

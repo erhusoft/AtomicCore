@@ -70,7 +70,7 @@ private func width(_ string: String) -> Double {
         #expect(view.positions["b"]?.x == second)
         #expect(view.positions["d"]?.x == second)
         #expect(view.size.width == second + width("b"))
-        #expect(view.size.height == 2 * bodyLineHeight)
+        #expect(view.size.height == 2 * wholePixels(bodyLineHeight))
     }
 
     @Test func cellsAlignInsideTheirColumn() {
@@ -103,7 +103,7 @@ private func width(_ string: String) -> Double {
             Text("a title over the whole grid")
             GridRow { Text("a"); Text("b") }
         })
-        #expect(view.positions["a"]?.y == bodyLineHeight)
+        #expect(view.positions["a"]?.y == wholePixels(bodyLineHeight))
         #expect(view.positions["b"]?.x == width("a") + 4)
     }
 
@@ -122,9 +122,9 @@ private func width(_ string: String) -> Double {
         let view = Mounted(Text("a"))
         #expect(view.positions["a"] == LayoutPoint(x: 0, y: 0))
         view.host.setViewportSize(LayoutSize(width: 108, height: 120))
-        #expect(view.positions["a"] == LayoutPoint(x: (108 - bodyCharacterWidth) / 2, y: (120 - bodyLineHeight) / 2))
+        #expect(view.positions["a"] == LayoutPoint(x: (108 - wholePixels(bodyCharacterWidth)) / 2, y: (120 - wholePixels(bodyLineHeight)) / 2))
         view.host.setViewportSize(LayoutSize(width: 208, height: 220))
-        #expect(view.positions["a"] == LayoutPoint(x: (208 - bodyCharacterWidth) / 2, y: (220 - bodyLineHeight) / 2))
+        #expect(view.positions["a"] == LayoutPoint(x: (208 - wholePixels(bodyCharacterWidth)) / 2, y: (220 - wholePixels(bodyLineHeight)) / 2))
     }
 
     @Test func flexibleContentFollowsTheViewport() {

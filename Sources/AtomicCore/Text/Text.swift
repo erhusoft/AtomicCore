@@ -119,6 +119,7 @@ public struct Text: View, Equatable, Sendable {
                 ?? values.foregroundStyle
             let text = original.inheriting(font: values.font, color: styleInEnvironment.color).styled(in: values)
             let measurer = values.textMeasurer
+            let scale = values.displayScale
             let identity = displayIdentity(source.id)
             let font = Font.resolve(text.resolvedFont)
             let color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
@@ -133,10 +134,10 @@ public struct Text: View, Equatable, Sendable {
                 selecting = nil
             }
             let node = LayoutEngineBox(
-                measure: { proposal in text.sizeThatFits(proposal: proposal, measurer: measurer) },
+                measure: { proposal in text.sizeThatFits(proposal: proposal, measurer: measurer, scale: scale) },
                 draw: { frame in
                     let size = text.sizeThatFits(
-                        proposal: ProposedLayoutSize(width: frame.width, height: nil), measurer: measurer)
+                        proposal: ProposedLayoutSize(width: frame.width, height: nil), measurer: measurer, scale: scale)
                     var item = DisplayListItem(
                         frame: frame.origin,
                         size: size,
@@ -191,12 +192,17 @@ public struct Text: View, Equatable, Sendable {
         return copy
     }
 
-    /// Measures this text using the provided measurer and proposed size.
+    /// Measures this text using the provided measurer and proposed size. The size takes whole pixels, `scale` to a
+    /// point, so that the text is never drawn across one.
     public func sizeThatFits(
         proposal: ProposedLayoutSize,
-        measurer: PlatformTextMeasurer = DefaultTextMeasurer()
+        measurer: PlatformTextMeasurer = DefaultTextMeasurer(),
+        scale: Double = 1
     ) -> LayoutSize {
-        measurer.size(of: self, proposal: proposal)
+        let size = measurer.size(of: self, proposal: proposal)
+        let scale = scale > 0 && scale.isFinite ? scale : 1
+        return LayoutSize(width: (size.width * scale).rounded(.up) / scale,
+                          height: (size.height * scale).rounded(.up) / scale)
     }
 
     nonisolated public static func _makeViewList(

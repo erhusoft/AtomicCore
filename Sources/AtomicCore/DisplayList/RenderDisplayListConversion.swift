@@ -47,12 +47,16 @@ private func renderJoin(_ join: CGLineJoin) -> RenderStroke.LineJoin {
 extension DisplayList {
     /// Converts an already evaluated/presented list. Events and lifecycle callbacks remain owned by Core.
     /// Call this again for each presented frame; Core's identity/version equality is not a render cache key.
-    @_spi(Host) public func renderDisplayList() throws -> RenderDisplayList {
+    ///
+    /// With a `pixelScale`, the pixels per point of the target, each edge of what an item draws goes to the nearest
+    /// pixel, as SwiftUI places views on whole pixels: edges stay sharp and views that touch share a pixel boundary.
+    @_spi(Host) public func renderDisplayList(pixelScale: Double? = nil) throws -> RenderDisplayList {
         var commands: [RenderCommand] = []
         var endings: [RenderCommand] = []
         for item in items {
             guard let content = item.content else { continue }
             let rect = RenderRect(x: item.frame.x, y: item.frame.y, width: item.size.width, height: item.size.height)
+                .snapped(to: pixelScale)
             func color(_ r: Double, _ g: Double, _ b: Double, _ a: Double) -> RenderColor {
                 .init(red: r, green: g, blue: b, alpha: a)
             }
@@ -244,4 +248,14 @@ func renderText(_ string: String, _ name: String, _ size: Double, _ bold: Bool, 
     text.allowsTightening = style.allowsTightening
     text.runs = style.runs
     return text
+}
+
+extension RenderRect {
+    /// The rectangle with each edge on the nearest pixel, `scale` pixels to a point; itself without a scale.
+    func snapped(to scale: Double?) -> RenderRect {
+        guard let scale, scale > 0, x.isFinite, y.isFinite, width.isFinite, height.isFinite else { return self }
+        func pixel(_ value: Double) -> Double { (value * scale).rounded() / scale }
+        let minX = pixel(x), minY = pixel(y)
+        return RenderRect(x: minX, y: minY, width: pixel(x + width) - minX, height: pixel(y + height) - minY)
+    }
 }
