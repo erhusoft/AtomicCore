@@ -96,6 +96,15 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let dragPayload: () -> _DragPayload?
     /// What a drop target does with what is dragged over it.
     let dropTarget: _DropTarget?
+    /// For a tap, the ways it can end, the one it prefers first. Empty for one that ends after its count with `action`.
+    let taps: [_TapAlternative]
+
+    /// The ways a tap can end, the one it prefers first.
+    var tapAlternatives: [_TapAlternative] {
+        guard taps.isEmpty else { return taps }
+        guard case let .tap(count) = kind else { return [] }
+        return [_TapAlternative(count: count, fire: action)]
+    }
 
     init(
         id: UInt64,
@@ -121,8 +130,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         keyInput: @escaping (_KeyInput) -> Bool = { _ in false },
         dragPayload: @escaping () -> _DragPayload? = { nil },
         dropTarget: _DropTarget? = nil,
+        taps: [_TapAlternative] = [],
         priority: Priority = .normal
     ) {
+        self.taps = taps
         self.dragPayload = dragPayload
         self.dropTarget = dropTarget
         self.keyInput = keyInput

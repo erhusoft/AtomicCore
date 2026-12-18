@@ -28,33 +28,55 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
+        // Without `.subviews` in the mask, the gestures of the views inside are not heard.
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            guard !modifier.value.value.mask.contains(.subviews) else { return child }
+            return child.redrawing { frame in
+                child.items(in: frame).map { item in
+                    guard case .hitRegion(let region)? = item.content, region.isGesture else { return item }
+                    var silenced = item
+                    silenced.allowsHitTesting = false
+                    return silenced
+                }
+            }
+        }
         // Gesture declarations supply portable recognition settings.
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value,
                      environment: inputs.base.environment) { modifier, identity in
-            guard modifier.mask != .none else { return nil }
-            if let provider = modifier.gesture as? _LongPressProviding {
-                let settings = provider._longPress
+            guard modifier.mask.contains(.gesture) else { return nil }
+            let longPress = (modifier.gesture as? _LongPressProviding)?._longPress
+                ?? (modifier.gesture as? _AnyLongPress)?._anyLongPress
+            if let settings = longPress {
                 return HitRegion(id: identity,
                                  kind: .longPress(duration: settings.duration, distance: settings.distance),
                                  action: settings.action, pressing: settings.pressing, priority: modifier.priority)
             }
-            guard let tap = modifier.gesture as? TapActionProviding else { return nil }
-            return HitRegion(id: identity, kind: .tap(count: tap.tapCount), action: tap.tapAction,
-                             priority: modifier.priority)
+            guard let taps = tapAlternatives(of: modifier.gesture, ending: { _ in }), !taps.isEmpty else { return nil }
+            return HitRegion(id: identity, kind: .tap(count: taps.map(\.count).min() ?? 1),
+                             action: taps[0].fire, taps: taps, priority: modifier.priority)
         }
         return outputs
     }
 }
 
 /// A gesture that is a tap with an action.
-private protocol TapActionProviding {
-    var tapCount: Int { get }
-    var tapAction: () -> Void { get }
+/// A type-erased gesture that may be a long press.
+private protocol _AnyLongPress {
+    var _anyLongPress: _LongPressSettings? { get }
 }
 
-extension _EndedGesture: TapActionProviding where Wrapped == TapGesture {
-    var tapCount: Int { gesture.count }
-    var tapAction: () -> Void { { action(()) } }
+extension AnyGesture: _AnyLongPress {
+    var _anyLongPress: _LongPressSettings? { longPress }
+}
+
+extension HitRegion {
+    /// Whether it is a gesture, which a mask without `.subviews` silences.
+    var isGesture: Bool {
+        switch kind {
+        case .tap, .longPress, .press, .drag, .dragSource: true
+        default: false
+        }
+    }
 }
 
 extension View {

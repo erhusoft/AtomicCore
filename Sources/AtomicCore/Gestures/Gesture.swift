@@ -50,7 +50,16 @@ extension Gesture {
 
 /// A gesture that combines two gestures, recognizing both simultaneously.
 public struct SimultaneousGesture<First: Gesture, Second: Gesture>: Gesture {
-    public typealias Value = (First.Value, Second.Value)
+    /// What each gesture gave, for those that have been recognized (`SwiftUI.SimultaneousGesture.Value`).
+    public struct Value {
+        public var first: First.Value?
+        public var second: Second.Value?
+
+        public init(first: First.Value?, second: Second.Value?) {
+            self.first = first
+            self.second = second
+        }
+    }
     public typealias Body = Never
 
     public var first: First
@@ -80,6 +89,11 @@ public struct ExclusiveGesture<First: Gesture, Second: Gesture>: Gesture {
 }
 
 /// A gesture that maps its value to a different type.
+extension SimultaneousGesture.Value: Equatable where First.Value: Equatable, Second.Value: Equatable {}
+extension SimultaneousGesture.Value: Hashable where First.Value: Hashable, Second.Value: Hashable {}
+extension ExclusiveGesture.Value: Equatable where First.Value: Equatable, Second.Value: Equatable {}
+extension ExclusiveGesture.Value: Hashable where First.Value: Hashable, Second.Value: Hashable {}
+
 public struct _MapGesture<Wrapped: Gesture, Value>: Gesture {
     public typealias Body = Never
 
@@ -138,11 +152,11 @@ public struct TapGesture: Gesture {
 public struct AnyGesture<Value>: Gesture {
     public typealias Body = Never
 
-    private let _onEnded: (@escaping (Value) -> Void) -> Void
+    let taps: (_ ending: @escaping (Value) -> Void) -> [_TapAlternative]?
+    let longPress: _LongPressSettings?
 
     public init<G: Gesture>(_ gesture: G) where G.Value == Value {
-        self._onEnded = { action in
-            _ = gesture.onEnded(action)
-        }
+        self.taps = { ending in tapAlternatives(of: gesture, ending: ending) }
+        self.longPress = (gesture as? _LongPressProviding)?._longPress
     }
 }

@@ -19,6 +19,8 @@ struct PointerState {
     var held: (region: HitRegion, isInside: Bool)?
     /// The last tap, to count consecutive ones.
     var lastTap: (id: UInt64, time: Double, count: Int)?
+    /// A tap that has ended one way, waiting for the time another way it prefers can no longer end.
+    var pendingTap: (id: UInt64, fire: () -> Void, deadline: Double)?
     /// The region that has the keyboard, as it was when last seen.
     var focused: HitRegion?
     /// What the state tied to each text input asked for the last time.
@@ -71,8 +73,10 @@ extension GraphHost {
 
         switch event {
         case let .down(point, time):
+            // A tap that waits ends now if its time is up.
+            let flushed = firePendingTap(at: time)
             // A release may have been lost.
-            let cancelled = cancelLongPress()
+            let cancelled = cancelLongPress() || flushed
             let released = hold(false) || cancelled
             pointerState.held = nil
             pointerState.pressed = nil
@@ -86,6 +90,10 @@ extension GraphHost {
             let reachable = under.lastIndex { $0.region.kind == .barrier }.map { Array(under[$0...]) } ?? under
             let hit = reachable.last { $0.region.priority == .high } ?? reachable.last
             var told = setFocus(focusTarget(pressing: hit, in: regions), among: regions) || released
+            if let pending = pointerState.pendingTap, pending.id != hit?.region.id {
+                // Pressing elsewhere is not another tap of the one that waits.
+                told = firePendingTap(at: .infinity) || told
+            }
             if let hit {
                 var tap = TapRecognizer()
                 tap.process(event)
@@ -190,17 +198,37 @@ extension GraphHost {
                 return false
             case .press, .option, .barrier:
                 guard current.contains(point) else { return released }
-            case let .tap(count):
+            case .tap:
                 guard recognized, current.contains(point) else { return false }
                 var taps = 1
                 if let last = pointerState.lastTap, last.id == region.id, time - last.time <= 0.5 {
                     taps = last.count + 1
                 }
-                guard taps >= count else {
+                let alternatives = region.tapAlternatives
+                guard let index = alternatives.firstIndex(where: { $0.count == taps }) else {
+                    // More taps may end it another way.
+                    let more = alternatives.contains { $0.count > taps }
+                    pointerState.lastTap = more ? (region.id, time, taps) : nil
+                    return false
+                }
+                if alternatives[..<index].contains(where: { $0.count > taps }) {
+                    // A way it prefers needs more taps: this one waits until they can no longer come.
                     pointerState.lastTap = (region.id, time, taps)
+                    pointerState.pendingTap = (region.id, alternatives[index].fire, time + 0.5)
                     return false
                 }
                 pointerState.lastTap = nil
+                pointerState.pendingTap = nil
+                let under = regions.filter { $0.takesPresses && $0.contains(point) }
+                let reachable = under.lastIndex { $0.region.kind == .barrier }.map { Array(under[$0...]) } ?? under
+                let together = reachable.reversed().filter {
+                    $0.region.priority == .simultaneous && $0.region.id != region.id && $0.region.kind == .tap(count: 1)
+                }
+                update {
+                    alternatives[index].fire()
+                    for other in together { other.region.tapAlternatives.first { $0.count == 1 }?.fire() }
+                }
+                return true
             }
             // The gestures that run together with the one that won: single taps around the point, in front of any
             // barrier, from the innermost out.
@@ -218,7 +246,21 @@ extension GraphHost {
     }
 
     /// The next pending recognition time, in the same clock as pointer events.
-    @_spi(Host) public var longPressDeadline: Double? { pointerState.longPress?.deadline }
+    /// When a long press, or a tap that waits for more taps, is next due.
+    @_spi(Host) public var longPressDeadline: Double? {
+        [pointerState.longPress?.deadline, pointerState.pendingTap?.deadline].compactMap { $0 }.min()
+    }
+
+    /// Ends the tap that waits, if its time is up at `time`.
+    private func firePendingTap(at time: Double) -> Bool {
+        guard let pending = pointerState.pendingTap, time >= pending.deadline else { return false }
+        pointerState.pendingTap = nil
+        if pointerState.lastTap?.id == pending.id { pointerState.lastTap = nil }
+        Update.begin()
+        pending.fire()
+        Update.end()
+        return true
+    }
 
     /// Cancels a pending press and balances its pressing callback.
     @discardableResult
@@ -241,10 +283,11 @@ extension GraphHost {
     /// Advances a stationary press. The platform schedules this without requiring pointer movement.
     @discardableResult
     @_spi(Host) public func advanceLongPress(at time: Double) -> Bool {
-        guard let pending = pointerState.longPress else { return false }
+        let tapped = firePendingTap(at: time)
+        guard let pending = pointerState.longPress else { return tapped }
         guard let current = hitRegions().last(where: { $0.region.id == pending.region.id }),
-              current.region.kind == pending.region.kind else { return cancelLongPress() }
-        guard time.isFinite, time >= pending.deadline else { return false }
+              current.region.kind == pending.region.kind else { return cancelLongPress() || tapped }
+        guard time.isFinite, time >= pending.deadline else { return tapped }
         pointerState.longPress = nil
         Update.begin()
         current.region.pressing(false)
