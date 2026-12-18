@@ -115,7 +115,8 @@ public struct Image: View, Equatable, Sendable {
             case .system(let name):
                 content = .symbol(
                     name: name, pointSize: pointSize,
-                    red: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
+                    red: color.red, green: color.green, blue: color.blue, alpha: color.opacity,
+                    mode: values.symbolRenderingMode)
             }
             return LayoutEngineBox(
                 measure: { proposal in img.sizeThatFits(proposal: proposal, intrinsicSize: intrinsic) },

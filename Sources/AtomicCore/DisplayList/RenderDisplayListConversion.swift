@@ -69,9 +69,17 @@ extension DisplayList {
             case let .encodedImage(image):
                 guard rect.width > 0, rect.height > 0 else { continue }
                 commands.append(.image(.init(source: .encoded(image.data)), in: rect))
-            case let .symbol(name, size, r, g, b, a):
+            case let .symbol(name, size, r, g, b, a, mode):
                 guard rect.width > 0, rect.height > 0 else { continue }
-                commands.append(.image(.init(source: .systemSymbol(name, pointSize: size, tint: color(r, g, b, a))), in: rect))
+                let tint = color(r, g, b, a)
+                let rendered: RenderSymbolMode = switch mode {
+                case .hierarchical?: .hierarchical
+                case .multicolor?: .multicolor
+                case .palette?: .palette([tint])
+                default: .monochrome
+                }
+                commands.append(.image(.init(source: .systemSymbol(name, pointSize: size, tint: tint, mode: rendered)),
+                                       in: rect))
             case let .linearGradient(sx, sy, ex, ey, count, values):
                 guard count == values.count else { throw DisplayListConversionError.incompleteGradient }
                 if !values.isEmpty {

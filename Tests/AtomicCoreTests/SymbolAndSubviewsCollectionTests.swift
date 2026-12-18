@@ -75,14 +75,11 @@ struct SymbolAndSubviewsCollectionTests {
         let initial = AnimationValues()
         let animator = KeyframeAnimator(initialValue: initial, repeating: true) { values in
             Text("Scale: \(values.scale)")
-        } keyframes: { values in
-            // Return some dummy or placeholder keyframe descriptor
-            [values]
+        } keyframes: { _ in
+            KeyframeTrack(\AnimationValues.scale) { LinearKeyframe(2.0, duration: 0.1) }
         }
         
         #expect(animator.initialValue == initial)
         #expect(animator.repeating == true)
-        let bodyView = animator.body
-        #expect(type(of: bodyView) == AnyView.self)
     }
 }

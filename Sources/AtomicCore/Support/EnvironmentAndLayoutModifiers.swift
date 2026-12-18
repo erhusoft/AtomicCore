@@ -59,12 +59,49 @@ extension View {
 
 // MARK: - _EnvironmentBackgroundStyleModifier
 
-/// An internal view modifier applying background styling from environment values.
+/// An internal view modifier applying background styling from environment values: it draws the environment's
+/// background style behind the content, or the window's color when there is none.
 public struct _EnvironmentBackgroundStyleModifier: ViewModifier, Equatable, Sendable {
     public init() {}
 
     public func body(content: Content) -> some View {
-        content
+        content.modifier(BackgroundFromEnvironment())
+    }
+}
+
+/// Reads the background style where the background is drawn.
+private struct BackgroundFromEnvironment: ViewModifier {
+    @Environment(\.backgroundStyle) private var style
+    @Environment(\.colorScheme) private var scheme
+
+    func body(content: Content) -> some View {
+        // Only plain colors can be drawn by shapes for now; another style falls back to the window's color.
+        let window = scheme == .dark ? Color(white: 0.196) : Color(white: 0.925)
+        return content.background(Rectangle().fill(style?.color ?? window))
+    }
+}
+
+private struct BackgroundStyleKey: EnvironmentKey {
+    static let defaultValue: AnyShapeStyle? = nil
+}
+
+extension EnvironmentValues {
+    /// The style `background()` draws, set with `backgroundStyle(_:)` (`SwiftUI.EnvironmentValues.backgroundStyle`).
+    public var backgroundStyle: AnyShapeStyle? {
+        get { self[BackgroundStyleKey.self] }
+        set { self[BackgroundStyleKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Sets the style that `background()` draws for the views inside (`SwiftUI.View.backgroundStyle(_:)`).
+    nonisolated public func backgroundStyle<S: ShapeStyle>(_ style: S) -> some View {
+        environment(\.backgroundStyle, AnyShapeStyle(style))
+    }
+
+    /// Draws the environment's background style behind this view (`SwiftUI.View.background(ignoresSafeAreaEdges:)`).
+    nonisolated public func background(ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
+        modifier(_EnvironmentBackgroundStyleModifier())
     }
 }
 

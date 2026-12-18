@@ -17,6 +17,9 @@ public struct _ViewTransform: Equatable, Sendable {
     public var d = 1.0
     public var tx = 0.0
     public var ty = 0.0
+    /// Marks a geometry group: no change to the drawing, but the views inside that do not move on their own follow
+    /// the group as it moves.
+    public var isGeometryGroup = false
 
     public init() {}
 

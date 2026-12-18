@@ -80,19 +80,21 @@ public struct PushTransition: Equatable, Sendable {
 }
 
 /// A placeholder view used when configuring container content (`SwiftUI.PlaceholderContentView`).
+///
+/// It shows the view it stands for when it was made with one, such as the view a `phaseAnimator(_:content:animation:)`
+/// hands to its content, and nothing otherwise.
 public struct PlaceholderContentView<V>: View {
-    public typealias Body = Never
+    private let content: AnyView?
 
-    public init() {}
-
-    public var body: Never {
-        fatalError("PlaceholderContentView.body cannot be evaluated directly")
+    public init() {
+        content = nil
     }
 
-    nonisolated public static func _makeView(
-        view: _GraphValue<Self>,
-        inputs: _ViewInputs
-    ) -> _ViewOutputs {
-        _ViewOutputs()
+    init(_ view: V) where V: View {
+        content = AnyView(view)
+    }
+
+    public var body: some View {
+        if let content { content }
     }
 }

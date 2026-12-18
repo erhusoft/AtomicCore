@@ -38,11 +38,9 @@ extension _GeometryActionModifier2: @unchecked Sendable {}
 
 /// An internal view modifier isolating a view and its descendants into a local geometry group.
 public struct _GeometryGroupEffect: ViewModifier, Equatable, Sendable {
-    public init() {}
+    public typealias Body = Never
 
-    public func body(content: Content) -> some View {
-        content
-    }
+    public init() {}
 }
 
 // MARK: - _HSpacer

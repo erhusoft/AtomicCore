@@ -117,6 +117,7 @@ import AtomicGraph
             drawn.append(draw(item, as: now))
         }
 
+        followGroups(items, keys: keys, tracked: newTracked, drawn: &drawn)
         arrive(&drawn, ranges, of: items, at: time)
 
         tracked = newTracked
@@ -320,6 +321,37 @@ import AtomicGraph
             result += following[keys[index]] ?? []
         }
         return result
+    }
+
+    /// Moves what does not move on its own inside a geometry group by as much as the group is still off its place,
+    /// so a view that arrives in a moving group, or stays put in it, moves with it.
+    private func followGroups(
+        _ items: [DisplayListItem], keys: [Key], tracked: [Key: Tracked], drawn: inout [[DisplayListItem]]
+    ) {
+        // How far the innermost group around each open effect is from its place.
+        var displacement: [(x: Double, y: Double)] = []
+        for (index, item) in items.enumerated() {
+            let current = displacement.last ?? (0, 0)
+            let movesOnItsOwn = tracked[keys[index]]?.motion.map { $0.fromRect.origin != item.frame } ?? false
+            if !movesOnItsOwn, current != (0, 0) {
+                for part in drawn[index].indices {
+                    drawn[index][part].frame.x += current.x
+                    drawn[index][part].frame.y += current.y
+                }
+            }
+            switch item.content {
+            case .beginTransform(let transform)? where transform.isGeometryGroup:
+                let drawnAt = drawn[index].first?.frame ?? item.frame
+                displacement.append((drawnAt.x - item.frame.x, drawnAt.y - item.frame.y))
+            case .beginClip?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?,
+                 .beginTransform?, .beginAnimation?, .beginTransition?:
+                displacement.append(current)
+            case .endEffect?:
+                if !displacement.isEmpty { displacement.removeLast() }
+            default:
+                break
+            }
+        }
     }
 
     private func frame(of entry: Tracked, at time: Double) -> Frame {

@@ -198,14 +198,27 @@ public struct TagValueTraitKey<V: Sendable>: _ViewTraitKey {
 
 /// Safe area padding view modifier (`SwiftUICore.SafeAreaPaddingModifier`).
 public struct SafeAreaPaddingModifier: ViewModifier, Sendable {
+    public typealias Body = Never
+
     public var insets: EdgeInsets
 
     public init(insets: EdgeInsets) {
         self.insets = insets
     }
 
-    public func body(content: Content) -> some View {
-        content.padding(insets)
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let insets = value.value.insets
+            return SafeArea.padding(child, by: LayoutInsets(
+                top: insets.top, leading: insets.leading, bottom: insets.bottom, trailing: insets.trailing))
+        }
+        return outputs
     }
 }
 

@@ -185,3 +185,28 @@ extension View {
         modifier(_GridCellColumnsModifier(count: count))
     }
 }
+
+extension _GeometryGroupEffect {
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_GeometryGroupEffect>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            var group = _ViewTransform()
+            group.isGeometryGroup = true
+            return surrounding(child, identity: displayIdentity(value.id)) { _ in .beginTransform(group) }
+        }
+        return outputs
+    }
+}
+
+extension View {
+    /// Makes the views inside take their place within this view as it is drawn, so while it moves with an animation,
+    /// a view that appears inside or does not move on its own moves with it (`SwiftUI.View.geometryGroup()`).
+    nonisolated public func geometryGroup() -> some View {
+        modifier(_GeometryGroupEffect())
+    }
+}

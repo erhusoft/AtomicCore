@@ -41,12 +41,13 @@ struct KeyframeAnimationsTests {
 
     @Test
     func testKeyframeTrackAndTimeline() {
-        let track = KeyframeTrack(\AnimationStateModel.scale, duration: 1.0)
-        #expect(track.duration == 1.0)
-
         let initial = AnimationStateModel(scale: 1.0, opacity: 1.0)
-        let timeline = KeyframeTimeline(initialValue: initial, duration: 2.0)
+        let timeline = KeyframeTimeline(initialValue: initial) {
+            KeyframeTrack(\AnimationStateModel.scale) { LinearKeyframe(2.0, duration: 1.0) }
+            KeyframeTrack(\AnimationStateModel.opacity) { LinearKeyframe(0.0, duration: 2.0) }
+        }
         #expect(timeline.duration == 2.0)
-        #expect(timeline.value(time: 0.5).scale == 1.0)
+        #expect(timeline.value(time: 0.5).scale == 1.5)
+        #expect(timeline.value(time: 0.5).opacity == 0.75)
     }
 }

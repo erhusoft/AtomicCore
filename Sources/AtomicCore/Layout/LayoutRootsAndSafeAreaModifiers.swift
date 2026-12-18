@@ -4,14 +4,25 @@ import Foundation
 
 /// An internal view modifier configuring safe area edge insets ignoring behavior.
 public struct _SafeAreaIgnoringLayout: ViewModifier, Equatable, Sendable {
+    public typealias Body = Never
+
     public var edges: Edge.Set
 
     public init(edges: Edge.Set = .all) {
         self.edges = edges
     }
 
-    public func body(content: Content) -> some View {
-        content
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            SafeArea.ignoring(child, edges: value.value.edges)
+        }
+        return outputs
     }
 }
 
@@ -22,13 +33,25 @@ public struct _SafeAreaRegionsIgnoringLayout: ViewModifier, Equatable, Sendable 
     public var regions: SafeAreaRegions
     public var edges: Edge.Set
 
+    public typealias Body = Never
+
     public init(regions: SafeAreaRegions = .all, edges: Edge.Set = .all) {
         self.regions = regions
         self.edges = edges
     }
 
-    public func body(content: Content) -> some View {
-        content
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            // Only the container region is made here; there is no keyboard to make room for yet.
+            value.value.regions.contains(.container) ? SafeArea.ignoring(child, edges: value.value.edges) : child
+        }
+        return outputs
     }
 }
 

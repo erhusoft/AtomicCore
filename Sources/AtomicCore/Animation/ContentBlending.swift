@@ -34,10 +34,10 @@ extension DisplayListContent {
             return .text(
                 string: s2, fontName: f2, fontSize: mix(size, size2), isBold: bold2, isItalic: italic2,
                 colorRed: mix(r, r2), colorGreen: mix(g, g2), colorBlue: mix(b, b2), colorAlpha: mix(a, a2))
-        case let (.symbol(n, p, r, g, b, a), .symbol(n2, p2, r2, g2, b2, a2)) where n == n2:
+        case let (.symbol(n, p, r, g, b, a, _), .symbol(n2, p2, r2, g2, b2, a2, mode)) where n == n2:
             return .symbol(
                 name: n2, pointSize: mix(p, p2),
-                red: mix(r, r2), green: mix(g, g2), blue: mix(b, b2), alpha: mix(a, a2))
+                red: mix(r, r2), green: mix(g, g2), blue: mix(b, b2), alpha: mix(a, a2), mode: mode)
         case let (.beginClip(c, e, p, rule), .beginClip(c2, e2, p2, rule2)) where e == e2 && p == p2 && rule == rule2:
             return .beginClip(cornerRadius: mix(c, c2), isEllipse: e2, elements: p2, isEOFilled: rule2)
         case let (.beginShadow(radius, x, y, r, g, b, a), .beginShadow(radius2, x2, y2, r2, g2, b2, a2)):

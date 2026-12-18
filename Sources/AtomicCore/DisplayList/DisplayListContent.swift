@@ -42,8 +42,9 @@ public enum DisplayListContent: Equatable, Sendable {
     /// An area that answers to the pointer. It is not drawn.
     case hitRegion(HitRegion)
     
-    /// A system symbol in a color.
-    case symbol(name: String, pointSize: Double, red: Double, green: Double, blue: Double, alpha: Double)
+    /// A system symbol in a color, its layers colored as `mode` says; `nil` is the symbol's own choice, a single color.
+    case symbol(name: String, pointSize: Double, red: Double, green: Double, blue: Double, alpha: Double,
+                mode: SymbolRenderingMode? = nil)
     
     /// Keeps what follows, up to the matching `endEffect`, inside the shape that fills this item's frame.
     case beginClip(cornerRadius: Double, isEllipse: Bool, elements: [Path.Element]? = nil, isEOFilled: Bool = false)

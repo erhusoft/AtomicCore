@@ -33,15 +33,6 @@ public struct MoveTransition: Equatable, Sendable {
     }
 }
 
-/// A keyframe that moves instantaneously to the target value at its scheduled time (`SwiftUI.MoveKeyframe`).
-public struct MoveKeyframe<Value: Animatable>: @unchecked Sendable {
-    public var toValue: Value
-
-    public init(_ toValue: Value) {
-        self.toValue = toValue
-    }
-}
-
 /// A 2D mesh gradient defined by grid points and colors (`SwiftUI.MeshGradient`).
 public struct MeshGradient: ShapeStyle, View, Sendable {
     public typealias Body = Never

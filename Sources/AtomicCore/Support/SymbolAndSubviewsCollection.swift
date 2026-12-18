@@ -21,6 +21,26 @@ public struct SymbolRenderingMode: Equatable, Hashable, Sendable {
     public static let palette = SymbolRenderingMode(identifier: "palette")
 }
 
+private struct SymbolRenderingModeKey: EnvironmentKey {
+    static let defaultValue: SymbolRenderingMode? = nil
+}
+
+extension EnvironmentValues {
+    /// How the symbols inside color their layers; `nil` leaves it to each symbol
+    /// (`SwiftUI.EnvironmentValues.symbolRenderingMode`).
+    public var symbolRenderingMode: SymbolRenderingMode? {
+        get { self[SymbolRenderingModeKey.self] }
+        set { self[SymbolRenderingModeKey.self] = newValue }
+    }
+}
+
+extension View {
+    /// Sets how the symbols inside this view color their layers (`SwiftUI.View.symbolRenderingMode(_:)`).
+    nonisolated public func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> some View {
+        environment(\.symbolRenderingMode, mode)
+    }
+}
+
 /// A mode that governs how colors are applied to individual symbol glyph layers.
 public struct SymbolColorRenderingMode: Equatable, Hashable, Sendable {
     public let rawValue: Int
@@ -123,28 +143,3 @@ public struct SubviewsCollectionSlice: RandomAccessCollection, Sendable {
     }
 }
 
-/// A container view that animates its content through a sequence of keyframes.
-public struct KeyframeAnimator<Value: Sendable, Content: View, Keyframes>: View {
-    public typealias Body = AnyView
-
-    public let initialValue: Value
-    public let repeating: Bool
-    private let content: @Sendable (Value) -> Content
-    private let keyframes: @Sendable (Value) -> Keyframes
-
-    public init(
-        initialValue: Value,
-        repeating: Bool = false,
-        @ViewBuilder content: @escaping @Sendable (Value) -> Content,
-        keyframes: @escaping @Sendable (Value) -> Keyframes
-    ) {
-        self.initialValue = initialValue
-        self.repeating = repeating
-        self.content = content
-        self.keyframes = keyframes
-    }
-
-    public var body: AnyView {
-        AnyView(content(initialValue))
-    }
-}

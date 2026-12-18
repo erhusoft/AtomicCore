@@ -41,11 +41,11 @@ struct MaterialAndMatchedGeometryTests {
 
     @Test
     func testKeyframesBuilder() {
-        let frames = KeyframesBuilder<Double>.buildBlock(
-            LinearKeyframe(1.0, duration: 0.2),
+        let timeline = KeyframeTimeline(initialValue: 0.0) {
+            LinearKeyframe(1.0, duration: 0.2)
             LinearKeyframe(2.0, duration: 0.3)
-        )
-        #expect(frames.count == 2)
+        }
+        #expect(abs(timeline.duration - 0.5) < 1e-12)
     }
 
     @Test

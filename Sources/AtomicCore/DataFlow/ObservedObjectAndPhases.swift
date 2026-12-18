@@ -147,29 +147,130 @@ public struct ConcentricRectangle: Shape, Equatable, Sendable {
 }
 
 /// A view that animates its content through an array of phases (`SwiftUI.PhaseAnimator`).
+///
+/// Without a trigger it goes round the phases for as long as it is shown. With one it stays in the first phase and,
+/// each time the trigger changes, goes through the others once and back to the first. Each phase is reached with the
+/// animation `animation` gives for it, and the next one starts when that animation ends.
 public struct PhaseAnimator<Phase: Equatable, Content: View>: View {
-    public typealias Body = Never
-
     private let phases: [Phase]
+    private let trigger: _PhaseTrigger?
     private let content: (Phase) -> Content
+    private let animation: (Phase) -> Animation?
 
     public init(
-        _ phases: [Phase],
-        @ViewBuilder content: @escaping (Phase) -> Content
+        _ phases: some Sequence<Phase>,
+        @ViewBuilder content: @escaping (Phase) -> Content,
+        animation: @escaping (Phase) -> Animation? = { _ in .default }
     ) {
-        self.phases = phases
+        self.phases = Array(phases)
+        self.trigger = nil
         self.content = content
+        self.animation = animation
     }
 
-    public var body: Never {
-        fatalError("PhaseAnimator.body cannot be evaluated directly")
+    public init(
+        _ phases: some Sequence<Phase>,
+        trigger: some Equatable,
+        @ViewBuilder content: @escaping (Phase) -> Content,
+        animation: @escaping (Phase) -> Animation? = { _ in .default }
+    ) {
+        self.phases = Array(phases)
+        self.trigger = _PhaseTrigger(trigger)
+        self.content = content
+        self.animation = animation
     }
 
-    nonisolated public static func _makeView(
-        view: _GraphValue<Self>,
-        inputs: _ViewInputs
-    ) -> _ViewOutputs {
-        _ViewOutputs()
+    public var body: some View {
+        _PhaseRunner(phases: phases, trigger: trigger, content: content, animation: animation)
+    }
+}
+
+/// A trigger value of any equatable type.
+struct _PhaseTrigger: Equatable {
+    let value: Any
+    private let isEqual: (Any) -> Bool
+
+    init<T: Equatable>(_ value: T) {
+        self.value = value
+        self.isEqual = { ($0 as? T) == value }
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.isEqual(rhs.value) }
+}
+
+/// Holds the current phase and moves it on from a task.
+private struct _PhaseRunner<Phase: Equatable, Content: View>: View {
+    let phases: [Phase]
+    let trigger: _PhaseTrigger?
+    let content: (Phase) -> Content
+    let animation: (Phase) -> Animation?
+    @State private var index = 0
+    /// The trigger the last run was started for; the first one only records it.
+    @State private var started = _PhaseRunStart()
+
+    var body: some View {
+        let current = phases.indices.contains(index) ? phases[index] : phases.first
+        if let current {
+            content(current).task(id: trigger) {
+                await run()
+            }
+        }
+    }
+
+    nonisolated(nonsending) private func run() async {
+        let count = phases.count
+        guard count > 1 else { return }
+        if trigger != nil {
+            guard started.hasAppeared else { started.hasAppeared = true; return }
+            for step in 1...count where !Task.isCancelled {
+                await move(to: step % count)
+            }
+        } else {
+            var next = (index + 1) % count
+            while !Task.isCancelled {
+                await move(to: next)
+                next = (next + 1) % count
+            }
+        }
+    }
+
+    /// Reaches phase `next` with its animation and waits for the animation to end.
+    nonisolated(nonsending) private func move(to next: Int) async {
+        let animation = animation(phases[next])
+        withAnimation(animation) { index = next }
+        // A phase reached without animation still lasts a frame, so a loop never spins.
+        let seconds = max(animation?.duration ?? 0, 1.0 / 60)
+        try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+    }
+}
+
+/// Whether a phase animator with a trigger has been shown, kept in state so it survives updates.
+private final class _PhaseRunStart {
+    var hasAppeared = false
+}
+
+extension View {
+    /// Goes round `phases` for as long as this view is shown, handing each one to `content` with this view
+    /// (`SwiftUI.View.phaseAnimator(_:content:animation:)`).
+    nonisolated public func phaseAnimator<Phase: Equatable>(
+        _ phases: some Sequence<Phase>,
+        @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Phase) -> some View,
+        animation: @escaping (Phase) -> Animation? = { _ in .default }
+    ) -> some View {
+        let placeholder = PlaceholderContentView<Self>(self)
+        return PhaseAnimator(phases, content: { content(placeholder, $0) }, animation: animation)
+    }
+
+    /// Goes through `phases` once each time `trigger` changes, handing each one to `content` with this view
+    /// (`SwiftUI.View.phaseAnimator(_:trigger:content:animation:)`).
+    nonisolated public func phaseAnimator<Phase: Equatable>(
+        _ phases: some Sequence<Phase>,
+        trigger: some Equatable,
+        @ViewBuilder content: @escaping (PlaceholderContentView<Self>, Phase) -> some View,
+        animation: @escaping (Phase) -> Animation? = { _ in .default }
+    ) -> some View {
+        let placeholder = PlaceholderContentView<Self>(self)
+        return PhaseAnimator(phases, trigger: trigger, content: { content(placeholder, $0) }, animation: animation)
     }
 }
 

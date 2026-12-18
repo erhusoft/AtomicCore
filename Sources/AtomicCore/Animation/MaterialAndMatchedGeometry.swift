@@ -76,34 +76,6 @@ public struct AnimationState<Value: VectorArithmetic>: @unchecked Sendable {
     }
 }
 
-/// A result builder for composing keyframe sequences (`SwiftUI.KeyframesBuilder`).
-@resultBuilder
-public struct KeyframesBuilder<Value> {
-    public static func buildBlock() -> [Any] {
-        []
-    }
-
-    public static func buildBlock<K>(_ components: K...) -> [K] {
-        components
-    }
-
-    public static func buildBlock<K>(_ component: K) -> K {
-        component
-    }
-
-    public static func buildOptional<K>(_ component: [K]?) -> [K] {
-        component ?? []
-    }
-
-    public static func buildEither<K>(first component: [K]) -> [K] {
-        component
-    }
-
-    public static func buildEither<K>(second component: [K]) -> [K] {
-        component
-    }
-}
-
 extension View {
     /// Synchronizes the geometry of this view with another view sharing the same identifier.
     public func matchedGeometryEffect<ID: Hashable>(
