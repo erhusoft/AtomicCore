@@ -1,8 +1,8 @@
 import AtomicGraph
 import AtomicRender
 
-/// The bezel of a native control filling the view's frame, as the platform draws its own controls. It takes any size
-/// it is offered, and follows the color scheme around it.
+/// A native control filling the view's frame, as the platform draws its own controls. It takes any size it is offered,
+/// and follows the color scheme and the state of the window around it.
 @_spi(Host) public struct _NativeControlBezel: View {
     public typealias Body = Never
 
@@ -22,6 +22,11 @@ import AtomicRender
         return makeNodeOutputs(in: inputs.owner) {
             var control = bezel.value.control
             control.isDark = environment.value.colorScheme == .dark
+            // Controls show the accent color only in the key window.
+            control.isActive = environment.value.controlActiveState == .key
+            if let tint = environment.value._tint {
+                control.tint = RenderColor(red: tint.red, green: tint.green, blue: tint.blue, alpha: tint.opacity)
+            }
             if !environment.value.isEnabled { control.isEnabled = false }
             let identity = displayIdentity(bezel.id)
             return LayoutEngineBox(
