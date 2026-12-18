@@ -10,13 +10,13 @@ struct PlatformTextAndImageMeasurementTests {
         let measurer = DefaultTextMeasurer()
 
         let unconstrained = text.sizeThatFits(proposal: ProposedLayoutSize.unspecified, measurer: measurer)
-        #expect(unconstrained.width == 11.0 * 8.0) // 11 chars * 8pt
-        #expect(unconstrained.height == 20.0)
+        #expect(unconstrained.width == 11 * bodyCharacterWidth)
+        #expect(unconstrained.height == bodyLineHeight)
 
-        let constrained = text.sizeThatFits(proposal: ProposedLayoutSize(width: 50.0, height: 100.0), measurer: measurer)
+        let constrained = text.sizeThatFits(proposal: ProposedLayoutSize(width: 6 * bodyCharacterWidth, height: 100.0), measurer: measurer)
         // Wraps into "Hello" and "World", as wide as the longer line.
-        #expect(constrained.width == 40.0)
-        #expect(constrained.height == 40.0)
+        #expect(constrained.width == 5 * bodyCharacterWidth)
+        #expect(constrained.height == 2 * bodyLineHeight)
     }
 
     @Test func combinedTextMeasurement() {
@@ -26,8 +26,8 @@ struct PlatformTextAndImageMeasurementTests {
         let measurer = DefaultTextMeasurer()
 
         let size = combined.sizeThatFits(proposal: ProposedLayoutSize.unspecified, measurer: measurer)
-        #expect(size.width == (5.0 * 8.0) + (6.0 * 8.0))
-        #expect(size.height == 20.0)
+        #expect(size.width == 11 * bodyCharacterWidth)
+        #expect(size.height == bodyLineHeight)
     }
 
     @Test func imageSizingResizableVsFixed() {

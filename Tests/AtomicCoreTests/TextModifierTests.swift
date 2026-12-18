@@ -54,7 +54,8 @@ private func text<V: View>(_ view: V) -> (string: String, style: _TextStyle, siz
         #expect(t.style.weight == 300)
         #expect(t.string == "Hola")
         #expect(try #require(text(Text("hola").bold())).style.weight == 700)
-        #expect(try #require(text(Text("hola").font(.headline))).style.weight == 600)
+        // On the Mac a headline is bold; elsewhere semibold.
+        #expect(try #require(text(Text("hola").font(.headline))).style.weight == (bodyTextSize == 13 ? 700 : 600))
     }
 
     @Test func boldAppliesToDescendantsAndCanBeClearedOnText() throws {
@@ -99,8 +100,8 @@ private func text<V: View>(_ view: V) -> (string: String, style: _TextStyle, siz
         let free = try #require(text(Text(long).frame(width: 40)))
         let capped = try #require(text(Text(long).lineLimit(1).frame(width: 40)))
         let spaced = try #require(text(Text(long).lineSpacing(10).frame(width: 40)))
-        #expect(free.size.height > 20)
-        #expect(capped.size.height == 20)
+        #expect(free.size.height > bodyLineHeight)
+        #expect(capped.size.height == bodyLineHeight)
         #expect(spaced.size.height > free.size.height)
     }
 

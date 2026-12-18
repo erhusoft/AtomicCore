@@ -112,6 +112,9 @@ extension DisplayList {
                     ? .systemSymbol(name, pointSize: rect.height, tint: nil)
                     : .named(name, bundlePath: bundle.flatMap { Bundle(identifier: $0)?.bundlePath ?? Bundle(path: $0)?.bundlePath })
                 commands.append(.image(.init(source: source), in: rect))
+            case let .control(control):
+                guard rect.width > 0, rect.height > 0 else { continue }
+                commands.append(.control(control, in: rect))
             case let .encodedImage(image):
                 guard rect.width > 0, rect.height > 0 else { continue }
                 commands.append(.image(.init(source: .encoded(image.data)), in: rect))

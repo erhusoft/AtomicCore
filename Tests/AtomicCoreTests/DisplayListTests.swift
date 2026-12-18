@@ -396,7 +396,7 @@ struct DisplayListTests {
         if case .text(let str, let fontName, let sz, _, _, _, _, _, _) = first.content {
             #expect(str == "Hello DisplayList")
             #expect(fontName == "Segoe UI Variable")
-            #expect(sz == 16.0)
+            #expect(sz == bodyTextSize)
         } else {
             Issue.record("Expected .text DisplayListContent")
         }

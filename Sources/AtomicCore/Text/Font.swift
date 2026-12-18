@@ -88,7 +88,12 @@ extension Font {
     }
 
     static let defaultName = "Segoe UI Variable"
+    #if os(Windows)
     static let defaultSize = 16.0
+    #else
+    /// The size of body text on the Mac.
+    static let defaultSize = 13.0
+    #endif
 
     static func resolve(_ font: Font?) -> Resolved {
         switch font?.storage {
@@ -100,7 +105,7 @@ extension Font {
             return Resolved(
                 name: name(of: design),
                 size: size(of: style),
-                weight: weight ?? (style == .headline ? .semibold : .regular),
+                weight: weight ?? (style == .headline ? headlineWeight : .regular),
                 design: design)
         case let .custom(name, size):
             return Resolved(name: name, size: size, weight: .regular)
@@ -115,8 +120,27 @@ extension Font {
         }
     }
 
-    /// Text style sizes around a body of ``defaultSize`` [?, not measured against SwiftUI].
+    #if os(Windows)
+    private static let headlineWeight = Weight.semibold
+    #else
+    /// On the Mac a headline is body text in bold.
+    private static let headlineWeight = Weight.bold
+    #endif
+
+    /// Text style sizes around a body of ``defaultSize``: on the Mac, those of its system text styles.
     private static func size(of style: TextStyle) -> Double {
+        #if !os(Windows)
+        switch style {
+        case .largeTitle: return 26
+        case .title: return 22
+        case .title2: return 17
+        case .title3: return 15
+        case .headline, .body: return defaultSize
+        case .callout: return 12
+        case .subheadline: return 11
+        case .footnote, .caption, .caption2: return 10
+        }
+        #endif
         switch style {
         case .largeTitle: return 32
         case .title: return 26

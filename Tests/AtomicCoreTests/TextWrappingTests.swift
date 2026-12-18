@@ -43,8 +43,13 @@ private final class Mounted {
     }
 }
 
+/// A text at 16 points, whose characters the default measurer makes 8 points wide and whose lines 20 points tall.
+private func text(_ string: String) -> Text {
+    Text(string).font(.system(size: 16))
+}
+
 private func measure(_ string: String, width: Double?) -> LayoutSize {
-    Text(string).sizeThatFits(proposal: ProposedLayoutSize(width: width, height: nil))
+    text(string).sizeThatFits(proposal: ProposedLayoutSize(width: width, height: nil))
 }
 
 /// 5 words of 4 letters: 24 characters, 192 points in one line.
@@ -67,18 +72,18 @@ private let sentence = "word word word word word"
     }
 
     @Test func aNarrowFrameWrapsWhatItDraws() {
-        let view = Mounted(Text(sentence).frame(width: 100))
+        let view = Mounted(text(sentence).frame(width: 100))
         #expect(view.frames == [LayoutRect(x: 14, y: 0, width: 72, height: 60)])
     }
 
     @Test func theNextViewFollowsTheWrappedText() {
-        let view = Mounted(VStack(alignment: .leading, spacing: 0) { Text(sentence); Text("end") }.frame(width: 100))
+        let view = Mounted(VStack(alignment: .leading, spacing: 0) { text(sentence); text("end") }.frame(width: 100))
         #expect(view.frames.map(\.minY) == [0, 60])
     }
 
     @Test func wrappingFollowsState() {
         let probe = Probe()
-        let view = Mounted(Changing(probe: probe) { changed in Text(sentence).frame(width: changed ? 200 : 100) })
+        let view = Mounted(Changing(probe: probe) { changed in text(sentence).frame(width: changed ? 200 : 100) })
         #expect(view.frames.first?.height == 60)
         probe.change?()
         #expect(view.frames.first?.height == 20)

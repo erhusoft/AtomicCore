@@ -51,7 +51,7 @@ private let half = Color(red: 0.5, green: 0, blue: 0)
 
 @Suite(.serialized) struct TextStyleTests {
     @Test func aTextKeepsTheDefaultStyle() {
-        #expect(Mounted(Text("ab")).runs == [Run(size: 16, bold: false, red: 0, frame: LayoutSize(width: 16, height: 20))])
+        #expect(Mounted(Text("ab")).runs == [Run(size: bodyTextSize, bold: false, red: 0, frame: LayoutSize(width: 2 * bodyCharacterWidth, height: bodyLineHeight))])
     }
 
     @Test func theFontOfATextSizesIt() {

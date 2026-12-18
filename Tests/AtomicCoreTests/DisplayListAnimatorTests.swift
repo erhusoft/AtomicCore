@@ -144,7 +144,7 @@ private func drawings<V: View>(of scene: V) -> (GraphHost, () -> [DisplayListIte
             } else {
                 #expect(middle.map { $0.0 } == ["10", "20"])
                 let positions = middle.map { $0.1 }
-                #expect(positions == (transition == .opacity ? [0, 0] : [-10, 10]))
+                #expect(positions == (transition == .opacity ? [0, 0] : [-bodyLineHeight / 2, bodyLineHeight / 2]))
             }
         }
     }
