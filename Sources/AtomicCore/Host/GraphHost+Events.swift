@@ -30,6 +30,12 @@ struct PointerState {
     var hovered: [HitRegion] = []
     /// How many times in a row drawing alone has changed them.
     var hoverChanges = 0
+    /// The view the pointer went down on that can be dragged, and where.
+    var dragSource: (region: HitRegion, origin: LayoutPoint)?
+    /// What is being dragged from it, once the pointer has moved far enough.
+    var dragging: _DragPayload?
+    /// The drop target under a drag that accepts it.
+    var dropOver: HitRegion?
 }
 
 extension GraphHost {
@@ -68,6 +74,9 @@ extension GraphHost {
             pointerState.held = nil
             pointerState.pressed = nil
             pointerState.selecting = nil
+            pointerState.dragSource = nil
+            pointerState.dragging = nil
+            _ = leaveDropTarget(in: regions)
             // The last item drawn is in front, unless a gesture of high priority around it takes the press first. A
             // barrier hides what was drawn before it.
             let under = regions.filter { $0.takesPresses && $0.visible(point) }
@@ -93,6 +102,9 @@ extension GraphHost {
                     update { hit.region.drag(hit.relative(point), hit.item.size) }
                     told = true
                 }
+                if hit.region.kind == .dragSource {
+                    pointerState.dragSource = (hit.region, point)
+                }
                 if hit.region.kind == .textInput,
                    let characters = regions.last(where: { $0.region.kind == .caret && $0.visible(point) }) {
                     var clicks = 1
@@ -107,6 +119,22 @@ extension GraphHost {
             }
             return told
         case let .move(point, time):
+            if let source = pointerState.dragSource {
+                if pointerState.dragging == nil {
+                    let dx = point.x - source.origin.x, dy = point.y - source.origin.y
+                    // A press that hardly moves is not a drag.
+                    guard dx * dx + dy * dy > 9 else { return false }
+                    guard let payload = source.region.dragPayload() else {
+                        pointerState.dragSource = nil
+                        return false
+                    }
+                    pointerState.dragging = payload
+                }
+                if let payload = pointerState.dragging {
+                    _ = dragOver(payload, at: point, in: regions)
+                    return true
+                }
+            }
             if pointerState.longPress != nil {
                 if longPressMovedTooFar(point) { return cancelLongPress() }
                 return advanceLongPress(at: time)
@@ -124,6 +152,14 @@ extension GraphHost {
             update { current.region.drag(current.relative(point), current.item.size) }
             return true
         case let .up(point, time):
+            if let payload = pointerState.dragging {
+                pointerState.dragSource = nil
+                pointerState.dragging = nil
+                pointerState.pressed = nil
+                _ = drop(payload, at: point, in: regions)
+                return true
+            }
+            pointerState.dragSource = nil
             var longPressChanged = false
             if pointerState.longPress != nil {
                 if !longPressMovedTooFar(point) { longPressChanged = advanceLongPress(at: time) }
@@ -146,7 +182,8 @@ extension GraphHost {
                 return released
             case .textInput:
                 return false
-            case .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .scopeEnd, .help:
+            case .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .scopeEnd, .help,
+                 .dragSource, .dropTarget:
                 return false
             case .press, .option, .barrier:
                 guard current.contains(point) else { return released }
@@ -371,6 +408,81 @@ extension GraphHost {
         return false
     }
 
+    /// Offers a drag from another app to the drop targets.
+    ///
+    /// - Returns: Whether a target accepts it, or for a drop, took it.
+    @discardableResult
+    @_spi(Host) public func send(drag event: _DragEvent) -> Bool {
+        let regions = hitRegions()
+        switch event {
+        case let .moved(payload, point):
+            return dragOver(payload, at: point, in: regions)
+        case .exited:
+            return leaveDropTarget(in: regions) && false
+        case let .dropped(payload, point):
+            return drop(payload, at: point, in: regions)
+        }
+    }
+
+    /// The type identifiers that the drop targets take from other apps, each once.
+    @_spi(Host) public func acceptedDropTypes() -> [String] {
+        var seen = Set<String>()
+        return hitRegions().flatMap { $0.region.dropTarget?.types ?? [] }.filter { seen.insert($0).inserted }
+    }
+
+    /// Finds the front drop target under `point` that accepts `payload`, tells the one it leaves and the one it
+    /// enters, and tells it where the drag is.
+    ///
+    /// - Returns: Whether there is one.
+    private func dragOver(_ payload: _DragPayload, at point: LayoutPoint, in regions: [PlacedRegion]) -> Bool {
+        let target = regions.last {
+            $0.region.kind == .dropTarget && $0.visible(point) && ($0.region.dropTarget?.accepts(payload) ?? false)
+        }
+        if target?.region.id != pointerState.dropOver?.id {
+            _ = leaveDropTarget(in: regions)
+            if let target {
+                pointerState.dropOver = target.region
+                Update.begin()
+                target.region.dropTarget?.targeted(true)
+                Update.end()
+            }
+        }
+        guard let target else { return false }
+        pointerState.dropOver = target.region
+        Update.begin()
+        target.region.dropTarget?.moved(target.relative(point))
+        Update.end()
+        return true
+    }
+
+    /// Drops `payload` on the target under `point` that accepts it, and leaves it.
+    ///
+    /// - Returns: Whether the target took it.
+    private func drop(_ payload: _DragPayload, at point: LayoutPoint, in regions: [PlacedRegion]) -> Bool {
+        guard dragOver(payload, at: point, in: regions),
+              let target = regions.last(where: { $0.region.id == pointerState.dropOver?.id && $0.region.kind == .dropTarget })
+        else { return false }
+        Update.begin()
+        let taken = target.region.dropTarget?.perform(payload, target.relative(point)) ?? false
+        Update.end()
+        _ = leaveDropTarget(in: regions)
+        return taken
+    }
+
+    /// Tells the drop target under the drag, if any, that the drag left it.
+    ///
+    /// - Returns: Whether there was one.
+    private func leaveDropTarget(in regions: [PlacedRegion]) -> Bool {
+        guard let over = pointerState.dropOver else { return false }
+        pointerState.dropOver = nil
+        // It may have been drawn again since; what was last seen of it still has to hear.
+        let current = regions.last { $0.region.id == over.id && $0.region.kind == .dropTarget }?.region ?? over
+        Update.begin()
+        current.dropTarget?.targeted(false)
+        Update.end()
+        return true
+    }
+
     /// The texts to show while the pointer rests on views, with where those views are drawn, back to front.
     @_spi(Host) public func helpTags() -> [(rect: LayoutRect, text: String)] {
         hitRegions().compactMap { placed in
@@ -518,7 +630,7 @@ private struct PlacedRegion {
     /// Whether the pointer goes to it when pressed. The others wait for something else.
     var takesPresses: Bool {
         switch region.kind {
-        case .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .scopeEnd, .help: false
+        case .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .scopeEnd, .help, .dropTarget: false
         default: true
         }
     }

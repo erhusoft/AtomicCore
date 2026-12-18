@@ -38,6 +38,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case scopeEnd
         /// Shows its text, kept as the tag, while the pointer rests on it.
         case help
+        /// Starts a drag of what it makes when the pointer is pressed on it and moved.
+        case dragSource
+        /// Takes what is dropped on it, when it accepts it.
+        case dropTarget
     }
 
     /// How a gesture competes with the gestures of the views inside its view.
@@ -86,6 +90,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let wantsFocus: Bool?
     /// Hears a key, and returns whether it took it.
     let keyInput: (_KeyInput) -> Bool
+    /// What a drag from it carries, or `nil` when there is nothing to drag.
+    let dragPayload: () -> _DragPayload?
+    /// What a drop target does with what is dragged over it.
+    let dropTarget: _DropTarget?
 
     init(
         id: UInt64,
@@ -107,8 +115,12 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         menu: @escaping () -> [_MenuEntry] = { [] },
         hover: @escaping (LayoutPoint?, Bool) -> Void = { _, _ in },
         keyInput: @escaping (_KeyInput) -> Bool = { _ in false },
+        dragPayload: @escaping () -> _DragPayload? = { nil },
+        dropTarget: _DropTarget? = nil,
         priority: Priority = .normal
     ) {
+        self.dragPayload = dragPayload
+        self.dropTarget = dropTarget
         self.keyInput = keyInput
         self.priority = priority
         self.hover = hover
@@ -239,7 +251,7 @@ func addHitRegion<Value>(
         guard environment.value.isEnabled || hit.kind == .hover else {
             // A disabled control looks it; a view that only listens for taps or has a menu does not.
             switch hit.kind {
-            case .tap, .longPress, .contextMenu: return child.redrawing { child.items(in: $0) }
+            case .tap, .longPress, .contextMenu, .dragSource, .dropTarget: return child.redrawing { child.items(in: $0) }
             default: break
             }
             return child.redrawing { child.items(in: $0).faded(by: disabledOpacity) }
@@ -616,5 +628,104 @@ extension View {
     /// Shows `text` while the pointer rests on this view; an empty text shows nothing.
     nonisolated public func _help(_ text: String) -> ModifiedContent<Self, _HelpModifier> {
         modifier(_HelpModifier(text: text))
+    }
+}
+
+/// What is dragged. Core only carries it: the platform layer makes it and reads it.
+public struct _DragPayload: @unchecked Sendable {
+    public var items: [Any]
+
+    public init(items: [Any]) {
+        self.items = items
+    }
+}
+
+/// What a drop target does with what is dragged over it.
+public struct _DropTarget: @unchecked Sendable {
+    /// The type identifiers it takes from other apps.
+    public var types: [String]
+    public var accepts: (_DragPayload) -> Bool
+    /// Hears whether an accepted drag is over it.
+    public var targeted: (Bool) -> Void
+    /// Hears where an accepted drag is, from its corner.
+    public var moved: (LayoutPoint) -> Void
+    /// Takes the payload dropped at a point from its corner, and returns whether it did.
+    public var perform: (_DragPayload, LayoutPoint) -> Bool
+
+    public init(
+        types: [String],
+        accepts: @escaping (_DragPayload) -> Bool,
+        targeted: @escaping (Bool) -> Void,
+        moved: @escaping (LayoutPoint) -> Void,
+        perform: @escaping (_DragPayload, LayoutPoint) -> Bool
+    ) {
+        self.types = types
+        self.accepts = accepts
+        self.targeted = targeted
+        self.moved = moved
+        self.perform = perform
+    }
+}
+
+/// A drag from another app, as the platform layer passes it on.
+public enum _DragEvent: @unchecked Sendable {
+    case moved(_DragPayload, LayoutPoint)
+    case exited
+    case dropped(_DragPayload, LayoutPoint)
+}
+
+/// The modifier with which a view can be dragged.
+public struct _DragSourceModifier: ViewModifier {
+    public var payload: () -> _DragPayload?
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_DragSourceModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+            HitRegion(id: $1, kind: .dragSource, dragPayload: $0.payload)
+        }
+        return outputs
+    }
+}
+
+/// The modifier with which a view takes what is dropped on it.
+public struct _DropTargetModifier: ViewModifier {
+    public var target: _DropTarget
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_DropTargetModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+            HitRegion(id: $1, kind: .dropTarget, dropTarget: $0.target)
+        }
+        return outputs
+    }
+}
+
+extension View {
+    /// Lets this view be dragged when the pointer is pressed on it and moved; `payload` makes what it carries.
+    /// Draggable views are built on it.
+    nonisolated public func _onDragSource(_ payload: @escaping () -> _DragPayload?)
+        -> ModifiedContent<Self, _DragSourceModifier> {
+        modifier(_DragSourceModifier(payload: payload))
+    }
+
+    /// Lets this view take what is dropped on it. Drop destinations are built on it.
+    nonisolated public func _onDropTarget(_ target: _DropTarget) -> ModifiedContent<Self, _DropTargetModifier> {
+        modifier(_DropTargetModifier(target: target))
     }
 }
