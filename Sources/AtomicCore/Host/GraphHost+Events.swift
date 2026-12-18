@@ -73,7 +73,7 @@ extension GraphHost {
             let under = regions.filter { $0.takesPresses && $0.visible(point) }
             let reachable = under.lastIndex { $0.region.kind == .barrier }.map { Array(under[$0...]) } ?? under
             let hit = reachable.last { $0.region.priority == .high } ?? reachable.last
-            var told = setFocus(hit?.region.kind == .textInput ? hit?.region : nil, among: regions) || released
+            var told = setFocus(focusTarget(pressing: hit, in: regions), among: regions) || released
             if let hit {
                 var tap = TapRecognizer()
                 tap.process(event)
@@ -146,7 +146,7 @@ extension GraphHost {
                 return released
             case .textInput:
                 return false
-            case .scroll, .caret, .contextMenu, .hover, .scrollTarget:
+            case .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .scopeEnd, .help:
                 return false
             case .press, .option, .barrier:
                 guard current.contains(point) else { return released }
@@ -306,7 +306,7 @@ extension GraphHost {
         let regions = hitRegions()
         switch input {
         case .focusNext, .focusPrevious:
-            let fields = regions.map(\.region).filter { $0.kind == .textInput }
+            let fields = regions.map(\.region).filter(\.takesKeyboard)
             guard !fields.isEmpty else { return false }
             let step = input == .focusNext ? 1 : -1
             let current = fields.firstIndex { $0.id == pointerState.focused?.id }
@@ -316,7 +316,8 @@ extension GraphHost {
             return true
         default:
             if input == .submit, perform(_KeyShortcut.accept) { return true }
-            guard let target = regions.last(where: { $0.region.id == pointerState.focused?.id }) else { return false }
+            guard let target = regions.last(where: { $0.region.id == pointerState.focused?.id && $0.region.takesKeyboard })
+            else { return false }
             Update.begin()
             target.region.input(input)
             Update.end()
@@ -350,7 +351,58 @@ extension GraphHost {
     }
 
     /// Whether a text input has the keyboard.
-    @_spi(Host) public var hasKeyboardFocus: Bool { pointerState.focused != nil }
+    @_spi(Host) public var hasKeyboardFocus: Bool { pointerState.focused?.kind == .textInput }
+
+    /// Lets the views around the one with the keyboard hear `key`, from the innermost out, until one takes it.
+    ///
+    /// - Returns: Whether one took it.
+    @discardableResult
+    @_spi(Host) public func send(key: _KeyInput) -> Bool {
+        let regions = hitRegions()
+        guard let focused = pointerState.focused,
+              let index = regions.lastIndex(where: { $0.region.id == focused.id && $0.region.takesKeyboard })
+        else { return false }
+        for scope in openScopes(before: index, in: regions).reversed() where scope.kind == .keyInput {
+            Update.begin()
+            let taken = scope.keyInput(key)
+            Update.end()
+            if taken { return true }
+        }
+        return false
+    }
+
+    /// The texts to show while the pointer rests on views, with where those views are drawn, back to front.
+    @_spi(Host) public func helpTags() -> [(rect: LayoutRect, text: String)] {
+        hitRegions().compactMap { placed in
+            guard placed.region.kind == .help, let text = placed.region.tag as? String else { return nil }
+            return (LayoutRect(origin: placed.item.frame, size: placed.item.size), text)
+        }
+    }
+
+    /// The regions with views inside that are still open at `index`, outermost first.
+    private func openScopes(before index: Int, in regions: [PlacedRegion]) -> [HitRegion] {
+        var open: [HitRegion] = []
+        for placed in regions[..<index] {
+            switch placed.region.kind {
+            case .focusable, .keyInput:
+                open.append(placed.region)
+            case .scopeEnd:
+                if let last = open.lastIndex(where: { $0.id == placed.region.id }) { open.remove(at: last) }
+            default:
+                break
+            }
+        }
+        return open
+    }
+
+    /// What takes the keyboard when `hit` is pressed: a text input itself, or else the innermost focusable view
+    /// around it, or nothing.
+    private func focusTarget(pressing hit: PlacedRegion?, in regions: [PlacedRegion]) -> HitRegion? {
+        guard let hit else { return nil }
+        if hit.region.kind == .textInput || hit.region.kind == .focusable { return hit.region }
+        guard let index = regions.lastIndex(where: { $0.region === hit.region }) else { return nil }
+        return openScopes(before: index, in: regions).last { $0.kind == .focusable }
+    }
 
     /// The characters selected in the input that has the keyboard, to copy them.
     @_spi(Host) public func selectedText() -> String? {
@@ -364,7 +416,7 @@ extension GraphHost {
     @discardableResult
     @_spi(Host) public func reconcileFocus() -> Bool {
         let regions = hitRegions()
-        let fields = regions.map(\.region).filter { $0.kind == .textInput }
+        let fields = regions.map(\.region).filter(\.takesKeyboard)
         var target = pointerState.focused.flatMap { focused in fields.last { $0.id == focused.id } }
         var requested: [UInt64: Bool] = [:]
         for field in fields {
@@ -388,7 +440,8 @@ extension GraphHost {
     private func setFocus(_ target: HitRegion?, among regions: [PlacedRegion]) -> Bool {
         guard target?.id != pointerState.focused?.id else { return false }
         // The one that had it may be gone or disabled; what was last seen of it still has to hear.
-        let previous = regions.last { $0.region.id == pointerState.focused?.id }?.region ?? pointerState.focused
+        let previous = regions.last { $0.region.id == pointerState.focused?.id && $0.region.takesKeyboard }?.region
+            ?? pointerState.focused
         pointerState.focused = target
         Update.begin()
         previous?.focus(false)
@@ -465,7 +518,7 @@ private struct PlacedRegion {
     /// Whether the pointer goes to it when pressed. The others wait for something else.
     var takesPresses: Bool {
         switch region.kind {
-        case .scroll, .caret, .contextMenu, .hover, .scrollTarget: false
+        case .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .scopeEnd, .help: false
         default: true
         }
     }
@@ -478,4 +531,9 @@ private struct PlacedRegion {
                 && local.y >= clip.rect.origin.y && local.y < clip.rect.origin.y + clip.rect.height
         }
     }
+}
+
+extension HitRegion {
+    /// Whether it can have the keyboard: a text input or a focusable view.
+    var takesKeyboard: Bool { kind == .textInput || kind == .focusable }
 }

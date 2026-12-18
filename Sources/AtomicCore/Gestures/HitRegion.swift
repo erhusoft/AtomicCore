@@ -29,6 +29,15 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case hover
         /// Where `scrollTo` can take a scroll view.
         case scrollTarget
+        /// Takes the keyboard when it or a view inside is pressed, or when Tab reaches it. A `scopeEnd` region with
+        /// the same id closes the views inside.
+        case focusable
+        /// Hears the keys that reach the view with the keyboard inside it, until a `scopeEnd` with the same id.
+        case keyInput
+        /// Closes the views inside a `focusable` or `keyInput` region.
+        case scopeEnd
+        /// Shows its text, kept as the tag, while the pointer rests on it.
+        case help
     }
 
     /// How a gesture competes with the gestures of the views inside its view.
@@ -75,6 +84,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let hover: (LayoutPoint?, _ changed: Bool) -> Void
     /// Whether the state tied to a text input asks for the keyboard, or `nil` when there is none.
     let wantsFocus: Bool?
+    /// Hears a key, and returns whether it took it.
+    let keyInput: (_KeyInput) -> Bool
 
     init(
         id: UInt64,
@@ -95,8 +106,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         takesReturn: Bool = false,
         menu: @escaping () -> [_MenuEntry] = { [] },
         hover: @escaping (LayoutPoint?, Bool) -> Void = { _, _ in },
+        keyInput: @escaping (_KeyInput) -> Bool = { _ in false },
         priority: Priority = .normal
     ) {
+        self.keyInput = keyInput
         self.priority = priority
         self.hover = hover
         self.menu = menu
@@ -143,6 +156,29 @@ public struct _KeyShortcut: Equatable, Sendable {
     static let accept = _KeyShortcut("\r", modifiers: [])
     /// Escape, without modifiers.
     static let cancel = _KeyShortcut("\u{1b}", modifiers: [])
+}
+
+/// A key pressed, repeated or released, as the views around the one with the keyboard hear it.
+public struct _KeyInput: Equatable, Sendable {
+    public enum Phase: Equatable, Sendable {
+        case down
+        case `repeat`
+        case up
+    }
+
+    /// The key, without the modifiers: the arrows and other special keys are characters of the private use area.
+    public var key: Character
+    /// What the key types, with the modifiers.
+    public var characters: String
+    public var modifiers: EventModifiers
+    public var phase: Phase
+
+    public init(key: Character, characters: String, modifiers: EventModifiers, phase: Phase) {
+        self.key = key
+        self.characters = characters
+        self.modifiers = modifiers
+        self.phase = phase
+    }
 }
 
 /// What the keyboard asks of the view that has it.
@@ -442,5 +478,143 @@ extension View {
         perform action: @escaping () -> Void
     ) -> ModifiedContent<Self, _PressModifier> {
         modifier(_PressModifier(action: action, isCancel: isCancel, pressing: pressing))
+    }
+}
+
+/// Puts `region` before the items of a view and a `scopeEnd` region with the same id after them, so the host can tell
+/// which regions are inside. A disabled view has none.
+private func addScopedRegion<Value>(
+    _ outputs: inout ViewOutputs,
+    owner: Subgraph,
+    source: Attribute<Value>,
+    environment: Attribute<EnvironmentValues>,
+    region: @escaping (Value, _ identity: UInt64) -> HitRegion?
+) {
+    wrapNode(&outputs, owner: owner) { child in
+        let identity = UInt64(source.id.rawValue)
+        guard environment.value.isEnabled, let start = region(source.value, identity) else {
+            return child.redrawing { child.items(in: $0) }
+        }
+        let end = HitRegion(id: identity, kind: .scopeEnd)
+        return child.redrawing { frame in
+            [hitItem(start, frame: frame, identity: displayIdentity(identity))] + child.items(in: frame)
+                + [hitItem(end, frame: frame, identity: displayIdentity(identity))]
+        }
+    }
+}
+
+/// The modifier with which a view that is not a text input takes the keyboard.
+public struct _FocusableModifier: ViewModifier {
+    public var isFocusable: Bool
+    public var focus: (Bool) -> Void
+
+    public init(isFocusable: Bool, focus: @escaping (Bool) -> Void) {
+        self.isFocusable = isFocusable
+        self.focus = focus
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_FocusableModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let environment = inputs.base.environment
+        addScopedRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: environment) {
+            guard $0.isFocusable else { return nil }
+            let request = environment.value.focusRequest
+            let modifier = $0
+            return HitRegion(
+                id: $1, kind: .focusable,
+                focus: { focused in
+                    request?.set(focused)
+                    modifier.focus(focused)
+                },
+                wantsFocus: request?.get())
+        }
+        return outputs
+    }
+}
+
+/// The modifier with which a view hears the keys of the view with the keyboard inside it.
+public struct _KeyInputModifier: ViewModifier {
+    public var handler: (_KeyInput) -> Bool
+
+    public init(handler: @escaping (_KeyInput) -> Bool) {
+        self.handler = handler
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_KeyInputModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addScopedRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+            HitRegion(id: $1, kind: .keyInput, keyInput: $0.handler)
+        }
+        return outputs
+    }
+}
+
+/// The modifier with which a view shows a text while the pointer rests on it.
+public struct _HelpModifier: ViewModifier {
+    public var text: String
+
+    public init(text: String) {
+        self.text = text
+    }
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_HelpModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let source = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let identity = UInt64(source.id.rawValue)
+            let text = source.value.text
+            // A disabled view still explains itself.
+            guard !text.isEmpty else { return child.redrawing { child.items(in: $0) } }
+            let region = HitRegion(id: identity, kind: .help, tag: text)
+            return child.redrawing { frame in
+                [hitItem(region, frame: frame, identity: displayIdentity(identity))] + child.items(in: frame)
+            }
+        }
+        return outputs
+    }
+}
+
+extension View {
+    /// Lets this view take the keyboard when it or a view inside is pressed, or when Tab reaches it, and tells
+    /// `focus` when it gains or loses it. Focusable views are built on it.
+    nonisolated public func _focusable(_ isFocusable: Bool = true, focus: @escaping (Bool) -> Void)
+        -> ModifiedContent<Self, _FocusableModifier> {
+        modifier(_FocusableModifier(isFocusable: isFocusable, focus: focus))
+    }
+
+    /// Lets `handler` hear the keys of the view with the keyboard, when it is this view or one inside; it returns
+    /// whether it took the key, or lets the views around hear it. Key press handlers are built on it.
+    nonisolated public func _onKeyInput(_ handler: @escaping (_KeyInput) -> Bool)
+        -> ModifiedContent<Self, _KeyInputModifier> {
+        modifier(_KeyInputModifier(handler: handler))
+    }
+
+    /// Shows `text` while the pointer rests on this view; an empty text shows nothing.
+    nonisolated public func _help(_ text: String) -> ModifiedContent<Self, _HelpModifier> {
+        modifier(_HelpModifier(text: text))
     }
 }
