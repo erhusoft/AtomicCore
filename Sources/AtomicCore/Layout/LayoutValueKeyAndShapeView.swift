@@ -25,6 +25,11 @@ public struct LayoutValues: @unchecked Sendable {
             storage[ObjectIdentifier(key)] = newValue
         }
     }
+
+    /// Adds the values of `other` that these values do not set.
+    mutating func merge(_ other: LayoutValues) {
+        storage.merge(other.storage) { own, _ in own }
+    }
 }
 
 /// A view modifier that attaches a layout value to a view.
@@ -37,6 +42,22 @@ public struct _LayoutValueModifier<K: LayoutValueKey>: ViewModifier, Equatable, 
 
     public func body(content: Content) -> some View {
         content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_LayoutValueModifier<K>>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let node = child.redrawing { child.items(in: $0) }
+            node.layoutValues = child.layoutValues
+            node.layoutValues[K.self] = value.value.value
+            return node
+        }
+        return outputs
     }
 
     public static func == (lhs: _LayoutValueModifier<K>, rhs: _LayoutValueModifier<K>) -> Bool {

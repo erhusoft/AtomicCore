@@ -16,12 +16,25 @@ public struct LayoutSubviews: RandomAccessCollection {
     public subscript(position: Int) -> LayoutSubview { subviews[position] }
 }
 
+/// Where a custom layout placed its subviews while it was placing them.
+final class LayoutPlacements {
+    var rects: [Int: LayoutRect] = [:]
+}
+
 /// A subview proxy provided to a custom layout container (`SwiftUI.LayoutSubview`).
 public struct LayoutSubview {
-    private let engine: LayoutEngineBox
+    let engine: LayoutEngineBox
+    private let index: Int
+    private let placements: LayoutPlacements?
 
     @_spi(Host) public init(engine: LayoutEngineBox) {
+        self.init(engine: engine, index: 0, placements: nil)
+    }
+
+    init(engine: LayoutEngineBox, index: Int, placements: LayoutPlacements?) {
         self.engine = engine
+        self.index = index
+        self.placements = placements
     }
 
     /// Measures the subview in the given proposed size.
@@ -29,9 +42,37 @@ public struct LayoutSubview {
         engine.size(proposal)
     }
 
-    /// Places the subview at a point in the parent coordinate space.
-    public func place(at position: LayoutPoint, proposal: ProposedLayoutSize) {
-        // Placement recorded by the layout engine
+    /// The subview's size for `proposal`, with the alignment guides it sets.
+    public func dimensions(in proposal: ProposedLayoutSize) -> ViewDimensions {
+        engine.dimensions(engine.size(proposal))
+    }
+
+    /// The layout priority of the subview, set with `layoutPriority(_:)`.
+    public var priority: Double { engine.priority }
+
+    /// The space the subview wants around it: the standard 8 points on every side.
+    public var spacing: ViewSpacing {
+        ViewSpacing(top: 8, leading: 8, bottom: 8, trailing: 8)
+    }
+
+    /// The value the subview sets for `key` with `layoutValue(key:value:)`.
+    public subscript<K: LayoutValueKey>(key: K.Type) -> K.Value {
+        engine.layoutValues[key]
+    }
+
+    /// Places the subview with its `anchor` at `position`, at the size it takes for `proposal`. Only valid while the
+    /// layout places its subviews.
+    public func place(at position: LayoutPoint, anchor: UnitPoint = .topLeading, proposal: ProposedLayoutSize) {
+        let size = engine.size(proposal)
+        placements?.rects[index] = LayoutRect(x: position.x - anchor.x * size.width,
+                                              y: position.y - anchor.y * size.height,
+                                              width: size.width, height: size.height)
+    }
+}
+
+extension LayoutSubview: Equatable {
+    public static func == (lhs: LayoutSubview, rhs: LayoutSubview) -> Bool {
+        lhs.engine === rhs.engine
     }
 }
 
@@ -60,9 +101,39 @@ public protocol Layout: Sendable {
         subviews: LayoutSubviews,
         cache: inout Self.Cache
     )
+
+    /// The space the container wants around it.
+    func spacing(subviews: LayoutSubviews, cache: inout Self.Cache) -> ViewSpacing
+
+    /// Where the container's horizontal guide is.
+    func explicitAlignment(of guide: HorizontalAlignment, in bounds: LayoutRect, proposal: ProposedLayoutSize,
+                           subviews: LayoutSubviews, cache: inout Self.Cache) -> Double?
+
+    /// Where the container's vertical guide is.
+    func explicitAlignment(of guide: VerticalAlignment, in bounds: LayoutRect, proposal: ProposedLayoutSize,
+                           subviews: LayoutSubviews, cache: inout Self.Cache) -> Double?
 }
 
 extension Layout {
+    /// The space the container wants around it: what its subviews want, together.
+    public func spacing(subviews: LayoutSubviews, cache: inout Self.Cache) -> ViewSpacing {
+        subviews.reduce(ViewSpacing.zero) { $0.union($1.spacing) }
+    }
+
+    /// Where the container's guide is; `nil` leaves it at its default. It is not used yet.
+    public func explicitAlignment(of guide: HorizontalAlignment, in bounds: LayoutRect, proposal: ProposedLayoutSize,
+                                  subviews: LayoutSubviews, cache: inout Self.Cache) -> Double? {
+        nil
+    }
+
+    /// Where the container's guide is; `nil` leaves it at its default. It is not used yet.
+    public func explicitAlignment(of guide: VerticalAlignment, in bounds: LayoutRect, proposal: ProposedLayoutSize,
+                                  subviews: LayoutSubviews, cache: inout Self.Cache) -> Double? {
+        nil
+    }
+}
+
+extension Layout where Cache == Void {
     public func makeCache(subviews: LayoutSubviews) -> Void {
         ()
     }
@@ -99,21 +170,16 @@ public struct LayoutContainer<L: Layout, Content: View>: View {
         view: _GraphValue<LayoutContainer<L, Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
+        let container = view.value
+        let adapter = LayoutAdapter { container.value.layout }
         let contentOutputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LayoutContainerContentRule(container: view.value)) }),
-            inputs: inputs
+            inputs: inputs.arranged(.custom(adapter))
         )
-
         var outputs = contentOutputs
-
-        let container = view.value
+        // Content that is a single view is not arranged by the container yet: it is its only subview.
         wrapNode(&outputs, owner: inputs.owner) { child in
-            let l = container.value.layout
-            let subviews = LayoutSubviews(subviews: [LayoutSubview(engine: child)])
-            return LayoutEngineBox(priority: child.priority, measure: { proposal in
-                var cache = l.makeCache(subviews: subviews)
-                return l.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
-            }, draw: { child.items(in: $0) })
+            child.arrangedBy === adapter ? child : adapter.engine(children: [child])
         }
         return outputs
     }

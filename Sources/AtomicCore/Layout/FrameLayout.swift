@@ -42,15 +42,19 @@
     /// A node with fixed dimensions that aligns its child inside them.
     static func node(child: LayoutEngineBox, width: Double?, height: Double?, alignment: Alignment) -> LayoutEngineBox {
         let sized = engine(child: child, width: width, height: height)
-        return LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, draw: { frame in
+        func region(_ frame: LayoutRect) -> LayoutRect {
             let measured = child.size(ProposedLayoutSize(width: width ?? frame.width, height: height ?? frame.height))
-            let region = LayoutRect(
+            return LayoutRect(
                 x: frame.origin.x + (frame.width - measured.width) * alignment.horizontal.factor,
                 y: frame.origin.y + (frame.height - measured.height) * alignment.vertical.factor,
                 width: measured.width,
                 height: measured.height)
-            return child.items(in: region)
+        }
+        let node = LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, draw: { frame in
+            child.items(in: region(frame))
         })
+        node.forwardGuides(of: child) { region(LayoutRect(size: $0)) }
+        return node
     }
 
     /// A node with minimum and maximum dimensions.
@@ -58,15 +62,20 @@
         let sized = constrained(child: child, minWidth: constraints.minWidth, maxWidth: constraints.maxWidth,
                                 minHeight: constraints.minHeight, maxHeight: constraints.maxHeight)
         let alignment = constraints.alignment
-        return LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, draw: { frame in
+        func region(_ frame: LayoutRect) -> LayoutRect {
             let measured = child.size(ProposedLayoutSize(width: cap(frame.width, maximum: constraints.maxWidth),
                                                          height: cap(frame.height, maximum: constraints.maxHeight)))
-            return child.items(in: LayoutRect(
+            return LayoutRect(
                 x: frame.origin.x + (frame.width - measured.width) * alignment.horizontal.factor,
                 y: frame.origin.y + (frame.height - measured.height) * alignment.vertical.factor,
                 width: measured.width,
-                height: measured.height))
+                height: measured.height)
+        }
+        let node = LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, draw: { frame in
+            child.items(in: region(frame))
         })
+        node.forwardGuides(of: child) { region(LayoutRect(size: $0)) }
+        return node
     }
 
     private static func cap(_ proposed: Double?, maximum: Double?) -> Double? {

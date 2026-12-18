@@ -25,11 +25,21 @@
     /// The grid columns the node takes.
     var gridColumnSpan: Int { max(1, gridColumns ?? 1) }
 
-    /// Keeps the traits `inner` set that this node, built around it, does not set itself.
+    /// The alignment guides the node sets, computed from its dimensions.
+    var alignmentGuides: [GuideKey: (ViewDimensions) -> Double] = [:]
+    /// The values the node gives the custom layout that places it, set by `layoutValue(key:value:)`.
+    var layoutValues = LayoutValues()
+    /// The layout container whose content this node arranges, if any.
+    weak var arrangedBy: LayoutAdapter?
+
+    /// Keeps the traits `inner` set that this node, built around it, does not set itself. Alignment guides are kept as
+    /// they are: a padding or a frame around the view does not move them.
     func inheritTraits(from inner: LayoutEngineBox) {
         guard inner !== self else { return }
         if zIndex == nil { zIndex = inner.zIndex }
         if gridColumns == nil { gridColumns = inner.gridColumns }
+        alignmentGuides.merge(inner.alignmentGuides) { own, _ in own }
+        layoutValues.merge(inner.layoutValues)
     }
     /// The vertical alignment a grid row asked for.
     var gridRowAlignment: VerticalAlignment?

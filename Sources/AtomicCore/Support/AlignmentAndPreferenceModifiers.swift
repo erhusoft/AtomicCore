@@ -1,20 +1,5 @@
 import Foundation
 
-// MARK: - _AlignmentWritingModifier
-
-/// An internal view modifier attaching alignment specifications.
-public struct _AlignmentWritingModifier: ViewModifier, Equatable, Sendable {
-    public var alignment: Alignment
-
-    public init(alignment: Alignment) {
-        self.alignment = alignment
-    }
-
-    public func body(content: Content) -> some View {
-        content
-    }
-}
-
 // MARK: - _AnyAnimatableData
 
 /// A type-erased wrapper around any `VectorArithmetic` animatable data.

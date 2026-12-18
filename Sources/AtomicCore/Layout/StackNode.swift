@@ -15,11 +15,11 @@ enum StackNode {
                 })
             })
         case .row(let spacing, let alignment):
-            return line(children, horizontal: true, spacing: spacing(), factor: alignment().factor)
+            return line(children, horizontal: true, spacing: spacing(), guide: alignment().guide)
         case .column(let spacing, let alignment):
-            return line(children, horizontal: false, spacing: spacing(), factor: alignment().factor)
+            return line(children, horizontal: false, spacing: spacing(), guide: alignment().guide)
         case .gridRow(let spacing, let alignment):
-            let row = line(children, horizontal: true, spacing: spacing(), factor: (alignment() ?? .center).factor)
+            let row = line(children, horizontal: true, spacing: spacing(), guide: (alignment() ?? .center).guide)
             row.gridCells = children.flatMap { $0.gridCells ?? [$0] }
             row.gridRowAlignment = alignment()
             return row
@@ -30,8 +30,10 @@ enum StackNode {
             return node
         case .layers(let alignment):
             return layers(children, alignment: alignment())
+        case .custom(let adapter):
+            return adapter.engine(children: children)
         case .cells:
-            let node = line(children, horizontal: false, spacing: 0, factor: 0)
+            let node = line(children, horizontal: false, spacing: 0, guide: HorizontalAlignment.leading.guide)
             node.lazyCells = children.flatMap { $0.lazyCells ?? [$0] }
             return node
         }
@@ -61,7 +63,7 @@ enum StackNode {
         _ children: [LayoutEngineBox],
         horizontal: Bool,
         spacing: Double,
-        factor: Double
+        guide: GuideKey
     ) -> LayoutEngineBox {
         let present = children.filter(isPresent)
 
@@ -86,23 +88,33 @@ enum StackNode {
             !horizontal && size.height <= 0 ? 22 : main(size)
         }
 
+        /// How far across the line each child is moved so that their alignment guides meet, and the line's breadth.
+        /// A child without a cross size of its own, such as a color, is not moved unless it sets the guide itself.
+        func insets(_ sizes: [LayoutSize]) -> (insets: [Double], across: Double) {
+            let guides = zip(present, sizes).map { child, size -> Double? in
+                cross(size) > 0 || child.alignmentGuides[guide] != nil ? child.dimensions(size)[guide] : nil
+            }
+            let line = guides.compactMap { $0 }.max() ?? 0
+            let insets = guides.map { $0.map { line - $0 } ?? 0 }
+            let across = zip(insets, sizes).reduce(0) { max($0, $1.0 + cross($1.1)) }
+            return (insets, across)
+        }
+
         func total(_ sizes: [LayoutSize]) -> LayoutSize {
             let gaps = spacing * Double(max(0, present.count - 1))
             let along = zip(present, sizes).reduce(gaps) { $0 + main($1.1) }
-            let across = sizes.reduce(0) { max($0, cross($1)) }
+            let across = insets(sizes).across
             return horizontal
                 ? LayoutSize(width: along, height: across)
                 : LayoutSize(width: across, height: along)
         }
 
-        return LayoutEngineBox(measure: { total(sizes($0)) }, draw: { frame in
+        let node = LayoutEngineBox(measure: { total(sizes($0)) }, draw: { frame in
             let sizes = sizes(ProposedLayoutSize(width: frame.width, height: frame.height))
-            let across = sizes.reduce(0) { max($0, cross($1)) }
+            let crossInsets = insets(sizes).insets
             var offset = 0.0
             var parts: [(LayoutEngineBox, [DisplayListItem])] = []
-            for (child, size) in zip(present, sizes) {
-                // A child without a cross size of its own, such as a color, is not moved by the alignment.
-                let inset = cross(size) > 0 ? (across - cross(size)) * factor : 0
+            for ((child, size), inset) in zip(zip(present, sizes), crossInsets) {
                 let region = horizontal
                     ? LayoutRect(x: frame.origin.x + offset, y: frame.origin.y + inset,
                                  width: size.width, height: size.height)
@@ -113,6 +125,21 @@ enum StackNode {
             }
             return inDrawingOrder(parts)
         })
+        // The line's guide across it is where its children's guides meet; its baselines are those of its first and
+        // last children.
+        node.alignmentGuides[guide] = { dimensions in
+            let proposal = horizontal
+                ? ProposedLayoutSize(width: nil, height: dimensions.height)
+                : ProposedLayoutSize(width: dimensions.width, height: nil)
+            let sizes = sizes(proposal)
+            let (crossInsets, _) = insets(sizes)
+            for ((child, size), inset) in zip(zip(present, sizes), crossInsets)
+            where cross(size) > 0 || child.alignmentGuides[guide] != nil {
+                return inset + child.dimensions(size)[guide]
+            }
+            return 0
+        }
+        return node
     }
 
     /// Rows one above the other. The cells of every row share the column widths; a child that is not a row spans the
@@ -220,24 +247,38 @@ enum StackNode {
     }
 
     private static func layers(_ children: [LayoutEngineBox], alignment: Alignment) -> LayoutEngineBox {
-        func largest(_ sizes: [LayoutSize]) -> LayoutSize {
-            sizes.reduce(into: LayoutSize(width: 0, height: 0)) { largest, size in
-                largest.width = max(largest.width, size.width)
-                largest.height = max(largest.height, size.height)
+        let (hGuide, vGuide) = (alignment.horizontal.guide, alignment.vertical.guide)
+
+        /// Where each child goes so that the guides of all of them meet, and the size of what they cover together.
+        /// A child without a width or a height of its own is not moved along that axis.
+        func arrange(_ sizes: [LayoutSize]) -> (origins: [LayoutPoint], extent: LayoutSize) {
+            let dimensions = zip(children, sizes).map { $0.dimensions($1) }
+            func axis(_ length: (LayoutSize) -> Double, _ guide: GuideKey) -> (line: Double, extent: Double) {
+                let placed = zip(dimensions, sizes).filter { length($0.1) > 0 }
+                let line = placed.map { $0.0[guide] }.max() ?? 0
+                let extent = placed.map { line - $0.0[guide] + length($0.1) }.max() ?? 0
+                return (line, max(extent, sizes.map(length).max() ?? 0))
             }
+            let x = axis({ $0.width }, hGuide), y = axis({ $0.height }, vGuide)
+            let origins = zip(dimensions, sizes).map { dims, size in
+                LayoutPoint(x: size.width > 0 ? x.line - dims[hGuide] : 0,
+                            y: size.height > 0 ? y.line - dims[vGuide] : 0)
+            }
+            return (origins, LayoutSize(width: x.extent, height: y.extent))
         }
+
         return LayoutEngineBox(measure: { proposal in
-            largest(children.map { $0.size(proposal) })
+            arrange(children.map { $0.size(proposal) }).extent
         }, draw: { frame in
             // Each child is proposed the size of the stack, so that shapes grow to the largest of them.
             let sizes = children.map { $0.size(proposing: frame.size) }
-            let extent = largest(sizes)
-            return inDrawingOrder(zip(children, sizes).map { child, size in
-                let x = size.width > 0 ? (extent.width - size.width) * alignment.horizontal.factor : 0
-                let y = size.height > 0 ? (extent.height - size.height) * alignment.vertical.factor : 0
-                return (child, child.items(in: LayoutRect(x: frame.origin.x + x, y: frame.origin.y + y,
+            let (origins, extent) = arrange(sizes)
+            return inDrawingOrder(zip(zip(children, sizes), origins).map { pair, origin in
+                let (child, size) = pair
+                return (child, child.items(in: LayoutRect(x: frame.origin.x + origin.x, y: frame.origin.y + origin.y,
                                                           width: size.width, height: size.height)))
             })
         })
     }
+
 }

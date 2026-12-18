@@ -16,12 +16,17 @@
     /// A node that pads `child` and draws it inside the insets.
     static func node(child: LayoutEngineBox, insets: LayoutInsets) -> LayoutEngineBox {
         let padded = engine(child: child, insets: insets)
-        return LayoutEngineBox(priority: child.priority, measure: { padded.size($0) }, draw: { frame in
-            child.items(in: LayoutRect(
+        func region(_ frame: LayoutRect) -> LayoutRect {
+            LayoutRect(
                 x: frame.origin.x + insets.leading,
                 y: frame.origin.y + insets.top,
                 width: max(0, frame.width - insets.horizontal),
-                height: max(0, frame.height - insets.vertical)))
+                height: max(0, frame.height - insets.vertical))
+        }
+        let node = LayoutEngineBox(priority: child.priority, measure: { padded.size($0) }, draw: { frame in
+            child.items(in: region(frame))
         })
+        node.forwardGuides(of: child) { region(LayoutRect(size: $0)) }
+        return node
     }
 }

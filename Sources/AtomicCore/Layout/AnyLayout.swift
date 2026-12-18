@@ -4,8 +4,11 @@ import AtomicGraph
 public struct AnyLayout: Layout {
     private let _sizeThatFits: @Sendable (ProposedLayoutSize, LayoutSubviews) -> LayoutSize
     private let _placeSubviews: @Sendable (LayoutRect, ProposedLayoutSize, LayoutSubviews) -> Void
+    /// The layout this one stands for.
+    let base: any Layout
 
     public init<L: Layout>(_ layout: L) {
+        self.base = (layout as? AnyLayout)?.base ?? layout
         self._sizeThatFits = { proposal, subviews in
             var cache = layout.makeCache(subviews: subviews)
             return layout.sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)

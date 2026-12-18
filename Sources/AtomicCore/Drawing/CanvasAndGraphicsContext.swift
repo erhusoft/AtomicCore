@@ -214,13 +214,12 @@ public struct GraphicsContext: @unchecked Sendable {
 
         /// The distance from the top of the text to its first baseline.
         public func firstBaseline(in size: LayoutSize) -> Double {
-            Font.resolve(text.resolvedFont).size * 0.8
+            TextBaselines.first(fontSize: Font.resolve(text.resolvedFont).size, height: measure(in: size).height)
         }
 
         /// The distance from the top of the text to its last baseline.
         public func lastBaseline(in size: LayoutSize) -> Double {
-            let measured = measure(in: size)
-            return measured.height - Font.resolve(text.resolvedFont).size * 0.2
+            TextBaselines.last(fontSize: Font.resolve(text.resolvedFont).size, height: measure(in: size).height)
         }
     }
 

@@ -14,6 +14,8 @@ enum StackArrangement {
     case layers(alignment: () -> Alignment)
     /// The cells of a lazy grid, kept apart until the grid places them.
     case cells
+    /// As a `Layout` says.
+    case custom(LayoutAdapter)
 }
 
 extension HorizontalAlignment {

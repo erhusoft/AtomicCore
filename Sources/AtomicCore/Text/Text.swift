@@ -122,7 +122,7 @@ public struct Text: View, Equatable, Sendable {
             } else {
                 selecting = nil
             }
-            return LayoutEngineBox(
+            let node = LayoutEngineBox(
                 measure: { proposal in text.sizeThatFits(proposal: proposal, measurer: measurer) },
                 draw: { frame in
                     let size = text.sizeThatFits(
@@ -154,6 +154,13 @@ public struct Text: View, Equatable, Sendable {
                     let selectionFrame = LayoutRect(origin: frame.origin, size: size)
                     return (selecting?.items(in: selectionFrame) ?? []) + [item]
                 })
+            node.alignmentGuides[VerticalAlignment.firstTextBaseline.guide] = { dimensions in
+                TextBaselines.first(fontSize: font.size, height: dimensions.height)
+            }
+            node.alignmentGuides[VerticalAlignment.lastTextBaseline.guide] = { dimensions in
+                TextBaselines.last(fontSize: font.size, height: dimensions.height)
+            }
+            return node
         }
     }
 

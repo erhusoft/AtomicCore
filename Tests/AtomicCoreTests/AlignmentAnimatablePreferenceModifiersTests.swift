@@ -5,15 +5,6 @@ import Foundation
 @Suite("Alignment, Animatable, and Preference Modifiers Tests")
 struct AlignmentAnimatablePreferenceModifiersTests {
 
-    @Test("_AlignmentWritingModifier modifier behavior")
-    func alignmentWritingModifierBasics() {
-        let modifier = _AlignmentWritingModifier(alignment: .bottomTrailing)
-        #expect(modifier.alignment == .bottomTrailing)
-
-        let view = Text("Align").modifier(modifier)
-        #expect(view.modifier.alignment == .bottomTrailing)
-    }
-
     @Test("_AnyAnimatableData type erasure and zero vector")
     func anyAnimatableDataBasics() {
         var animData = _AnyAnimatableData(Double(42.0))

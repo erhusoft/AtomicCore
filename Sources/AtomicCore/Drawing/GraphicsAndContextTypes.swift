@@ -11,35 +11,6 @@ public protocol AlignmentID: Sendable {
     static func defaultValue(in context: ViewDimensions) -> Double
 }
 
-/// The view dimensions passed to an alignment guide calculation (`SwiftUI.ViewDimensions`).
-public struct ViewDimensions: Equatable, Sendable {
-    public var width: Double
-    public var height: Double
-
-    public init(width: Double = 0, height: Double = 0) {
-        self.width = width
-        self.height = height
-    }
-
-    public subscript(guide: HorizontalAlignment) -> Double {
-        switch guide {
-        case .leading: return 0
-        case .center: return width / 2
-        case .trailing: return width
-        default: return width / 2
-        }
-    }
-
-    public subscript(guide: VerticalAlignment) -> Double {
-        switch guide {
-        case .top: return 0
-        case .center: return height / 2
-        case .bottom: return height
-        case .firstTextBaseline, .lastTextBaseline: return height
-        default: return height / 2
-        }
-    }
-}
 
 /// A set of keyboard and pointer modifier keys (`SwiftUI.EventModifiers`).
 public struct EventModifiers: OptionSet, Sendable, Hashable {
