@@ -30,7 +30,7 @@ func makeViewportDisplayList(
         let engine = layout.value.engine
         guard let area = viewport.value else {
             let size = engine.size(ProposedLayoutSize.unspecified)
-            return engine.items(in: LayoutRect(size: size)).drawingOverlays(in: size)
+            return engine.items(in: LayoutRect(size: size)).drawingOverlays(in: size).resolvingMatchedGeometry()
         }
         let size = engine.size(proposing: area)
         return engine.items(in: LayoutRect(
@@ -38,7 +38,7 @@ func makeViewportDisplayList(
             y: max(0, area.height - size.height) / 2,
             width: size.width,
             height: size.height))
-            .drawingOverlays(in: area)
+            .drawingOverlays(in: area).resolvingMatchedGeometry()
     }
 }
 

@@ -379,7 +379,7 @@ extension GraphHost {
         if let focused = regions.last(where: { $0.id == pointerState.focused?.id && $0.kind == .textInput }) {
             if shortcut == .accept {
                 if focused.takesReturn { return false }
-            } else if shortcut != .cancel && shortcut.modifiers.subtracting(.shift).isEmpty {
+            } else if !focused.isReadOnly && shortcut != .cancel && shortcut.modifiers.subtracting(.shift).isEmpty {
                 return false
             }
         }
@@ -396,6 +396,10 @@ extension GraphHost {
 
     /// Whether a text input has the keyboard.
     @_spi(Host) public var hasKeyboardFocus: Bool { pointerState.focused?.kind == .textInput }
+
+    @_spi(Host) public var canEditFocusedText: Bool {
+        hasKeyboardFocus && pointerState.focused?.isReadOnly == false
+    }
 
     /// Lets the views around the one with the keyboard hear `key`, from the innermost out, until one takes it.
     ///

@@ -1,4 +1,5 @@
 import AtomicGraph
+import Foundation
 
 /// Draws the steps between one display list and the next, see docs/DISENO-ANIMACIONES.md.
 ///
@@ -62,6 +63,7 @@ import AtomicGraph
     private var arrivals: [ObjectIdentifier: Arrival] = [:]
     private var scopeValues: [ObjectIdentifier: AnimationScope] = [:]
     private var hasDrawn = false
+    private var matchedSources: [MatchedGeometryKey: (key: Key, frame: LayoutRect, anchor: UnitPoint)] = [:]
 
     @_spi(Host) public init() {}
 
@@ -89,6 +91,7 @@ import AtomicGraph
 
         var newTracked: [Key: Tracked] = [:]
         var drawn: [[DisplayListItem]] = []
+        var nextSources: [MatchedGeometryKey: (key: Key, frame: LayoutRect, anchor: UnitPoint)] = [:]
         for (index, item) in items.enumerated() {
             let key = keys[index]
             var entry = Tracked(item: item, motion: nil)
@@ -97,9 +100,13 @@ import AtomicGraph
                 if hasChanged(previous.item, item) {
                     entry.motion = animations[index].map { animation in
                         let now = frame(of: previous, at: time)
-                        let replaced = canBlend(now.content, item.content) ? nil : now.content
+                        let transition = item.contentTransition?.kind
+                        let from: DisplayListContent? = transition == .identity ? item.content : now.content
+                        let crossfades = (transition == .opacity || numericDirection(from, item) != nil)
+                            && from != item.content
+                        let replaced = !crossfades && canBlend(from, item.content) ? nil : from
                         return Motion(
-                            fromRect: now.rect, fromContent: now.content, fromOpacity: now.opacity,
+                            fromRect: now.rect, fromContent: from, fromOpacity: now.opacity,
                             replaced: replaced, animation: animation, start: time)
                     }
                 }
@@ -107,6 +114,26 @@ import AtomicGraph
                 entry.motion = Motion(
                     fromRect: rect(of: item), fromContent: item.content, fromOpacity: 0,
                     animation: animation, start: time)
+            }
+
+            if let match = item.matchedGeometry, match.isSource {
+                var matchedFrame = rect(of: item)
+                if tracked[key] == nil, let previous = matchedSources[match.key], previous.key != key,
+                   let animation = animations[index] {
+                    let start = match.transform(from: matchedFrame, to: previous.frame, sourceAnchor: previous.anchor)
+                    entry.motion = Motion(fromRect: matchedFrame, fromContent: .beginTransform(start), fromOpacity: 1,
+                                          animation: animation, start: time)
+                }
+                if let motion = entry.motion,
+                   case let .beginTransform(from)? = motion.fromContent {
+                    let fraction = motion.animation.evaluate(from: 0, to: 1, initialVelocity: 0, time: time - motion.start).value
+                    let transform = from.blended(with: _ViewTransform(), fraction)
+                    let matrix = transform.matrix(origin: matchedFrame.origin, size: matchedFrame.size)
+                    let origin = matrix.projected(CGPoint(x: matchedFrame.origin.x, y: matchedFrame.origin.y))
+                    matchedFrame = LayoutRect(x: origin.x, y: origin.y, width: matchedFrame.width * transform.scaleX,
+                                              height: matchedFrame.height * transform.scaleY)
+                }
+                nextSources[match.key] = (key, matchedFrame, match.anchor)
             }
 
             let now = frame(of: entry, at: time)
@@ -121,6 +148,7 @@ import AtomicGraph
         arrive(&drawn, ranges, of: items, at: time)
 
         tracked = newTracked
+        matchedSources = nextSources
         order = keys
         hasDrawn = true
         return merged(drawn, keys: keys, at: time)
@@ -391,9 +419,29 @@ import AtomicGraph
         if let replaced = frame.replaced {
             var old = item
             old.content = replaced
+            if let direction = numericDirection(replaced, item) {
+                var clip = item
+                clip.content = .beginClip(cornerRadius: 0, isEllipse: false, antialiased: false)
+                var end = clip
+                end.content = .endEffect
+                let distance = item.size.height * direction
+                old.frame.y -= distance * frame.opacity
+                item.frame.y += distance * (1 - frame.opacity)
+                return [clip] + faded([old], to: 1 - frame.opacity) + faded([item], to: frame.opacity) + [end]
+            }
             result += faded([old], to: 1 - frame.opacity)
         }
         return result + faded([item], to: frame.opacity)
+    }
+
+    private func numericDirection(_ previous: DisplayListContent?, _ next: DisplayListItem) -> Double? {
+        guard case let .numericText(_, countsDown)? = next.contentTransition?.kind,
+              case let .text(old, _, _, _, _, _, _, _, _)? = previous,
+              case let .text(new, _, _, _, _, _, _, _, _)? = next.content,
+              old != new, old.contains(where: \.isNumber), new.contains(where: \.isNumber) else { return nil }
+        if let countsDown { return countsDown ? -1 : 1 }
+        if let oldNumber = Double(old), let newNumber = Double(new) { return newNumber < oldNumber ? -1 : 1 }
+        return 1
     }
 
     private func faded(_ items: [DisplayListItem], to opacity: Double) -> [DisplayListItem] {

@@ -75,6 +75,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let caret: (LayoutPoint, Int) -> Void
     /// The selected characters of a text input, or `nil` when there is nothing to copy.
     let selection: () -> String?
+    let isReadOnly: Bool
     /// The keys that run the action.
     let shortcut: _KeyShortcut?
     /// Whether it is the button that cancels what is presented.
@@ -110,6 +111,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         tag: AnyHashable? = nil,
         caret: @escaping (LayoutPoint, Int) -> Void = { _, _ in },
         selection: @escaping () -> String? = { nil },
+        isReadOnly: Bool = false,
         shortcut: _KeyShortcut? = nil,
         isCancel: Bool = false,
         cancel: (() -> Void)? = nil,
@@ -133,6 +135,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.takesReturn = takesReturn
         self.caret = caret
         self.selection = selection
+        self.isReadOnly = isReadOnly
         self.scroll = scroll
         self.wheel = wheel
         self.tag = tag

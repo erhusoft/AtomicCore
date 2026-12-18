@@ -16,6 +16,10 @@ import AtomicGraph
     @_spi(Host) public var payload: Int
     /// Optional structured graphics primitive for direct backend rasterization.
     @_spi(Host) public var content: DisplayListContent?
+    @_spi(Host) public internal(set) var accessibilityName: _AccessibilityName?
+    @_spi(Host) public internal(set) var isHiddenFromAccessibility = false
+    var matchedGeometry: MatchedGeometryScope?
+    var contentTransition: ContentTransition?
     var foregroundGradient: DisplayListContent?
     var allowsHitTesting = true
     var contentHitShapes: [ContentHitShape] = []

@@ -98,6 +98,8 @@ public struct Text: View, Equatable, Sendable {
     ) -> _ViewOutputs {
         let source = view.value
         let environment = inputs.base.environment
+        let selection = inputs.owner.apply { Attribute(value: StaticTextSelection()) }
+        let weakSelection = WeakAttribute(selection)
         return makeNodeOutputs(in: inputs.owner) {
             let values = environment.value
             let original = source.value
@@ -112,6 +114,14 @@ public struct Text: View, Equatable, Sendable {
             let color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
             let style = text.textStyle
             let redacted = values.redactionReasons.obscuresContent
+            let selecting: SelectableTextDrawing?
+            if !redacted, values.isEnabled, values.textSelectability?.allowsSelection == true {
+                selecting = SelectableTextDrawing(text: text, measurer: measurer,
+                    selectionColor: _ControlPalette(values.colorScheme).selection,
+                    state: selection.value, location: weakSelection, identity: UInt64(source.id.rawValue))
+            } else {
+                selecting = nil
+            }
             return LayoutEngineBox(
                 measure: { proposal in text.sizeThatFits(proposal: proposal, measurer: measurer) },
                 draw: { frame in
@@ -141,7 +151,8 @@ public struct Text: View, Equatable, Sendable {
                         item.textStyle = style
                         item.foregroundGradient = styleInEnvironment.gradient
                     }
-                    return [item]
+                    let selectionFrame = LayoutRect(origin: frame.origin, size: size)
+                    return (selecting?.items(in: selectionFrame) ?? []) + [item]
                 })
         }
     }

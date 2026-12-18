@@ -1,4 +1,5 @@
 import Foundation
+import AtomicGraph
 #if canImport(CoreGraphics)
 import CoreGraphics
 #elseif canImport(AtomicGraphics)
@@ -85,7 +86,9 @@ extension View {
         anchor: UnitPoint = .center,
         isSource: Bool = true
     ) -> some View {
-        modifier(_MatchedGeometryModifier(id: id, properties: properties, anchor: anchor, isSource: isSource))
+        modifier(_MatchedGeometryModifier(scope: MatchedGeometryScope(
+            key: MatchedGeometryKey(namespace: namespace, id: AnyHashable(id)),
+            properties: properties, anchor: anchor, isSource: isSource)))
     }
 }
 
@@ -96,20 +99,82 @@ public struct Namespace: DynamicProperty {
         private let uuid = UUID()
     }
 
+    @State private var identity = ID()
+
     public init() {}
 
-    public var wrappedValue: ID {
-        ID()
-    }
+    public var wrappedValue: ID { identity }
 }
 
-private struct _MatchedGeometryModifier<ID: Hashable>: ViewModifier {
-    let id: ID
+struct MatchedGeometryKey: Hashable {
+    let namespace: Namespace.ID
+    let id: AnyHashable
+}
+
+struct MatchedGeometryScope {
+    let key: MatchedGeometryKey
     let properties: MatchedGeometryProperties
     let anchor: UnitPoint
     let isSource: Bool
 
-    func body(content: Content) -> some View {
-        content
+    /// The transform to draw a view from its unchanged layout frame into the shared geometry.
+    func transform(from view: LayoutRect, to source: LayoutRect, sourceAnchor: UnitPoint) -> _ViewTransform {
+        var result = _ViewTransform()
+        result.anchorX = anchor.x
+        result.anchorY = anchor.y
+        if properties.contains(.size) {
+            if view.width > 0 { result.scaleX = source.width / view.width }
+            if view.height > 0 { result.scaleY = source.height / view.height }
+        }
+        if properties.contains(.position) {
+            result.tx = source.origin.x + source.width * sourceAnchor.x - view.origin.x - view.width * anchor.x
+            result.ty = source.origin.y + source.height * sourceAnchor.y - view.origin.y - view.height * anchor.y
+        }
+        return result
+    }
+}
+
+private struct _MatchedGeometryModifier: ViewModifier {
+    let scope: MatchedGeometryScope
+
+    func body(content: Content) -> some View { content }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let scope = value.value.scope
+            let marked = child.surrounded(identity: displayIdentity(value.id)) { (.beginTransform(_ViewTransform()), $0) }
+            return marked.redrawing { frame in
+                var items = marked.items(in: frame)
+                items[0].matchedGeometry = scope
+                return items
+            }
+        }
+        return outputs
+    }
+}
+
+extension Array where Element == DisplayListItem {
+    func resolvingMatchedGeometry() -> [DisplayListItem] {
+        var sources: [MatchedGeometryKey: (LayoutRect, UnitPoint)] = [:]
+        for item in self {
+            guard let scope = item.matchedGeometry, scope.isSource, sources[scope.key] == nil else { continue }
+            sources[scope.key] = (LayoutRect(origin: item.frame, size: item.size), scope.anchor)
+        }
+        if sources.isEmpty { return self }
+        return map { item in
+            guard let scope = item.matchedGeometry, !scope.isSource, let (source, anchor) = sources[scope.key] else {
+                return item
+            }
+            var matched = item
+            matched.content = .beginTransform(scope.transform(
+                from: LayoutRect(origin: item.frame, size: item.size), to: source, sourceAnchor: anchor))
+            return matched
+        }
     }
 }

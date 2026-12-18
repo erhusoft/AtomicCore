@@ -40,21 +40,25 @@ public struct ContentShapeKinds: OptionSet, Sendable {
 
 /// A transition that animates changes to text or view content (`SwiftUI.ContentTransition`).
 public struct ContentTransition: Hashable, Sendable {
-    private enum Kind: Hashable, Sendable {
+    enum Kind: Hashable, Sendable {
         case identity
         case opacity
         case interpolate
-        case numericText(value: Double?)
+        case numericText(value: Double?, countsDown: Bool?)
     }
 
-    private let kind: Kind
+    let kind: Kind
 
     public static let identity = ContentTransition(kind: .identity)
     public static let opacity = ContentTransition(kind: .opacity)
     public static let interpolate = ContentTransition(kind: .interpolate)
 
     public static func numericText(value: Double? = nil) -> ContentTransition {
-        ContentTransition(kind: .numericText(value: value))
+        ContentTransition(kind: .numericText(value: value, countsDown: nil))
+    }
+
+    public static func numericText(countsDown: Bool) -> ContentTransition {
+        ContentTransition(kind: .numericText(value: nil, countsDown: countsDown))
     }
 }
 
@@ -170,5 +174,25 @@ private struct _ContentTransitionModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+    }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let transition = modifier.value.value.transition
+            return child.redrawing { frame in
+                child.items(in: frame).map { item in
+                    guard item.isDrawing, item.contentTransition == nil else { return item }
+                    var transitioned = item
+                    transitioned.contentTransition = transition
+                    return transitioned
+                }
+            }
+        }
+        return outputs
     }
 }
