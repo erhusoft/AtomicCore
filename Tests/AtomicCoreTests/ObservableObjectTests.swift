@@ -131,6 +131,23 @@ private struct FilterList: View {
         #expect(view.texts == ["env b 2"])
     }
 
+    @Test func theNearestEnvironmentObjectShadowsTheOuterObjectForItsSubtree() {
+        let outer = Model()
+        outer.name = "outer"
+        let inner = Model()
+        inner.name = "inner"
+        let view = Mounted(VStack {
+            Reader(probe: Probe()).environmentObject(inner)
+            Reader(probe: Probe())
+        }.environmentObject(outer))
+
+        #expect(view.texts == ["env inner 0", "env outer 0"])
+        inner.count = 1
+        #expect(view.texts == ["env inner 1", "env outer 0"])
+        outer.count = 2
+        #expect(view.texts == ["env inner 1", "env outer 2"])
+    }
+
     @Test func anObservedObjectRedrawsItsView() {
         let model = Model()
         let view = Mounted(VStack { Watcher(model: model) })

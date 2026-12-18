@@ -43,8 +43,12 @@ private final class Mounted {
         }
     }
 
+    var items: [DisplayListItem] {
+        outputs?[DisplayListOutputKey.self]?.value.items ?? []
+    }
+
     var texts: [String] {
-        (outputs?[DisplayListOutputKey.self]?.value.items ?? []).compactMap {
+        items.compactMap {
             if case let .text(string, _, _, _, _, _, _, _, _) = $0.content { return string } else { return nil }
         }
     }
@@ -55,6 +59,24 @@ private struct Loading: View {
 
     var body: some View {
         Text(title).onAppear { title = "loaded" }
+    }
+}
+
+private struct RemovalStatus: View {
+    @State private var removals = 0
+    let visible: Bool
+    let log: Log
+
+    var body: some View {
+        VStack {
+            if visible {
+                Text("present").onDisappear {
+                    removals += 1
+                    log.events.append("removed")
+                }
+            }
+            Text("removed \(removals)")
+        }
     }
 }
 
@@ -114,6 +136,59 @@ private struct Loading: View {
         #expect(log.events == ["in"])
     }
 
+    @Test func hiddenContentKeepsItsSpaceButCannotBeClicked() {
+        let log = Log()
+        let view = Mounted(HStack(spacing: 0) {
+            Color.red.frame(width: 40, height: 20).onTapGesture { log.events.append("hidden") }.hidden()
+            Color.blue.frame(width: 40, height: 20).onTapGesture { log.events.append("visible") }
+        })
+        #expect(view.items.filter { if case .fillRect? = $0.content { true } else { false } }.map(\.frame.x) == [40])
+
+        let first = LayoutPoint(x: 5, y: 5)
+        view.host.send(.down(first, time: 1))
+        view.host.send(.up(first, time: 1.1))
+        #expect(log.events.isEmpty)
+
+        let second = LayoutPoint(x: 45, y: 5)
+        view.host.send(.down(second, time: 2))
+        view.host.send(.up(second, time: 2.1))
+        #expect(log.events == ["visible"])
+    }
+
+    @Test func onDisappearUpdatesTheRemainingViewOnlyOnce() {
+        let log = Log()
+        let probe = Probe()
+        let view = Mounted(Changing(probe: probe) { value in
+            RemovalStatus(visible: value == 0, log: log)
+        })
+        #expect(view.texts == ["present", "removed 0"])
+        #expect(log.events.isEmpty)
+        probe.set?(1)
+        view.render()
+        #expect(view.texts == ["removed 1"])
+        probe.set?(2)
+        view.render()
+        #expect(view.texts == ["removed 1"])
+        #expect(log.events == ["removed"])
+    }
+
+    @Test func onChangeInitiallyReceivesTheCurrentValueInBothArguments() {
+        let log = Log()
+        let probe = Probe()
+        let view = Mounted(Changing(probe: probe) { value in
+            Text("current \(value)")
+                .onChange(of: value, initial: true) { old, new in
+                    log.events.append("\(old)>\(new) while drawing \(value)")
+                }
+        })
+        #expect(log.events == ["0>0 while drawing 0"])
+        probe.set?(3)
+        view.render()
+        view.render()
+        #expect(view.texts == ["current 3"])
+        #expect(log.events == ["0>0 while drawing 0", "0>3 while drawing 3"])
+    }
+
     @Test func onChangeRunsWhenTheValueChanges() {
         let log = Log()
         let probe = Probe()
@@ -138,8 +213,8 @@ private struct Loading: View {
         let probe = Probe()
         let view = Mounted(Changing(probe: probe) { value in
             VStack {
-                if value < 2 {
-                    Text("t").task(id: value) {
+                if value < 4 {
+                    Text("t \(value)").task(id: value / 2) {
                         log.events.append("start \(value)")
                         while !Task.isCancelled { await Task.yield() }
                         log.events.append("end \(value)")
@@ -153,10 +228,13 @@ private struct Loading: View {
         await count(1)
         probe.set?(1)
         view.render()
-        await count(3)
+        #expect(view.texts == ["t 1"])
         probe.set?(2)
         view.render()
+        await count(3)
+        probe.set?(4)
+        view.render()
         await count(4)
-        #expect(log.events.sorted() == ["end 0", "end 1", "start 0", "start 1"])
+        #expect(log.events.sorted() == ["end 0", "end 2", "start 0", "start 2"])
     }
 }

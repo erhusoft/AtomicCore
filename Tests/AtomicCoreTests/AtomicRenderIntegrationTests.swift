@@ -80,6 +80,21 @@ import UniformTypeIdentifiers
         let _: any Sendable = converted
     }
 
+    @Test func transformEffectChangesDrawingAroundTheLocalOriginWithoutMovingSiblings() throws {
+        let rendered = try list(HStack(spacing: 0) {
+            Color.blue.frame(width: 20, height: 10)
+            Color.red.frame(width: 30, height: 10)
+                .transformEffect(CGAffineTransform(a: 2, b: 0, c: 0, d: 1, tx: 5, ty: 3))
+            Color.green.frame(width: 10, height: 10)
+        })
+        let shapes = rendered.items.filter { if case .fillRect? = $0.content { true } else { false } }
+        #expect(shapes.map(\.frame.x) == [0, 20, 50])
+        let converted = try rendered.renderDisplayList()
+        #expect(converted.commands.contains(.transform(.init(a: 2, d: 1, tx: -15, ty: 3))))
+        #expect(converted.commands.count == 6)
+        #expect(converted.commands[4] == .restore)
+    }
+
     @Test func conversionRejectsMalformedEffectsAndIncompleteLegacyGradients() throws {
         func item(_ content: DisplayListContent) -> DisplayListItem {
             .init(frame: .init(), size: .init(width: 10, height: 10),
