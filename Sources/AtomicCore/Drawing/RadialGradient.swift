@@ -53,38 +53,74 @@ public struct RadialGradient: View, ShapeStyle, Equatable, Sendable {
     }
 }
 
-/// An angular color gradient (`SwiftUI.AngularGradient`).
+/// An angular color gradient (`SwiftUI.AngularGradient`): its colors turn around a center, clockwise from
+/// `startAngle` to `endAngle`, where 0 points to the trailing edge.
 public struct AngularGradient: View, ShapeStyle, Equatable, Sendable {
     public typealias Body = Never
 
     public let gradient: Gradient
     public let center: UnitPoint
+    public let startAngle: Angle
+    public let endAngle: Angle
 
-    public init(gradient: Gradient, center: UnitPoint = .center) {
+    public init(gradient: Gradient, center: UnitPoint, startAngle: Angle = .zero, endAngle: Angle = .zero) {
         self.gradient = gradient
         self.center = center
+        self.startAngle = startAngle
+        // Equal angles mean a whole turn.
+        self.endAngle = endAngle == startAngle ? Angle(radians: startAngle.radians + 2 * .pi) : endAngle
     }
 
-    public init(colors: [Color], center: UnitPoint = .center) {
-        self.gradient = Gradient(colors: colors)
-        self.center = center
+    public init(colors: [Color], center: UnitPoint, startAngle: Angle = .zero, endAngle: Angle = .zero) {
+        self.init(gradient: Gradient(colors: colors), center: center, startAngle: startAngle, endAngle: endAngle)
+    }
+
+    public init(stops: [Gradient.Stop], center: UnitPoint, startAngle: Angle = .zero, endAngle: Angle = .zero) {
+        self.init(gradient: Gradient(stops: stops), center: center, startAngle: startAngle, endAngle: endAngle)
+    }
+
+    /// A whole turn that starts at `angle`.
+    public init(gradient: Gradient, center: UnitPoint, angle: Angle = .zero) {
+        self.init(gradient: gradient, center: center, startAngle: angle,
+                  endAngle: Angle(radians: angle.radians + 2 * .pi))
+    }
+
+    public init(colors: [Color], center: UnitPoint, angle: Angle = .zero) {
+        self.init(gradient: Gradient(colors: colors), center: center, angle: angle)
+    }
+
+    public init(stops: [Gradient.Stop], center: UnitPoint, angle: Angle = .zero) {
+        self.init(gradient: Gradient(stops: stops), center: center, angle: angle)
     }
 
     public var body: Never {
         fatalError("AngularGradient.body cannot be evaluated directly")
     }
 
+    /// The gradient as a turn that starts at `startAngle`. The colors span the part of the turn up to `endAngle`;
+    /// the rest of the turn keeps the last color.
+    var displayListContent: DisplayListContent {
+        let span = Swift.min(Swift.max((endAngle.radians - startAngle.radians) / (2 * .pi), 0), 1)
+        var stops = gradient.stops.map { Gradient.Stop(color: $0.color, location: $0.location * span) }
+        if span < 1, let last = stops.last { stops.append(Gradient.Stop(color: last.color, location: 1)) }
+        return .conicGradient(centerX: center.x, centerY: center.y, angle: startAngle.radians, stops: stops)
+    }
+
     nonisolated public static func _makeView(
         view: _GraphValue<AngularGradient>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        var outputs = _ViewOutputs()
-
-        let engine = LayoutEngineBox { proposal in
-            LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10)
+        let source = view.value
+        return makeNodeOutputs(in: inputs.owner) {
+            let gradient = source.value
+            return LayoutEngineBox(
+                measure: { LayoutSize(width: $0.width ?? 10, height: $0.height ?? 10) },
+                draw: { frame in
+                    [DisplayListItem(frame: frame.origin, size: frame.size, version: DisplayVersion(value: 1),
+                                     identity: displayIdentity(source.id), payload: 5,
+                                     content: gradient.displayListContent)]
+                })
         }
-        outputs[LayoutOutputKey.self] = inputs.owner.apply { Attribute(value: LayoutComputer(engine: engine, generation: 1)) }
-        return outputs
     }
 
     nonisolated public static func _makeViewList(

@@ -1,4 +1,9 @@
 import Foundation
+#if canImport(CoreGraphics)
+import CoreGraphics
+#elseif canImport(AtomicGraphics)
+import AtomicGraphics
+#endif
 import AtomicRender
 
 // Shared conversion only. Native executors are selected by the platform host, not by Core.
@@ -20,6 +25,22 @@ extension Path {
             case .closeSubpath: .close
             }
         })
+    }
+}
+
+private func renderCap(_ cap: CGLineCap) -> RenderStroke.LineCap {
+    switch cap {
+    case .round: .round
+    case .square: .square
+    default: .butt
+    }
+}
+
+private func renderJoin(_ join: CGLineJoin) -> RenderStroke.LineJoin {
+    switch join {
+    case .round: .round
+    case .bevel: .bevel
+    default: .miter
     }
 }
 
@@ -45,13 +66,21 @@ extension DisplayList {
             case let .radialGradient(cx, cy, start, end, values)? where !values.isEmpty:
                 .radialGradient(stops: stops(values), center: .init(x: rect.x + cx * rect.width, y: rect.y + cy * rect.height),
                                 startRadius: start, endRadius: end)
+            case let .conicGradient(cx, cy, angle, values)? where !values.isEmpty:
+                .conicGradient(stops: stops(values), center: .init(x: rect.x + cx * rect.width, y: rect.y + cy * rect.height),
+                               angle: angle)
             default: nil
             }
             func fill(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double) {
-                commands.append(.fill(path, paint: foreground ?? .color(color(r, g, b, a))))
+                commands.append(.fill(path, paint: foreground ?? .color(color(r, g, b, a)),
+                                      rule: item.isEOFilled ? .evenOdd : .nonZero))
             }
             func stroke(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double, _ width: Double) {
-                commands.append(.stroke(path, paint: foreground ?? .color(color(r, g, b, a)), style: .init(width: width)))
+                let style = item.strokeStyle.map { style in
+                    RenderStroke(width: width, lineCap: renderCap(style.lineCap), lineJoin: renderJoin(style.lineJoin),
+                                 miterLimit: style.miterLimit, dash: style.dash, dashPhase: style.dashPhase)
+                } ?? RenderStroke(width: width)
+                commands.append(.stroke(path, paint: foreground ?? .color(color(r, g, b, a)), style: style))
             }
             let local = RenderRect(x: 0, y: 0, width: rect.width, height: rect.height)
             func drawForeground(_ paint: RenderPaint, through stencil: RenderCommand) {
@@ -113,6 +142,11 @@ extension DisplayList {
                 if !values.isEmpty {
                     commands.append(.fill(.rect(rect), paint: .radialGradient(stops: stops(values),
                         center: .init(x: rect.x + cx * rect.width, y: rect.y + cy * rect.height), startRadius: start, endRadius: end)))
+                }
+            case let .conicGradient(cx, cy, angle, values):
+                if !values.isEmpty {
+                    commands.append(.fill(.rect(rect), paint: .conicGradient(stops: stops(values),
+                        center: .init(x: rect.x + cx * rect.width, y: rect.y + cy * rect.height), angle: angle)))
                 }
             case let .beginClip(radius, ellipse, elements, evenOdd, antialiased):
                 commands.append(.save); endings.append(.restore)

@@ -25,6 +25,11 @@ public struct TintShapeStyle: ShapeStyle, Equatable, Hashable, Sendable {
     public init() {}
 }
 
+extension ShapeStyle where Self == TintShapeStyle {
+    /// The tint of the environment, or the accent color when there is none (`SwiftUI.ShapeStyle.tint`).
+    public static var tint: TintShapeStyle { TintShapeStyle() }
+}
+
 // MARK: - TypesettingLanguage
 
 /// A specification of language and script preferences for typography and hyphenation.
@@ -78,7 +83,35 @@ public struct UnevenRoundedRectangle: Shape, Equatable, Sendable {
     public func path(in rect: LayoutRect) -> Path {
         var path = Path()
         guard !rect.isEmpty else { return path }
-        path.addRect(rect)
+        let limit = min(rect.size.width, rect.size.height) / 2
+        let tl = min(max(0, topLeadingRadius), limit), tr = min(max(0, topTrailingRadius), limit)
+        let br = min(max(0, bottomTrailingRadius), limit), bl = min(max(0, bottomLeadingRadius), limit)
+        let (minX, minY) = (rect.origin.x, rect.origin.y)
+        let (maxX, maxY) = (minX + rect.size.width, minY + rect.size.height)
+        // How far along a quarter circle's tangent its cubic control points sit.
+        let k = 0.5522847498
+        path.move(to: LayoutPoint(x: minX + tl, y: minY))
+        path.addLine(to: LayoutPoint(x: maxX - tr, y: minY))
+        if tr > 0 {
+            path.addCurve(to: LayoutPoint(x: maxX, y: minY + tr), control1: LayoutPoint(x: maxX - tr + tr * k, y: minY),
+                          control2: LayoutPoint(x: maxX, y: minY + tr - tr * k))
+        }
+        path.addLine(to: LayoutPoint(x: maxX, y: maxY - br))
+        if br > 0 {
+            path.addCurve(to: LayoutPoint(x: maxX - br, y: maxY), control1: LayoutPoint(x: maxX, y: maxY - br + br * k),
+                          control2: LayoutPoint(x: maxX - br + br * k, y: maxY))
+        }
+        path.addLine(to: LayoutPoint(x: minX + bl, y: maxY))
+        if bl > 0 {
+            path.addCurve(to: LayoutPoint(x: minX, y: maxY - bl), control1: LayoutPoint(x: minX + bl - bl * k, y: maxY),
+                          control2: LayoutPoint(x: minX, y: maxY - bl + bl * k))
+        }
+        path.addLine(to: LayoutPoint(x: minX, y: minY + tl))
+        if tl > 0 {
+            path.addCurve(to: LayoutPoint(x: minX + tl, y: minY), control1: LayoutPoint(x: minX, y: minY + tl - tl * k),
+                          control2: LayoutPoint(x: minX + tl - tl * k, y: minY))
+        }
+        path.closeSubpath()
         return path
     }
 }

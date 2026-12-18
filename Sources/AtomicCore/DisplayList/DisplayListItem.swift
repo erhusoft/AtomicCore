@@ -21,6 +21,10 @@ import AtomicGraph
     var matchedGeometry: MatchedGeometryScope?
     var contentTransition: ContentTransition?
     var foregroundGradient: DisplayListContent?
+    /// The whole style of a stroke, when it has more than a line width.
+    var strokeStyle: StrokeStyle?
+    /// Whether a filled path keeps out the parts it encloses an even number of times.
+    var isEOFilled = false
     var allowsHitTesting = true
     var contentHitShapes: [ContentHitShape] = []
     /// How a text item is set: weight, decorations, spacing and lines. Plain for any other item.

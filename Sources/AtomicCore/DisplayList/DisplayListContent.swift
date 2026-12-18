@@ -39,6 +39,8 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Endpoints are unit coordinates within the item. Stops retain colors and positions.
     case linearGradient(startX: Double, startY: Double, endX: Double, endY: Double, stopCount: Int, stops: [Gradient.Stop] = [])
     case radialGradient(centerX: Double, centerY: Double, startRadius: Double, endRadius: Double, stops: [Gradient.Stop])
+    /// Turns around a center in unit coordinates of the frame, clockwise on screen, from `angle` radians.
+    case conicGradient(centerX: Double, centerY: Double, angle: Double, stops: [Gradient.Stop])
     
     /// An area that answers to the pointer. It is not drawn.
     case hitRegion(HitRegion)

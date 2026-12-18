@@ -1,4 +1,9 @@
 import AtomicGraph
+#if canImport(CoreGraphics)
+import CoreGraphics
+#elseif canImport(AtomicGraphics)
+import AtomicGraphics
+#endif
 
 /// Options for filling a path (`SwiftUI.FillStyle`).
 public struct FillStyle: Equatable, Sendable {
@@ -17,17 +22,25 @@ public struct FillStyle: Equatable, Sendable {
 /// The style of a stroked line (`SwiftUI.StrokeStyle`).
 public struct StrokeStyle: Equatable, Sendable {
     public var lineWidth: Double
+    /// How the open ends of the line are drawn.
+    public var lineCap: CGLineCap
+    /// How the corners of the line are drawn.
+    public var lineJoin: CGLineJoin
     public var miterLimit: Double
     public var dash: [Double]
     public var dashPhase: Double
 
     public init(
         lineWidth: Double = 1,
+        lineCap: CGLineCap = .butt,
+        lineJoin: CGLineJoin = .miter,
         miterLimit: Double = 10,
         dash: [Double] = [],
         dashPhase: Double = 0
     ) {
         self.lineWidth = lineWidth
+        self.lineCap = lineCap
+        self.lineJoin = lineJoin
         self.miterLimit = miterLimit
         self.dash = dash
         self.dashPhase = dashPhase
@@ -79,7 +92,8 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
             return LayoutEngineBox(
                 measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                 draw: { frame in
-                    [shapeItem(shapeView.shape, style: style, frame: frame, identity: identity)]
+                    shadowed([shapeItem(shapeView.shape, style: style, frame: frame, identity: identity,
+                                        fillStyle: shapeView.fillStyle)], by: style.shadow)
                 })
         }
     }
@@ -116,8 +130,10 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Placeholder: Vi
             return LayoutEngineBox(
                 measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                 draw: { frame in
-                    [outline(shapeItem(shapeView.shape, style: style, frame: frame, identity: identity),
-                             lineWidth: shapeView.strokeStyle.lineWidth)]
+                    var item = outline(shapeItem(shapeView.shape, style: style, frame: frame, identity: identity),
+                                       lineWidth: shapeView.strokeStyle.lineWidth)
+                    item.strokeStyle = shapeView.strokeStyle
+                    return [item]
                 })
         }
     }
@@ -161,8 +177,10 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
                         y: frame.origin.y + width / 2,
                         width: max(0, frame.width - width),
                         height: max(0, frame.height - width))
-                    return [outline(shapeItem(shapeView.shape, style: style, frame: inner, identity: identity),
-                                    lineWidth: width)]
+                    var item = outline(shapeItem(shapeView.shape, style: style, frame: inner, identity: identity),
+                                       lineWidth: width)
+                    item.strokeStyle = shapeView.strokeStyle
+                    return [item]
                 })
         }
     }
@@ -234,10 +252,26 @@ private func outline(_ item: DisplayListItem, lineWidth: Double) -> DisplayListI
 }
 
 private func resolvedShapeStyle(_ style: some ShapeStyle, environment: EnvironmentValues) -> AnyShapeStyle {
+    if style is TintShapeStyle {
+        return AnyShapeStyle(environment._tint ?? Color.accentColor)
+    }
     if style is ForegroundStyle {
         return environment.explicitForegroundStyle ?? AnyShapeStyle(Color.white)
     }
     return AnyShapeStyle(style).inheriting(environment.foregroundStyle)
+}
+
+/// `items` wrapped in the drop shadow of a style; inner shadows are not drawn.
+func shadowed(_ items: [DisplayListItem], by shadow: ShadowStyle?) -> [DisplayListItem] {
+    guard let shadow, !shadow.isInner, let first = items.first else { return items }
+    func marker(_ content: DisplayListContent) -> DisplayListItem {
+        DisplayListItem(frame: first.frame, size: .zero, version: DisplayVersion(value: 1), identity: first.identity,
+                        payload: 6, content: content)
+    }
+    let color = shadow.color
+    return [marker(.beginShadow(radius: shadow.radius, x: shadow.x, y: shadow.y, red: color.red, green: color.green,
+                                blue: color.blue, alpha: color.opacity))]
+        + items + [marker(.endEffect)]
 }
 
 /// The display item of a filled shape; a color style replaces the shape's default colors.
@@ -245,7 +279,8 @@ func shapeItem<S: Shape>(
     _ shape: S,
     style: AnyShapeStyle,
     frame: LayoutRect,
-    identity: UInt32
+    identity: UInt32,
+    fillStyle: FillStyle = FillStyle()
 ) -> DisplayListItem {
     var frame = frame
     if shape is Circle {
@@ -254,6 +289,16 @@ func shapeItem<S: Shape>(
                            y: frame.origin.y + (frame.height - side) / 2, width: side, height: side)
     }
     var content = shape.displayListContent
+    if case let .path(description, r, g, b, a, isStroke, width, elements) = content {
+        // A shape without content of its own is drawn from its path, laid out in its own frame.
+        let local = elements.isEmpty
+            ? shape.path(in: LayoutRect(origin: .zero, size: frame.size))
+            : Path(elements)
+        let placed = local.offsetBy(dx: frame.origin.x, dy: frame.origin.y)
+        frame = placed.boundingRect
+        content = .path(description: description, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a,
+                        isStroke: isStroke, lineWidth: width, elements: placed.elements)
+    }
     if let color = style.color {
         let (r, g, b, a) = (color.red, color.green, color.blue, color.opacity)
         switch content {
@@ -265,6 +310,9 @@ func shapeItem<S: Shape>(
             content = .roundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a)
         case .fillRect:
             content = .fillRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a)
+        case let .path(description, _, _, _, _, isStroke, width, elements):
+            content = .path(description: description, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a,
+                            isStroke: isStroke, lineWidth: width, elements: elements)
         default:
             break
         }
@@ -278,5 +326,12 @@ func shapeItem<S: Shape>(
         content: content
     )
     item.foregroundGradient = style.gradient
+    if let fractions = style.radiusFractions,
+       case let .radialGradient(cx, cy, _, _, stops)? = style.gradient {
+        let side = min(frame.width, frame.height)
+        item.foregroundGradient = .radialGradient(centerX: cx, centerY: cy, startRadius: fractions.start * side,
+                                                  endRadius: fractions.end * side, stops: stops)
+    }
+    item.isEOFilled = fillStyle.isEOFilled
     return item
 }

@@ -26,13 +26,36 @@ public struct AnyShape: Shape, @unchecked Sendable {
 
 /// A type-erased shape style (`SwiftUI.AnyShapeStyle`).
 public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
-    let color: Color?
-    let gradient: DisplayListContent?
-    let emphasis: HierarchicalShapeStyle.Level?
+    var color: Color?
+    var gradient: DisplayListContent?
+    var emphasis: HierarchicalShapeStyle.Level?
+    /// The radii of an elliptical gradient as fractions of the smaller side of what it fills.
+    var radiusFractions: (start: Double, end: Double)?
+    /// The shadow drawn under what the style fills.
+    var shadow: ShadowStyle?
+
+    public static func == (lhs: AnyShapeStyle, rhs: AnyShapeStyle) -> Bool {
+        lhs.color == rhs.color && lhs.gradient == rhs.gradient && lhs.emphasis == rhs.emphasis
+            && lhs.radiusFractions?.start == rhs.radiusFractions?.start
+            && lhs.radiusFractions?.end == rhs.radiusFractions?.end && lhs.shadow == rhs.shadow
+    }
 
     public init<S: ShapeStyle>(_ style: S) {
         if let erased = style as? AnyShapeStyle { self = erased; return }
         if let foreground = style as? ForegroundStyle { self = foreground.style; return }
+        if let separator = style as? SeparatorShapeStyle {
+            self = AnyShapeStyle(separator._resolve(in: EnvironmentValues()))
+            return
+        }
+        if let elliptical = style as? EllipticalGradient {
+            self = AnyShapeStyle(RadialGradient(gradient: elliptical.gradient, center: elliptical.center, startRadius: 0, endRadius: 1))
+            radiusFractions = (elliptical.startRadiusFraction, elliptical.endRadiusFraction)
+            return
+        }
+        if let shadowed = style as? any _ShadowedShapeStyle {
+            self = shadowed._erasedWithShadow
+            return
+        }
         color = style as? Color
         emphasis = (style as? HierarchicalShapeStyle)?.level
         switch style {
@@ -43,6 +66,8 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
         case let radial as RadialGradient:
             gradient = .radialGradient(centerX: radial.center.x, centerY: radial.center.y, startRadius: radial.startRadius,
                 endRadius: radial.endRadius, stops: radial.gradient.stops)
+        case let angular as AngularGradient:
+            gradient = angular.displayListContent
         case let any as AnyGradient:
             gradient = .linearGradient(startX: 0.5, startY: 0, endX: 0.5, endY: 1,
                                        stopCount: any.stops.count, stops: any.stops)
@@ -65,6 +90,19 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
     }
 
     public func _apply(to shape: inout any Shape) {}
+}
+
+/// A style that draws a shadow under another style.
+protocol _ShadowedShapeStyle {
+    var _erasedWithShadow: AnyShapeStyle { get }
+}
+
+extension _ShadowShapeStyle: _ShadowedShapeStyle {
+    var _erasedWithShadow: AnyShapeStyle {
+        var erased = AnyShapeStyle(style)
+        erased.shadow = ShadowStyle(color: color, radius: radius, x: x, y: y)
+        return erased
+    }
 }
 
 /// A type-erased gradient (`SwiftUI.AnyGradient`).

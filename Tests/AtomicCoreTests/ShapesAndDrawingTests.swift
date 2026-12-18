@@ -40,7 +40,9 @@ struct ShapesAndDrawingTests {
         let rounded = RoundedRectangle(cornerRadius: 10)
         let path = rounded.path(in: rect)
 
-        #expect(path.elements.count == 9)
+        // A move, four sides, four curved corners and the close.
+        #expect(path.elements.count == 10)
+        #expect(path.elements.filter { if case .curve = $0 { true } else { false } }.count == 4)
         #expect(path.elements.last == .closeSubpath)
     }
 

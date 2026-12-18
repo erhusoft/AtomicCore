@@ -48,12 +48,12 @@ import Foundation
     }
 
     public func path(in rect: LayoutRect) -> Path {
-        shape.path(in: rect)
+        shape.path(in: rect).applying(CGAffineTransform(scaleX: scale.width, y: scale.height), about: anchor, in: rect)
     }
 
+    /// The scale changes only how the shape is drawn, not the space it takes.
     public func sizeThatFits(_ proposal: ProposedLayoutSize) -> LayoutSize {
-        let original = shape.sizeThatFits(proposal)
-        return LayoutSize(width: original.width * scale.width, height: original.height * scale.height)
+        shape.sizeThatFits(proposal)
     }
 
     public typealias AnimatableData = AnimatablePair<Content.AnimatableData, AnimatablePair<AnimatablePair<CGFloat, CGFloat>, UnitPoint.AnimatableData>>
@@ -81,7 +81,7 @@ import Foundation
     }
 
     public func path(in rect: LayoutRect) -> Path {
-        shape.path(in: rect)
+        shape.path(in: rect).applying(transform)
     }
 
     public func sizeThatFits(_ proposal: ProposedLayoutSize) -> LayoutSize {

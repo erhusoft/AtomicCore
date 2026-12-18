@@ -13,8 +13,10 @@ public protocol Shape: Animatable, View {
 }
 
 extension Shape {
+    /// A path with no elements, which stands for the shape's own `path(in:)`.
     public var displayListContent: DisplayListContent {
-        .fillRect(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
+        .path(description: "Shape", colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0,
+              isStroke: false, lineWidth: 1.0, elements: [])
     }
 
     public func sizeThatFits(_ proposal: ProposedLayoutSize) -> LayoutSize {
@@ -97,13 +99,17 @@ public struct Ellipse: Shape, Equatable, Sendable {
 /// A rounded rectangle shape (`SwiftUI.RoundedRectangle` [O, DISENO-FRONTERA §1.4]).
 public struct RoundedRectangle: Shape, Equatable, Sendable {
     public var cornerSize: LayoutSize
+    /// How the corners are rounded. Continuous corners are drawn as circular ones for now.
+    public var style: RoundedCornerStyle
 
-    public init(cornerSize: LayoutSize) {
+    public init(cornerSize: LayoutSize, style: RoundedCornerStyle = .continuous) {
         self.cornerSize = cornerSize
+        self.style = style
     }
 
-    public init(cornerRadius: Double) {
+    public init(cornerRadius: Double, style: RoundedCornerStyle = .continuous) {
         self.cornerSize = LayoutSize(width: cornerRadius, height: cornerRadius)
+        self.style = style
     }
 
     public var displayListContent: DisplayListContent {
@@ -120,14 +126,29 @@ public struct RoundedRectangle: Shape, Equatable, Sendable {
         let x = rect.origin.x
         let y = rect.origin.y
 
+        // Each corner is a quarter ellipse drawn as a cubic curve.
+        let kx = rx * 0.5522847498, ky = ry * 0.5522847498
         path.move(to: LayoutPoint(x: x + rx, y: y))
         path.addLine(to: LayoutPoint(x: x + w - rx, y: y))
-        path.addLine(to: LayoutPoint(x: x + w, y: y + ry))
+        if rx > 0, ry > 0 {
+            path.addCurve(to: LayoutPoint(x: x + w, y: y + ry), control1: LayoutPoint(x: x + w - rx + kx, y: y),
+                          control2: LayoutPoint(x: x + w, y: y + ry - ky))
+        }
         path.addLine(to: LayoutPoint(x: x + w, y: y + h - ry))
-        path.addLine(to: LayoutPoint(x: x + w - rx, y: y + h))
+        if rx > 0, ry > 0 {
+            path.addCurve(to: LayoutPoint(x: x + w - rx, y: y + h), control1: LayoutPoint(x: x + w, y: y + h - ry + ky),
+                          control2: LayoutPoint(x: x + w - rx + kx, y: y + h))
+        }
         path.addLine(to: LayoutPoint(x: x + rx, y: y + h))
-        path.addLine(to: LayoutPoint(x: x, y: y + h - ry))
+        if rx > 0, ry > 0 {
+            path.addCurve(to: LayoutPoint(x: x, y: y + h - ry), control1: LayoutPoint(x: x + rx - kx, y: y + h),
+                          control2: LayoutPoint(x: x, y: y + h - ry + ky))
+        }
         path.addLine(to: LayoutPoint(x: x, y: y + ry))
+        if rx > 0, ry > 0 {
+            path.addCurve(to: LayoutPoint(x: x + rx, y: y), control1: LayoutPoint(x: x, y: y + ry - ky),
+                          control2: LayoutPoint(x: x + rx - kx, y: y))
+        }
         path.closeSubpath()
         return path
     }

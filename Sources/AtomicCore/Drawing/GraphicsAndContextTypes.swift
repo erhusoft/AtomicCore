@@ -96,8 +96,6 @@ public struct EllipticalGradient: ShapeStyle, Sendable {
 
 /// A view that represents a shape filled with a specific shape style (`SwiftUI.FillShapeView`).
 public struct FillShapeView<Content: Shape, Style: ShapeStyle>: View {
-    public typealias Body = Never
-
     public var shape: Content
     public var style: Style
     public var fillStyle: FillStyle
@@ -108,15 +106,8 @@ public struct FillShapeView<Content: Shape, Style: ShapeStyle>: View {
         self.fillStyle = fillStyle
     }
 
-    public var body: Never {
-        fatalError("FillShapeView.body cannot be evaluated directly")
-    }
-
-    nonisolated public static func _makeView(
-        view: _GraphValue<Self>,
-        inputs: _ViewInputs
-    ) -> _ViewOutputs {
-        _ViewOutputs()
+    public var body: some View {
+        _ShapeView(shape: shape, style: style, fillStyle: fillStyle)
     }
 }
 

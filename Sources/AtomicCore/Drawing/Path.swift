@@ -71,6 +71,16 @@ public struct Path: Equatable, Sendable {
         elements.append(.line(to: point))
     }
 
+    /// Adds a cubic Bézier curve to `point` (`SwiftUI.Path.addCurve(to:control1:control2:)`).
+    public mutating func addCurve(to point: LayoutPoint, control1: LayoutPoint, control2: LayoutPoint) {
+        elements.append(.curve(to: point, control1: control1, control2: control2))
+    }
+
+    /// Adds a quadratic Bézier curve to `point` (`SwiftUI.Path.addQuadCurve(to:control:)`).
+    public mutating func addQuadCurve(to point: LayoutPoint, control: LayoutPoint) {
+        elements.append(.quadCurve(to: point, control: control))
+    }
+
     public mutating func closeSubpath() {
         elements.append(.closeSubpath)
     }
@@ -128,11 +138,60 @@ public struct Path: Equatable, Sendable {
     }
 }
 
-extension Path: View {
+extension Path {
+    /// The path with every point mapped by `transform`.
+    func applying(_ transform: CGAffineTransform) -> Path {
+        func mapped(_ p: LayoutPoint) -> LayoutPoint {
+            LayoutPoint(x: transform.a * p.x + transform.c * p.y + transform.tx,
+                        y: transform.b * p.x + transform.d * p.y + transform.ty)
+        }
+        return Path(elements.map { element in
+            switch element {
+            case let .move(to: p): .move(to: mapped(p))
+            case let .line(to: p): .line(to: mapped(p))
+            case let .quadCurve(to: p, control: c): .quadCurve(to: mapped(p), control: mapped(c))
+            case let .curve(to: p, control1: c1, control2: c2):
+                .curve(to: mapped(p), control1: mapped(c1), control2: mapped(c2))
+            case .closeSubpath: .closeSubpath
+            }
+        })
+    }
+
+    /// The path with `transform` applied about `anchor` of `rect`.
+    func applying(_ transform: CGAffineTransform, about anchor: UnitPoint, in rect: LayoutRect) -> Path {
+        let x = rect.origin.x + anchor.x * rect.size.width, y = rect.origin.y + anchor.y * rect.size.height
+        let about = CGAffineTransform(translationX: -x, y: -y)
+            .concatenating(transform)
+            .concatenating(CGAffineTransform(translationX: x, y: y))
+        return applying(about)
+    }
+
+    /// The path moved by `dx` and `dy`.
+    func offsetBy(dx: Double, dy: Double) -> Path {
+        guard dx != 0 || dy != 0 else { return self }
+        func moved(_ p: LayoutPoint) -> LayoutPoint { LayoutPoint(x: p.x + dx, y: p.y + dy) }
+        return Path(elements.map { element in
+            switch element {
+            case let .move(to: p): .move(to: moved(p))
+            case let .line(to: p): .line(to: moved(p))
+            case let .quadCurve(to: p, control: c): .quadCurve(to: moved(p), control: moved(c))
+            case let .curve(to: p, control1: c1, control2: c2): .curve(to: moved(p), control1: moved(c1), control2: moved(c2))
+            case .closeSubpath: .closeSubpath
+            }
+        })
+    }
+}
+
+extension Path: Shape {
     public typealias Body = Never
 
     public var body: Never {
         fatalError("Path.body cannot be evaluated directly")
+    }
+
+    /// A path is its own shape, at its own place in any rectangle.
+    public func path(in rect: LayoutRect) -> Path {
+        self
     }
 
     public var displayListContent: DisplayListContent {

@@ -35,7 +35,7 @@ public struct RotatedShape<S: Shape>: Shape, @unchecked Sendable {
     }
 
     public func path(in rect: LayoutRect) -> Path {
-        shape.path(in: rect)
+        shape.path(in: rect).applying(CGAffineTransform(rotationAngle: angle.radians), about: anchor, in: rect)
     }
 
     public func sizeThatFits(_ proposal: ProposedLayoutSize) -> LayoutSize {
