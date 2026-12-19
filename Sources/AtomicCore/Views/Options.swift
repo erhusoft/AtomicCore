@@ -1,4 +1,6 @@
 import AtomicGraph
+import Foundation
+import AtomicRender
 
 /// The selection that the tagged views inside a selection control take part in.
 public struct _OptionSelection {
@@ -15,6 +17,8 @@ public struct _OptionSelection {
 public enum _OptionAppearance: Equatable, Sendable {
     case plain
     case segmented
+    /// A segmented picker whose chrome the platform draws over the options: they only place their text.
+    case segmentedNative
     case radio
 }
 
@@ -73,6 +77,7 @@ extension _TagTraitWritingModifier {
             let (leading, trailing, vertical): (Double, Double, Double) = switch appearance {
             case .plain: (0, 0, 0)
             case .segmented: (10, 10, 3)
+            case .segmentedNative: (0, 0, 0)
             case .radio: (20, 0, 1)
             }
             return LayoutEngineBox(
@@ -135,9 +140,9 @@ public struct _OptionMenuModifier: ViewModifier {
             let presenter = values._optionMenuPresenter
             let selection = values._optionSelection
             let enabled = values.isEnabled
-            let palette = _ControlPalette(values.colorScheme)
             let identity = UInt64(source.id.rawValue)
-            let font = Font.resolve(Font.body)
+            let metrics = values.controlSize.popupMetrics
+            let font = Font.resolve(.system(size: metrics.fontSize))
             /// The options the content draws, with their titles.
             func options() -> [(region: HitRegion, title: String)] {
                 var found: [(region: HitRegion, title: String)] = []
@@ -161,9 +166,10 @@ public struct _OptionMenuModifier: ViewModifier {
             }
             return LayoutEngineBox(
                 priority: child.priority,
-                measure: { _ in
-                    let size = textSize(title())
-                    return LayoutSize(width: size.width + 30, height: size.height + 8)
+                measure: { proposal in
+                    // Measuring the children here would measure them again while the row measures itself.
+                    let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 100
+                    return LayoutSize(width: width, height: metrics.height)
                 },
                 draw: { frame in
                     let small = displayIdentity(identity)
@@ -173,20 +179,19 @@ public struct _OptionMenuModifier: ViewModifier {
                             frame: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height),
                             version: DisplayVersion(value: 1), identity: small, payload: 4, content: content)
                     }
+                    let dark = values.colorScheme == .dark
                     func text(_ string: String, x: Double) -> DisplayListItem {
                         let size = textSize(string)
                         return item(x, frame.origin.y + (frame.height - size.height) / 2, size.width, size.height, .text(
                             string: string, fontName: font.name, fontSize: font.size, isBold: font.isBold,
-                            isItalic: false, colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 1))
+                            isItalic: false, colorRed: dark ? 1 : 0, colorGreen: dark ? 1 : 0,
+                            colorBlue: dark ? 1 : 0, colorAlpha: dark ? 0.85 : 1))
                     }
+                    let bezel = RenderControl(.popupButton, size: values.controlSize.renderSizeCore,
+                                              isEnabled: enabled).resolved(in: values)
                     let drawn = [
-                        item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
-                            cornerRadius: 5, colorRed: palette.subtle.red, colorGreen: palette.subtle.green, colorBlue: palette.subtle.blue, colorAlpha: palette.subtle.opacity)),
-                        item(frame.origin.x, frame.origin.y, frame.width, frame.height, .strokeRoundedRect(
-                            cornerRadius: 5, colorRed: palette.subtleBorder.red, colorGreen: palette.subtleBorder.green, colorBlue: palette.subtleBorder.blue, colorAlpha: palette.subtleBorder.opacity,
-                            lineWidth: 1)),
-                        text(title(), x: frame.origin.x + 8),
-                        text("⌵", x: frame.origin.x + frame.width - 18),
+                        item(frame.origin.x, frame.origin.y, frame.width, frame.height, .control(bezel)),
+                        text(title(), x: frame.origin.x + metrics.titleInset),
                     ]
                     guard enabled else { return drawn.faded(by: disabledOpacity) }
                     let region = HitRegion(id: identity, kind: .press, action: {
