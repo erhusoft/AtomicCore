@@ -89,7 +89,7 @@ extension GraphHost {
             let under = regions.filter { $0.takesPresses && $0.visible(point) }
             let reachable = under.lastIndex { $0.region.kind == .barrier }.map { Array(under[$0...]) } ?? under
             let hit = reachable.last { $0.region.priority == .high } ?? reachable.last
-            var told = setFocus(focusTarget(pressing: hit, in: regions), among: regions) || released
+            var told = setFocus(focusTarget(pressing: hit, in: regions), among: regions, fromPointer: true) || released
             if let pending = pointerState.pendingTap, pending.id != hit?.region.id {
                 // Pressing elsewhere is not another tap of the one that waits.
                 told = firePendingTap(at: .infinity) || told
@@ -358,7 +358,7 @@ extension GraphHost {
         // A text input inside a view with a menu keeps its own.
         if let front = regions.lastIndex(where: { $0.takesPresses && $0.visible(point) }),
            regions[front].region.kind == .textInput, front > menu ?? -1 {
-            setFocus(regions[front].region, among: regions)
+            setFocus(regions[front].region, among: regions, fromPointer: true)
             return .textInput
         }
         guard let menu else { return nil }
@@ -603,7 +603,11 @@ extension GraphHost {
     ///
     /// - Returns: Whether the focus moved.
     @discardableResult
-    private func setFocus(_ target: HitRegion?, among regions: [PlacedRegion]) -> Bool {
+    /// Gives the keyboard to `target` and tells both inputs. When the keyboard reaches the input without
+    /// the pointer, as Tab or a focus state bring it, the input selects what it holds.
+    ///
+    /// - Returns: Whether the focus moved.
+    private func setFocus(_ target: HitRegion?, among regions: [PlacedRegion], fromPointer: Bool = false) -> Bool {
         guard target?.id != pointerState.focused?.id else { return false }
         // The one that had it may be gone or disabled; what was last seen of it still has to hear.
         let previous = regions.last { $0.region.id == pointerState.focused?.id && $0.region.takesKeyboard }?.region
@@ -612,6 +616,7 @@ extension GraphHost {
         Update.begin()
         previous?.focus(false)
         target?.focus(true)
+        if !fromPointer { target?.selectsAll?() }
         Update.end()
         return true
     }

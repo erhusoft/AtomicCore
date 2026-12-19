@@ -76,6 +76,9 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let caret: (LayoutPoint, Int) -> Void
     /// The selected characters of a text input, or `nil` when there is nothing to copy.
     let selection: () -> String?
+    /// Selects what a text input holds, when the keyboard reaches it without the pointer, as the Mac's
+    /// fields select all when Tab brings them the keyboard.
+    let selectsAll: (() -> Void)?
     let isReadOnly: Bool
     /// The keys that run the action.
     let shortcut: _KeyShortcut?
@@ -121,6 +124,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         tag: AnyHashable? = nil,
         caret: @escaping (LayoutPoint, Int) -> Void = { _, _ in },
         selection: @escaping () -> String? = { nil },
+        selectsAll: (() -> Void)? = nil,
         isReadOnly: Bool = false,
         shortcut: _KeyShortcut? = nil,
         isCancel: Bool = false,
@@ -147,6 +151,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.takesReturn = takesReturn
         self.caret = caret
         self.selection = selection
+        self.selectsAll = selectsAll
         self.isReadOnly = isReadOnly
         self.scroll = scroll
         self.wheel = wheel
@@ -365,13 +370,17 @@ public struct _TextInputModifier: ViewModifier {
     public var selection: () -> String?
     /// Whether Return is typed into the input, as in a text of several lines, rather than submitting it.
     public var takesReturn: Bool
+    /// Selects what the input holds when the keyboard reaches it without the pointer.
+    public var selectsAll: (() -> Void)?
 
     public init(focus: @escaping (Bool) -> Void, input: @escaping (TextInputEvent) -> Void,
-                selection: @escaping () -> String? = { nil }, takesReturn: Bool = false) {
+                selection: @escaping () -> String? = { nil }, takesReturn: Bool = false,
+                selectsAll: (() -> Void)? = nil) {
         self.takesReturn = takesReturn
         self.selection = selection
         self.focus = focus
         self.input = input
+        self.selectsAll = selectsAll
     }
 
     public func body(content: Content) -> some View {
@@ -406,6 +415,7 @@ public struct _TextInputModifier: ViewModifier {
                 },
                 wantsFocus: request?.get(),
                 selection: modifier.selection,
+                selectsAll: modifier.selectsAll,
                 takesReturn: modifier.takesReturn || submit != nil)
         }
         return outputs
@@ -511,9 +521,11 @@ extension View {
         focus: @escaping (Bool) -> Void,
         input: @escaping (TextInputEvent) -> Void,
         selection: @escaping () -> String? = { nil },
-        takesReturn: Bool = false
+        takesReturn: Bool = false,
+        selectsAll: (() -> Void)? = nil
     ) -> ModifiedContent<Self, _TextInputModifier> {
-        modifier(_TextInputModifier(focus: focus, input: input, selection: selection, takesReturn: takesReturn))
+        modifier(_TextInputModifier(focus: focus, input: input, selection: selection, takesReturn: takesReturn,
+                                    selectsAll: selectsAll))
     }
 
     /// Tells `action` where the pointer is while it is over this view, and `nil` once when it leaves.

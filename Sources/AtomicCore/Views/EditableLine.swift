@@ -236,11 +236,16 @@ public struct _EditableLine: View {
                                  item(frame.origin.x, frame.width, .beginClip(cornerRadius: 0, isEllipse: false))]
                     if line.isFocused && !selection.isEmpty {
                         let start = x(selection.range.lowerBound)
+                        // The tint takes the place of the accent behind the selected text: the color of the
+                        // selection washed out over white.
+                        let wash = values._tint.map { tint in Color(
+                            red: 0.7 + 0.3 * tint.red, green: 0.7 + 0.3 * tint.green,
+                            blue: 0.7 + 0.3 * tint.blue, opacity: 1) } ?? palette.selection
                         items.append(item(left + start, x(selection.range.upperBound) - start,
-                                          .fillRect(colorRed: palette.selection.red, colorGreen: palette.selection.green, colorBlue: palette.selection.blue, colorAlpha: palette.selection.opacity)))
+                                          .fillRect(colorRed: wash.red, colorGreen: wash.green, colorBlue: wash.blue, colorAlpha: wash.opacity)))
                     }
                     if characters.isEmpty {
-                        if !line.prompt.isEmpty { items.append(words(line.prompt, opacity: 0.45)) }
+                        if !line.prompt.isEmpty { items.append(words(line.prompt, opacity: 0.25)) }
                     } else {
                         items.append(words(shown, opacity: 1))
                     }
