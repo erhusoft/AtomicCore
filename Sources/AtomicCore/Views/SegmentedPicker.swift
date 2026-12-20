@@ -153,6 +153,8 @@ public struct _SegmentedChromeModifier: ViewModifier {
                     switch item.content {
                     case .hitRegion(let region)? where region.kind == .option:
                         found.append((region.tag ?? AnyHashable(""), 0, [item]))
+                    case .hitRegion(let region)? where region.kind == .hover && !found.isEmpty:
+                        found[found.count - 1].items.append(item)
                     case .text(_, _, _, _, _, _, _, _, _)? where !found.isEmpty:
                         var last = found.removeLast()
                         last.textWidth = max(last.textWidth, item.size.width)
@@ -191,13 +193,22 @@ public struct _SegmentedChromeModifier: ViewModifier {
                             if case .hitRegion? = item.content { return true } else { return false }
                         }
                         let labelOffset = values.controlSize == .small ? 0.0 : -1.0
+                        let pressed = values._optionSelection?.pressed == option.tag
+                        if values.isEnabled, pressed || values._optionSelection?.hovered == option.tag {
+                            let shade: Double = values.colorScheme == .dark ? 1 : 0
+                            items.append(makeItem(x, frame.origin.y, width, frame.height, .roundedRect(
+                                cornerRadius: 4, colorRed: shade, colorGreen: shade, colorBlue: shade,
+                                colorAlpha: pressed ? 0.14 : 0.07)))
+                        }
                         for item in option.items {
-                            items.append(makeItem(
+                            var placed = makeItem(
                                 isRegion(item) ? x : x + (width - item.size.width) / 2 - 0.5,
                                 isRegion(item) ? frame.origin.y : frame.origin.y + (frame.height - item.size.height) / 2 + labelOffset,
                                 isRegion(item) ? width : item.size.width,
                                 isRegion(item) ? frame.height : item.size.height,
-                                item.content ?? .fillRect(colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 0), at: item.identity))
+                                item.content ?? .fillRect(colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 0), at: item.identity)
+                            placed.allowsHitTesting = item.allowsHitTesting
+                            items.append(placed)
                         }
                         x += width
                     }

@@ -54,7 +54,7 @@ extension GraphHost {
         /// The pressed region as it is drawn now: it may have moved or gone since the press.
         func pressedRegion() -> PlacedRegion? {
             guard let id = pointerState.pressed?.id else { return nil }
-            return regions.last { $0.region.id == id }
+            return regions.last { $0.region.id == id && $0.takesPresses }
         }
         func update(_ body: () -> Void) {
             Update.begin()
@@ -66,7 +66,7 @@ extension GraphHost {
         func hold(_ isInside: Bool) -> Bool {
             guard let held = pointerState.held, held.isInside != isInside else { return false }
             pointerState.held?.isInside = isInside
-            let current = regions.last { $0.region.id == held.region.id }?.region ?? held.region
+            let current = regions.last { $0.region.id == held.region.id && $0.region.kind == held.region.kind }?.region ?? held.region
             update { current.pressing(isInside) }
             return true
         }
@@ -105,7 +105,7 @@ extension GraphHost {
                     told = true
                     _ = advanceLongPress(at: time)
                 }
-                if hit.region.kind == .press {
+                if hit.region.kind == .press || hit.region.kind == .option {
                     pointerState.held = (hit.region, false)
                     told = hold(true)
                 }
@@ -157,7 +157,7 @@ extension GraphHost {
                 return true
             }
             if let held = pointerState.held {
-                return hold(regions.last { $0.region.id == held.region.id }.map { $0.contains(point) } ?? false)
+                return hold(regions.last { $0.region.id == held.region.id && $0.region.kind == held.region.kind }.map { $0.contains(point) } ?? false)
             }
             guard let current = pressedRegion(), current.region.kind == .drag else { return false }
             update { current.region.drag(current.relative(point), current.item.size) }

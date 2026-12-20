@@ -6,6 +6,10 @@ import AtomicRender
 public struct _OptionSelection {
     public var selected: AnyHashable
     public var select: (AnyHashable) -> Void
+    public var pressed: AnyHashable?
+    public var hovered: AnyHashable?
+    public var press: (AnyHashable, Bool) -> Void = { _, _ in }
+    public var hover: (AnyHashable, Bool) -> Void = { _, _ in }
 
     public init(selected: AnyHashable, select: @escaping (AnyHashable) -> Void) {
         self.selected = selected
@@ -67,7 +71,11 @@ func wrapOptionNode(
     values: EnvironmentValues
 ) -> LayoutEngineBox {
     guard let selection = values._optionSelection else { return child.redrawing { child.items(in: $0) } }
-    let region = HitRegion(id: identity, kind: .option, action: { selection.select(tag) }, tag: tag)
+    let region = HitRegion(id: identity, kind: .option, action: { selection.select(tag) },
+                           pressing: { selection.press(tag, $0) }, tag: tag)
+    let hover = HitRegion(id: identity, kind: .hover, hover: { location, changed in
+        if changed { selection.hover(tag, location != nil) }
+    })
     let appearance = values._optionAppearance
     let palette = _ControlPalette(values.colorScheme)
     let selected = selection.selected == tag
@@ -94,7 +102,17 @@ func wrapOptionNode(
                     frame: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height),
                     version: DisplayVersion(value: 1), identity: small, payload: 4, content: content)
             }
-            var items = [hitItem(region, frame: frame, identity: small)]
+            var option = hitItem(region, frame: frame, identity: small)
+            option.allowsHitTesting = values.isEnabled
+            var items = [option]
+            if values.isEnabled { items.append(hitItem(hover, frame: frame, identity: small &+ 1)) }
+            let pressed = selection.pressed == tag
+            if appearance != .segmentedNative, pressed || selection.hovered == tag {
+                let dark = values.colorScheme == .dark
+                let shade: Double = dark ? 1 : 0
+                items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
+                    cornerRadius: 4, colorRed: shade, colorGreen: shade, colorBlue: shade, colorAlpha: pressed ? 0.14 : 0.07)))
+            }
             if appearance == .segmented, selected {
                 items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
                     cornerRadius: 5, colorRed: palette.segment.red, colorGreen: palette.segment.green, colorBlue: palette.segment.blue, colorAlpha: palette.segment.opacity)))
@@ -146,11 +164,14 @@ public struct _OptionMenuModifier: ViewModifier {
         let source = modifier.value
         let environment = inputs.base.environment
         let pressed = inputs.owner.apply { Attribute(value: false) }
+        let hovered = inputs.owner.apply { Attribute(value: false) }
         let weakPressed = WeakAttribute(pressed)
+        let weakHovered = WeakAttribute(hovered)
         weak let host = inputs.base.host
         wrapNode(&outputs, owner: inputs.owner) { child in
             let values = environment.value
             let isPressed = pressed.value
+            let isHovered = hovered.value
             let measurer = values.textMeasurer
             let presenter = values._optionMenuPresenter
             let selection = values._optionSelection
@@ -204,10 +225,13 @@ public struct _OptionMenuModifier: ViewModifier {
                     }
                     let bezel = RenderControl(.popupButton, size: values.controlSize.renderSizeCore,
                                               isPressed: isPressed, isEnabled: enabled).resolved(in: values)
-                    let drawn = [
-                        item(frame.origin.x, frame.origin.y, frame.width, frame.height, .control(bezel)),
-                        text(title(), x: frame.origin.x + metrics.titleInset),
-                    ]
+                    var drawn = [item(frame.origin.x, frame.origin.y, frame.width, frame.height, .control(bezel))]
+                    if enabled, isHovered, !isPressed {
+                        let shade: Double = dark ? 1 : 0
+                        drawn.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
+                            cornerRadius: 5, colorRed: shade, colorGreen: shade, colorBlue: shade, colorAlpha: 0.05)))
+                    }
+                    drawn.append(text(title(), x: frame.origin.x + metrics.titleInset))
                     guard enabled else { return drawn.faded(by: disabledOpacity) }
                     let region = HitRegion(id: identity, kind: .press, action: {
                         let found = options()
@@ -223,7 +247,13 @@ public struct _OptionMenuModifier: ViewModifier {
                             host?.setNeedsUpdate()
                         }
                     })
-                    return [hitItem(region, frame: frame, identity: small)] + drawn
+                    let hover = HitRegion(id: identity, kind: .hover, hover: { point, changed in
+                        guard changed, let attr = weakHovered.attribute else { return }
+                        attr.value = point != nil
+                        host?.setNeedsUpdate()
+                    })
+                    return [hitItem(region, frame: frame, identity: small),
+                            hitItem(hover, frame: frame, identity: small &+ 1)] + drawn
                 })
         }
         return outputs
