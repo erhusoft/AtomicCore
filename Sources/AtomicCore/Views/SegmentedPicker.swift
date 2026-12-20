@@ -74,40 +74,37 @@ extension ControlSize {
 /// How the width of a segmented picker is shared out between its segments: equally, unless a title with its
 /// padding needs more, which takes its room from the segments with room to spare.
 public enum _SegmentedLayout {
-    /// The width of every segment inside a picker of `inside` points, whose titles are `textWidths` points wide,
-    /// with the segment at `selected` raised.
+    /// The width of every segment inside a picker of `inside` points, whose titles are `textWidths` points wide.
+    /// Widths are independent of `selected` so switching segments never shifts any label horizontally.
     public static func segmentWidths(textWidths: [Double], selected: Int, inside: Double,
                                      size: ControlSize) -> [Double] {
         let metrics = size.segmentedMetrics
         let count = textWidths.count
         guard count > 0 else { return [] }
-        let selected = min(max(0, selected), count - 1)
-        let separators = Double((selected > 0 ? 1 : 0) + (selected < count - 1 ? 1 : 0)) * metrics.separator
-        let quota = max(0, (inside - separators) / Double(count))
+        let quota = max(0, inside / Double(count))
         var widths = Array(repeating: quota, count: count)
-        let raised = textWidths[selected] + metrics.selectedPadding
-        if raised > quota { widths[selected] = raised }
-        for index in 0..<count where index != selected {
+        for index in 0..<count {
             let minimum = textWidths[index] + metrics.minimumPadding
             if minimum > quota { widths[index] = minimum }
         }
         widths = widths.map { $0.rounded(.toNearestOrEven) }
-        // What is over the room inside comes off the segments that are over their titles; what is left goes
-        // back to the segments at their share.
+        // What is over the room inside comes off the segments with the most spare room over their titles;
+        // what is left goes back equally to the segments that stayed at the equal quota.
         let total = widths.reduce(0, +)
         if total > inside {
             var spare = total - inside
             let order = widths.indices
-                .filter { $0 != selected }
-                .sorted { widths[$0] - textWidths[$0] > widths[$1] - textWidths[$1] }
+                .sorted { (widths[$0] - textWidths[$0], -$0) > (widths[$1] - textWidths[$1], -$1) }
             for index in order where spare > 0 {
-                let take = min(spare, widths[index] - textWidths[index])
+                let take = min(spare, max(0, widths[index] - textWidths[index]))
                 widths[index] -= take
                 spare -= take
             }
         } else if total < inside {
-            let back = (inside - total) / Double(count)
-            for index in 0..<count where widths[index] == quota { widths[index] += back }
+            let equalIndices = widths.indices.filter { abs(widths[$0] - quota.rounded(.toNearestOrEven)) < 0.5 }
+            let targets = equalIndices.isEmpty ? Array(widths.indices) : equalIndices
+            let back = (inside - total) / Double(targets.count)
+            for index in targets { widths[index] += back }
         }
         return widths
     }
@@ -176,7 +173,6 @@ public struct _SegmentedChromeModifier: ViewModifier {
                 },
                 draw: { frame in
                     let values = environment.value
-                    let metrics = values.controlSize.segmentedMetrics
                     let options = options()
                     let selected = options.firstIndex { $0.tag == values._optionSelection?.selected } ?? 0
                     let widths = _SegmentedLayout.segmentWidths(
@@ -191,7 +187,6 @@ public struct _SegmentedChromeModifier: ViewModifier {
                     var x = frame.origin.x + 2
                     for (index, option) in options.enumerated() {
                         let width = widths[index]
-                        if index == selected { x += metrics.separator }
                         let isRegion = { (item: DisplayListItem) in
                             if case .hitRegion? = item.content { return true } else { return false }
                         }
@@ -205,7 +200,6 @@ public struct _SegmentedChromeModifier: ViewModifier {
                                 item.content ?? .fillRect(colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 0), at: item.identity))
                         }
                         x += width
-                        if index == selected { x += metrics.separator }
                     }
                     return items
                 })
