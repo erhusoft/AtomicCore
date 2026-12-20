@@ -275,7 +275,7 @@ enum StackNode {
         }, draw: { frame in
             // Each child is proposed the size of the stack, so that shapes grow to the largest of them.
             let sizes = children.map { $0.size(proposing: frame.size) }
-            let (origins, extent) = arrange(sizes)
+            let (origins, _) = arrange(sizes)
             return inDrawingOrder(zip(zip(children, sizes), origins).map { pair, origin in
                 let (child, size) = pair
                 return (child, child.items(in: LayoutRect(x: frame.origin.x + origin.x, y: frame.origin.y + origin.y,

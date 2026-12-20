@@ -140,7 +140,7 @@ extension Font {
         case .subheadline: return 11
         case .footnote, .caption, .caption2: return 10
         }
-        #endif
+        #else
         switch style {
         case .largeTitle: return 32
         case .title: return 26
@@ -153,6 +153,7 @@ extension Font {
         case .caption: return 11
         case .caption2: return 10
         }
+        #endif
     }
 }
 
