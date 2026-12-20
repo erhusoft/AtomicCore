@@ -55,6 +55,65 @@ extension EnvironmentValues {
     }
 }
 
+/// Marks views that already carry an explicit `.tag(...)` so `ForEach` does not double-tag them.
+protocol _HasExplicitTag {}
+extension _TagTraitWritingModifier: _HasExplicitTag {}
+extension ModifiedContent: _HasExplicitTag where Modifier: _HasExplicitTag {}
+
+func wrapOptionNode(
+    _ child: LayoutEngineBox,
+    tag: AnyHashable,
+    identity: UInt64,
+    values: EnvironmentValues
+) -> LayoutEngineBox {
+    guard let selection = values._optionSelection else { return child.redrawing { child.items(in: $0) } }
+    let region = HitRegion(id: identity, kind: .option, action: { selection.select(tag) }, tag: tag)
+    let appearance = values._optionAppearance
+    let palette = _ControlPalette(values.colorScheme)
+    let selected = selection.selected == tag
+    // Room around the content for what marks it: leading, trailing and above and below.
+    let (leading, trailing, vertical): (Double, Double, Double) = switch appearance {
+    case .plain: (0, 0, 0)
+    case .segmented: (10, 10, 3)
+    case .segmentedNative: (0, 0, 0)
+    case .radio: (20, 0, 1)
+    }
+    return LayoutEngineBox(
+        priority: child.priority,
+        measure: { proposal in
+            let size = child.size(ProposedLayoutSize(
+                width: proposal.width.map { max(0, $0 - leading - trailing) },
+                height: proposal.height.map { max(0, $0 - vertical * 2) }))
+            return LayoutSize(width: size.width + leading + trailing, height: size.height + vertical * 2)
+        },
+        draw: { frame in
+            let small = displayIdentity(identity)
+            func item(_ x: Double, _ y: Double, _ width: Double, _ height: Double,
+                      _ content: DisplayListContent) -> DisplayListItem {
+                DisplayListItem(
+                    frame: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height),
+                    version: DisplayVersion(value: 1), identity: small, payload: 4, content: content)
+            }
+            var items = [hitItem(region, frame: frame, identity: small)]
+            if appearance == .segmented, selected {
+                items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
+                    cornerRadius: 5, colorRed: palette.segment.red, colorGreen: palette.segment.green, colorBlue: palette.segment.blue, colorAlpha: palette.segment.opacity)))
+            }
+            if appearance == .radio {
+                let top = frame.origin.y + (frame.height - 13) / 2
+                items.append(item(frame.origin.x, top, 13, 13, .strokeEllipse(
+                    colorRed: 0.6, colorGreen: 0.6, colorBlue: 0.6, colorAlpha: 1, lineWidth: 1)))
+                if selected {
+                    items.append(item(frame.origin.x + 3, top + 3, 7, 7, .ellipse(
+                        colorRed: 0, colorGreen: 0.48, colorBlue: 1, colorAlpha: 1)))
+                }
+            }
+            return items + child.items(in: LayoutRect(
+                x: frame.origin.x + leading, y: frame.origin.y + vertical,
+                width: frame.width - leading - trailing, height: frame.height - vertical * 2))
+        })
+}
+
 extension _TagTraitWritingModifier {
     nonisolated public static func _makeView(
         modifier: _GraphValue<_TagTraitWritingModifier<V>>,
@@ -65,55 +124,7 @@ extension _TagTraitWritingModifier {
         let value = modifier.value
         let environment = inputs.base.environment
         wrapNode(&outputs, owner: inputs.owner) { child in
-            let values = environment.value
-            guard let selection = values._optionSelection else { return child.redrawing { child.items(in: $0) } }
-            let tag = AnyHashable(value.value.tag)
-            let identity = UInt64(value.id.rawValue)
-            let region = HitRegion(id: identity, kind: .option, action: { selection.select(tag) }, tag: tag)
-            let appearance = values._optionAppearance
-            let palette = _ControlPalette(values.colorScheme)
-            let selected = selection.selected == tag
-            // Room around the content for what marks it: leading, trailing and above and below.
-            let (leading, trailing, vertical): (Double, Double, Double) = switch appearance {
-            case .plain: (0, 0, 0)
-            case .segmented: (10, 10, 3)
-            case .segmentedNative: (0, 0, 0)
-            case .radio: (20, 0, 1)
-            }
-            return LayoutEngineBox(
-                priority: child.priority,
-                measure: { proposal in
-                    let size = child.size(ProposedLayoutSize(
-                        width: proposal.width.map { max(0, $0 - leading - trailing) },
-                        height: proposal.height.map { max(0, $0 - vertical * 2) }))
-                    return LayoutSize(width: size.width + leading + trailing, height: size.height + vertical * 2)
-                },
-                draw: { frame in
-                    let small = displayIdentity(identity)
-                    func item(_ x: Double, _ y: Double, _ width: Double, _ height: Double,
-                              _ content: DisplayListContent) -> DisplayListItem {
-                        DisplayListItem(
-                            frame: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height),
-                            version: DisplayVersion(value: 1), identity: small, payload: 4, content: content)
-                    }
-                    var items = [hitItem(region, frame: frame, identity: small)]
-                    if appearance == .segmented, selected {
-                        items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
-                            cornerRadius: 5, colorRed: palette.segment.red, colorGreen: palette.segment.green, colorBlue: palette.segment.blue, colorAlpha: palette.segment.opacity)))
-                    }
-                    if appearance == .radio {
-                        let top = frame.origin.y + (frame.height - 13) / 2
-                        items.append(item(frame.origin.x, top, 13, 13, .strokeEllipse(
-                            colorRed: 0.6, colorGreen: 0.6, colorBlue: 0.6, colorAlpha: 1, lineWidth: 1)))
-                        if selected {
-                            items.append(item(frame.origin.x + 3, top + 3, 7, 7, .ellipse(
-                                colorRed: 0, colorGreen: 0.48, colorBlue: 1, colorAlpha: 1)))
-                        }
-                    }
-                    return items + child.items(in: LayoutRect(
-                        x: frame.origin.x + leading, y: frame.origin.y + vertical,
-                        width: frame.width - leading - trailing, height: frame.height - vertical * 2))
-                })
+            wrapOptionNode(child, tag: AnyHashable(value.value.tag), identity: UInt64(value.id.rawValue), values: environment.value)
         }
         return outputs
     }

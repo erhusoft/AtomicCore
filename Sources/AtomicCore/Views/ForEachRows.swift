@@ -118,8 +118,15 @@ extension ForEach: RowProducingView {
             var outputs = Content._makeView(view: _GraphValue(value: row), inputs: childInputs)
             let environment = childInputs.base.environment
             wrapNode(&outputs, owner: childInputs.owner) { child in
-                guard environment.value._marksScrollTargets else { return child }
-                return markScrollTarget(child, id: AnyHashable(id), identity: UInt64(row.id.rawValue))
+                let values = environment.value
+                var result = child
+                if values._optionSelection != nil, !(Content.self is any _HasExplicitTag.Type) {
+                    result = wrapOptionNode(result, tag: AnyHashable(id), identity: UInt64(row.id.rawValue), values: values)
+                }
+                if values._marksScrollTargets {
+                    result = markScrollTarget(result, id: AnyHashable(id), identity: UInt64(row.id.rawValue))
+                }
+                return result
             }
             return outputs
         }
