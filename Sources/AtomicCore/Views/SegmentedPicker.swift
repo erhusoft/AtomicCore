@@ -63,10 +63,10 @@ extension ControlSize {
     /// The metrics of a pop up button of this size, as SwiftUI sets them on the Mac.
     public var popupMetrics: _PopupMetrics {
         switch self {
-        case .mini: _PopupMetrics(height: 15, titleInset: 5, chevronSpace: 15, fontSize: 9)
-        case .small: _PopupMetrics(height: 18, titleInset: 7, chevronSpace: 17, fontSize: 11)
-        case .regular: _PopupMetrics(height: 22, titleInset: 9, chevronSpace: 19, fontSize: 13)
-        case .large, .extraLarge: _PopupMetrics(height: 30, titleInset: 11, chevronSpace: 21, fontSize: 13)
+        case .mini: _PopupMetrics(height: 13, titleInset: 6, chevronSpace: 15, fontSize: 9)
+        case .small: _PopupMetrics(height: 16, titleInset: 7, chevronSpace: 17, fontSize: 11)
+        case .regular: _PopupMetrics(height: 20, titleInset: 8, chevronSpace: 19, fontSize: 13)
+        case .large, .extraLarge: _PopupMetrics(height: 28, titleInset: 9, chevronSpace: 21, fontSize: 13)
         }
     }
 }
@@ -132,7 +132,7 @@ public struct _SegmentedChromeModifier: ViewModifier {
                 environment._optionAppearance = .segmentedNative
             })
         }
-        var childInputs = inputs
+        var childInputs = inputs.arranged(nil)
         childInputs.base = GraphInputs(
             time: inputs.base.time,
             environment: childEnvironment,
@@ -195,10 +195,11 @@ public struct _SegmentedChromeModifier: ViewModifier {
                         let isRegion = { (item: DisplayListItem) in
                             if case .hitRegion? = item.content { return true } else { return false }
                         }
+                        let labelOffset = values.controlSize == .small ? 0.0 : -1.0
                         for item in option.items {
                             items.append(makeItem(
                                 isRegion(item) ? x : x + (width - item.size.width) / 2 - 0.5,
-                                isRegion(item) ? frame.origin.y : frame.origin.y + (frame.height - item.size.height) / 2,
+                                isRegion(item) ? frame.origin.y : frame.origin.y + (frame.height - item.size.height) / 2 + labelOffset,
                                 isRegion(item) ? width : item.size.width,
                                 isRegion(item) ? frame.height : item.size.height,
                                 item.content ?? .fillRect(colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 0), at: item.identity))

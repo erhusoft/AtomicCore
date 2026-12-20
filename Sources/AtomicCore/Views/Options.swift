@@ -131,7 +131,7 @@ public struct _OptionMenuModifier: ViewModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
+        var outputs = body(_Graph(), inputs.arranged(nil))
         let source = modifier.value
         let environment = inputs.base.environment
         wrapNode(&outputs, owner: inputs.owner) { child in
@@ -162,7 +162,7 @@ public struct _OptionMenuModifier: ViewModifier {
                 options().first { $0.region.tag == selection?.selected }?.title ?? "Select"
             }
             func textSize(_ string: String) -> LayoutSize {
-                measurer.size(of: Text(string).font(.body), proposal: .unspecified)
+                measurer.size(of: Text(string).font(.system(size: metrics.fontSize)), proposal: .unspecified)
             }
             return LayoutEngineBox(
                 priority: child.priority,
@@ -182,7 +182,7 @@ public struct _OptionMenuModifier: ViewModifier {
                     let dark = values.colorScheme == .dark
                     func text(_ string: String, x: Double) -> DisplayListItem {
                         let size = textSize(string)
-                        return item(x, frame.origin.y + (frame.height - size.height) / 2, size.width, size.height, .text(
+                        return item(x, frame.origin.y + ((frame.height - size.height) / 2).rounded(.down), size.width, size.height, .text(
                             string: string, fontName: font.name, fontSize: font.size, isBold: font.isBold,
                             isItalic: false, colorRed: dark ? 1 : 0, colorGreen: dark ? 1 : 0,
                             colorBlue: dark ? 1 : 0, colorAlpha: dark ? 0.85 : 1))
