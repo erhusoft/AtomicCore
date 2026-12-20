@@ -126,19 +126,21 @@ enum StackNode {
             }
             return inDrawingOrder(parts)
         })
-        // The line's guide across it is where its children's guides meet; its baselines are those of its first and
-        // last children.
-        node.alignmentGuides[guide] = { dimensions in
-            let proposal = horizontal
-                ? ProposedLayoutSize(width: nil, height: dimensions.height)
-                : ProposedLayoutSize(width: dimensions.width, height: nil)
-            let sizes = sizes(proposal)
-            let (crossInsets, _) = insets(sizes)
-            for ((child, size), inset) in zip(zip(present, sizes), crossInsets)
-            where cross(size) > 0 || child.alignmentGuides[guide] != nil {
-                return inset + child.dimensions(size)[guide]
+        // The line's guide across it is where its children's guides meet; only register it as an explicit guide when
+        // it is a non-geometric guide (baseline/custom) or a child actually sets an explicit guide for it.
+        if !guide.isStandardGeometric || present.contains(where: { $0.alignmentGuides[guide] != nil }) {
+            node.alignmentGuides[guide] = { dimensions in
+                let proposal = horizontal
+                    ? ProposedLayoutSize(width: nil, height: dimensions.height)
+                    : ProposedLayoutSize(width: dimensions.width, height: nil)
+                let sizes = sizes(proposal)
+                let (crossInsets, _) = insets(sizes)
+                for ((child, size), inset) in zip(zip(present, sizes), crossInsets)
+                where cross(size) > 0 || child.alignmentGuides[guide] != nil {
+                    return inset + child.dimensions(size)[guide]
+                }
+                return 0
             }
-            return 0
         }
         return node
     }

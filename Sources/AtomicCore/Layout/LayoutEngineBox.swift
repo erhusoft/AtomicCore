@@ -27,6 +27,9 @@
 
     /// The alignment guides the node sets, computed from its dimensions.
     var alignmentGuides: [GuideKey: (ViewDimensions) -> Double] = [:]
+    /// When `true` (e.g. frames and scroll viewports), standard geometric guides (`.leading`, `.center`, `.trailing`,
+    /// `.top`, `.bottom`) are resolved from this node's own bounds rather than inherited from its child.
+    var blocksStandardGuides = false
     /// The values the node gives the custom layout that places it, set by `layoutValue(key:value:)`.
     var layoutValues = LayoutValues()
     /// The layout container whose content this node arranges, if any.
@@ -38,7 +41,13 @@
         guard inner !== self else { return }
         if zIndex == nil { zIndex = inner.zIndex }
         if gridColumns == nil { gridColumns = inner.gridColumns }
-        alignmentGuides.merge(inner.alignmentGuides) { own, _ in own }
+        if blocksStandardGuides {
+            for (key, guide) in inner.alignmentGuides where !key.isStandardGeometric && alignmentGuides[key] == nil {
+                alignmentGuides[key] = guide
+            }
+        } else {
+            alignmentGuides.merge(inner.alignmentGuides) { own, _ in own }
+        }
         layoutValues.merge(inner.layoutValues)
     }
     /// The vertical alignment a grid row asked for.

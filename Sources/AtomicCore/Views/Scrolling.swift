@@ -52,7 +52,7 @@ public struct _ScrollModifier: ViewModifier {
         func content(_ width: Double?, _ height: Double?) -> LayoutSize {
             child.size(ProposedLayoutSize(width: horizontal ? nil : width, height: vertical ? nil : height))
         }
-        return LayoutEngineBox(
+        let node = LayoutEngineBox(
             priority: child.priority,
             measure: { proposal in
                 let size = content(proposal.width, proposal.height)
@@ -162,6 +162,8 @@ public struct _ScrollModifier: ViewModifier {
                 }
                 return items
             })
+        node.blocksStandardGuides = true
+        return node
     }
 }
 

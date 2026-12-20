@@ -53,6 +53,7 @@
         let node = LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, draw: { frame in
             child.items(in: region(frame))
         })
+        node.blocksStandardGuides = true
         node.forwardGuides(of: child) { region(LayoutRect(size: $0)) }
         return node
     }
@@ -74,6 +75,7 @@
         let node = LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, draw: { frame in
             child.items(in: region(frame))
         })
+        node.blocksStandardGuides = true
         node.forwardGuides(of: child) { region(LayoutRect(size: $0)) }
         return node
     }

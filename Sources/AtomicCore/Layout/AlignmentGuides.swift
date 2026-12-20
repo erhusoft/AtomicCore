@@ -12,6 +12,20 @@ import WinSDK
 struct GuideKey: Hashable, Sendable {
     var isHorizontal: Bool
     var rawValue: Int
+
+    /// Standard geometric box guides (`.leading`, `.center`, `.trailing`, `.top`, `.bottom`) that belong to a view's
+    /// own bounding box rather than being synthesized implicitly by stacks or forwarded across frames/scroll viewports.
+    var isStandardGeometric: Bool {
+        if isHorizontal {
+            return rawValue == HorizontalAlignment.leading.rawValue
+                || rawValue == HorizontalAlignment.center.rawValue
+                || rawValue == HorizontalAlignment.trailing.rawValue
+        } else {
+            return rawValue == VerticalAlignment.top.rawValue
+                || rawValue == VerticalAlignment.center.rawValue
+                || rawValue == VerticalAlignment.bottom.rawValue
+        }
+    }
 }
 
 /// The custom alignments in use, each with the number its alignment carries and its default value.
@@ -148,6 +162,7 @@ extension LayoutEngineBox {
     /// inside this node for a size of this node.
     func forwardGuides(of child: LayoutEngineBox, region: @escaping (LayoutSize) -> LayoutRect) {
         for key in child.alignmentGuides.keys {
+            if blocksStandardGuides && key.isStandardGeometric { continue }
             alignmentGuides[key] = { dimensions in
                 let rect = region(LayoutSize(width: dimensions.width, height: dimensions.height))
                 return (key.isHorizontal ? rect.origin.x : rect.origin.y) + child.dimensions(rect.size)[key]

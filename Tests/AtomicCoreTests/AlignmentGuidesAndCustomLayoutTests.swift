@@ -148,6 +148,24 @@ private struct Stretch: Layout {
         dimensions.explicitGuides[HorizontalAlignment.leading.guide] = { $0[.leading] + 3 }
         #expect(dimensions[explicit: .leading] == 3 && dimensions[.leading] == 3)
     }
+
+    @Test func centeredInnerStackDoesNotLeakLeadingGuideIntoOuterStack() {
+        let view = VStack(alignment: .leading, spacing: 0) {
+            box(40, 10)
+            VStack(alignment: .leading, spacing: 0) {
+                box(60, 20)
+            }
+            .frame(width: 60, height: 20)
+            .frame(maxWidth: .infinity, alignment: .center)
+            box(100, 10)
+        }
+        let found = rects(view.frame(width: 200, height: 100, alignment: .topLeading))
+        #expect(found.count == 3)
+        // Outer leading items stay at x == 0; the inner 60pt stack is centered at x == 70 within 200pt.
+        #expect(found[0].origin.x == 0)
+        #expect(found[1].origin.x == 70)
+        #expect(found[2].origin.x == 0)
+    }
 }
 
 @Suite(.serialized) struct CustomLayoutInViewsTests {
