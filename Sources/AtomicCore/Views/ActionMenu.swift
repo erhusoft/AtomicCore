@@ -127,6 +127,7 @@ private func menuEntries(in drawn: [DisplayListItem]) -> [_MenuEntry] {
 public struct _MenuButtonModifier: ViewModifier {
     public var source: _MenuSource
     public var present: () -> Void
+    public var pressing: (Bool) -> Void = { _ in }
 
     public func body(content: Content) -> some View {
         content
@@ -140,7 +141,7 @@ public struct _MenuButtonModifier: ViewModifier {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
             let source = $0.source
-            return HitRegion(id: $1, kind: .press, action: $0.present, menu: { source.entries() })
+            return HitRegion(id: $1, kind: .press, action: $0.present, pressing: $0.pressing, menu: { source.entries() })
         }
         return outputs
     }
@@ -148,8 +149,12 @@ public struct _MenuButtonModifier: ViewModifier {
 
 extension View {
     /// Marks this view as the button of a menu whose entries are in `source`.
-    nonisolated public func _menuButton(_ source: _MenuSource, present: @escaping () -> Void) -> ModifiedContent<Self, _MenuButtonModifier> {
-        modifier(_MenuButtonModifier(source: source, present: present))
+    nonisolated public func _menuButton(
+        _ source: _MenuSource,
+        pressing: @escaping (Bool) -> Void = { _ in },
+        present: @escaping () -> Void
+    ) -> ModifiedContent<Self, _MenuButtonModifier> {
+        modifier(_MenuButtonModifier(source: source, present: present, pressing: pressing))
     }
 
     nonisolated public func _menuSource(_ source: _MenuSource) -> ModifiedContent<Self, _MenuSourceModifier> {
