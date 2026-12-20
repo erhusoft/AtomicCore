@@ -148,14 +148,48 @@ public struct _ScrollModifier: ViewModifier {
                 items.append(item(frame, .endEffect))
                 if showsIndicators, indicatorAxes.contains(.vertical), maxY > 0 {
                     let length = max(20, frame.height * frame.height / size.height)
+                    let travel = max(1, frame.height - length)
                     let top = frame.origin.y + (frame.height - length) * y / maxY
+                    let trackWidth = min(10, frame.width)
+                    let trackRect = LayoutRect(x: frame.origin.x + frame.width - trackWidth, y: frame.origin.y,
+                                               width: trackWidth, height: frame.height)
+                    if !isDisabled {
+                        let thumbId = identity &* 1_140_071_481_932_319_8485 &+ 1
+                        let dragRegion = HitRegion(id: thumbId, kind: .drag, drag: { point, _ in
+                            let fraction = min(max((point.y - length / 2) / travel, 0), 1)
+                            let next = clamp(LayoutPoint(x: x, y: fraction * maxY))
+                            guard next != current else { return }
+                            onScroll(next)
+                            if let binding = request?.position, !binding.wrappedValue.isPositionedByUser {
+                                binding.wrappedValue = .positionedByUser
+                            }
+                        })
+                        items.append(hitItem(dragRegion, frame: trackRect, identity: displayIdentity(thumbId)))
+                    }
                     items.append(item(
                         LayoutRect(x: frame.origin.x + frame.width - 6, y: top, width: 4, height: length),
                         .capsule(colorRed: 0.5, colorGreen: 0.5, colorBlue: 0.5, colorAlpha: 0.5)))
                 }
                 if showsIndicators, indicatorAxes.contains(.horizontal), maxX > 0 {
                     let length = max(20, frame.width * frame.width / size.width)
+                    let travel = max(1, frame.width - length)
                     let left = frame.origin.x + (frame.width - length) * x / maxX
+                    let trackHeight = min(10, frame.height)
+                    let trackRect = LayoutRect(x: frame.origin.x, y: frame.origin.y + frame.height - trackHeight,
+                                               width: frame.width, height: trackHeight)
+                    if !isDisabled {
+                        let thumbId = identity &* 1_140_071_481_932_319_8485 &+ 2
+                        let dragRegion = HitRegion(id: thumbId, kind: .drag, drag: { point, _ in
+                            let fraction = min(max((point.x - length / 2) / travel, 0), 1)
+                            let next = clamp(LayoutPoint(x: fraction * maxX, y: y))
+                            guard next != current else { return }
+                            onScroll(next)
+                            if let binding = request?.position, !binding.wrappedValue.isPositionedByUser {
+                                binding.wrappedValue = .positionedByUser
+                            }
+                        })
+                        items.append(hitItem(dragRegion, frame: trackRect, identity: displayIdentity(thumbId)))
+                    }
                     items.append(item(
                         LayoutRect(x: left, y: frame.origin.y + frame.height - 6, width: length, height: 4),
                         .capsule(colorRed: 0.5, colorGreen: 0.5, colorBlue: 0.5, colorAlpha: 0.5)))
