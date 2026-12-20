@@ -33,6 +33,11 @@ public final class _TextHistory {
 
     public init() {}
 
+    /// Keeps the next edit separate after a cursor action or a focus change.
+    public func endCoalescing() {
+        isStepOpen = false
+    }
+
     /// Edits `text` as `_TextSelection.apply` does, and takes `.undo` and `.redo`.
     public func apply(_ event: TextInputEvent, to text: inout String, selection: inout _TextSelection,
                       multiline: Bool = false) {

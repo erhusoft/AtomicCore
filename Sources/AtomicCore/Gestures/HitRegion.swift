@@ -227,6 +227,7 @@ public struct _KeyInput: Equatable, Sendable {
 /// What the keyboard asks of the view that has it.
 public enum TextInputEvent: Equatable, Sendable {
     case insert(String)
+    case paste(String)
     case deleteBackward
     /// Deletes what lies between the cursor and where `movement` would take it.
     case delete(TextMovement)

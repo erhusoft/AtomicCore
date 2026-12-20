@@ -39,7 +39,7 @@ public struct _TextSelection: Equatable, Sendable {
             self = _TextSelection(anchor: cursor, head: cursor)
         }
         switch event {
-        case .insert(let typed):
+        case .insert(let typed), .paste(let typed):
             // Control characters are dropped. Several lines keep their breaks, and take a tab as spaces.
             var typed = typed
             if multiline {
