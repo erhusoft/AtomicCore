@@ -22,6 +22,8 @@ struct PointerState {
     var longPress: (region: HitRegion, origin: LayoutPoint, deadline: Double, distance: Double)?
     /// The region the pointer went down on.
     var pressed: (id: UInt64, tap: TapRecognizer)?
+    /// For a translating drag, measures displacement in the coordinate system at pointer down.
+    var dragTranslation: ((LayoutPoint) -> LayoutPoint)?
     /// The button held down, and whether the pointer is over it.
     var held: (region: HitRegion, isInside: Bool)?
     /// The last tap, to count consecutive ones.
@@ -87,6 +89,7 @@ extension GraphHost {
             let released = hold(false) || cancelled
             pointerState.held = nil
             pointerState.pressed = nil
+            pointerState.dragTranslation = nil
             pointerState.selecting = nil
             pointerState.dragSource = nil
             pointerState.dragging = nil
@@ -117,6 +120,13 @@ extension GraphHost {
                     told = hold(true)
                 }
                 if hit.region.kind == .drag {
+                    if hit.region.usesDragTranslation {
+                        let start = hit.local(point)
+                        pointerState.dragTranslation = { point in
+                            let local = hit.local(point)
+                            return LayoutPoint(x: local.x - start.x, y: local.y - start.y)
+                        }
+                    }
                     update { (hit.region.dragStart ?? hit.region.drag)(hit.relative(point), hit.item.size) }
                     told = true
                 }
@@ -167,9 +177,12 @@ extension GraphHost {
                 return hold(regions.last { $0.region.id == held.region.id && $0.region.kind == held.region.kind }.map { $0.contains(point) } ?? false)
             }
             guard let current = pressedRegion(), current.region.kind == .drag else { return false }
-            update { current.region.drag(current.relative(point), current.item.size) }
+            let position = pointerState.dragTranslation?(point) ?? current.relative(point)
+            update { current.region.drag(position, current.item.size) }
             return true
         case let .up(point, time):
+            let translation = pointerState.dragTranslation?(point)
+            pointerState.dragTranslation = nil
             if let payload = pointerState.dragging {
                 pointerState.dragSource = nil
                 pointerState.dragging = nil
@@ -194,7 +207,7 @@ extension GraphHost {
             let (item, region) = (current.item, current.region)
             switch region.kind {
             case .drag:
-                update { region.drag(current.relative(point), item.size) }
+                update { region.drag(translation ?? current.relative(point), item.size) }
                 return true
             case .longPress:
                 return released

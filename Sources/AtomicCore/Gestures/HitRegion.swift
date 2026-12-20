@@ -73,6 +73,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let drag: (LayoutPoint, LayoutSize) -> Void
     let trackpad: _TrackpadSettings?
     let dragStart: ((LayoutPoint, LayoutSize) -> Void)?
+    let usesDragTranslation: Bool
     let focus: (Bool) -> Void
     let input: (TextInputEvent) -> Void
     /// Scrolls by the movement of the content, and returns whether it could.
@@ -126,6 +127,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         drag: @escaping (LayoutPoint, LayoutSize) -> Void = { _, _ in },
         trackpad: _TrackpadSettings? = nil,
         dragStart: ((LayoutPoint, LayoutSize) -> Void)? = nil,
+        usesDragTranslation: Bool = false,
         focus: @escaping (Bool) -> Void = { _ in },
         input: @escaping (TextInputEvent) -> Void = { _ in },
         wantsFocus: Bool? = nil,
@@ -173,6 +175,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.pressing = pressing
         self.drag = drag
         self.dragStart = dragStart
+        self.usesDragTranslation = usesDragTranslation
         self.trackpad = trackpad
         self.focus = focus
         self.input = input
@@ -577,12 +580,22 @@ extension View {
     ) -> ModifiedContent<Self, _PointerDragModifier> {
         modifier(_PointerDragModifier(action: action, onStart: onStart))
     }
+
+    /// Reports displacement in the hit region's coordinate system at the start of the drag.
+    nonisolated public func _onPointerDrag(
+        onStart: @escaping () -> Void,
+        onTranslation: @escaping (LayoutPoint) -> Void
+    ) -> ModifiedContent<Self, _PointerDragModifier> {
+        modifier(_PointerDragModifier(action: { translation, _ in onTranslation(translation) },
+                                      onStart: { _, _ in onStart() }, usesTranslation: true))
+    }
 }
 
 /// A modifier that registers a `HitRegion` of kind `.drag` over its content.
 public struct _PointerDragModifier: ViewModifier {
     public var action: (LayoutPoint, LayoutSize) -> Void
     var onStart: ((LayoutPoint, LayoutSize) -> Void)? = nil
+    var usesTranslation = false
 
     public func body(content: Content) -> some View {
         content
@@ -595,7 +608,8 @@ public struct _PointerDragModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
-            HitRegion(id: $1, kind: .drag, drag: $0.action, dragStart: $0.onStart)
+            HitRegion(id: $1, kind: .drag, drag: $0.action, dragStart: $0.onStart,
+                      usesDragTranslation: $0.usesTranslation)
         }
         return outputs
     }
