@@ -1,4 +1,9 @@
 import AtomicGraph
+#if canImport(CoreGraphics)
+import CoreGraphics
+#elseif canImport(AtomicGraphics)
+import AtomicGraphics
+#endif
 
 /// A 2D geometric path (`SwiftUI.Path` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
 public struct Path: Equatable, Sendable {
@@ -241,5 +246,97 @@ extension Path: Shape {
         inputs: _ViewListInputs
     ) -> _ViewListOutputs {
         _ViewListOutputs()
+    }
+}
+
+// MARK: - RoundedRect & CoreGraphics Geometry Overloads
+
+extension Path {
+    public init(roundedRect rect: LayoutRect, cornerRadius: Double) {
+        let r = max(0, min(cornerRadius, min(rect.width, rect.height) / 2))
+        let x0 = rect.origin.x
+        let y0 = rect.origin.y
+        let x1 = x0 + rect.width
+        let y1 = y0 + rect.height
+        let c = 0.5522847498307935 * r
+        self.elements = [
+            .move(to: LayoutPoint(x: x0 + r, y: y0)),
+            .line(to: LayoutPoint(x: x1 - r, y: y0)),
+            .curve(
+                to: LayoutPoint(x: x1, y: y0 + r),
+                control1: LayoutPoint(x: x1 - r + c, y: y0),
+                control2: LayoutPoint(x: x1, y: y0 + r - c)
+            ),
+            .line(to: LayoutPoint(x: x1, y: y1 - r)),
+            .curve(
+                to: LayoutPoint(x: x1 - r, y: y1),
+                control1: LayoutPoint(x: x1, y: y1 - r + c),
+                control2: LayoutPoint(x: x1 - r + c, y: y1)
+            ),
+            .line(to: LayoutPoint(x: x0 + r, y: y1)),
+            .curve(
+                to: LayoutPoint(x: x0, y: y1 - r),
+                control1: LayoutPoint(x: x0 + r - c, y: y1),
+                control2: LayoutPoint(x: x0, y: y1 - r + c)
+            ),
+            .line(to: LayoutPoint(x: x0, y: y0 + r)),
+            .curve(
+                to: LayoutPoint(x: x0 + r, y: y0),
+                control1: LayoutPoint(x: x0, y: y0 + r - c),
+                control2: LayoutPoint(x: x0 + r - c, y: y0)
+            ),
+            .closeSubpath
+        ]
+    }
+
+    public init(_ rect: CGRect) {
+        self.init(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
+                             width: Double(rect.size.width), height: Double(rect.size.height)))
+    }
+
+    public init(roundedRect rect: CGRect, cornerRadius: CGFloat) {
+        self.init(
+            roundedRect: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
+                                    width: Double(rect.size.width), height: Double(rect.size.height)),
+            cornerRadius: Double(cornerRadius)
+        )
+    }
+
+    public init(ellipseIn rect: CGRect) {
+        self.init(ellipseIn: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
+                                        width: Double(rect.size.width), height: Double(rect.size.height)))
+    }
+
+    public mutating func move(to point: CGPoint) {
+        move(to: LayoutPoint(x: Double(point.x), y: Double(point.y)))
+    }
+
+    public mutating func addLine(to point: CGPoint) {
+        addLine(to: LayoutPoint(x: Double(point.x), y: Double(point.y)))
+    }
+
+    public mutating func addCurve(to point: CGPoint, control1: CGPoint, control2: CGPoint) {
+        addCurve(
+            to: LayoutPoint(x: Double(point.x), y: Double(point.y)),
+            control1: LayoutPoint(x: Double(control1.x), y: Double(control1.y)),
+            control2: LayoutPoint(x: Double(control2.x), y: Double(control2.y))
+        )
+    }
+
+    public mutating func addQuadCurve(to point: CGPoint, control: CGPoint) {
+        addQuadCurve(
+            to: LayoutPoint(x: Double(point.x), y: Double(point.y)),
+            control: LayoutPoint(x: Double(control.x), y: Double(control.y))
+        )
+    }
+
+    public mutating func addRect(_ rect: CGRect) {
+        addRect(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
+                           width: Double(rect.size.width), height: Double(rect.size.height)))
+    }
+
+    public mutating func addEllipse(in rect: CGRect) {
+        addEllipse(in: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
+                                  width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 }

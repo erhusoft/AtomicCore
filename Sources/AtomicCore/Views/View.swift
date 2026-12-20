@@ -6,7 +6,7 @@ public protocol View {
     associatedtype Body: View
 
     /// The content and behavior of the view.
-    @ViewBuilder var body: Self.Body { get }
+    @ViewBuilder @MainActor @preconcurrency var body: Self.Body { get }
 
     /// Creates the graph outputs for this view.
     nonisolated static func _makeView(
@@ -93,14 +93,20 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
             )
         }
         propertyCache?.update(&v)
-        value = observation.map { $0.track { v.body } } ?? v.body
+        nonisolated(unsafe) let viewCopy = v
+        nonisolated(unsafe) var evaluated: V.Body!
+        let obs = observation
+        MainActor.assumeIsolated {
+            evaluated = obs.map { $0.track { viewCopy.body } } ?? viewCopy.body
+        }
+        value = evaluated
     }
 }
 
 extension Never: View {
     public typealias Body = Never
 
-    public var body: Never {
+    nonisolated public var body: Never {
         fatalError("Never.body cannot be evaluated")
     }
 
