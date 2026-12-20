@@ -1,4 +1,5 @@
 import AtomicGraph
+import Foundation
 
 /// A structure that computes views on demand from an underlying collection of identified data (`SwiftUI.ForEach` [O, DISENO-FRONTERA §1.4, FASE4 §1-4]).
 public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>: View {
@@ -7,6 +8,7 @@ public struct ForEach<Data: RandomAccessCollection, ID: Hashable, Content: View>
     public var data: Data
     public var idGenerator: KeyPath<Data.Element, ID>?
     public var content: (Data.Element) -> Content
+    @_spi(Host) public var _moveRows: ((IndexSet, Int) -> Void)?
 
     /// Creates an instance that uniquely identifies views across updates based on the identity of the underlying data.
     public init(

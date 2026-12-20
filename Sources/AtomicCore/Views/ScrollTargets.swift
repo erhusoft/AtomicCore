@@ -24,15 +24,84 @@ func markScrollTarget(_ child: LayoutEngineBox, id: AnyHashable, identity: UInt6
     return node
 }
 
+/// A single scroll-target item can resolve any of a collection's unmounted rows.
+func scrollTargetFrame(for id: AnyHashable, in item: DisplayListItem) -> LayoutRect? {
+    guard case let .hitRegion(region)? = item.content, region.kind == .scrollTarget else { return nil }
+    if region.tag == id { return LayoutRect(origin: item.frame, size: item.size) }
+    return region.virtualScrollTarget?(id)
+}
+
+public struct _VirtualScrollTargetModifier: ViewModifier {
+    let resolve: (AnyHashable) -> LayoutRect?
+
+    public func body(content: Content) -> some View { content }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>, inputs: _ViewInputs, body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let environment = inputs.base.environment
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            guard environment.value._marksScrollTargets else { return child }
+            let resolve = modifier.value.value.resolve
+            let id = UInt64(modifier.value.id.rawValue)
+            return child.redrawing { frame in
+                let region = HitRegion(id: id, kind: .scrollTarget, virtualScrollTarget: { tag in
+                    guard let target = resolve(tag) else { return nil }
+                    return LayoutRect(x: frame.origin.x + target.origin.x, y: frame.origin.y + target.origin.y,
+                                      width: target.width, height: target.height)
+                })
+                return [hitItem(region, frame: frame, identity: displayIdentity(id))] + child.items(in: frame)
+            }
+        }
+        return outputs
+    }
+}
+
+extension View {
+    @_spi(Host) nonisolated public func _virtualScrollTargets(
+        _ resolve: @escaping (AnyHashable) -> LayoutRect?
+    ) -> ModifiedContent<Self, _VirtualScrollTargetModifier> {
+        modifier(_VirtualScrollTargetModifier(resolve: resolve))
+    }
+}
+
 /// What a `ScrollViewReader` holds, as last drawn, so that its scroll views can be moved to a part of it.
 public final class _ScrollTargets {
-    var items: [DisplayListItem] = []
+    private var items: [DisplayListItem] = []
+    private var pending: (id: AnyHashable, anchor: UnitPoint?, retries: Int)?
+    private var correctionScheduled = false
 
     public init() {}
 
     /// Moves the scroll views around the view marked `id`, the inner one first. With no anchor they move as little
-    /// as it takes to show it.
+    /// as it takes to show it. An estimated target is corrected after the scroll view has mounted the real row.
     public func scroll(to id: AnyHashable, anchor: UnitPoint?) {
+        pending = nil
+        guard let target = target(for: id) else { return }
+        if reveal(target.frame, in: target.scrollers, anchor: anchor), target.estimated {
+            pending = (id, anchor, 8)
+        }
+    }
+
+    func update(_ items: [DisplayListItem], host: GraphHost?) {
+        self.items = items
+        guard pending != nil, !correctionScheduled, let host else { return }
+        correctionScheduled = true
+        host.enqueueViewportUpdate { [weak self] _ in
+            guard let self else { return }
+            self.correctionScheduled = false
+            guard let request = self.pending else { return }
+            self.pending = nil
+            guard let target = self.target(for: request.id) else { return }
+            let moved = self.reveal(target.frame, in: target.scrollers, anchor: request.anchor)
+            if (moved || target.estimated) && request.retries > 1 {
+                self.pending = (request.id, request.anchor, request.retries - 1)
+            }
+        }
+    }
+
+    private func target(for id: AnyHashable) -> (frame: LayoutRect, scrollers: [DisplayListItem], estimated: Bool)? {
         // The scroll views that are open at each point of the list, `nil` standing for other clips and effects.
         var open: [DisplayListItem?] = []
         var scroller: DisplayListItem?
@@ -40,9 +109,10 @@ public final class _ScrollTargets {
             switch item.content {
             case .hitRegion(let region)? where region.kind == .scroll:
                 scroller = item
-            case .hitRegion(let region)? where region.kind == .scrollTarget && region.tag == id:
-                reveal(item, in: open.compactMap { $0 }, anchor: anchor)
-                return
+            case .hitRegion(let region)? where region.kind == .scrollTarget:
+                if let target = scrollTargetFrame(for: id, in: item) {
+                    return (target, open.compactMap { $0 }, region.tag == nil)
+                }
             case .beginClip?:
                 // A scroll view draws its region and then the clip of the same frame.
                 let own = scroller.flatMap { $0.frame == item.frame && $0.size == item.size ? $0 : nil }
@@ -56,10 +126,12 @@ public final class _ScrollTargets {
                 break
             }
         }
+        return nil
     }
 
-    private func reveal(_ target: DisplayListItem, in scrollers: [DisplayListItem], anchor: UnitPoint?) {
-        var origin = target.frame
+    private func reveal(_ target: LayoutRect, in scrollers: [DisplayListItem], anchor: UnitPoint?) -> Bool {
+        var moved = false
+        var origin = target.origin
         var size = target.size
         for scroller in scrollers.reversed() {
             guard case .hitRegion(let region)? = scroller.content else { continue }
@@ -70,13 +142,14 @@ public final class _ScrollTargets {
                 if start < from { return from - start }
                 return min(0, max(from - start, from + room - (start + length)))
             }
-            _ = region.scroll(
+            moved = region.scroll(
                 movement(origin.x, size.width, scroller.frame.x, scroller.size.width, anchor.map { Double($0.x) }),
-                movement(origin.y, size.height, scroller.frame.y, scroller.size.height, anchor.map { Double($0.y) }))
+                movement(origin.y, size.height, scroller.frame.y, scroller.size.height, anchor.map { Double($0.y) })) || moved
             // Further out, what has to be seen is the scroll view just moved.
             origin = scroller.frame
             size = scroller.size
         }
+        return moved
     }
 }
 
@@ -95,11 +168,12 @@ public struct _ScrollReaderModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
+        weak let host = inputs.base.host
         wrapNode(&outputs, owner: inputs.owner) { child in
             let targets = value.value.targets
             return child.redrawing { frame in
                 let items = child.items(in: frame)
-                targets.items = items
+                targets.update(items, host: host)
                 return items
             }
         }

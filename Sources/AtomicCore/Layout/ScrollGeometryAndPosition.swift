@@ -105,6 +105,7 @@ public struct ScrollTarget: Equatable, Sendable {
 
 @_spi(Host) public struct _ScrollGeometryObserver: @unchecked Sendable {
     let update: (ScrollGeometry) -> (() -> Void)?
+    var affectsLayout = false
 }
 
 private struct ScrollPositionRequestKey: EnvironmentKey {
@@ -137,6 +138,11 @@ extension View {
         modifier(_ScrollGeometryModifier(transform: transform, action: action))
     }
 
+    /// Reports the first viewport and each later change together with its content offset.
+    @_spi(Host) public func _observeScrollViewport(_ action: @escaping (ScrollGeometry) -> Void) -> some View {
+        modifier(_ScrollGeometryModifier(transform: { $0 }, action: { _, geometry in action(geometry) }, includeInitial: true))
+    }
+
     /// Controls the programmatically driven scroll position of a scroll view.
     public func scrollPosition(_ position: Binding<ScrollPosition>, anchor: UnitPoint? = nil) -> some View {
         environment(\._scrollPositionRequest, _ScrollPositionRequest(position: position, anchor: anchor))
@@ -151,16 +157,17 @@ private final class PreviousScrollGeometry<Value> {
 private struct _ScrollGeometryModifier<Value: Equatable>: ViewModifier {
     let transform: (ScrollGeometry) -> Value
     let action: (Value, Value) -> Void
+    var includeInitial = false
     @State private var previous = PreviousScrollGeometry<Value>()
 
     func body(content: Content) -> some View {
         let previous = previous
-        let observer = _ScrollGeometryObserver { geometry in
+        let observer = _ScrollGeometryObserver(update: { geometry in
             let value = transform(geometry)
             defer { previous.value = value }
-            guard let old = previous.value, old != value else { return nil }
+            guard let old = previous.value ?? (includeInitial ? value : nil), previous.value != value else { return nil }
             return { action(old, value) }
-        }
+        }, affectsLayout: includeInitial)
         return content.transformEnvironment(\._scrollGeometryObservers) { $0.append(observer) }
     }
 }

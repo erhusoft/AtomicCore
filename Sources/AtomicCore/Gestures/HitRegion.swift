@@ -74,6 +74,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let drag: (LayoutPoint, LayoutSize) -> Void
     let trackpad: _TrackpadSettings?
     let gestureFactory: GestureFactory?
+    let virtualScrollTarget: ((AnyHashable) -> LayoutRect?)?
     let dragStart: ((LayoutPoint, LayoutSize) -> Void)?
     let usesDragTranslation: Bool
     let focus: (Bool) -> Void
@@ -129,6 +130,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         drag: @escaping (LayoutPoint, LayoutSize) -> Void = { _, _ in },
         trackpad: _TrackpadSettings? = nil,
         gestureFactory: GestureFactory? = nil,
+        virtualScrollTarget: ((AnyHashable) -> LayoutRect?)? = nil,
         dragStart: ((LayoutPoint, LayoutSize) -> Void)? = nil,
         usesDragTranslation: Bool = false,
         focus: @escaping (Bool) -> Void = { _ in },
@@ -181,6 +183,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.usesDragTranslation = usesDragTranslation
         self.trackpad = trackpad
         self.gestureFactory = gestureFactory
+        self.virtualScrollTarget = virtualScrollTarget
         self.focus = focus
         self.input = input
     }

@@ -202,6 +202,14 @@ import AtomicGraph
 
     private var pendingTransactions: [PendingTransaction] = []
 
+    /// A virtualized scroll view has requested a layout pass to mount newly visible content.
+    @_spi(Host) public private(set) var hasPendingViewportUpdate = false
+
+    func enqueueViewportUpdate(_ action: @escaping (GraphHost) -> Void) {
+        hasPendingViewportUpdate = true
+        asyncTransaction(Transaction(), action)
+    }
+
     /// Whether there are queued asynchronous transactions waiting for ``flushTransactions()``.
     @_spi(Host) public var hasPendingTransactions: Bool {
         !pendingTransactions.isEmpty
@@ -347,19 +355,23 @@ import AtomicGraph
     /// Applies all queued asynchronous transactions in FIFO order and advances `transactionSeed` per transaction
     /// (`GraphHost.flushTransactions()`, called in step 2 of `ViewRendererHost.render` [O, FASE2 §2.3, §3.1]).
     @_spi(Host) public func flushTransactions() {
-        guard !pendingTransactions.isEmpty else { return }
-        let queued = pendingTransactions
-        pendingTransactions.removeAll(keepingCapacity: true)
-        for entry in queued {
-            data.transaction.value = entry.transaction
-            changeValues = entry.transaction.values
-            changeCompletions.actions += entry.transaction.completions.actions
-            if let animation = entry.transaction.animation, !entry.transaction.disablesAnimations {
-                changeAnimation = animation
+        var passes = 0
+        while !pendingTransactions.isEmpty && passes < 8 {
+            passes += 1
+            let queued = pendingTransactions
+            hasPendingViewportUpdate = false
+            pendingTransactions.removeAll(keepingCapacity: true)
+            for entry in queued {
+                data.transaction.value = entry.transaction
+                changeValues = entry.transaction.values
+                changeCompletions.actions += entry.transaction.completions.actions
+                if let animation = entry.transaction.animation, !entry.transaction.disablesAnimations {
+                    changeAnimation = animation
+                }
+                let nextTxSeed = data.transactionSeed.value.advancing()
+                data.transactionSeed.value = nextTxSeed
+                entry.mutation.apply(to: self)
             }
-            let nextTxSeed = data.transactionSeed.value.advancing()
-            data.transactionSeed.value = nextTxSeed
-            entry.mutation.apply(to: self)
         }
     }
 

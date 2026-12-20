@@ -34,8 +34,13 @@ public struct _ScrollModifier: ViewModifier {
             let observers = values._scrollGeometryObservers
             return value.value.node(around: child, identity: UInt64(value.id.rawValue), request: request) { geometry in
                 guard let host else { return }
-                let actions = observers.compactMap { $0.update(geometry) }
-                if !actions.isEmpty { host.asyncTransaction { _ in actions.forEach { $0() } } }
+                let updates = observers.compactMap { observer in
+                    observer.update(geometry).map { (action: $0, affectsLayout: observer.affectsLayout) }
+                }
+                guard !updates.isEmpty else { return }
+                let apply: (GraphHost) -> Void = { _ in updates.forEach { $0.action() } }
+                if updates.contains(where: \.affectsLayout) { host.enqueueViewportUpdate(apply) }
+                else { host.asyncTransaction(Transaction(), apply) }
             }
         }
         return outputs
@@ -91,14 +96,11 @@ public struct _ScrollModifier: ViewModifier {
                 var place = contentFrame(at: position)
                 var contentItems = child.items(in: place)
                 if case .id(let id) = requested,
-                   let target = contentItems.first(where: { item in
-                       if case let .hitRegion(region)? = item.content { return region.kind == .scrollTarget && region.tag == id }
-                       return false
-                   }) {
+                   let target = contentItems.lazy.compactMap({ scrollTargetFrame(for: id, in: $0) }).first {
                     let anchor = request?.anchor ?? .topLeading
                     let next = clamp(LayoutPoint(
-                        x: target.frame.x - place.origin.x + anchor.x * (target.size.width - frame.width),
-                        y: target.frame.y - place.origin.y + anchor.y * (target.size.height - frame.height)))
+                        x: target.origin.x - place.origin.x + anchor.x * (target.width - frame.width),
+                        y: target.origin.y - place.origin.y + anchor.y * (target.height - frame.height)))
                     if position != next {
                         position = next
                         place = contentFrame(at: position)
@@ -113,7 +115,7 @@ public struct _ScrollModifier: ViewModifier {
                     containerSize: CGSize(width: frame.width, height: frame.height))
                 updateGeometry(geometry)
                 let targets = settle == nil ? [] : contentItems.compactMap { item -> LayoutRect? in
-                    guard case let .hitRegion(region)? = item.content, region.kind == .scrollTarget else { return nil }
+                    guard case let .hitRegion(region)? = item.content, region.kind == .scrollTarget, region.virtualScrollTarget == nil else { return nil }
                     return LayoutRect(x: item.frame.x - place.origin.x, y: item.frame.y - place.origin.y,
                                       width: item.size.width, height: item.size.height)
                 }
