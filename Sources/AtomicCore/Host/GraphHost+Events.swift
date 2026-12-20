@@ -19,6 +19,7 @@ struct TrackpadSequence {
 /// What the host remembers between pointer events.
 struct PointerState {
     var trackpad: [_TrackpadGestureKind: TrackpadSequence] = [:]
+    var gestureSessions: [GestureSession] = []
     var longPress: (region: HitRegion, origin: LayoutPoint, deadline: Double, distance: Double)?
     /// The region the pointer went down on.
     var pressed: (id: UInt64, tap: TapRecognizer)?
@@ -60,6 +61,11 @@ extension GraphHost {
     @discardableResult
     @_spi(Host) public func send(_ event: PointerEvent) -> Bool {
         let regions = hitRegions()
+        let native = sendLegacyPointer(event, regions: regions)
+        return sendGesturePointer(event, regions: regions) || native
+    }
+
+    private func sendLegacyPointer(_ event: PointerEvent, regions: [PlacedRegion]) -> Bool {
         /// The pressed region as it is drawn now: it may have moved or gone since the press.
         func pressedRegion() -> PlacedRegion? {
             guard let id = pointerState.pressed?.id else { return nil }
@@ -98,7 +104,7 @@ extension GraphHost {
             // barrier hides what was drawn before it.
             let under = regions.filter { $0.takesPresses && $0.visible(point) }
             let reachable = under.lastIndex { $0.region.kind == .barrier }.map { Array(under[$0...]) } ?? under
-            let hit = reachable.last { $0.region.priority == .high } ?? reachable.last
+            let hit = primaryGestureRegion(in: reachable)
             var told = setFocus(focusTarget(pressing: hit, in: regions), among: regions, fromPointer: true) || released
             if let pending = pointerState.pendingTap, pending.id != hit?.region.id {
                 // Pressing elsewhere is not another tap of the one that waits.
@@ -213,7 +219,7 @@ extension GraphHost {
                 return released
             case .textInput:
                 return false
-            case .cursor, .trackpad, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .scopeEnd, .help,
+            case .cursor, .trackpad, .recognizedGesture, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .scopeEnd, .help,
                  .dragSource, .dropTarget:
                 return false
             case .press, .option, .barrier:
@@ -268,7 +274,8 @@ extension GraphHost {
     /// The next pending recognition time, in the same clock as pointer events.
     /// When a long press, or a tap that waits for more taps, is next due.
     @_spi(Host) public var longPressDeadline: Double? {
-        [pointerState.longPress?.deadline, pointerState.pendingTap?.deadline].compactMap { $0 }.min()
+        let deadlines = pointerState.gestureSessions.compactMap { $0.runner.deadline() }
+        return (deadlines + [pointerState.longPress?.deadline, pointerState.pendingTap?.deadline].compactMap { $0 }).min()
     }
 
     /// Ends the tap that waits, if its time is up at `time`.
@@ -303,7 +310,8 @@ extension GraphHost {
     /// Advances a stationary press. The platform schedules this without requiring pointer movement.
     @discardableResult
     @_spi(Host) public func advanceLongPress(at time: Double) -> Bool {
-        let tapped = firePendingTap(at: time)
+        let recognized = advanceGestureSessions(at: time)
+        let tapped = firePendingTap(at: time) || recognized
         guard let pending = pointerState.longPress else { return tapped }
         guard let current = hitRegions().last(where: { $0.region.id == pending.region.id }),
               current.region.kind == pending.region.kind else { return cancelLongPress() || tapped }
@@ -314,6 +322,143 @@ extension GraphHost {
         current.region.action()
         Update.end()
         return true
+    }
+
+    private func primaryGestureRegion(in regions: [PlacedRegion]) -> PlacedRegion? {
+        regions.last { $0.region.priority == .high }
+            ?? regions.last { $0.region.priority == .normal }
+            ?? regions.last
+    }
+
+    private func updateGestureSessions(_ body: (inout [GestureSession], inout [() -> Void]) -> Bool) -> Bool {
+        var sessions = pointerState.gestureSessions
+        var actions: [() -> Void] = []
+        let tookEvent = body(&sessions, &actions)
+        sessions.removeAll { session in
+            session.runner.finished() || (session.pointer == nil && session.trackpad.isEmpty && session.runner.deadline() == nil)
+        }
+        pointerState.gestureSessions = sessions
+        guard !actions.isEmpty else { return tookEvent }
+        Update.begin()
+        for action in actions { action() }
+        Update.end()
+        return true
+    }
+
+    private func sendGesturePointer(_ event: PointerEvent, regions: [PlacedRegion]) -> Bool {
+        updateGestureSessions { sessions, actions in
+            switch event {
+            case let .down(point, time):
+                let under = regions.filter { $0.takesPresses && $0.visible(point) }
+                let primary = primaryGestureRegion(in: under)
+                let targets = under.reversed().filter {
+                    $0.region.gestureFactory != nil && ($0.region.id == primary?.region.id || $0.region.priority == .simultaneous)
+                }
+                for index in sessions.indices {
+                    let id = sessions[index].id
+                    if sessions[index].pointer != nil {
+                        actions += sessions[index].cancelPointer()
+                        if sessions[index].trackpad.isEmpty { actions += sessions[index].cancel() }
+                    }
+                    let canContinue = targets.contains { $0.region.id == id }
+                    actions += sessions[index].runner.step(.clock(canContinue ? time : .infinity))
+                }
+                sessions.removeAll { $0.runner.finished() }
+                for target in targets {
+                    guard let factory = target.region.gestureFactory else { continue }
+                    let id = target.region.id
+                    let index = sessions.firstIndex { $0.id == id } ?? sessions.endIndex
+                    if index == sessions.endIndex { sessions.append(GestureSession(id: id, runner: factory.make())) }
+                    let pointer = GesturePointerSequence(start: point, convert: target.gestureLocation, current: point, time: time)
+                    sessions[index].pointer = pointer
+                    actions += sessions[index].runner.step(pointer.event(.began, inside: true))
+                }
+                // A pending press or multi-tap still needs the host to schedule its deadline.
+                return !targets.isEmpty
+
+            case .move, .up:
+                let phase: _SpatialPointerPhase
+                let point: LayoutPoint
+                let time: Double
+                switch event {
+                case let .move(location, timestamp): (point, time, phase) = (location, timestamp, .changed)
+                case let .up(location, timestamp): (point, time, phase) = (location, timestamp, .ended)
+                case .down: return false
+                }
+                var tookEvent = false
+                for index in sessions.indices {
+                    guard var pointer = sessions[index].pointer else { continue }
+                    let id = sessions[index].id
+                    guard let current = regions.last(where: { $0.region.id == id && $0.item.allowsHitTesting }) else {
+                        actions += sessions[index].cancel()
+                        continue
+                    }
+                    tookEvent = true
+                    pointer.current = point
+                    pointer.time = time
+                    sessions[index].pointer = phase == .ended ? nil : pointer
+                    actions += sessions[index].runner.step(pointer.event(phase, inside: current.visible(point)))
+                }
+                return tookEvent
+            }
+        }
+    }
+
+    private func sendGestureTrackpad(
+        _ kind: _TrackpadGestureKind, phase: _TrackpadGesturePhase, delta: Double,
+        starting: Bool, targets: [PlacedRegion], regions: [PlacedRegion]
+    ) -> Bool {
+        updateGestureSessions { sessions, actions in
+            if starting {
+                for target in targets {
+                    guard let factory = target.region.gestureFactory else { continue }
+                    let id = target.region.id
+                    let index = sessions.firstIndex { $0.id == id } ?? sessions.endIndex
+                    if index == sessions.endIndex { sessions.append(GestureSession(id: id, runner: factory.make())) }
+                    sessions[index].trackpad.insert(kind)
+                }
+            }
+            var tookEvent = false
+            for index in sessions.indices where sessions[index].trackpad.contains(kind) {
+                let id = sessions[index].id
+                guard regions.contains(where: { $0.region.id == id && $0.item.allowsHitTesting }) else {
+                    actions += sessions[index].cancel()
+                    continue
+                }
+                tookEvent = true
+                if phase == .ended || phase == .cancelled { sessions[index].trackpad.remove(kind) }
+                actions += sessions[index].runner.step(.trackpad(kind, phase, delta))
+            }
+            return tookEvent
+        }
+    }
+
+    private func advanceGestureSessions(at time: Double) -> Bool {
+        guard !pointerState.gestureSessions.isEmpty else { return false }
+        let regions = hitRegions()
+        return updateGestureSessions { sessions, actions in
+            for index in sessions.indices {
+                let id = sessions[index].id
+                if regions.contains(where: { $0.region.id == id && $0.item.allowsHitTesting }) {
+                    if let deadline = sessions[index].runner.deadline(), time >= deadline {
+                        actions += sessions[index].runner.step(.clock(time))
+                    }
+                } else {
+                    actions += sessions[index].cancel()
+                }
+            }
+            return false
+        }
+    }
+
+    /// Cancels interactions when the host loses activation.
+    @_spi(Host) public func cancelGestureInteractions() -> Bool {
+        pointerState.trackpad.removeAll()
+        return updateGestureSessions { sessions, actions in
+            for index in sessions.indices { actions += sessions[index].cancel() }
+            sessions.removeAll()
+            return false
+        }
     }
 
     /// Tells the views under the pointer where it is, and those it has left that it is gone. `nil` means that it is
@@ -376,23 +521,25 @@ extension GraphHost {
     @_spi(Host) public func send(
         trackpad kind: _TrackpadGestureKind, at point: LayoutPoint, delta: Double, phase: _TrackpadGesturePhase
     ) -> Bool {
-        if phase == .cancelled {
-            return pointerState.trackpad.removeValue(forKey: kind) != nil
-        }
         guard delta.isFinite else { return false }
         let regions = hitRegions()
-        let neutral = kind == .magnification ? 1.0 : 0.0
-        if phase == .began || (phase == .changed && pointerState.trackpad[kind] == nil) {
-            let visible = regions.reversed().filter { $0.visible(point) }
-                .prefix { $0.region.kind != .barrier }
-                .map(\.region)
-                .filter { $0.kind == .trackpad(kind) }
-            let primary = visible.first { $0.priority == .high }
-                ?? visible.first { $0.priority == .normal }
-            let targets = visible.filter { $0.id == primary?.id || $0.priority == .simultaneous }
-            pointerState.trackpad[kind] = TrackpadSequence(value: neutral, targets: targets.map(\.id))
+        let visible = regions.filter {
+            $0.visible(point) && ($0.region.kind == .trackpad(kind) || $0.region.gestureFactory?.inputs.trackpad.contains(kind) == true)
         }
-        guard var sequence = pointerState.trackpad[kind] else { return false }
+        let primary = primaryGestureRegion(in: visible)
+        let targets = visible.reversed().filter { $0.region.id == primary?.region.id || $0.region.priority == .simultaneous }
+        let startsSequence = phase == .began || (phase == .changed && pointerState.trackpad[kind] == nil)
+        let declared = sendGestureTrackpad(kind, phase: phase, delta: delta, starting: startsSequence,
+                                           targets: targets, regions: regions)
+        if phase == .cancelled {
+            return pointerState.trackpad.removeValue(forKey: kind) != nil || declared
+        }
+        let neutral = kind == .magnification ? 1.0 : 0.0
+        if startsSequence {
+            let ids = targets.filter { $0.region.kind == .trackpad(kind) }.map { $0.region.id }
+            pointerState.trackpad[kind] = TrackpadSequence(value: neutral, targets: ids)
+        }
+        guard var sequence = pointerState.trackpad[kind] else { return declared }
         let previous = sequence.value
         switch kind {
         case .magnification: sequence.value *= max(0, 1 + delta)
@@ -414,7 +561,7 @@ extension GraphHost {
             if phase == .ended { actions.append { settings.ended(value) } }
         }
         pointerState.trackpad[kind] = phase == .ended ? nil : sequence
-        guard !sequence.targets.isEmpty else { return false }
+        guard !sequence.targets.isEmpty else { return declared }
         if !actions.isEmpty {
             Update.begin()
             for action in actions { action() }
@@ -773,9 +920,21 @@ private struct PlacedRegion {
             && item.contentHitShapes.allSatisfy { $0.contains(relative, for: region.kind) }
     }
 
+    func gestureLocation(_ point: LayoutPoint, in coordinateSpace: CoordinateSpace) -> LayoutPoint {
+        switch coordinateSpace {
+        case .global: return point
+        case .local: return relative(point)
+        case let .named(name):
+            guard let frame = item.gestureCoordinateSpaces?.frames[name] else { return relative(point) }
+            let position = local(point)
+            return LayoutPoint(x: position.x - frame.origin.x, y: position.y - frame.origin.y)
+        }
+    }
+
     /// Whether the pointer goes to it when pressed. The others wait for something else.
     var takesPresses: Bool {
         switch region.kind {
+        case .recognizedGesture: region.gestureFactory?.inputs.pointer == true
         case .cursor, .trackpad, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .scopeEnd, .help, .dropTarget: false
         default: true
         }

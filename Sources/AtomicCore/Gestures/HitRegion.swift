@@ -29,6 +29,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         /// The characters of a text input, which follow the pointer that gave the input the keyboard.
         case cursor(_PointerCursor)
         case trackpad(_TrackpadGestureKind)
+        case recognizedGesture
         case caret
         /// The menu that a secondary click opens.
         case contextMenu
@@ -72,6 +73,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     /// Where the pointer is, relative to the region, and the size of the region.
     let drag: (LayoutPoint, LayoutSize) -> Void
     let trackpad: _TrackpadSettings?
+    let gestureFactory: GestureFactory?
     let dragStart: ((LayoutPoint, LayoutSize) -> Void)?
     let usesDragTranslation: Bool
     let focus: (Bool) -> Void
@@ -126,6 +128,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         pressing: @escaping (Bool) -> Void = { _ in },
         drag: @escaping (LayoutPoint, LayoutSize) -> Void = { _, _ in },
         trackpad: _TrackpadSettings? = nil,
+        gestureFactory: GestureFactory? = nil,
         dragStart: ((LayoutPoint, LayoutSize) -> Void)? = nil,
         usesDragTranslation: Bool = false,
         focus: @escaping (Bool) -> Void = { _ in },
@@ -177,6 +180,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.dragStart = dragStart
         self.usesDragTranslation = usesDragTranslation
         self.trackpad = trackpad
+        self.gestureFactory = gestureFactory
         self.focus = focus
         self.input = input
     }
@@ -290,13 +294,14 @@ func addHitRegion<Value>(
         guard environment.value.isEnabled || hit.kind == .hover else {
             // A disabled control looks it; a view that only listens for taps or has a menu does not.
             switch hit.kind {
-            case .tap, .longPress, .contextMenu, .dragSource, .dropTarget, .trackpad: return child.redrawing { child.items(in: $0) }
+            case .tap, .longPress, .contextMenu, .dragSource, .dropTarget, .trackpad, .recognizedGesture: return child.redrawing { child.items(in: $0) }
             default: break
             }
             return child.redrawing { child.items(in: $0).faded(by: disabledOpacity) }
         }
         return child.redrawing { frame in
             var item = hitItem(hit, frame: frame, identity: displayIdentity(identity))
+            if hit.gestureFactory != nil { item.gestureCoordinateSpaces = DrawingCoordinateSpaces.current }
             for shape in child.contentHitShapes {
                 item.contentHitShapes.append(ContentHitShape(modifier: shape, frame: frame, relativeTo: item.frame))
             }

@@ -101,6 +101,25 @@ private func square<G: Gesture>(_ gesture: G, including mask: GestureMask = .all
         #expect(SimultaneousGesture<TapGesture, TapGesture>.Value(first: (), second: nil).second == nil)
     }
 
+    @Test func simultaneousTapsWithDifferentCountsKeepTheFirstValue() {
+        let log = Log()
+        let gesture = TapGesture().map { "single" }.simultaneously(with: TapGesture(count: 2).map { "double" })
+            .onEnded { log.events.append("\($0.first ?? "-") \($0.second ?? "-")") }
+        let view = Mounted(square(gesture))
+
+        view.tap()
+        #expect(log.events.isEmpty)
+        #expect(view.host.longPressDeadline != nil)
+        view.tap()
+        #expect(log.events == ["single double"])
+
+        view.wait(1)
+        view.tap()
+        #expect(view.host.longPressDeadline != nil)
+        view.wait(0.6)
+        #expect(log.events == ["single double", "single -"])
+    }
+
     @Test func anyGestureAndMappedGesturesAreHeard() {
         let log = Log()
         Mounted(square(AnyGesture(TapGesture().onEnded { log.events.append("any") }))).tap()

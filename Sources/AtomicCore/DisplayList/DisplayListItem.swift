@@ -31,6 +31,7 @@ import AtomicGraph
     var isEOFilled = false
     var allowsHitTesting = true
     var contentHitShapes: [ContentHitShape] = []
+    var gestureCoordinateSpaces: DrawingCoordinateSpaces?
     /// How a text item is set: weight, decorations, spacing and lines. Plain for any other item.
     @_spi(Host) public var textStyle: _TextStyle = .plain
 

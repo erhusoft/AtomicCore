@@ -44,6 +44,12 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value,
                      environment: inputs.base.environment) { modifier, identity in
             guard modifier.mask.contains(.gesture) else { return nil }
+            if let recognition = gestureRecognition(
+                for: modifier.gesture, includeLegacy: modifier.priority == .simultaneous
+            ) {
+                return HitRegion(id: identity, kind: .recognizedGesture,
+                                 gestureFactory: GestureFactory(recognition), priority: modifier.priority)
+            }
             let longPress = (modifier.gesture as? _LongPressProviding)?._longPress
                 ?? (modifier.gesture as? _AnyLongPress)?._anyLongPress
             if let settings = longPress {
@@ -77,7 +83,7 @@ extension HitRegion {
     /// Whether it is a gesture, which a mask without `.subviews` silences.
     var isGesture: Bool {
         switch kind {
-        case .tap, .longPress, .press, .drag, .dragSource, .trackpad: true
+        case .tap, .longPress, .press, .drag, .dragSource, .trackpad, .recognizedGesture: true
         default: false
         }
     }
