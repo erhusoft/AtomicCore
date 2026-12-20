@@ -163,7 +163,14 @@ package enum DynamicPropertyCache {
     fileprivate static func stored(in value: Any, isRoot: Bool) -> [Mirror.Child] {
         guard isRoot || !(value is any View || value is any ViewModifier) else { return [] }
         let mirror = Mirror(reflecting: value)
-        guard isRoot || mirror.displayStyle != .class else { return [] }
+        if !isRoot {
+            switch mirror.displayStyle {
+            case .class, .collection, .dictionary, .set:
+                return []
+            default:
+                break
+            }
+        }
         return Array(mirror.children)
     }
 
