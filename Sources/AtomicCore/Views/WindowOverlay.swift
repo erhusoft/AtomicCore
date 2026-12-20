@@ -69,6 +69,7 @@ public struct _WindowOverlayModifier: ViewModifier {
     let panel: Panel?
     let backdrop: Backdrop
     let position: (LayoutRect, LayoutSize, LayoutSize) -> LayoutPoint
+    let chrome: ((LayoutRect, LayoutRect, LayoutSize) -> [DisplayListItem])?
 
     public func body(content: Content) -> some View { content }
 
@@ -86,12 +87,15 @@ public struct _WindowOverlayModifier: ViewModifier {
             let front = childEngine(panel[LayoutOutputKey.self])
             let back = childEngine(backdrop[LayoutOutputKey.self])
             let place = value.value.position
+            let drawChrome = value.value.chrome
             let id = displayIdentity(value.id)
             return source.redrawing { frame in
                 let overlay = WindowOverlay { anchor, area in
                     let size = front.size(.unspecified)
                     let origin = place(anchor, size, area)
-                    return back.items(in: LayoutRect(size: area)) + front.items(in: LayoutRect(origin: origin, size: size))
+                    let panelRect = LayoutRect(origin: origin, size: size)
+                    let chromeItems = drawChrome?(anchor, panelRect, area) ?? []
+                    return back.items(in: LayoutRect(size: area)) + chromeItems + front.items(in: panelRect)
                 }
                 let marker = DisplayListItem(frame: frame.origin, size: frame.size, version: .init(value: 1),
                                              identity: id, payload: 4, content: .overlay(overlay))
@@ -202,9 +206,10 @@ extension View {
     @_spi(Host) nonisolated public func _anchoredWindowOverlay<Panel: View, Backdrop: View>(
         panel: Panel?,
         backdrop: Backdrop,
-        position: @escaping (LayoutRect, LayoutSize, LayoutSize) -> LayoutPoint
+        position: @escaping (LayoutRect, LayoutSize, LayoutSize) -> LayoutPoint,
+        chrome: ((LayoutRect, LayoutRect, LayoutSize) -> [DisplayListItem])? = nil
     ) -> some View {
-        modifier(_AnchoredWindowOverlay(panel: panel, backdrop: backdrop, position: position))
+        modifier(_AnchoredWindowOverlay(panel: panel, backdrop: backdrop, position: position, chrome: chrome))
     }
 
     nonisolated public func _barrier(cancel: (() -> Void)? = nil, perform action: @escaping () -> Void)
