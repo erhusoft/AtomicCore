@@ -145,8 +145,12 @@ public struct _OptionMenuModifier: ViewModifier {
         var outputs = body(_Graph(), inputs.arranged(nil))
         let source = modifier.value
         let environment = inputs.base.environment
+        let pressed = inputs.owner.apply { Attribute(value: false) }
+        let weakPressed = WeakAttribute(pressed)
+        weak let host = inputs.base.host
         wrapNode(&outputs, owner: inputs.owner) { child in
             let values = environment.value
+            let isPressed = pressed.value
             let measurer = values.textMeasurer
             let presenter = values._optionMenuPresenter
             let selection = values._optionSelection
@@ -199,7 +203,7 @@ public struct _OptionMenuModifier: ViewModifier {
                             colorBlue: dark ? 1 : 0, colorAlpha: dark ? 0.85 : 1))
                     }
                     let bezel = RenderControl(.popupButton, size: values.controlSize.renderSizeCore,
-                                              isEnabled: enabled).resolved(in: values)
+                                              isPressed: isPressed, isEnabled: enabled).resolved(in: values)
                     let drawn = [
                         item(frame.origin.x, frame.origin.y, frame.width, frame.height, .control(bezel)),
                         text(title(), x: frame.origin.x + metrics.titleInset),
@@ -212,6 +216,11 @@ public struct _OptionMenuModifier: ViewModifier {
                         ) { index in
                             guard found.indices.contains(index) else { return }
                             found[index].region.action()
+                        }
+                    }, pressing: { isDown in
+                        if let attr = weakPressed.attribute, attr.value != isDown {
+                            attr.value = isDown
+                            host?.setNeedsUpdate()
                         }
                     })
                     return [hitItem(region, frame: frame, identity: small)] + drawn
