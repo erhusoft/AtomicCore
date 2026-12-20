@@ -547,6 +547,34 @@ extension View {
     ) -> ModifiedContent<Self, _PressModifier> {
         modifier(_PressModifier(action: action, isCancel: isCancel, pressing: pressing))
     }
+
+    /// Calls `action` with the local pointer position and view size on press, drag, and release.
+    nonisolated public func _onPointerDrag(
+        perform action: @escaping (LayoutPoint, LayoutSize) -> Void
+    ) -> ModifiedContent<Self, _PointerDragModifier> {
+        modifier(_PointerDragModifier(action: action))
+    }
+}
+
+/// A modifier that registers a `HitRegion` of kind `.drag` over its content.
+public struct _PointerDragModifier: ViewModifier {
+    public var action: (LayoutPoint, LayoutSize) -> Void
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_PointerDragModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+            HitRegion(id: $1, kind: .drag, drag: $0.action)
+        }
+        return outputs
+    }
 }
 
 /// Puts `region` before the items of a view and a `scopeEnd` region with the same id after them, so the host can tell
