@@ -88,6 +88,22 @@ private func offset(_ point: LayoutPoint, by dx: Double) -> LayoutPoint {
 }
 
 @Suite(.serialized) struct PointerEventTests {
+    @Test func cursorRespectsDrawingOrderAndBarriers() {
+        let layered = Mounted(ZStack {
+            Text("back").frame(width: 120, height: 40)._pointerCursor(.openHand)
+            Text("front").frame(width: 60, height: 24)._pointerCursor(.pointingHand)
+        })
+        let front = layered.center(of: "front")
+        #expect(layered.host.cursor(at: front) == .pointingHand)
+        #expect(layered.host.cursor(at: offset(front, by: 45)) == .openHand)
+
+        let covered = Mounted(ZStack {
+            Text("back").frame(width: 120, height: 40)._pointerCursor(.openHand)
+            Text("overlay").frame(width: 120, height: 40)._barrier {}
+        })
+        #expect(covered.host.cursor(at: covered.center(of: "overlay")) == .arrow)
+    }
+
     @Test func aTapReachesTheViewUnderThePointer() {
         let log = Log()
         let view = Mounted(VStack {
