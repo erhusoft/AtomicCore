@@ -193,7 +193,7 @@ extension GraphHost {
                 return released
             case .textInput:
                 return false
-            case .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .scopeEnd, .help,
+            case .cursor, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .scopeEnd, .help,
                  .dragSource, .dropTarget:
                 return false
             case .press, .option, .barrier:
@@ -348,6 +348,18 @@ extension GraphHost {
         for call in calls { call() }
         Update.end()
         return true
+    }
+
+    @_spi(Host) public func cursor(at point: LayoutPoint) -> _PointerCursor {
+        for hit in hitRegions().reversed() where hit.visible(point) {
+            switch hit.region.kind {
+            case let .cursor(cursor): return cursor
+            case .textInput, .caret: return .iBeam
+            case .barrier: return .arrow
+            default: continue
+            }
+        }
+        return .arrow
     }
 
     /// What a secondary click at `point` is for: the menu of a view, or else the text input there, which takes the
@@ -691,7 +703,7 @@ private struct PlacedRegion {
     /// Whether the pointer goes to it when pressed. The others wait for something else.
     var takesPresses: Bool {
         switch region.kind {
-        case .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .scopeEnd, .help, .dropTarget: false
+        case .cursor, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .scopeEnd, .help, .dropTarget: false
         default: true
         }
     }

@@ -1,6 +1,10 @@
 import AtomicGraph
 import AtomicRender
 
+public enum _PointerCursor: Equatable, Sendable {
+    case arrow, iBeam, pointingHand, resizeLeftRight, resizeUpDown, openHand, closedHand
+}
+
 /// An area of the drawing that answers to the pointer. It travels in the display list, so it is laid out, moved and
 /// removed together with what is seen.
 public final class HitRegion: Equatable, @unchecked Sendable {
@@ -23,6 +27,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         /// Hides what was drawn before from the pointer and the keyboard. Pressing it runs its action.
         case barrier
         /// The characters of a text input, which follow the pointer that gave the input the keyboard.
+        case cursor(_PointerCursor)
         case caret
         /// The menu that a secondary click opens.
         case contextMenu
@@ -811,5 +816,29 @@ extension View {
     /// Lets this view take what is dropped on it. Drop destinations are built on it.
     nonisolated public func _onDropTarget(_ target: _DropTarget) -> ModifiedContent<Self, _DropTargetModifier> {
         modifier(_DropTargetModifier(target: target))
+    }
+}
+
+public struct _PointerCursorModifier: ViewModifier {
+    var cursor: _PointerCursor
+
+    public func body(content: Content) -> some View { content }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+            HitRegion(id: $1, kind: .cursor($0.cursor))
+        }
+        return outputs
+    }
+}
+
+extension View {
+    nonisolated public func _pointerCursor(_ cursor: _PointerCursor) -> ModifiedContent<Self, _PointerCursorModifier> {
+        modifier(_PointerCursorModifier(cursor: cursor))
     }
 }
