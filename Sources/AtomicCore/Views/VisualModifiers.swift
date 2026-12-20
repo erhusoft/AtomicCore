@@ -34,8 +34,11 @@ import AtomicRender
             let back = childEngine(background)
             return content.redrawing { frame in
                 let contentItems = content.items(in: frame)
-                let measured = back.size(proposing: frame.size)
-                var backItems = back.items(in: LayoutRect(origin: frame.origin, size: measured))
+                let bgFrame = Background.self == Color.self
+                    ? (SafeArea.region?.reaching(from: frame, edges: .all) ?? frame)
+                    : frame
+                let measured = back.size(proposing: bgFrame.size)
+                var backItems = back.items(in: LayoutRect(origin: bgFrame.origin, size: measured))
 
                 // If background items have size 0, adopt the bounding size of content items or of the frame
                 var width = frame.width
