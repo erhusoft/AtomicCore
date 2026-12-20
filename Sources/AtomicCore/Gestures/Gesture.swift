@@ -154,8 +154,10 @@ public struct AnyGesture<Value>: Gesture {
 
     let taps: (_ ending: @escaping (Value) -> Void) -> [_TapAlternative]?
     let longPress: _LongPressSettings?
+    let trackpad: (@escaping (Value) -> Void, @escaping (Value) -> Void) -> _TrackpadSettings?
 
     public init<G: Gesture>(_ gesture: G) where G.Value == Value {
+        self.trackpad = { changed, ended in trackpadSettings(for: gesture, changed: changed, ended: ended) }
         self.taps = { ending in tapAlternatives(of: gesture, ending: ending) }
         self.longPress = (gesture as? _LongPressProviding)?._longPress
     }

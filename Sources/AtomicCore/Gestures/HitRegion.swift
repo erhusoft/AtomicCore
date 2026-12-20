@@ -28,6 +28,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case barrier
         /// The characters of a text input, which follow the pointer that gave the input the keyboard.
         case cursor(_PointerCursor)
+        case trackpad(_TrackpadGestureKind)
         case caret
         /// The menu that a secondary click opens.
         case contextMenu
@@ -70,6 +71,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let pressing: (Bool) -> Void
     /// Where the pointer is, relative to the region, and the size of the region.
     let drag: (LayoutPoint, LayoutSize) -> Void
+    let trackpad: _TrackpadSettings?
     let dragStart: ((LayoutPoint, LayoutSize) -> Void)?
     let focus: (Bool) -> Void
     let input: (TextInputEvent) -> Void
@@ -122,6 +124,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         action: @escaping () -> Void = {},
         pressing: @escaping (Bool) -> Void = { _ in },
         drag: @escaping (LayoutPoint, LayoutSize) -> Void = { _, _ in },
+        trackpad: _TrackpadSettings? = nil,
         dragStart: ((LayoutPoint, LayoutSize) -> Void)? = nil,
         focus: @escaping (Bool) -> Void = { _ in },
         input: @escaping (TextInputEvent) -> Void = { _ in },
@@ -170,6 +173,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.pressing = pressing
         self.drag = drag
         self.dragStart = dragStart
+        self.trackpad = trackpad
         self.focus = focus
         self.input = input
     }
@@ -283,7 +287,7 @@ func addHitRegion<Value>(
         guard environment.value.isEnabled || hit.kind == .hover else {
             // A disabled control looks it; a view that only listens for taps or has a menu does not.
             switch hit.kind {
-            case .tap, .longPress, .contextMenu, .dragSource, .dropTarget: return child.redrawing { child.items(in: $0) }
+            case .tap, .longPress, .contextMenu, .dragSource, .dropTarget, .trackpad: return child.redrawing { child.items(in: $0) }
             default: break
             }
             return child.redrawing { child.items(in: $0).faded(by: disabledOpacity) }

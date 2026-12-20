@@ -10,8 +10,15 @@ import Foundation
     case textInput
 }
 
+struct TrackpadSequence {
+    var value: Double
+    var targets: [UInt64]
+    var recognized: Set<UInt64> = []
+}
+
 /// What the host remembers between pointer events.
 struct PointerState {
+    var trackpad: [_TrackpadGestureKind: TrackpadSequence] = [:]
     var longPress: (region: HitRegion, origin: LayoutPoint, deadline: Double, distance: Double)?
     /// The region the pointer went down on.
     var pressed: (id: UInt64, tap: TapRecognizer)?
@@ -193,7 +200,7 @@ extension GraphHost {
                 return released
             case .textInput:
                 return false
-            case .cursor, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .scopeEnd, .help,
+            case .cursor, .trackpad, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .scopeEnd, .help,
                  .dragSource, .dropTarget:
                 return false
             case .press, .option, .barrier:
@@ -347,6 +354,59 @@ extension GraphHost {
         Update.begin()
         for call in calls { call() }
         Update.end()
+        return true
+    }
+
+    /// A magnify delta is relative to the preceding event. A rotation delta is in degrees.
+    /// Each sequence stays with the regions that were under the pointer at its start.
+    @discardableResult
+    @_spi(Host) public func send(
+        trackpad kind: _TrackpadGestureKind, at point: LayoutPoint, delta: Double, phase: _TrackpadGesturePhase
+    ) -> Bool {
+        if phase == .cancelled {
+            return pointerState.trackpad.removeValue(forKey: kind) != nil
+        }
+        guard delta.isFinite else { return false }
+        let regions = hitRegions()
+        let neutral = kind == .magnification ? 1.0 : 0.0
+        if phase == .began || (phase == .changed && pointerState.trackpad[kind] == nil) {
+            let visible = regions.reversed().filter { $0.visible(point) }
+                .prefix { $0.region.kind != .barrier }
+                .map(\.region)
+                .filter { $0.kind == .trackpad(kind) }
+            let primary = visible.first { $0.priority == .high }
+                ?? visible.first { $0.priority == .normal }
+            let targets = visible.filter { $0.id == primary?.id || $0.priority == .simultaneous }
+            pointerState.trackpad[kind] = TrackpadSequence(value: neutral, targets: targets.map(\.id))
+        }
+        guard var sequence = pointerState.trackpad[kind] else { return false }
+        let previous = sequence.value
+        switch kind {
+        case .magnification: sequence.value *= max(0, 1 + delta)
+        case .rotation: sequence.value += delta
+        }
+        let value = sequence.value
+        var actions: [() -> Void] = []
+        for id in sequence.targets {
+            guard let settings = regions.last(where: {
+                $0.region.id == id && $0.region.kind == .trackpad(kind)
+            })?.region.trackpad else { continue }
+            let recognized = sequence.recognized.contains(id)
+            let changed = previous != value
+            if !recognized, changed, abs(value - neutral) >= settings.minimumDelta {
+                sequence.recognized.insert(id)
+            }
+            guard sequence.recognized.contains(id) else { continue }
+            if changed { actions.append { settings.changed(value) } }
+            if phase == .ended { actions.append { settings.ended(value) } }
+        }
+        pointerState.trackpad[kind] = phase == .ended ? nil : sequence
+        guard !sequence.targets.isEmpty else { return false }
+        if !actions.isEmpty {
+            Update.begin()
+            for action in actions { action() }
+            Update.end()
+        }
         return true
     }
 
@@ -703,7 +763,7 @@ private struct PlacedRegion {
     /// Whether the pointer goes to it when pressed. The others wait for something else.
     var takesPresses: Bool {
         switch region.kind {
-        case .cursor, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .scopeEnd, .help, .dropTarget: false
+        case .cursor, .trackpad, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .scopeEnd, .help, .dropTarget: false
         default: true
         }
     }

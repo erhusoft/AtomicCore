@@ -51,6 +51,10 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
                                  kind: .longPress(duration: settings.duration, distance: settings.distance),
                                  action: settings.action, pressing: settings.pressing, priority: modifier.priority)
             }
+            if let settings = trackpadSettings(for: modifier.gesture, changed: { _ in }, ended: { _ in }) {
+                return HitRegion(id: identity, kind: .trackpad(settings.kind),
+                                 trackpad: settings, priority: modifier.priority)
+            }
             guard let taps = tapAlternatives(of: modifier.gesture, ending: { _ in }), !taps.isEmpty else { return nil }
             return HitRegion(id: identity, kind: .tap(count: taps.map(\.count).min() ?? 1),
                              action: taps[0].fire, taps: taps, priority: modifier.priority)
@@ -73,7 +77,7 @@ extension HitRegion {
     /// Whether it is a gesture, which a mask without `.subviews` silences.
     var isGesture: Bool {
         switch kind {
-        case .tap, .longPress, .press, .drag, .dragSource: true
+        case .tap, .longPress, .press, .drag, .dragSource, .trackpad: true
         default: false
         }
     }
