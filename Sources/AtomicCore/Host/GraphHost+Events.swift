@@ -110,7 +110,7 @@ extension GraphHost {
                     told = hold(true)
                 }
                 if hit.region.kind == .drag {
-                    update { hit.region.drag(hit.relative(point), hit.item.size) }
+                    update { (hit.region.dragStart ?? hit.region.drag)(hit.relative(point), hit.item.size) }
                     told = true
                 }
                 if hit.region.kind == .dragSource {

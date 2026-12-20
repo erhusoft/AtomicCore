@@ -70,6 +70,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let pressing: (Bool) -> Void
     /// Where the pointer is, relative to the region, and the size of the region.
     let drag: (LayoutPoint, LayoutSize) -> Void
+    let dragStart: ((LayoutPoint, LayoutSize) -> Void)?
     let focus: (Bool) -> Void
     let input: (TextInputEvent) -> Void
     /// Scrolls by the movement of the content, and returns whether it could.
@@ -121,6 +122,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         action: @escaping () -> Void = {},
         pressing: @escaping (Bool) -> Void = { _ in },
         drag: @escaping (LayoutPoint, LayoutSize) -> Void = { _, _ in },
+        dragStart: ((LayoutPoint, LayoutSize) -> Void)? = nil,
         focus: @escaping (Bool) -> Void = { _ in },
         input: @escaping (TextInputEvent) -> Void = { _ in },
         wantsFocus: Bool? = nil,
@@ -167,6 +169,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.action = action
         self.pressing = pressing
         self.drag = drag
+        self.dragStart = dragStart
         self.focus = focus
         self.input = input
     }
@@ -561,9 +564,20 @@ extension View {
     }
 }
 
+extension View {
+    /// Separates the initial press from the drag updates and final release.
+    nonisolated public func _onPointerDrag(
+        onStart: @escaping (LayoutPoint, LayoutSize) -> Void,
+        perform action: @escaping (LayoutPoint, LayoutSize) -> Void
+    ) -> ModifiedContent<Self, _PointerDragModifier> {
+        modifier(_PointerDragModifier(action: action, onStart: onStart))
+    }
+}
+
 /// A modifier that registers a `HitRegion` of kind `.drag` over its content.
 public struct _PointerDragModifier: ViewModifier {
     public var action: (LayoutPoint, LayoutSize) -> Void
+    var onStart: ((LayoutPoint, LayoutSize) -> Void)? = nil
 
     public func body(content: Content) -> some View {
         content
@@ -576,7 +590,7 @@ public struct _PointerDragModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
-            HitRegion(id: $1, kind: .drag, drag: $0.action)
+            HitRegion(id: $1, kind: .drag, drag: $0.action, dragStart: $0.onStart)
         }
         return outputs
     }
