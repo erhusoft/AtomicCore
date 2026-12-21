@@ -1,8 +1,6 @@
 import Foundation
 import AtomicGraph
-#if canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import struct AtomicGraphics.CGSize
 #if canImport(AtomicText)
 import AtomicText
 #endif
@@ -100,7 +98,8 @@ public struct DirectWriteTextMeasurer: PlatformTextMeasurer {
         let framesetter = CTFramesetter(text: str, font: font)
         let constraintWidth = proposal.width ?? 0
         let constraintHeight = proposal.height ?? 0
-        let bounds = framesetter.suggestFrameSize(constraints: CGSize(width: constraintWidth, height: constraintHeight))
+        let constraints = AtomicGraphics.CGSize(width: constraintWidth, height: constraintHeight)
+        let bounds = framesetter.suggestFrameSize(constraints: constraints)
         return LayoutSize(width: bounds.width, height: bounds.height)
         #else
         return DefaultTextMeasurer().size(of: text, proposal: proposal)

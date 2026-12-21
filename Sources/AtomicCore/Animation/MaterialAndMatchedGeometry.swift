@@ -1,10 +1,5 @@
 import Foundation
 import AtomicGraph
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 
 /// A background material effect with varying blur and translucency levels (`SwiftUI.Material`).
 public struct Material: ShapeStyle, Sendable {

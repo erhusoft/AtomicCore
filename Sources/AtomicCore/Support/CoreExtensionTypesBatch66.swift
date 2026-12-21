@@ -1,9 +1,5 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import struct AtomicGraphics.CGRect
 import AtomicGraph
 
 // MARK: - Date Formatting & DateStyle
@@ -62,12 +58,22 @@ public struct EnableRuntimeConcurrencyCheck: @unchecked Sendable {
 
 /// Geometry descriptor for rounded rectangles (`SwiftUICore.FixedRoundedRect`).
 public struct FixedRoundedRect: Sendable, Equatable {
-    public var rect: CGRect
+    private var graphicsRect: AtomicGraphics.CGRect
     public var cornerRadius: Double
 
-    public init(rect: CGRect = .zero, cornerRadius: Double = 0) {
-        self.rect = rect
+    public var rect: AtomicGraphics.CGRect.PlatformValue {
+        get { graphicsRect.platformValue }
+        set { graphicsRect = .init(platformValue: newValue) }
+    }
+
+    public init(rect: AtomicGraphics.CGRect.PlatformValue = .zero, cornerRadius: Double = 0) {
+        graphicsRect = .init(platformValue: rect)
         self.cornerRadius = cornerRadius
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        // Preserve the platform's equality for rectangles with signed dimensions.
+        lhs.rect == rhs.rect && lhs.cornerRadius == rhs.cornerRadius
     }
 }
 

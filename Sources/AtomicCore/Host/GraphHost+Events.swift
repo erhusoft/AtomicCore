@@ -302,9 +302,7 @@ extension GraphHost {
 
     private func longPressMovedTooFar(_ point: LayoutPoint) -> Bool {
         guard let pending = pointerState.longPress else { return false }
-        let dx = point.x - pending.origin.x
-        let dy = point.y - pending.origin.y
-        return dx * dx + dy * dy > pending.distance * pending.distance
+        return point.squaredDistance(to: pending.origin) > pending.distance * pending.distance
     }
 
     /// Advances a stationary press. The platform schedules this without requiring pointer movement.
@@ -903,8 +901,7 @@ private struct PlacedRegion {
 
     /// `point` of the drawing, in the coordinates in which the region was laid out.
     func local(_ point: LayoutPoint) -> LayoutPoint {
-        let moved = space.fromDrawing.projected(CGPoint(x: point.x, y: point.y))
-        return LayoutPoint(x: moved.x, y: moved.y)
+        space.fromDrawing.projected(point)
     }
 
     /// Where `point` is from the corner of the region.
@@ -943,7 +940,7 @@ private struct PlacedRegion {
     /// Whether `point` is on a part of the region that can be seen.
     func visible(_ point: LayoutPoint) -> Bool {
         contains(point) && space.clips.allSatisfy { clip in
-            let local = clip.fromDrawing.projected(CGPoint(x: point.x, y: point.y))
+            let local = clip.fromDrawing.projected(point)
             return local.x >= clip.rect.origin.x && local.x < clip.rect.origin.x + clip.rect.width
                 && local.y >= clip.rect.origin.y && local.y < clip.rect.origin.y + clip.rect.height
         }

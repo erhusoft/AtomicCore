@@ -30,6 +30,20 @@ struct TransformEffectsTests {
     }
 
     @Test
+    func testPlatformAffineOperationsPreserveLocalComposition() {
+        let transform = CGAffineTransform(a: 2, b: 1, c: -1, d: 3, tx: 5, ty: 7)
+            .translatedBy(x: 4, y: 2)
+            .scaledBy(x: 2, y: 3)
+            .rotated(by: .pi / 2)
+        #expect(abs(transform.a - (-3)) < 1e-10)
+        #expect(abs(transform.b - 9) < 1e-10)
+        #expect(abs(transform.c - (-4)) < 1e-10)
+        #expect(abs(transform.d - (-2)) < 1e-10)
+        #expect(transform.tx == 11)
+        #expect(transform.ty == 17)
+    }
+
+    @Test
     func testRotationEffectEvaluation() {
         let effect = _RotationEffect(angle: Angle(degrees: 90), anchor: .center)
         let transform = effect.effectValue(size: CGSize(width: 100, height: 100))

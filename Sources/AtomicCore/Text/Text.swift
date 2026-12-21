@@ -1,9 +1,6 @@
 import AtomicGraph
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import Foundation
+import struct AtomicGraphics.CGSize
 
 /// A view that displays one or more lines of text (`SwiftUI.Text` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
 public struct Text: View, Equatable, Sendable {
@@ -304,11 +301,16 @@ extension Text {
     public struct Layout: RandomAccessCollection, Equatable, @unchecked Sendable {
         public struct Line: Equatable, Sendable {
             public var text: String
-            public var size: CGSize
+            private var graphicsSize: AtomicGraphics.CGSize
 
-            public init(text: String = "", size: CGSize = .zero) {
+            public var size: AtomicGraphics.CGSize.PlatformValue {
+                get { graphicsSize.platformValue }
+                set { graphicsSize = .init(platformValue: newValue) }
+            }
+
+            public init(text: String = "", size: AtomicGraphics.CGSize.PlatformValue = .zero) {
                 self.text = text
-                self.size = size
+                graphicsSize = .init(platformValue: size)
             }
         }
 

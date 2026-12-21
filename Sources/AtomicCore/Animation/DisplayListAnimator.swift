@@ -154,7 +154,7 @@ import Foundation
                     let fraction = motion.animation.evaluate(from: 0, to: 1, initialVelocity: 0, time: time - motion.start).value
                     let transform = from.blended(with: _ViewTransform(), fraction)
                     let matrix = transform.matrix(origin: matchedFrame.origin, size: matchedFrame.size)
-                    let origin = matrix.projected(CGPoint(x: matchedFrame.origin.x, y: matchedFrame.origin.y))
+                    let origin = matrix.projected(matchedFrame.origin)
                     matchedFrame = LayoutRect(x: origin.x, y: origin.y, width: matchedFrame.width * transform.scaleX,
                                               height: matchedFrame.height * transform.scaleY)
                 }

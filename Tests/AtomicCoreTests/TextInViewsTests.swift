@@ -71,8 +71,10 @@ private struct LanguageProbe: View {
         let commands = try DisplayList(items: [found.item]).renderDisplayList().commands
         let drawn = commands.compactMap { if case let .text(text, _) = $0 { text } else { nil } }
         #expect(drawn.first?.runs.count == 3)
+        #if os(macOS)
         let plain = NativeMacRenderer.size(of: Text("abcd").renderText, width: nil)
         #expect(NativeMacRenderer.size(of: text.renderText, width: nil).width > plain.width)
+        #endif
     }
 
     @Test func attributedStringsDrawTheirAttributes() throws {

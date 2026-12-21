@@ -1,5 +1,7 @@
 import AtomicGraph
 import Foundation
+import struct AtomicGraphics.CGPoint
+import struct AtomicGraphics.CGSize
 
 /// Shows the part of its content that fits, moved by what has been scrolled. `ScrollView` is built on it and owns the
 /// position.
@@ -110,9 +112,9 @@ public struct _ScrollModifier: ViewModifier {
                 let x = position.x, y = position.y
                 let current = position
                 let geometry = ScrollGeometry(
-                    contentOffset: CGPoint(x: x, y: y),
-                    contentSize: CGSize(width: size.width, height: size.height),
-                    containerSize: CGSize(width: frame.width, height: frame.height))
+                    graphicsContentOffset: .init(x: x, y: y),
+                    graphicsContentSize: .init(width: size.width, height: size.height),
+                    graphicsContainerSize: .init(width: frame.width, height: frame.height))
                 updateGeometry(geometry)
                 let targets = settle == nil ? [] : contentItems.compactMap { item -> LayoutRect? in
                     guard case let .hitRegion(region)? = item.content, region.kind == .scrollTarget, region.virtualScrollTarget == nil else { return nil }

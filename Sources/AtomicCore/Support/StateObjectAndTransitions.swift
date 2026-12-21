@@ -1,10 +1,5 @@
 import AtomicGraph
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 
 // MARK: - StateObject
 

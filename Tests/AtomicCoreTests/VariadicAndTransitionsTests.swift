@@ -47,6 +47,17 @@ struct VariadicAndTransitionsTests {
         #expect(view != nil)
     }
 
+    @Test
+    func visualEffectSizeAndScalarOverloadsBuildTheSameGeometry() {
+        let effect = EmptyVisualEffect()
+        let sized = effect.offset(CGSize(width: -8, height: 5))
+            .scaleEffect(CGSize(width: 2, height: 0.5), anchor: .bottomTrailing)
+        let scalar = effect.offset(x: -8, y: 5)
+            .scaleEffect(x: 2, y: 0.5, anchor: .bottomTrailing)
+        #expect(sized == scalar)
+        #expect(effect.scaleEffect(1.5) == effect.scaleEffect(x: 1.5, y: 1.5))
+    }
+
     // MARK: - _VariadicView Tests
     struct CustomRoot: _VariadicView_MultiViewRoot {}
 

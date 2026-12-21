@@ -1,9 +1,5 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import struct AtomicGraphics.CGPoint
 import AtomicGraph
 
 // MARK: - Box Bases for Type Erasure & Storage
@@ -47,10 +43,15 @@ open class AnyTextStorage: @unchecked Sendable {
 
 /// Anchored layout configuration (`SwiftUICore.Text.LayoutKey.AnchoredLayout`).
 public struct AnchoredLayout: Sendable, Equatable {
-    public var anchorPoint: CGPoint
+    private var graphicsAnchorPoint: AtomicGraphics.CGPoint
 
-    public init(anchorPoint: CGPoint = .zero) {
-        self.anchorPoint = anchorPoint
+    public var anchorPoint: AtomicGraphics.CGPoint.PlatformValue {
+        get { graphicsAnchorPoint.platformValue }
+        set { graphicsAnchorPoint = .init(platformValue: newValue) }
+    }
+
+    public init(anchorPoint: AtomicGraphics.CGPoint.PlatformValue = .zero) {
+        graphicsAnchorPoint = .init(platformValue: anchorPoint)
     }
 }
 

@@ -1,11 +1,4 @@
-import Foundation
-#if canImport(CoreGraphics)
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
-#endif
+import struct AtomicGraphics.CGSize
 
 // MARK: - _GestureInputs
 
@@ -63,12 +56,23 @@ public struct _CALayerView: ViewModifier, Equatable, Sendable {
 
 /// An internal output structure capturing transforms applied by visual effects.
 public struct _VisualEffectTransformOutputs: Equatable, Sendable {
-    public var scale: CGSize
-    public var translation: CGSize
+    private var graphicsScale: AtomicGraphics.CGSize
+    private var graphicsTranslation: AtomicGraphics.CGSize
 
-    public init(scale: CGSize = CGSize(width: 1.0, height: 1.0), translation: CGSize = .zero) {
-        self.scale = scale
-        self.translation = translation
+    public var scale: AtomicGraphics.CGSize.PlatformValue {
+        get { graphicsScale.platformValue }
+        set { graphicsScale = .init(platformValue: newValue) }
+    }
+
+    public var translation: AtomicGraphics.CGSize.PlatformValue {
+        get { graphicsTranslation.platformValue }
+        set { graphicsTranslation = .init(platformValue: newValue) }
+    }
+
+    public init(scale: AtomicGraphics.CGSize.PlatformValue = .init(width: 1, height: 1),
+                translation: AtomicGraphics.CGSize.PlatformValue = .zero) {
+        graphicsScale = .init(platformValue: scale)
+        graphicsTranslation = .init(platformValue: translation)
     }
 }
 

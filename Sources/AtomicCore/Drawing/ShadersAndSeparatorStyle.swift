@@ -1,9 +1,7 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import struct AtomicGraphics.CGPoint
+import struct AtomicGraphics.CGSize
+import struct AtomicGraphics.CGVector
 
 /// A shape style that represents a separator or divider line.
 public struct SeparatorShapeStyle: ShapeStyle, Sendable, Equatable {
@@ -158,16 +156,19 @@ public struct Shader: Equatable, Sendable {
             _float4(Float(x), Float(y), Float(z), Float(w))
         }
 
-        public static func float2(_ point: CGPoint) -> Shader.Argument {
-            _float2(Float(point.x), Float(point.y))
+        public static func float2(_ point: AtomicGraphics.CGPoint.PlatformValue) -> Shader.Argument {
+            let geometry = AtomicGraphics.CGPoint(platformValue: point)
+            return float2(geometry.x, geometry.y)
         }
 
-        public static func float2(_ size: CGSize) -> Shader.Argument {
-            _float2(Float(size.width), Float(size.height))
+        public static func float2(_ size: AtomicGraphics.CGSize.PlatformValue) -> Shader.Argument {
+            let geometry = AtomicGraphics.CGSize(platformValue: size)
+            return float2(geometry.width, geometry.height)
         }
 
-        public static func float2(_ vector: CGVector) -> Shader.Argument {
-            _float2(Float(vector.dx), Float(vector.dy))
+        public static func float2(_ vector: AtomicGraphics.CGVector.PlatformValue) -> Shader.Argument {
+            let geometry = AtomicGraphics.CGVector(platformValue: vector)
+            return float2(geometry.dx, geometry.dy)
         }
 
         public static func floatArray(_ array: [Float]) -> Shader.Argument {
@@ -252,14 +253,47 @@ extension Shader {
 public struct _ShaderFilterEffect: ViewModifier, Sendable, Equatable {
     public enum EffectKind: Equatable, Sendable {
         case colorEffect(Shader, isEnabled: Bool)
-        case distortionEffect(Shader, maxSampleOffset: CGSize, isEnabled: Bool)
-        case layerEffect(Shader, maxSampleOffset: CGSize, isEnabled: Bool)
+        case distortionEffect(Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue, isEnabled: Bool)
+        case layerEffect(Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue, isEnabled: Bool)
     }
 
-    public var effect: EffectKind
+    private enum Filter: Equatable, Sendable {
+        case color(Shader, isEnabled: Bool)
+        case distortion(Shader, maxSampleOffset: AtomicGraphics.CGSize, isEnabled: Bool)
+        case layer(Shader, maxSampleOffset: AtomicGraphics.CGSize, isEnabled: Bool)
+
+        init(_ effect: EffectKind) {
+            switch effect {
+            case let .colorEffect(shader, isEnabled):
+                self = .color(shader, isEnabled: isEnabled)
+            case let .distortionEffect(shader, offset, isEnabled):
+                self = .distortion(shader, maxSampleOffset: .init(platformValue: offset), isEnabled: isEnabled)
+            case let .layerEffect(shader, offset, isEnabled):
+                self = .layer(shader, maxSampleOffset: .init(platformValue: offset), isEnabled: isEnabled)
+            }
+        }
+
+        var effect: EffectKind {
+            switch self {
+            case let .color(shader, isEnabled):
+                .colorEffect(shader, isEnabled: isEnabled)
+            case let .distortion(shader, offset, isEnabled):
+                .distortionEffect(shader, maxSampleOffset: offset.platformValue, isEnabled: isEnabled)
+            case let .layer(shader, offset, isEnabled):
+                .layerEffect(shader, maxSampleOffset: offset.platformValue, isEnabled: isEnabled)
+            }
+        }
+    }
+
+    private var filter: Filter
+
+    public var effect: EffectKind {
+        get { filter.effect }
+        set { filter = Filter(newValue) }
+    }
 
     public init(effect: EffectKind) {
-        self.effect = effect
+        filter = Filter(effect)
     }
 
     public func body(content: Content) -> some View {
@@ -274,12 +308,12 @@ extension View {
     }
 
     /// Applies a geometric distortion shader effect to this view.
-    public func distortionEffect(_ shader: Shader, maxSampleOffset: CGSize, isEnabled: Bool = true) -> some View {
+    public func distortionEffect(_ shader: Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue, isEnabled: Bool = true) -> some View {
         modifier(_ShaderFilterEffect(effect: .distortionEffect(shader, maxSampleOffset: maxSampleOffset, isEnabled: isEnabled)))
     }
 
     /// Applies a raster layer shader effect to this view.
-    public func layerEffect(_ shader: Shader, maxSampleOffset: CGSize, isEnabled: Bool = true) -> some View {
+    public func layerEffect(_ shader: Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue, isEnabled: Bool = true) -> some View {
         modifier(_ShaderFilterEffect(effect: .layerEffect(shader, maxSampleOffset: maxSampleOffset, isEnabled: isEnabled)))
     }
 }

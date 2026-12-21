@@ -60,6 +60,21 @@ struct TextRendererAndTimelineScheduleTests {
         #expect(view != nil)
     }
 
+    @Test
+    func textLineSizeSupportsPlatformMutationAndMeasurement() {
+        var line = Text.Layout.Line(text: "Measured", size: CGSize(width: 37.5, height: 12.25))
+        line.size.width += 2.5
+        let layout = Text.Layout(lines: [line])
+        #expect(layout[0] == Text.Layout.Line(text: "Measured", size: CGSize(width: 40, height: 12.25)))
+
+        let proxy = TextProxy(textSize: layout[0].size)
+        #expect(proxy.sizeThatFits(.unspecified) == CGSize(width: 40, height: 12.25))
+        let measured = CustomTestRenderer().sizeThatFits(
+            proposal: ProposedViewSize(width: nil, height: 16.5), text: proxy
+        )
+        #expect(measured == CGSize(width: 40, height: 16.5))
+    }
+
     // MARK: - _VAlignment & SystemFormatStyle Tests
     @Test("_VAlignment enum equality and hashing")
     func testVAlignment() {

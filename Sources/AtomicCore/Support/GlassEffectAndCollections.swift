@@ -1,9 +1,5 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import typealias AtomicGraphics.CGFloat
 
 // MARK: - Glass Effects
 
@@ -11,12 +7,17 @@ import AtomicGraphics
 ///
 /// The content is laid out as it is; the glass shapes inside are drawn each on its own, without blending.
 public struct GlassEffectContainer<Content: View>: View {
-    /// How close two glass shapes get before they would blend.
-    public var spacing: CGFloat?
+    private var graphicsSpacing: AtomicGraphics.CGFloat?
     public var content: Content
 
-    public init(spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {
-        self.spacing = spacing
+    /// How close two glass shapes get before they would blend.
+    public var spacing: AtomicCore.CGFloat? {
+        get { graphicsSpacing.map { AtomicCore.CGFloat($0) } }
+        set { graphicsSpacing = newValue.map { AtomicGraphics.CGFloat($0) } }
+    }
+
+    public init(spacing: AtomicCore.CGFloat? = nil, @ViewBuilder content: () -> Content) {
+        graphicsSpacing = spacing.map { AtomicGraphics.CGFloat($0) }
         self.content = content()
     }
 

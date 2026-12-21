@@ -63,10 +63,11 @@ final class CoreExtensionTypesBatch67Tests: XCTestCase {
         // Never
         let _: Never.Type = Never.self
 
-        // ObservableObject
+        #if canImport(Combine)
         class SampleObj: ObservableObject {}
         let obj = SampleObj()
         XCTAssertNotNil(obj)
+        #endif
 
         // OptionSet
         struct TestOption: OptionSet, Sendable {

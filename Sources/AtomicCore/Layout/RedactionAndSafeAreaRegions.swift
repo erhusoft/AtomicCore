@@ -1,9 +1,4 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 
 /// The reasons for redacting text or visual content (`SwiftUI.RedactionReasons`).
 public struct RedactionReasons: OptionSet, Sendable {
@@ -35,7 +30,7 @@ public struct RotatedShape<S: Shape>: Shape, @unchecked Sendable {
     }
 
     public func path(in rect: LayoutRect) -> Path {
-        shape.path(in: rect).applying(CGAffineTransform(rotationAngle: angle.radians), about: anchor, in: rect)
+        shape.path(in: rect).rotated(by: angle.radians, about: anchor, in: rect)
     }
 
     public func sizeThatFits(_ proposal: ProposedLayoutSize) -> LayoutSize {

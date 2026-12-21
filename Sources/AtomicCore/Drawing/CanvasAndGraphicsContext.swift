@@ -1,10 +1,7 @@
 import AtomicGraph
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import struct AtomicGraphics.CGAffineTransform
+import struct AtomicGraphics.CGPoint
 
 /// A hierarchical shape style with varying levels of emphasis (`SwiftUI.HierarchicalShapeStyle`).
 public struct HierarchicalShapeStyle: ShapeStyle, Sendable {
@@ -239,7 +236,7 @@ public struct GraphicsContext: @unchecked Sendable {
     public var environment: EnvironmentValues
 
     /// The affine transform applied to later drawing: x' = a·x + c·y + tx, y' = b·x + d·y + ty.
-    private var a = 1.0, b = 0.0, c = 0.0, d = 1.0, tx = 0.0, ty = 0.0
+    public var graphicsTransform: AtomicGraphics.CGAffineTransform = .identity
     private let recorder: Recorder
     /// The clips and filters of this context, in the order they were added.
     private var effects: [DisplayListContent] = []
@@ -254,59 +251,39 @@ public struct GraphicsContext: @unchecked Sendable {
 
     // MARK: Transform
 
-    /// The transform from the coordinates of later drawing to the canvas.
-    public var transform: CGAffineTransform {
-        get { CGAffineTransform(a: a, b: b, c: c, d: d, tx: tx, ty: ty) }
-        set { (a, b, c, d, tx, ty) = (newValue.a, newValue.b, newValue.c, newValue.d, newValue.tx, newValue.ty) }
-    }
-
-    /// Applies `matrix` to later drawing, before the current transform.
-    public mutating func concatenate(_ matrix: CGAffineTransform) {
-        let (m, n) = (matrix, transform)
-        transform = CGAffineTransform(
-            a: m.a * n.a + m.b * n.c, b: m.a * n.b + m.b * n.d,
-            c: m.c * n.a + m.d * n.c, d: m.c * n.b + m.d * n.d,
-            tx: m.tx * n.a + m.ty * n.c + n.tx, ty: m.tx * n.b + m.ty * n.d + n.ty)
+    /// Applies the AtomicGraphics matrix before the current transform.
+    public mutating func concatenate(graphicsTransform matrix: AtomicGraphics.CGAffineTransform) {
+        graphicsTransform = matrix.concatenating(graphicsTransform)
     }
 
     /// Moves the origin of later drawing.
     public mutating func translateBy(x: Double, y: Double) {
-        tx += a * x + c * y
-        ty += b * x + d * y
+        graphicsTransform = graphicsTransform.translatedBy(x: x, y: y)
     }
 
     /// Scales later drawing.
     public mutating func scaleBy(x: Double, y: Double) {
-        a *= x; b *= x
-        c *= y; d *= y
+        graphicsTransform = graphicsTransform.scaledBy(x: x, y: y)
     }
 
     /// Rotates later drawing about the origin.
     public mutating func rotate(by angle: Angle) {
-        let cosine = Foundation.cos(angle.radians), sine = Foundation.sin(angle.radians)
-        (a, b, c, d) = (a * cosine + c * sine, b * cosine + d * sine, c * cosine - a * sine, d * cosine - b * sine)
+        graphicsTransform = graphicsTransform.rotated(by: angle.radians)
     }
 
-    private func apply(_ p: LayoutPoint) -> LayoutPoint {
-        LayoutPoint(x: a * p.x + c * p.y + tx, y: b * p.x + d * p.y + ty)
+    private func apply(_ point: LayoutPoint) -> LayoutPoint {
+        let transformed = AtomicGraphics.CGPoint(x: point.x, y: point.y).applying(graphicsTransform)
+        return LayoutPoint(x: transformed.x, y: transformed.y)
     }
 
     /// How much the transform scales lengths, taken as the larger of its two axes.
     private var lengthScale: Double {
-        Swift.max((a * a + b * b).squareRoot(), (c * c + d * d).squareRoot())
+        let t = graphicsTransform
+        return Swift.max((t.a * t.a + t.b * t.b).squareRoot(), (t.c * t.c + t.d * t.d).squareRoot())
     }
 
     private func transformed(_ path: Path) -> Path {
-        Path(path.elements.map { element in
-            switch element {
-            case let .move(to: p): .move(to: apply(p))
-            case let .line(to: p): .line(to: apply(p))
-            case let .quadCurve(to: p, control: c1): .quadCurve(to: apply(p), control: apply(c1))
-            case let .curve(to: p, control1: c1, control2: c2):
-                .curve(to: apply(p), control1: apply(c1), control2: apply(c2))
-            case .closeSubpath: .closeSubpath
-            }
-        })
+        path.applying(graphicsTransform)
     }
 
     /// The rectangle that holds `rect` once transformed.
@@ -468,7 +445,7 @@ public struct GraphicsContext: @unchecked Sendable {
                                        endRadius: endRadius * lengthScale, stops: faded(value))
         case let .conic(value, center, angle):
             let (cx, cy) = unit(center)
-            gradient = .conicGradient(centerX: cx, centerY: cy, angle: angle.radians + Foundation.atan2(b, a),
+            gradient = .conicGradient(centerX: cx, centerY: cy, angle: angle.radians + Foundation.atan2(graphicsTransform.b, graphicsTransform.a),
                                       stops: faded(value))
         }
         return ((color.red, color.green, color.blue, color.opacity * opacity), gradient)
@@ -488,21 +465,10 @@ public struct GraphicsContext: @unchecked Sendable {
         draw(resolve(text), at: point, anchor: anchor)
     }
 
-    /// Draws text so that its `anchor` point sits on a `CGPoint`.
-    public mutating func draw(_ text: Text, at point: CGPoint, anchor: UnitPoint = .center) {
-        draw(text, at: LayoutPoint(x: Double(point.x), y: Double(point.y)), anchor: anchor)
-    }
-
     /// Draws text inside a rectangle, starting at its top leading corner.
     @_disfavoredOverload
     public mutating func draw(_ text: Text, in rect: LayoutRect) {
         draw(resolve(text), in: rect)
-    }
-
-    /// Draws text inside a `CGRect`, starting at its top leading corner.
-    public mutating func draw(_ text: Text, in rect: CGRect) {
-        draw(text, in: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
-                                  width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 
     /// Draws resolved text so that its `anchor` point sits on `point`.
@@ -652,25 +618,6 @@ public struct Canvas<Symbols: View>: View {
         }
     }
 }
-extension Canvas {
-    public init(
-        opaque: Bool = false,
-        colorMode: ColorRenderingMode = .nonLinear,
-        rendersAsynchronously: Bool = false,
-        renderer: @escaping @Sendable (inout GraphicsContext, CGSize) -> Void,
-        @ViewBuilder symbols: () -> Symbols
-    ) {
-        self.init(
-            opaque: opaque,
-            colorMode: colorMode,
-            rendersAsynchronously: rendersAsynchronously,
-            renderer: { (context: inout GraphicsContext, size: LayoutSize) in
-                renderer(&context, CGSize(width: size.width, height: size.height))
-            },
-            symbols: symbols
-        )
-    }
-}
 extension Canvas where Symbols == EmptyView {
     @_disfavoredOverload
     public init(
@@ -684,23 +631,6 @@ extension Canvas where Symbols == EmptyView {
             colorMode: colorMode,
             rendersAsynchronously: rendersAsynchronously,
             renderer: renderer,
-            symbols: { EmptyView() }
-        )
-    }
-
-    public init(
-        opaque: Bool = false,
-        colorMode: ColorRenderingMode = .nonLinear,
-        rendersAsynchronously: Bool = false,
-        renderer: @escaping @Sendable (inout GraphicsContext, CGSize) -> Void
-    ) {
-        self.init(
-            opaque: opaque,
-            colorMode: colorMode,
-            rendersAsynchronously: rendersAsynchronously,
-            renderer: { (context: inout GraphicsContext, size: LayoutSize) in
-                renderer(&context, CGSize(width: size.width, height: size.height))
-            },
             symbols: { EmptyView() }
         )
     }

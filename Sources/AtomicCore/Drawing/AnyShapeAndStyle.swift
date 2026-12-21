@@ -1,9 +1,4 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 
 /// A type-erased shape value (`SwiftUI.AnyShape`).
 public struct AnyShape: Shape, @unchecked Sendable {

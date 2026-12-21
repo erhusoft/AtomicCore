@@ -1,6 +1,8 @@
 import Testing
 import Foundation
 import AtomicGraph
+import enum AtomicGraphics.CGLineCap
+import enum AtomicGraphics.CGLineJoin
 import AtomicRender
 @_spi(Host) @testable import AtomicCore
 
@@ -42,6 +44,20 @@ private let blue = Color(red: 0, green: 0, blue: 1)
             if case let .stroke(_, _, style) = $0 { style } else { nil }
         }.first
         #expect(stroke == RenderStroke(width: 4, lineCap: .round, lineJoin: .round, miterLimit: 3, dash: [6, 2], dashPhase: 1))
+    }
+
+    @Test func portableStrokeOptionsAndPlatformSettersReachTheRenderer() throws {
+        let stroke = try commands(canvas { context, _ in
+            var style = StrokeStyle(lineWidth: 2, graphicsLineCap: .square, graphicsLineJoin: .round,
+                                    miterLimit: 4, dash: [3, 1], dashPhase: 2)
+            #expect(style.lineCap == .square)
+            style.lineJoin = .bevel
+            #expect(style.graphicsLineJoin == .bevel)
+            context.scaleBy(x: 2, y: 3)
+            context.stroke(square, with: .color(red), style: style)
+        }).compactMap { if case let .stroke(_, _, style) = $0 { style } else { nil } }.first
+        #expect(stroke == RenderStroke(width: 6, lineCap: .square, lineJoin: .bevel,
+                                       miterLimit: 4, dash: [9, 3], dashPhase: 6))
     }
 
     @Test func aStrokeInACanvasKeepsItsDashes() throws {

@@ -1,10 +1,6 @@
 import Foundation
 import AtomicGraph
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
 import AtomicGraphics
-#endif
 
 /// A composite transition with different insertion and removal behaviors (`SwiftUI.AsymmetricTransition`).
 public struct AsymmetricTransition: Equatable, Sendable {
@@ -132,40 +128,20 @@ struct ContentHitShape {
     let kind: ContentShapeKinds
     let offset: LayoutPoint
     let evenOdd: Bool
-    #if canImport(CoreGraphics)
-    let path: CGPath
-    #endif
+    let path: AtomicGraphics.CGPath
 
     init(modifier: _ContentShapeModifier, frame: LayoutRect, relativeTo origin: LayoutPoint) {
         kind = modifier.kind
         offset = LayoutPoint(x: origin.x - frame.origin.x, y: origin.y - frame.origin.y)
         evenOdd = modifier.eoFill
-        #if canImport(CoreGraphics)
-        let geometry = modifier.shape.path(in: LayoutRect(size: frame.size))
-        let native = CGMutablePath()
-        func point(_ p: LayoutPoint) -> CGPoint { CGPoint(x: p.x, y: p.y) }
-        for element in geometry.elements {
-            switch element {
-            case .move(let p): native.move(to: point(p))
-            case .line(let p): native.addLine(to: point(p))
-            case .quadCurve(let p, let c): native.addQuadCurve(to: point(p), control: point(c))
-            case .curve(let p, let c1, let c2): native.addCurve(to: point(p), control1: point(c1), control2: point(c2))
-            case .closeSubpath: native.closeSubpath()
-            }
-        }
-        path = native
-        #endif
+        path = modifier.shape.path(in: LayoutRect(size: frame.size)).graphicsPath
     }
 
     func contains(_ point: LayoutPoint, for region: HitRegion.Kind) -> Bool {
-        #if canImport(CoreGraphics)
         let relevant: ContentShapeKinds = region == .hover ? .hover : .interaction
         guard kind.contains(relevant) else { return true }
-        return path.contains(CGPoint(x: point.x + offset.x, y: point.y + offset.y),
-                             using: evenOdd ? .evenOdd : .winding)
-        #else
-        return true
-        #endif
+        return path.contains(AtomicGraphics.CGPoint(x: point.x + offset.x, y: point.y + offset.y),
+                             evenOdd: evenOdd)
     }
 }
 

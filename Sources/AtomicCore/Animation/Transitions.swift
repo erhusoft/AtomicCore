@@ -1,9 +1,5 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import struct AtomicGraphics.CGAffineTransform
 
 // MARK: - Reading a transition's body
 
@@ -104,7 +100,7 @@ public struct _TransitionEdgeShift: GeometryEffect, Equatable {
     }
 
     public func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(CGAffineTransform(translationX: size.width * x, y: size.height * y))
+        ProjectionTransform(affine: .init(translationX: size.width * x, y: size.height * y))
     }
 }
 
@@ -135,7 +131,7 @@ private struct _TransitionShift: GeometryEffect {
     }
 
     func effectValue(size: CGSize) -> ProjectionTransform {
-        ProjectionTransform(CGAffineTransform(translationX: size.width * x, y: size.height * y))
+        ProjectionTransform(affine: .init(translationX: size.width * x, y: size.height * y))
     }
 }
 

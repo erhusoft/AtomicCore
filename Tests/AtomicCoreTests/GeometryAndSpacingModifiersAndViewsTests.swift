@@ -13,7 +13,7 @@ struct GeometryAndSpacingModifiersAndViewsTests {
         }
         let testProxy = GeometryProxy(size: LayoutSize(width: 250, height: 120))
         modifier.action(testProxy)
-        #expect(capturedProxy?.size == LayoutSize(width: 250, height: 120))
+        #expect(capturedProxy?.size == CGSize(width: 250, height: 120))
 
         let view = Text("Action").modifier(modifier)
         #expect(type(of: view.modifier) == _GeometryActionModifier.self)

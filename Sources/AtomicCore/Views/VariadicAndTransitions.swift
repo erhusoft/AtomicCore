@@ -1,9 +1,5 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import struct AtomicGraphics.CGSize
 import AtomicGraph
 
 // MARK: - TransactionKey
@@ -131,9 +127,9 @@ extension EmptyVisualEffect: VisualEffect {}
 
 /// One step of a visual effect, applied in order.
 enum _VisualEffectStep: Sendable, Equatable {
-    case offset(LayoutSize)
+    case offset(AtomicGraphics.CGSize)
     case opacity(Double)
-    case scale(LayoutSize, UnitPoint)
+    case scale(AtomicGraphics.CGSize, UnitPoint)
     case rotation(Double, UnitPoint)
     case blur(Double, opaque: Bool)
 }
@@ -158,13 +154,13 @@ extension VisualEffect {
     }
 
     /// Moves what is drawn by `offset` (`SwiftUI.VisualEffect.offset(_:)`).
-    public func offset(_ offset: CGSize) -> _VisualEffectChain {
-        adding(.offset(LayoutSize(width: offset.width, height: offset.height)))
+    public func offset(_ offset: AtomicGraphics.CGSize.PlatformValue) -> _VisualEffectChain {
+        adding(.offset(.init(platformValue: offset)))
     }
 
     /// Moves what is drawn by `x` and `y` (`SwiftUI.VisualEffect.offset(x:y:)`).
     public func offset(x: CGFloat = 0, y: CGFloat = 0) -> _VisualEffectChain {
-        adding(.offset(LayoutSize(width: x, height: y)))
+        adding(.offset(.init(width: Double(x), height: Double(y))))
     }
 
     /// Draws with `opacity` (`SwiftUI.VisualEffect.opacity(_:)`).
@@ -173,18 +169,18 @@ extension VisualEffect {
     }
 
     /// Scales what is drawn about `anchor` (`SwiftUI.VisualEffect.scaleEffect(_:anchor:)`).
-    public func scaleEffect(_ scale: CGSize, anchor: UnitPoint = .center) -> _VisualEffectChain {
-        adding(.scale(LayoutSize(width: scale.width, height: scale.height), anchor))
+    public func scaleEffect(_ scale: AtomicGraphics.CGSize.PlatformValue, anchor: UnitPoint = .center) -> _VisualEffectChain {
+        adding(.scale(.init(platformValue: scale), anchor))
     }
 
     /// Scales what is drawn by `scale` about `anchor`.
     public func scaleEffect(_ scale: CGFloat, anchor: UnitPoint = .center) -> _VisualEffectChain {
-        scaleEffect(CGSize(width: scale, height: scale), anchor: anchor)
+        adding(.scale(.init(width: Double(scale), height: Double(scale)), anchor))
     }
 
     /// Scales what is drawn by `x` and `y` about `anchor`.
     public func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> _VisualEffectChain {
-        scaleEffect(CGSize(width: x, height: y), anchor: anchor)
+        adding(.scale(.init(width: Double(x), height: Double(y)), anchor))
     }
 
     /// Turns what is drawn by `angle` about `anchor` (`SwiftUI.VisualEffect.rotationEffect(_:anchor:)`).

@@ -1,4 +1,5 @@
 import Foundation
+import struct AtomicGraphics.CGAffineTransform
 
 /// How a view and what is in it are turned, resized or moved where they are drawn. Its parts are kept apart so that
 /// a change between two of them can be drawn step by step.
@@ -25,29 +26,29 @@ public struct _ViewTransform: Equatable, Sendable {
     public init() {}
 
     /// The transform of the drawing for a view at `origin` of `size`.
-    func affine(origin: LayoutPoint, size: LayoutSize) -> CGAffineTransform {
+    func affine(origin: LayoutPoint, size: LayoutSize) -> AtomicGraphics.CGAffineTransform {
         // A size of nothing cannot be undone to find what was clicked, and cannot be told from a very small one.
         func visible(_ scale: Double) -> Double {
             abs(scale) < 0.001 ? 0.001 : scale
         }
-        let anchor = CGPoint(x: anchorX * size.width, y: anchorY * size.height)
-        let local = CGAffineTransform(translationX: -anchor.x, y: -anchor.y)
-            .concatenating(CGAffineTransform(scaleX: visible(scaleX), y: visible(scaleY)))
-            .concatenating(CGAffineTransform(rotationAngle: angle))
-            .concatenating(CGAffineTransform(translationX: anchor.x, y: anchor.y))
-            .concatenating(CGAffineTransform(a: a, b: b, c: c, d: d, tx: tx, ty: ty))
-        return CGAffineTransform(translationX: -origin.x, y: -origin.y)
+        let anchor = LayoutPoint(x: anchorX * size.width, y: anchorY * size.height)
+        let local = AtomicGraphics.CGAffineTransform(translationX: -anchor.x, y: -anchor.y)
+            .concatenating(AtomicGraphics.CGAffineTransform(scaleX: visible(scaleX), y: visible(scaleY)))
+            .concatenating(AtomicGraphics.CGAffineTransform(rotationAngle: angle))
+            .concatenating(AtomicGraphics.CGAffineTransform(translationX: anchor.x, y: anchor.y))
+            .concatenating(AtomicGraphics.CGAffineTransform(a: a, b: b, c: c, d: d, tx: tx, ty: ty))
+        return AtomicGraphics.CGAffineTransform(translationX: -origin.x, y: -origin.y)
             .concatenating(local)
-            .concatenating(CGAffineTransform(translationX: origin.x, y: origin.y))
+            .concatenating(AtomicGraphics.CGAffineTransform(translationX: origin.x, y: origin.y))
     }
 
     func matrix(origin: LayoutPoint, size: LayoutSize) -> ProjectionTransform {
         if let projective {
-            return ProjectionTransform(CGAffineTransform(translationX: -origin.x, y: -origin.y))
+            return ProjectionTransform(affine: .init(translationX: -origin.x, y: -origin.y))
                 .concatenating(projective)
-                .concatenating(ProjectionTransform(CGAffineTransform(translationX: origin.x, y: origin.y)))
+                .concatenating(ProjectionTransform(affine: .init(translationX: origin.x, y: origin.y)))
         }
-        return ProjectionTransform(affine(origin: origin, size: size))
+        return ProjectionTransform(affine: affine(origin: origin, size: size))
     }
 
     func blended(with other: _ViewTransform, _ progress: Double) -> _ViewTransform {

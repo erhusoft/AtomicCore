@@ -1,9 +1,4 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 import AtomicGraph
 
 /// A shape style that can be used to paint a shape or view (`SwiftUI.ShapeStyle`).

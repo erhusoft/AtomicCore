@@ -1,9 +1,5 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import struct AtomicGraphics.CGSize
 
 // MARK: - TimelineSchedule
 
@@ -55,18 +51,18 @@ extension Text {
 
 /// A proxy providing dimensional layout measurements for a text layout.
 public struct TextProxy: @unchecked Sendable {
-    internal var textSize: CGSize
+    private let textSize: AtomicGraphics.CGSize
 
-    public init(textSize: CGSize = CGSize(width: 100, height: 20)) {
-        self.textSize = textSize
+    public init(textSize: AtomicGraphics.CGSize.PlatformValue = .init(width: 100, height: 20)) {
+        self.textSize = .init(platformValue: textSize)
     }
 
     /// Measures the size that fits within the given proposed view size.
-    public func sizeThatFits(_ proposal: ProposedViewSize) -> CGSize {
-        CGSize(
+    public func sizeThatFits(_ proposal: ProposedViewSize) -> AtomicGraphics.CGSize.PlatformValue {
+        AtomicGraphics.CGSize(
             width: proposal.width ?? textSize.width,
             height: proposal.height ?? textSize.height
-        )
+        ).platformValue
     }
 }
 
@@ -78,7 +74,7 @@ public protocol TextRenderer: Animatable {
     func draw(layout: Text.Layout, in ctx: inout GraphicsContext)
 
     /// Computes the required dimensions for rendering the given text.
-    func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize
+    func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> AtomicGraphics.CGSize.PlatformValue
 
     /// The display insets or padding applied around the rendered text.
     var displayPadding: EdgeInsets { get }
@@ -90,7 +86,7 @@ extension TextRenderer {
         set {}
     }
 
-    public func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize {
+    public func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> AtomicGraphics.CGSize.PlatformValue {
         text.sizeThatFits(proposal)
     }
 

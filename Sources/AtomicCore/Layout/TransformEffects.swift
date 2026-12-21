@@ -1,4 +1,5 @@
 import Foundation
+import struct AtomicGraphics.CGAffineTransform
 
 /// A geometry effect that rotates a view in 2D space.
 @frozen public struct _RotationEffect: GeometryEffect, Equatable {
@@ -11,15 +12,12 @@ import Foundation
     }
 
     public func effectValue(size: CGSize) -> ProjectionTransform {
-        let rad = CGFloat(angle.radians)
-        let ax = size.width * anchor.x
-        let ay = size.height * anchor.y
-
-        var t = CGAffineTransform.identity
-        t = t.translatedBy(x: ax, y: ay)
-        t = t.rotated(by: rad)
-        t = t.translatedBy(x: -ax, y: -ay)
-        return ProjectionTransform(t)
+        let x = Double(size.width) * anchor.x
+        let y = Double(size.height) * anchor.y
+        let transform = AtomicGraphics.CGAffineTransform(translationX: -x, y: -y)
+            .concatenating(.init(rotationAngle: angle.radians))
+            .concatenating(.init(translationX: x, y: y))
+        return ProjectionTransform(affine: transform)
     }
 
     public typealias AnimatableData = AnimatablePair<Double, UnitPoint.AnimatableData>
@@ -50,14 +48,12 @@ import Foundation
     }
 
     public func effectValue(size: CGSize) -> ProjectionTransform {
-        let ax = size.width * anchor.x
-        let ay = size.height * anchor.y
-
-        var t = CGAffineTransform.identity
-        t = t.translatedBy(x: ax, y: ay)
-        t = t.scaledBy(x: scale.width, y: scale.height)
-        t = t.translatedBy(x: -ax, y: -ay)
-        return ProjectionTransform(t)
+        let x = Double(size.width) * anchor.x
+        let y = Double(size.height) * anchor.y
+        let transform = AtomicGraphics.CGAffineTransform(translationX: -x, y: -y)
+            .concatenating(.init(scaleX: Double(scale.width), y: Double(scale.height)))
+            .concatenating(.init(translationX: x, y: y))
+        return ProjectionTransform(affine: transform)
     }
 
     public typealias AnimatableData = AnimatablePair<AnimatablePair<CGFloat, CGFloat>, UnitPoint.AnimatableData>
@@ -79,9 +75,9 @@ import Foundation
 
 /// A geometry effect that transforms a view using a 2D affine transform.
 @frozen public struct _TransformEffect: GeometryEffect, Equatable {
-    public var transform: CGAffineTransform
+    public var transform: AtomicGraphics.CGAffineTransform.PlatformValue
 
-    @inlinable public init(transform: CGAffineTransform) {
+    @inlinable public init(transform: AtomicGraphics.CGAffineTransform.PlatformValue) {
         self.transform = transform
     }
 
@@ -139,9 +135,9 @@ import Foundation
             m21: x * y * complement - z * sine, m22: cosine + y * y * complement, m23: -perspectiveScale * r32,
             m31: -anchorZ * r13, m32: -anchorZ * r23, m33: 1 - perspectiveScale * anchorZ * (1 - r33))
         let pivotX = anchor.x * size.width, pivotY = anchor.y * size.height
-        return ProjectionTransform(CGAffineTransform(translationX: -pivotX, y: -pivotY))
+        return ProjectionTransform(affine: .init(translationX: -pivotX, y: -pivotY))
             .concatenating(rotation)
-            .concatenating(ProjectionTransform(CGAffineTransform(translationX: pivotX, y: pivotY)))
+            .concatenating(ProjectionTransform(affine: .init(translationX: pivotX, y: pivotY)))
     }
 
     public typealias AnimatableData = Double

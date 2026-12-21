@@ -1,9 +1,6 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import enum AtomicGraphics.CGLineCap
+import enum AtomicGraphics.CGLineJoin
 import AtomicRender
 
 // Shared conversion only. Native executors are selected by the platform host, not by Core.
@@ -28,19 +25,19 @@ extension Path {
     }
 }
 
-private func renderCap(_ cap: CGLineCap) -> RenderStroke.LineCap {
+private func renderCap(_ cap: AtomicGraphics.CGLineCap) -> RenderStroke.LineCap {
     switch cap {
     case .round: .round
     case .square: .square
-    default: .butt
+    case .butt: .butt
     }
 }
 
-private func renderJoin(_ join: CGLineJoin) -> RenderStroke.LineJoin {
+private func renderJoin(_ join: AtomicGraphics.CGLineJoin) -> RenderStroke.LineJoin {
     switch join {
     case .round: .round
     case .bevel: .bevel
-    default: .miter
+    case .miter: .miter
     }
 }
 
@@ -81,7 +78,7 @@ extension DisplayList {
             }
             func stroke(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double, _ width: Double) {
                 let style = item.strokeStyle.map { style in
-                    RenderStroke(width: width, lineCap: renderCap(style.lineCap), lineJoin: renderJoin(style.lineJoin),
+                    RenderStroke(width: width, lineCap: renderCap(style.graphicsLineCap), lineJoin: renderJoin(style.graphicsLineJoin),
                                  miterLimit: style.miterLimit, dash: style.dash, dashPhase: style.dashPhase)
                 } ?? RenderStroke(width: width)
                 commands.append(.stroke(path, paint: foreground ?? .color(color(r, g, b, a)), style: style))

@@ -1,8 +1,8 @@
 import AtomicGraph
-#if canImport(CoreGraphics)
-@_exported import CoreGraphics
-#elseif canImport(AtomicGraphics)
-@_exported import AtomicGraphics
+@_exported import AtomicGraphicsCompatibility
+
+#if !canImport(CoreGraphics)
+import AtomicGraphics
 
 public typealias CGRect = AtomicGraphics.CGRect
 public typealias CGPoint = AtomicGraphics.CGPoint

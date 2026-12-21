@@ -1,6 +1,14 @@
 // swift-tools-version: 6.0
 import PackageDescription
 
+#if os(macOS)
+let platformTestTargets: [Target] = [
+    .testTarget(name: "SwiftUIPairTests", dependencies: ["AtomicCore"]),
+]
+#else
+let platformTestTargets: [Target] = []
+#endif
+
 let package = Package(
     name: "AtomicCore",
     platforms: [.macOS(.v15)],
@@ -18,6 +26,7 @@ let package = Package(
             dependencies: [
                 .product(name: "AtomicGraph", package: "swift"),
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
+                .product(name: "AtomicGraphicsCompatibility", package: "AtomicGraphics"),
                 .product(name: "AtomicRender", package: "AtomicRender"),
             ],
             // Members of modules this one does not import, such as the attribute scopes of the system's SwiftUI that
@@ -34,14 +43,10 @@ let package = Package(
             dependencies: ["AtomicCore", "CoreDeterministicLayoutsForTesting"],
             swiftSettings: [.enableUpcomingFeature("MemberImportVisibility")]
         ),
-        .testTarget(
-            name: "SwiftUIPairTests",
-            dependencies: ["AtomicCore"]
-        ),
         .executableTarget(
             name: "EnvironmentStateWarmingProbe",
             dependencies: ["AtomicCore"],
             path: "Tests/EnvironmentStateWarmingProbe"
         ),
-    ]
+    ] + platformTestTargets
 )

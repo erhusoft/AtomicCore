@@ -1,35 +1,57 @@
-import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
 import AtomicGraphics
-#endif
 
 /// Geometric information describing a scrollable view (`SwiftUI.ScrollGeometry`).
 public struct ScrollGeometry: Equatable, Sendable {
-    public var contentOffset: CGPoint
-    public var contentSize: CGSize
+    @_spi(Host) public var graphicsContentOffset: AtomicGraphics.CGPoint
+    @_spi(Host) public var graphicsContentSize: AtomicGraphics.CGSize
+    @_spi(Host) public var graphicsContainerSize: AtomicGraphics.CGSize
     public var contentInsets: EdgeInsets
-    public var containerSize: CGSize
+
+    public var contentOffset: AtomicGraphics.CGPoint.PlatformValue {
+        get { graphicsContentOffset.platformValue }
+        set { graphicsContentOffset = .init(platformValue: newValue) }
+    }
+
+    public var contentSize: AtomicGraphics.CGSize.PlatformValue {
+        get { graphicsContentSize.platformValue }
+        set { graphicsContentSize = .init(platformValue: newValue) }
+    }
+
+    public var containerSize: AtomicGraphics.CGSize.PlatformValue {
+        get { graphicsContainerSize.platformValue }
+        set { graphicsContainerSize = .init(platformValue: newValue) }
+    }
 
     public init(
-        contentOffset: CGPoint = .zero,
-        contentSize: CGSize = .zero,
+        contentOffset: AtomicGraphics.CGPoint.PlatformValue = .zero,
+        contentSize: AtomicGraphics.CGSize.PlatformValue = .zero,
         contentInsets: EdgeInsets = EdgeInsets(),
-        containerSize: CGSize = .zero
+        containerSize: AtomicGraphics.CGSize.PlatformValue = .zero
     ) {
-        self.contentOffset = contentOffset
-        self.contentSize = contentSize
+        self.init(graphicsContentOffset: .init(platformValue: contentOffset),
+                  graphicsContentSize: .init(platformValue: contentSize),
+                  contentInsets: contentInsets,
+                  graphicsContainerSize: .init(platformValue: containerSize))
+    }
+
+    init(
+        graphicsContentOffset: AtomicGraphics.CGPoint,
+        graphicsContentSize: AtomicGraphics.CGSize,
+        contentInsets: EdgeInsets = EdgeInsets(),
+        graphicsContainerSize: AtomicGraphics.CGSize
+    ) {
+        self.graphicsContentOffset = graphicsContentOffset
+        self.graphicsContentSize = graphicsContentSize
         self.contentInsets = contentInsets
-        self.containerSize = containerSize
+        self.graphicsContainerSize = graphicsContainerSize
     }
 
-    public var visibleRect: CGRect {
-        CGRect(origin: contentOffset, size: containerSize)
+    public var visibleRect: AtomicGraphics.CGRect.PlatformValue {
+        AtomicGraphics.CGRect(origin: graphicsContentOffset, size: graphicsContainerSize).platformValue
     }
 
-    public var bounds: CGRect {
-        CGRect(origin: .zero, size: contentSize)
+    public var bounds: AtomicGraphics.CGRect.PlatformValue {
+        AtomicGraphics.CGRect(origin: .zero, size: graphicsContentSize).platformValue
     }
 }
 
@@ -37,7 +59,7 @@ public struct ScrollGeometry: Equatable, Sendable {
 public struct ScrollPosition: Equatable, Hashable, @unchecked Sendable {
     enum PositionType: Hashable {
         case user
-        case point(CGPoint)
+        case point(AtomicGraphics.CGPoint)
         case edge(Edge)
         case id(AnyHashable)
     }
@@ -46,8 +68,8 @@ public struct ScrollPosition: Equatable, Hashable, @unchecked Sendable {
 
     private init(type: PositionType) { self.type = type }
 
-    public init(point: CGPoint) {
-        self.type = .point(point)
+    public init(point: AtomicGraphics.CGPoint.PlatformValue) {
+        self.type = .point(.init(platformValue: point))
     }
 
     public init(edge: Edge) {
@@ -62,8 +84,8 @@ public struct ScrollPosition: Equatable, Hashable, @unchecked Sendable {
 
     public var isPositionedByUser: Bool { type == .user }
 
-    public var point: CGPoint? {
-        if case .point(let point) = type { return point }
+    public var point: AtomicGraphics.CGPoint.PlatformValue? {
+        if case .point(let point) = type { return point.platformValue }
         return nil
     }
 
@@ -77,7 +99,7 @@ public struct ScrollPosition: Equatable, Hashable, @unchecked Sendable {
         return nil
     }
 
-    public mutating func scrollTo(point: CGPoint) { self = ScrollPosition(point: point) }
+    public mutating func scrollTo(point: AtomicGraphics.CGPoint.PlatformValue) { self = ScrollPosition(point: point) }
     public mutating func scrollTo(edge: Edge) { self = ScrollPosition(edge: edge) }
     public mutating func scrollTo<ID: Hashable>(id: ID) { self = ScrollPosition(id: id) }
 
@@ -89,12 +111,32 @@ public struct ScrollPosition: Equatable, Hashable, @unchecked Sendable {
 
 /// A target location and velocity for scrolling (`SwiftUI.ScrollTarget`).
 public struct ScrollTarget: Equatable, Sendable {
-    public var rect: CGRect
-    public var velocity: CGVector
+    @_spi(Host) public var graphicsRect: AtomicGraphics.CGRect
+    @_spi(Host) public var graphicsVelocity: AtomicGraphics.CGVector
 
-    public init(rect: CGRect = .zero, velocity: CGVector = .zero) {
-        self.rect = rect
-        self.velocity = velocity
+    public var rect: AtomicGraphics.CGRect.PlatformValue {
+        get { graphicsRect.platformValue }
+        set { graphicsRect = .init(platformValue: newValue) }
+    }
+
+    public var velocity: AtomicGraphics.CGVector.PlatformValue {
+        get { graphicsVelocity.platformValue }
+        set { graphicsVelocity = .init(platformValue: newValue) }
+    }
+
+    public init(rect: AtomicGraphics.CGRect.PlatformValue = .zero,
+                velocity: AtomicGraphics.CGVector.PlatformValue = .zero) {
+        self.init(graphicsRect: .init(platformValue: rect), graphicsVelocity: .init(platformValue: velocity))
+    }
+
+    @_spi(Host) public init(graphicsRect: AtomicGraphics.CGRect, graphicsVelocity: AtomicGraphics.CGVector = .zero) {
+        self.graphicsRect = graphicsRect
+        self.graphicsVelocity = graphicsVelocity
+    }
+
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        // Platform rectangle equality can treat different signed sizes as the same rectangle.
+        lhs.rect == rhs.rect && lhs.graphicsVelocity == rhs.graphicsVelocity
     }
 }
 

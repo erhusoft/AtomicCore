@@ -149,10 +149,8 @@ public struct _GestureRecognition<Value> {
             return GestureMachine { input in
                 guard case let .pointer(event) = input else { return nil }
                 if event.phase == .cancelled { return GestureUpdate(status: .failed) }
-                let dx = event.point.x - event.start.x
-                let dy = event.point.y - event.start.y
                 let wasRecognized = recognized
-                recognized = recognized || dx * dx + dy * dy >= distance * distance
+                recognized = recognized || event.point.squaredDistance(to: event.start) >= distance * distance
                 if event.phase == .ended {
                     return GestureUpdate(status: recognized
                         ? .ended(value(event.sample(in: coordinateSpace)), changed: !wasRecognized)
@@ -270,10 +268,8 @@ extension _GestureRecognition {
                         return GestureUpdate(status: .waiting(deadline: deadline), actions: [{ settings.pressing(true) }])
                     }
                     guard let due = deadline else { return nil }
-                    let dx = event.point.x - event.start.x
-                    let dy = event.point.y - event.start.y
                     let distance = max(0, settings.distance)
-                    if event.phase == .cancelled || dx * dx + dy * dy > distance * distance { return finish(.failed) }
+                    if event.phase == .cancelled || event.point.squaredDistance(to: event.start) > distance * distance { return finish(.failed) }
                     if event.time >= due { return finish(.ended(value, changed: true), fired: true) }
                     if event.phase == .ended { return finish(.failed) }
                 case let .clock(time):

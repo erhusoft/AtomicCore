@@ -48,13 +48,21 @@ struct _TextDate: Equatable, Sendable {
             formatter.timeStyle = style == .time ? .short : .none
             return formatter.string(from: date)
         case .relative, .offset:
+            let seconds = date.timeIntervalSince(now)
+            #if canImport(Darwin)
             let formatter = DateComponentsFormatter()
             formatter.calendar = calendar
             formatter.unitsStyle = style == .relative ? .short : .full
             formatter.maximumUnitCount = style == .relative ? 2 : 1
             formatter.allowedUnits = [.year, .month, .day, .hour, .minute, .second]
-            let seconds = date.timeIntervalSince(now)
             let amount = formatter.string(from: abs(seconds).rounded(.down)) ?? ""
+            #else
+            let amount = Duration.seconds(abs(seconds).rounded(.down)).formatted(
+                .units(allowed: [.days, .hours, .minutes, .seconds],
+                       width: style == .relative ? .abbreviated : .wide,
+                       maximumUnitCount: style == .relative ? 2 : 1).locale(locale)
+            )
+            #endif
             guard style == .offset else { return amount }
             return (seconds < 0 ? "-" : "+") + amount
         default:
@@ -137,10 +145,14 @@ extension SystemFormatStyle {
         }
 
         public func format(_ value: Date) -> String {
+            #if canImport(Darwin)
             let formatter = RelativeDateTimeFormatter()
             formatter.locale = locale
             formatter.unitsStyle = .full
             return formatter.localizedString(for: targetDate, relativeTo: value)
+            #else
+            return Date.AnchoredRelativeFormatStyle(anchor: targetDate, unitsStyle: .wide, locale: locale).format(value)
+            #endif
         }
 
         public func locale(_ locale: Locale) -> DateReference {

@@ -59,6 +59,31 @@ struct ShadersAndSeparatorStyleTests {
         #expect(mutableShader != shader)
     }
 
+    @Test
+    func geometryArgumentsKeepTheirSignedComponentsAndOrder() {
+        #expect(Shader.Argument.float2(CGPoint(x: -3.5, y: 8)).storage == .float2(-3.5, 8))
+        #expect(Shader.Argument.float2(CGSize(width: 32, height: 12.5)).storage == .float2(32, 12.5))
+        #expect(Shader.Argument.float2(CGVector(dx: 0.25, dy: -7)).storage == .float2(0.25, -7))
+    }
+
+    @Test
+    func sampleOffsetsAndEnabledFlagsRoundTripThroughPublicEffectCases() {
+        let shader = ShaderLibrary.default.sample()
+        let distortion = _ShaderFilterEffect.EffectKind.distortionEffect(
+            shader, maxSampleOffset: CGSize(width: 12.5, height: 4), isEnabled: true
+        )
+        let layer = _ShaderFilterEffect.EffectKind.layerEffect(
+            shader, maxSampleOffset: CGSize(width: 2, height: 20), isEnabled: false
+        )
+        var modifier = _ShaderFilterEffect(effect: distortion)
+        #expect(modifier.effect == distortion)
+
+        modifier.effect = layer
+        #expect(modifier.effect == layer)
+        #expect(modifier == _ShaderFilterEffect(effect: layer))
+        #expect(modifier != _ShaderFilterEffect(effect: distortion))
+    }
+
     @Test("Shader conforms to ShapeStyle and compiles")
     func testShaderShapeStyleAndCompile() async throws {
         let fn = ShaderLibrary.default.passthrough

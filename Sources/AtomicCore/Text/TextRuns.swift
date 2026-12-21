@@ -215,16 +215,18 @@ extension Text {
             if swiftUI[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] != nil {
                 modifier.underline = true
             }
-            modifier.kerning = swiftUI[AttributeScopes.SwiftUIAttributes.KerningAttribute.self].map(Double.init)
-            modifier.tracking = swiftUI[AttributeScopes.SwiftUIAttributes.TrackingAttribute.self].map(Double.init)
+            modifier.kerning = swiftUI[AttributeScopes.SwiftUIAttributes.KerningAttribute.self].map { Double($0) }
+            modifier.tracking = swiftUI[AttributeScopes.SwiftUIAttributes.TrackingAttribute.self].map { Double($0) }
             modifier.baselineOffset = swiftUI[AttributeScopes.SwiftUIAttributes.BaselineOffsetAttribute.self]
-                .map(Double.init)
+                .map { Double($0) }
+            #if canImport(Darwin)
             if let intent = run.inlinePresentationIntent {
                 if intent.contains(.stronglyEmphasized) { modifier.boldOverride = true }
                 if intent.contains(.emphasized) { modifier.italicOverride = true }
                 if intent.contains(.strikethrough) { modifier.strikethrough = true }
                 if intent.contains(.code) { modifier.design = .monospaced }
             }
+            #endif
             var part = Text(verbatim: string)
             if modifier != Modifier() { part.modifiers = [modifier] }
             parts.append(part)

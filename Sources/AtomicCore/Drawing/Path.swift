@@ -1,9 +1,5 @@
 import AtomicGraph
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
 import AtomicGraphics
-#endif
 
 /// A 2D geometric path (`SwiftUI.Path` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
 public struct Path: Equatable, Sendable {
@@ -145,10 +141,10 @@ public struct Path: Equatable, Sendable {
 
 extension Path {
     /// The path with every point mapped by `transform`.
-    func applying(_ transform: CGAffineTransform) -> Path {
+    func applying(_ transform: AtomicGraphics.CGAffineTransform) -> Path {
         func mapped(_ p: LayoutPoint) -> LayoutPoint {
-            LayoutPoint(x: transform.a * p.x + transform.c * p.y + transform.tx,
-                        y: transform.b * p.x + transform.d * p.y + transform.ty)
+            let point = AtomicGraphics.CGPoint(x: p.x, y: p.y).applying(transform)
+            return LayoutPoint(x: point.x, y: point.y)
         }
         return Path(elements.map { element in
             switch element {
@@ -163,12 +159,24 @@ extension Path {
     }
 
     /// The path with `transform` applied about `anchor` of `rect`.
-    func applying(_ transform: CGAffineTransform, about anchor: UnitPoint, in rect: LayoutRect) -> Path {
+    private func applying(_ transform: AtomicGraphics.CGAffineTransform, about anchor: UnitPoint, in rect: LayoutRect) -> Path {
         let x = rect.origin.x + anchor.x * rect.size.width, y = rect.origin.y + anchor.y * rect.size.height
-        let about = CGAffineTransform(translationX: -x, y: -y)
+        let about = AtomicGraphics.CGAffineTransform(translationX: -x, y: -y)
             .concatenating(transform)
-            .concatenating(CGAffineTransform(translationX: x, y: y))
+            .concatenating(AtomicGraphics.CGAffineTransform(translationX: x, y: y))
         return applying(about)
+    }
+
+    func transformed(a: Double, b: Double, c: Double, d: Double, tx: Double, ty: Double) -> Path {
+        applying(.init(a: a, b: b, c: c, d: d, tx: tx, ty: ty))
+    }
+
+    func scaled(x: Double, y: Double, about anchor: UnitPoint, in rect: LayoutRect) -> Path {
+        applying(.init(scaleX: x, y: y), about: anchor, in: rect)
+    }
+
+    func rotated(by radians: Double, about anchor: UnitPoint, in rect: LayoutRect) -> Path {
+        applying(.init(rotationAngle: radians), about: anchor, in: rect)
     }
 
     /// The path moved by `dx` and `dy`.
@@ -184,6 +192,23 @@ extension Path {
             case .closeSubpath: .closeSubpath
             }
         })
+    }
+
+    var graphicsPath: AtomicGraphics.CGPath {
+        let path = AtomicGraphics.CGPath()
+        func point(_ value: LayoutPoint) -> AtomicGraphics.CGPoint {
+            AtomicGraphics.CGPoint(x: value.x, y: value.y)
+        }
+        for element in elements {
+            switch element {
+            case .move(let p): path.move(to: point(p))
+            case .line(let p): path.addLine(to: point(p))
+            case .quadCurve(let p, let c): path.addQuadCurve(to: point(p), control: point(c))
+            case .curve(let p, let c1, let c2): path.addCurve(to: point(p), control1: point(c1), control2: point(c2))
+            case .closeSubpath: path.closeSubpath()
+            }
+        }
+        return path
     }
 }
 
@@ -249,7 +274,7 @@ extension Path: Shape {
     }
 }
 
-// MARK: - RoundedRect & CoreGraphics Geometry Overloads
+// MARK: - Rounded rectangles
 
 extension Path {
     public init(roundedRect rect: LayoutRect, cornerRadius: Double) {
@@ -287,56 +312,5 @@ extension Path {
             ),
             .closeSubpath
         ]
-    }
-
-    public init(_ rect: CGRect) {
-        self.init(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
-                             width: Double(rect.size.width), height: Double(rect.size.height)))
-    }
-
-    public init(roundedRect rect: CGRect, cornerRadius: CGFloat) {
-        self.init(
-            roundedRect: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
-                                    width: Double(rect.size.width), height: Double(rect.size.height)),
-            cornerRadius: Double(cornerRadius)
-        )
-    }
-
-    public init(ellipseIn rect: CGRect) {
-        self.init(ellipseIn: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
-                                        width: Double(rect.size.width), height: Double(rect.size.height)))
-    }
-
-    public mutating func move(to point: CGPoint) {
-        move(to: LayoutPoint(x: Double(point.x), y: Double(point.y)))
-    }
-
-    public mutating func addLine(to point: CGPoint) {
-        addLine(to: LayoutPoint(x: Double(point.x), y: Double(point.y)))
-    }
-
-    public mutating func addCurve(to point: CGPoint, control1: CGPoint, control2: CGPoint) {
-        addCurve(
-            to: LayoutPoint(x: Double(point.x), y: Double(point.y)),
-            control1: LayoutPoint(x: Double(control1.x), y: Double(control1.y)),
-            control2: LayoutPoint(x: Double(control2.x), y: Double(control2.y))
-        )
-    }
-
-    public mutating func addQuadCurve(to point: CGPoint, control: CGPoint) {
-        addQuadCurve(
-            to: LayoutPoint(x: Double(point.x), y: Double(point.y)),
-            control: LayoutPoint(x: Double(control.x), y: Double(control.y))
-        )
-    }
-
-    public mutating func addRect(_ rect: CGRect) {
-        addRect(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
-                           width: Double(rect.size.width), height: Double(rect.size.height)))
-    }
-
-    public mutating func addEllipse(in rect: CGRect) {
-        addEllipse(in: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
-                                  width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 }

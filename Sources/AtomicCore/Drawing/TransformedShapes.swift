@@ -48,7 +48,7 @@ import Foundation
     }
 
     public func path(in rect: LayoutRect) -> Path {
-        shape.path(in: rect).applying(CGAffineTransform(scaleX: scale.width, y: scale.height), about: anchor, in: rect)
+        shape.path(in: rect).scaled(x: Double(scale.width), y: Double(scale.height), about: anchor, in: rect)
     }
 
     /// The scale changes only how the shape is drawn, not the space it takes.
@@ -81,7 +81,10 @@ import Foundation
     }
 
     public func path(in rect: LayoutRect) -> Path {
-        shape.path(in: rect).applying(transform)
+        shape.path(in: rect).transformed(
+            a: Double(transform.a), b: Double(transform.b), c: Double(transform.c), d: Double(transform.d),
+            tx: Double(transform.tx), ty: Double(transform.ty)
+        )
     }
 
     public func sizeThatFits(_ proposal: ProposedLayoutSize) -> LayoutSize {

@@ -309,6 +309,7 @@ private final class MountedClock<S: Shape> {
                 .visualEffect { effect, proxy in
                     effect
                         .offset(x: proxy.size.width / 4, y: proxy.frame(in: CoordinateSpace.global).origin.y)
+                        .scaleEffect(CGSize(width: 2, height: 0.5), anchor: .bottomTrailing)
                         .opacity(0.5)
                         .blur(radius: 2)
                 }
@@ -324,6 +325,14 @@ private final class MountedClock<S: Shape> {
         let red = items.first { if case .fillRect(1, 0, 0, _)? = $0.content { true } else { false } }
         // Drawn a quarter of its width to the right, and as far down again as it is from the top.
         #expect(red?.frame == LayoutPoint(x: 10, y: 60))
+        let transform = items.compactMap { item -> _ViewTransform? in
+            if case let .beginTransform(value)? = item.content { return value }
+            return nil
+        }.first
+        #expect(transform?.scaleX == 2)
+        #expect(transform?.scaleY == 0.5)
+        #expect(transform?.anchorX == 1)
+        #expect(transform?.anchorY == 1)
         #expect(items.contains { $0.content == .beginOpacity(0.5) })
         #expect(items.contains { $0.content == .beginBlur(radius: 2, isOpaque: false) })
     }

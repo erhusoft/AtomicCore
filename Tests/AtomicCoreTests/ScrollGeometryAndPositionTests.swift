@@ -42,6 +42,25 @@ struct ScrollGeometryAndPositionTests {
 
 
     @Test
+    func platformGeometryPropertiesSupportNestedMutation() {
+        var geometry = ScrollGeometry(contentSize: CGSize(width: 80, height: 120))
+        geometry.contentOffset.x = -12.5
+        geometry.containerSize.height = 64
+        #expect(geometry.visibleRect == CGRect(x: -12.5, y: 0, width: 0, height: 64))
+        #expect(geometry.bounds.size == CGSize(width: 80, height: 120))
+
+        var position = ScrollPosition()
+        position.scrollTo(point: geometry.visibleRect.origin)
+        #expect(position.point == CGPoint(x: -12.5, y: 0))
+
+        var target = ScrollTarget(rect: geometry.visibleRect)
+        target.rect.origin.y += 23
+        target.velocity.dx = -4
+        #expect(target.rect.origin == CGPoint(x: -12.5, y: 23))
+        #expect(target.velocity == CGVector(dx: -4, dy: 0))
+    }
+
+    @Test
     func testScrollModifiers() {
         var pos = ScrollPosition.topLeading
         let binding = Binding(get: { pos }, set: { pos = $0 })

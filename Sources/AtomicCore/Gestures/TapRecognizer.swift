@@ -30,19 +30,13 @@
             pressTime = time
         case let .move(point, _):
             guard let start = pressedAt else { return }
-            if distance(start, point) > maximumTravel { cancelled = true }
+            if start.squaredDistance(to: point).squareRoot() > maximumTravel { cancelled = true }
         case let .up(point, time):
             ended = true
             guard let start = pressedAt, !cancelled else { return }
-            if distance(start, point) <= maximumTravel && time - pressTime <= maximumDuration {
+            if start.squaredDistance(to: point).squareRoot() <= maximumTravel && time - pressTime <= maximumDuration {
                 recognized = true
             }
         }
-    }
-
-    private func distance(_ a: LayoutPoint, _ b: LayoutPoint) -> Double {
-        let dx = a.x - b.x
-        let dy = a.y - b.y
-        return (dx * dx + dy * dy).squareRoot()
     }
 }

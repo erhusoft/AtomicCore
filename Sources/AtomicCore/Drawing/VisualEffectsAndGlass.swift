@@ -1,9 +1,4 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 
 /// A shape style that sets the foreground color or style of views (`SwiftUI.ForegroundStyle`).
 public struct ForegroundStyle: ShapeStyle, Sendable {

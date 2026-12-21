@@ -1,10 +1,5 @@
 import AtomicGraph
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 
 // MARK: - CustomAnimation
 
@@ -44,20 +39,27 @@ public protocol InsettableShape: Shape {
 /// An inset shape wrapping any base shape with an inset distance.
 public struct InsetShape<S: Shape>: InsettableShape, Sendable, Equatable where S: Sendable, S: Equatable {
     public var shape: S
-    public var amount: CGFloat
+    private var insetAmount: Double
+
+    public var amount: CGFloat {
+        get { CGFloat(insetAmount) }
+        set { insetAmount = Double(newValue) }
+    }
 
     public init(shape: S, amount: CGFloat) {
         self.shape = shape
-        self.amount = amount
+        insetAmount = Double(amount)
     }
 
     public func path(in rect: LayoutRect) -> Path {
-        let insetRect = rect.insetBy(dx: amount, dy: amount)
+        let insetRect = rect.insetBy(dx: insetAmount, dy: insetAmount)
         return shape.path(in: insetRect)
     }
 
     public func inset(by amount: CGFloat) -> InsetShape<S> {
-        InsetShape(shape: shape, amount: self.amount + amount)
+        var result = self
+        result.insetAmount += Double(amount)
+        return result
     }
 }
 
@@ -74,7 +76,7 @@ extension InsettableShape {
 
     /// Renders a bordered stroke with a given line width and content along the inside edge.
     public func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokeBorderShapeView<Self, S, EmptyView> {
-        strokeBorder(content, style: StrokeStyle(lineWidth: lineWidth), antialiased: antialiased)
+        strokeBorder(content, style: StrokeStyle(lineWidth: Double(lineWidth)), antialiased: antialiased)
     }
 }
 

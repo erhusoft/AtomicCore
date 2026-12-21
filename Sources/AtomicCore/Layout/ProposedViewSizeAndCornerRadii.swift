@@ -1,9 +1,5 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import struct AtomicGraphics.CGSize
 
 /// A proposed size for a view hierarchy (`SwiftUI.ProposedViewSize`).
 public struct ProposedViewSize: Equatable, Hashable, Sendable {
@@ -15,9 +11,9 @@ public struct ProposedViewSize: Equatable, Hashable, Sendable {
         self.height = height
     }
 
-    public init(size: CGSize) {
-        self.width = size.width
-        self.height = size.height
+    public init(size: AtomicGraphics.CGSize.PlatformValue) {
+        let size = AtomicGraphics.CGSize(platformValue: size)
+        self.init(width: size.width, height: size.height)
     }
 
     public init(_ size: LayoutSize) {

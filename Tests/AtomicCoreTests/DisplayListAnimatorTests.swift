@@ -92,6 +92,25 @@ private func drawings<V: View>(of scene: V) -> (GraphHost, () -> [DisplayListIte
 @Suite(.serialized) struct DisplayListAnimatorTests {
     private let second = Animation.linear(duration: 1)
 
+    @Test func viewTransformComposesScaleRotationAndTranslationAroundItsAnchor() {
+        var transform = _ViewTransform()
+        transform.anchorX = 0.25
+        transform.anchorY = 0.5
+        transform.scaleX = 2
+        transform.scaleY = 3
+        transform.angle = .pi / 2
+        transform.tx = 3
+        transform.ty = -4
+        let matrix = transform.matrix(origin: LayoutPoint(x: 10, y: 20), size: LayoutSize(width: 40, height: 20))
+
+        let anchor = matrix.projected(LayoutPoint(x: 20, y: 30))
+        let point = matrix.projected(LayoutPoint(x: 25, y: 30))
+        #expect(abs(anchor.x - 23) < 1e-9)
+        #expect(abs(anchor.y - 26) < 1e-9)
+        #expect(abs(point.x - 23) < 1e-9)
+        #expect(abs(point.y - 36) < 1e-9)
+    }
+
     @Test func matchedGeometryCopiesTheSourceFrameWithinItsNamespace() throws {
         let (_, draw) = drawings(of: MatchedGeometryScene())
         let items = draw()
@@ -101,10 +120,10 @@ private func drawings<V: View>(of scene: V) -> (GraphHost, () -> [DisplayListIte
         }
         try #require(transforms.count == 3)
         #expect(transforms[0].isIdentity)
-        let movedOrigin = transforms[1].projected(CGPoint(x: 40, y: 0))
-        let movedCorner = transforms[1].projected(CGPoint(x: 60, y: 10))
-        #expect(movedOrigin == CGPoint(x: 0, y: 0))
-        #expect(movedCorner == CGPoint(x: 40, y: 20))
+        let movedOrigin = transforms[1].projected(LayoutPoint(x: 40, y: 0))
+        let movedCorner = transforms[1].projected(LayoutPoint(x: 60, y: 10))
+        #expect(movedOrigin == LayoutPoint(x: 0, y: 0))
+        #expect(movedCorner == LayoutPoint(x: 40, y: 20))
         #expect(transforms[2].isIdentity)
         #expect(items.filter { if case .fillRect? = $0.content { true } else { false } }.map(\.frame.x) == [0, 40, 60])
     }
@@ -123,7 +142,7 @@ private func drawings<V: View>(of scene: V) -> (GraphHost, () -> [DisplayListIte
             Issue.record("The replacement has no geometry transform")
             return
         }
-        #expect(transform.matrix(origin: item.frame, size: item.size).projected(CGPoint(x: 60, y: 0)).x == 30)
+        #expect(transform.matrix(origin: item.frame, size: item.size).projected(LayoutPoint(x: 60, y: 0)).x == 30)
     }
 
     @Test func contentTransitionControlsTheOldAndNewTextDuringAnimation() throws {

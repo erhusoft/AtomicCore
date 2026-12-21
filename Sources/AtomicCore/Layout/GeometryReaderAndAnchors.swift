@@ -59,13 +59,13 @@ extension Anchor: Equatable where Value: Equatable {
 
 /// A proxy for accessing the size and coordinate spaces of the container view.
 public struct GeometryProxy: Sendable {
-    public var size: LayoutSize
+    public var size: CGSize
     public var safeAreaInsets: EdgeInsets
     private var origin = LayoutPoint.zero
     private var spaces = DrawingCoordinateSpaces()
 
     public init(size: LayoutSize = LayoutSize(width: 0, height: 0), safeAreaInsets: EdgeInsets = EdgeInsets()) {
-        self.size = size
+        self.size = CGSize(width: size.width, height: size.height)
         self.safeAreaInsets = safeAreaInsets
     }
 

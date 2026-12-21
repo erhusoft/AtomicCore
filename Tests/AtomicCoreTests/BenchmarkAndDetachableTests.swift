@@ -13,6 +13,7 @@ struct BenchmarkAndDetachableTests {
     final class MockBenchmarkHost: _BenchmarkHost {
         var renderedInterval: Double?
         var scrollCompleted: Bool = false
+        var scrollArguments: (startOffset: AtomicCore.CGFloat, iterations: Int, delta: AtomicCore.CGFloat, length: AtomicCore.CGFloat)?
 
         func _renderForTest(interval: Double) {
             renderedInterval = interval
@@ -22,7 +23,8 @@ struct BenchmarkAndDetachableTests {
             true
         }
 
-        func _performScrollTest(startOffset: CGFloat, iterations: Int, delta: CGFloat, length: CGFloat, completion: (() -> Void)?) {
+        func _performScrollTest(startOffset: AtomicCore.CGFloat, iterations: Int, delta: AtomicCore.CGFloat, length: AtomicCore.CGFloat, completion: (() -> Void)?) {
+            scrollArguments = (startOffset, iterations, delta, length)
             scrollCompleted = true
             completion?()
         }
@@ -49,9 +51,25 @@ struct BenchmarkAndDetachableTests {
         #expect(!measurements.isEmpty)
         #expect(host.renderedInterval == 0.016)
 
-        host._performScrollTest(startOffset: 0, iterations: 10, delta: 5, length: 100) {
+        let benchmarkHost: any _BenchmarkHost = host
+        benchmarkHost._performScrollTest(startOffset: 2.25, iterations: 10, delta: -5.5, length: 100.75) {
             #expect(host.scrollCompleted)
         }
+        #expect(host.scrollArguments?.startOffset == 2.25)
+        #expect(host.scrollArguments?.iterations == 10)
+        #expect(host.scrollArguments?.delta == -5.5)
+        #expect(host.scrollArguments?.length == 100.75)
+    }
+
+    @Test
+    func defaultScrollBenchmarkCallsCompletionOnce() {
+        final class DefaultHost: _BenchmarkHost {}
+        let host: any _BenchmarkHost = DefaultHost()
+        var completions = 0
+        host._performScrollTest(startOffset: 0, iterations: 0, delta: 0, length: 0) {
+            completions += 1
+        }
+        #expect(completions == 1)
     }
 
     // MARK: - _Detachable Properties Tests

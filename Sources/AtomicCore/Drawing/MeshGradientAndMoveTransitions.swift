@@ -1,10 +1,5 @@
 import AtomicGraph
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 
 /// The appearance of a material when its window or container is active or inactive (`SwiftUI.MaterialActiveAppearance`).
 public struct MaterialActiveAppearance: Equatable, Hashable, Sendable {

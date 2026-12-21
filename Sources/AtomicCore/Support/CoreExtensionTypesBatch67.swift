@@ -1,9 +1,5 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import struct AtomicGraphics.CGPoint
 import AtomicGraph
 
 // MARK: - TraitKeys
@@ -57,12 +53,23 @@ public struct PreviewColorSchemeTraitKey: _ViewTraitKey {
 
 /// Geometry line segment representation (`SwiftUICore.Line`).
 public struct Line: Sendable, Equatable {
-    public var start: CGPoint
-    public var end: CGPoint
+    private var graphicsStart: AtomicGraphics.CGPoint
+    private var graphicsEnd: AtomicGraphics.CGPoint
 
-    public init(start: CGPoint = .zero, end: CGPoint = .zero) {
-        self.start = start
-        self.end = end
+    public var start: AtomicGraphics.CGPoint.PlatformValue {
+        get { graphicsStart.platformValue }
+        set { graphicsStart = .init(platformValue: newValue) }
+    }
+
+    public var end: AtomicGraphics.CGPoint.PlatformValue {
+        get { graphicsEnd.platformValue }
+        set { graphicsEnd = .init(platformValue: newValue) }
+    }
+
+    public init(start: AtomicGraphics.CGPoint.PlatformValue = .zero,
+                end: AtomicGraphics.CGPoint.PlatformValue = .zero) {
+        graphicsStart = .init(platformValue: start)
+        graphicsEnd = .init(platformValue: end)
     }
 }
 

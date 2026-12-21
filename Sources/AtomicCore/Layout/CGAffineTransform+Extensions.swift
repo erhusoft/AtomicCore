@@ -1,64 +1,32 @@
-import Foundation
-#if canImport(CoreFoundation)
-import CoreFoundation
-#endif
-
 #if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import Foundation
+import struct AtomicGraphics.CGAffineTransform
 
-extension CGAffineTransform {
-    public static var identity: CGAffineTransform {
-        CGAffineTransform(a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0)
+extension AtomicGraphics.CGAffineTransform.PlatformValue {
+    public static var identity: Self {
+        AtomicGraphics.CGAffineTransform.identity.platformValue
     }
 
-    public static func == (lhs: CGAffineTransform, rhs: CGAffineTransform) -> Bool {
-        lhs.a == rhs.a && lhs.b == rhs.b && lhs.c == rhs.c && lhs.d == rhs.d && lhs.tx == rhs.tx && lhs.ty == rhs.ty
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        AtomicGraphics.CGAffineTransform(platformValue: lhs) == .init(platformValue: rhs)
     }
 
     public func hash(into hasher: inout Hasher) {
-        hasher.combine(a)
-        hasher.combine(b)
-        hasher.combine(c)
-        hasher.combine(d)
-        hasher.combine(tx)
-        hasher.combine(ty)
+        AtomicGraphics.CGAffineTransform(platformValue: self).hash(into: &hasher)
     }
 
-    public func translatedBy(x: CGFloat, y: CGFloat) -> CGAffineTransform {
-        CGAffineTransform(
-            a: a,
-            b: b,
-            c: c,
-            d: d,
-            tx: tx + a * x + c * y,
-            ty: ty + b * x + d * y
-        )
+    public func translatedBy(x: CGFloat, y: CGFloat) -> Self {
+        AtomicGraphics.CGAffineTransform(platformValue: self)
+            .translatedBy(x: Double(x), y: Double(y)).platformValue
     }
 
-    public func scaledBy(x sx: CGFloat, y sy: CGFloat) -> CGAffineTransform {
-        CGAffineTransform(
-            a: a * sx,
-            b: b * sx,
-            c: c * sy,
-            d: d * sy,
-            tx: tx,
-            ty: ty
-        )
+    public func scaledBy(x: CGFloat, y: CGFloat) -> Self {
+        AtomicGraphics.CGAffineTransform(platformValue: self)
+            .scaledBy(x: Double(x), y: Double(y)).platformValue
     }
 
-    public func rotated(by angle: CGFloat) -> CGAffineTransform {
-        let cosA = cos(angle)
-        let sinA = sin(angle)
-        return CGAffineTransform(
-            a: a * cosA + c * sinA,
-            b: b * cosA + d * sinA,
-            c: c * cosA - a * sinA,
-            d: d * cosA - b * sinA,
-            tx: tx,
-            ty: ty
-        )
+    public func rotated(by angle: CGFloat) -> Self {
+        AtomicGraphics.CGAffineTransform(platformValue: self).rotated(by: Double(angle)).platformValue
     }
 }
+#endif

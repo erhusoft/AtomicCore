@@ -1,5 +1,6 @@
 import Testing
 import AtomicGraph
+import struct AtomicGraphics.CGAffineTransform
 @_spi(Host) @testable import AtomicCore
 
 private func draw<V: View>(_ view: V) -> [DisplayListItem] {
@@ -65,6 +66,31 @@ private func pathColor(_ item: DisplayListItem?) -> (Double, Double, Double, Dou
         }.frame(width: 80, height: 40))
         #expect(items.first?.frame == LayoutPoint(x: 2, y: 3))
         #expect(items.first?.size == LayoutSize(width: 20, height: 30))
+    }
+
+    @Test func portableAndPlatformTransformsComposeBeforeDrawing() {
+        let items = draw(Canvas { context, _ in
+            context.transform = .init(translationX: 40, y: 20)
+            context.concatenate(graphicsTransform: .init(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0))
+            context.scaleBy(x: 2, y: 3)
+            context.concatenate(.init(translationX: 1, y: 2))
+
+            #expect(context.transform == .init(a: 0, b: 2, c: -3, d: 0, tx: 34, ty: 22))
+
+            var path = Path()
+            path.move(to: LayoutPoint(x: 0, y: 0))
+            path.addQuadCurve(to: LayoutPoint(x: 2, y: 3), control: LayoutPoint(x: 1, y: 4))
+            context.fill(path, with: .color(.red))
+        }.frame(width: 80, height: 40))
+
+        guard case let .path(_, _, _, _, _, _, _, elements)? = items.first?.content else {
+            Issue.record("Expected a transformed path")
+            return
+        }
+        #expect(elements == [
+            .move(to: LayoutPoint(x: 34, y: 22)),
+            .quadCurve(to: LayoutPoint(x: 25, y: 26), control: LayoutPoint(x: 22, y: 24))
+        ])
     }
 
     @Test func textIsPlacedByItsAnchor() {

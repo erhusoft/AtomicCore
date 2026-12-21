@@ -1,9 +1,6 @@
 import AtomicGraph
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import enum AtomicGraphics.CGLineCap
+import enum AtomicGraphics.CGLineJoin
 
 /// Options for filling a path (`SwiftUI.FillStyle`).
 public struct FillStyle: Equatable, Sendable {
@@ -23,24 +20,24 @@ public struct FillStyle: Equatable, Sendable {
 public struct StrokeStyle: Equatable, Sendable {
     public var lineWidth: Double
     /// How the open ends of the line are drawn.
-    public var lineCap: CGLineCap
+    public var graphicsLineCap: AtomicGraphics.CGLineCap
     /// How the corners of the line are drawn.
-    public var lineJoin: CGLineJoin
+    public var graphicsLineJoin: AtomicGraphics.CGLineJoin
     public var miterLimit: Double
     public var dash: [Double]
     public var dashPhase: Double
 
     public init(
         lineWidth: Double = 1,
-        lineCap: CGLineCap = .butt,
-        lineJoin: CGLineJoin = .miter,
+        graphicsLineCap: AtomicGraphics.CGLineCap,
+        graphicsLineJoin: AtomicGraphics.CGLineJoin = .miter,
         miterLimit: Double = 10,
         dash: [Double] = [],
         dashPhase: Double = 0
     ) {
         self.lineWidth = lineWidth
-        self.lineCap = lineCap
-        self.lineJoin = lineJoin
+        self.graphicsLineCap = graphicsLineCap
+        self.graphicsLineJoin = graphicsLineJoin
         self.miterLimit = miterLimit
         self.dash = dash
         self.dashPhase = dashPhase

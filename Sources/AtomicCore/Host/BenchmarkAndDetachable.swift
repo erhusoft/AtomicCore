@@ -1,9 +1,5 @@
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
+import typealias AtomicGraphics.PlatformCGFloat
 
 // MARK: - _Test & _Benchmark
 
@@ -24,13 +20,13 @@ extension _Test {
 public protocol _BenchmarkHost: AnyObject {
     func _renderForTest(interval: Double)
     func _renderAsyncForTest(interval: Double) -> Bool
-    func _performScrollTest(startOffset: CGFloat, iterations: Int, delta: CGFloat, length: CGFloat, completion: (() -> Void)?)
+    func _performScrollTest(startOffset: PlatformCGFloat, iterations: Int, delta: PlatformCGFloat, length: PlatformCGFloat, completion: (() -> Void)?)
 }
 
 extension _BenchmarkHost {
     public func _renderForTest(interval: Double) {}
     public func _renderAsyncForTest(interval: Double) -> Bool { true }
-    public func _performScrollTest(startOffset: CGFloat, iterations: Int, delta: CGFloat, length: CGFloat, completion: (() -> Void)?) {
+    public func _performScrollTest(startOffset: PlatformCGFloat, iterations: Int, delta: PlatformCGFloat, length: PlatformCGFloat, completion: (() -> Void)?) {
         completion?()
     }
 }

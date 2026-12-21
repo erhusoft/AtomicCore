@@ -62,6 +62,18 @@ struct CoreProtocolsTests {
         #expect(borderedView != nil)
     }
 
+    @Test
+    func insetShapesKeepFractionalAmountsAndClampCollapsedDimensions() {
+        let bounds = LayoutRect(x: -5, y: 10, width: 12, height: 20)
+        var shape = Rectangle().inset(by: 2)
+        shape.amount = -1.5
+        #expect(shape.path(in: bounds).boundingRect == LayoutRect(x: -6.5, y: 8.5, width: 15, height: 23))
+
+        let collapsed = shape.inset(by: 9)
+        #expect(collapsed.amount == 7.5)
+        #expect(collapsed.path(in: bounds).boundingRect == LayoutRect(x: 2.5, y: 17.5, width: 0, height: 5))
+    }
+
     // MARK: - DynamicViewContent Test
     @Test("DynamicViewContent conformance on ForEach and ModifiedContent")
     func testDynamicViewContent() {

@@ -1,3 +1,6 @@
+import struct AtomicGraphics.CGRect
+import struct AtomicGraphics.CGPoint
+
 /// A 2D rectangle defined by an origin and a size (`SwiftUI.CGRect` equivalent in pure Core).
 public struct LayoutRect: Equatable, Hashable, Sendable {
     public var origin: LayoutPoint
@@ -30,12 +33,9 @@ public struct LayoutRect: Equatable, Hashable, Sendable {
 
     /// Returns a rectangle with its edges adjusted inwards by the specified amounts.
     public func insetBy(dx: Double, dy: Double) -> LayoutRect {
-        LayoutRect(
-            x: origin.x + dx,
-            y: origin.y + dy,
-            width: max(0, size.width - 2 * dx),
-            height: max(0, size.height - 2 * dy)
-        )
+        let rect = AtomicGraphics.CGRect(x: origin.x, y: origin.y, width: size.width, height: size.height)
+        let inset = rect.insetBy(dx: dx, dy: dy)
+        return LayoutRect(x: inset.origin.x, y: inset.origin.y, width: inset.width, height: inset.height)
     }
 }
 

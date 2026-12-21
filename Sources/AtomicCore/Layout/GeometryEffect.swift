@@ -1,4 +1,5 @@
 import Foundation
+import struct AtomicGraphics.CGAffineTransform
 
 /// A 3x3 projective transformation matrix used for 2D perspective and affine transformations.
 @frozen public struct ProjectionTransform: Equatable, Sendable {
@@ -18,15 +19,20 @@ import Foundation
         self.m31 = m31; self.m32 = m32; self.m33 = m33
     }
 
-    @inlinable public init(_ m: CGAffineTransform) {
-        self.m11 = m.a
-        self.m12 = m.b
+    @inlinable public init(_ m: AtomicGraphics.CGAffineTransform.PlatformValue) {
+        self.init(affine: .init(platformValue: m))
+    }
+
+    /// Creates a projection transform using portable affine geometry.
+    public init(affine m: AtomicGraphics.CGAffineTransform) {
+        self.m11 = CGFloat(m.a)
+        self.m12 = CGFloat(m.b)
         self.m13 = 0.0
-        self.m21 = m.c
-        self.m22 = m.d
+        self.m21 = CGFloat(m.c)
+        self.m22 = CGFloat(m.d)
         self.m23 = 0.0
-        self.m31 = m.tx
-        self.m32 = m.ty
+        self.m31 = CGFloat(m.tx)
+        self.m32 = CGFloat(m.ty)
         self.m33 = 1.0
     }
 
@@ -51,11 +57,11 @@ import Foundation
             m33: m31 * next.m13 + m32 * next.m23 + m33 * next.m33)
     }
 
-    func projected(_ point: CGPoint) -> CGPoint {
-        let x = point.x, y = point.y
+    func projected(_ point: LayoutPoint) -> LayoutPoint {
+        let x = CGFloat(point.x), y = CGFloat(point.y)
         let depth = x * m13 + y * m23 + m33
-        return CGPoint(x: (x * m11 + y * m21 + m31) / depth,
-                       y: (x * m12 + y * m22 + m32) / depth)
+        return LayoutPoint(x: Double((x * m11 + y * m21 + m31) / depth),
+                           y: Double((x * m12 + y * m22 + m32) / depth))
     }
 
     public mutating func invert() -> Bool {
