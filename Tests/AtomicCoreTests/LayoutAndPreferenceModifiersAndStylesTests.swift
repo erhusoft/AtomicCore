@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Layout and Preference Modifiers and Styles Tests")
+@MainActor
 struct LayoutAndPreferenceModifiersAndStylesTests {
 
     @Test("_IgnoredByLayoutEffect creation")

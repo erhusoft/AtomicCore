@@ -36,7 +36,8 @@ private struct Holder<Content: View>: View {
     }
 }
 
-@Suite struct StoredViewEnvironmentTests {
+@Suite @MainActor
+ struct StoredViewEnvironmentTests {
     @Test func aViewKeptAsAPropertyReadsTheEnvironmentWhereItIsPlaced() {
         let seen = Seen()
         let view = Holder(content: Reader(seen: seen))
@@ -82,7 +83,8 @@ private struct Toggled: View {
     }
 }
 
-@Suite struct ReusedViewValueTests {
+@Suite @MainActor
+ struct ReusedViewValueTests {
     @Test func aViewValuePutBackStartsAfresh() {
         let seen = Seen()
         let probe = Probe()

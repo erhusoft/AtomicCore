@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Symbol and SubviewsCollection Tests")
+@MainActor
 struct SymbolAndSubviewsCollectionTests {
     
     @Test("SymbolRenderingMode predefined modes and equality")

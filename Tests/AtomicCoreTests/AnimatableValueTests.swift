@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("AnimatableValueTests")
+@MainActor
 struct AnimatableValueTests {
     /// C9 step 1 (DISENO-C9-ANIMACION D4): without animation the value jumps to its target in the same cycle and keeps
     /// no intermediate state.
@@ -27,6 +28,7 @@ struct AnimatableValueTests {
 }
 
 @Suite("AnimatableTransactionReadTests")
+@MainActor
 struct AnimatableTransactionReadTests {
     final class Runs { var count = 0 }
 
@@ -60,6 +62,7 @@ struct AnimatableTransactionReadTests {
 }
 
 @Suite("AnimatableLinearTests")
+@MainActor
 struct AnimatableLinearTests {
     /// C9 step 3 (DISENO-C9-ANIMACION D3, D5): with a fixed-duration animation in the transaction, the value moves
     /// linearly from its previous value to the target, with time supplied by the host.
@@ -94,6 +97,7 @@ struct AnimatableLinearTests {
 }
 
 @Suite("AnimatableCompletionTests")
+@MainActor
 struct AnimatableCompletionTests {
     final class Runs { var count = 0 }
 
@@ -133,6 +137,7 @@ struct AnimatableCompletionTests {
 }
 
 @Suite("AnimatableIsolationTests")
+@MainActor
 struct AnimatableIsolationTests {
     /// C9 step 5 (DISENO-C9-ANIMACION D2): two animations in the same graph keep their own state.
     @Test
@@ -169,6 +174,7 @@ struct AnimatableIsolationTests {
 }
 
 @Suite("AnimatableDepthTests")
+@MainActor
 struct AnimatableDepthTests {
     /// C9 step 6 (DISENO-C9-ANIMACION §6.6): many independent animations, without recursion.
     @Test

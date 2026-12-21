@@ -2,6 +2,7 @@ import Testing
 import Foundation
 
 @Suite("DifferentialParityPhase5Tests")
+@MainActor
 struct DifferentialParityPhase5Tests {
 
     // MARK: - D42: State & Selective Invalidation

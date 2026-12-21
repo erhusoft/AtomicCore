@@ -24,7 +24,8 @@ private func row() -> some View {
     HStack { Text("a"); Spacer(); Text("b") }
 }
 
-@Suite(.serialized) struct SpacerInFrameTests {
+@Suite(.serialized) @MainActor
+ struct SpacerInFrameTests {
     @Test func aSpacerFillsTheRowAtTheRoot() {
         #expect((textX(row())["b"] ?? 0) > 280)
     }

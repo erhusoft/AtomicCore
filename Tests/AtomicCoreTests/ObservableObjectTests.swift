@@ -106,7 +106,8 @@ private struct FilterList: View {
     }
 }
 
-@Suite(.serialized) struct ObservableObjectTests {
+@Suite(.serialized) @MainActor
+ struct ObservableObjectTests {
     @Test func aRowThatWasRemovedNoLongerFollowsTheObject() {
         let filter = Filter()
         let view = Mounted(FilterList().environmentObject(filter))

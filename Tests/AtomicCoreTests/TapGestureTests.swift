@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("TapGestureTests")
+@MainActor
 struct TapGestureTests {
     /// C11 step 3 (DISENO-C11 D4): a tap is a press and release close to where the press started; a drag is not a tap.
     @Test

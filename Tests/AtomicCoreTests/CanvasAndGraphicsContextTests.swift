@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("CanvasAndGraphicsContextTests")
+@MainActor
 struct CanvasAndGraphicsContextTests {
     @Test
     func testHierarchicalShapeStyle() {

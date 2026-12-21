@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Shape Lines, Shape Style Shapes, and Overlay Modifiers Tests")
+@MainActor
 struct ShapeLinesAndOverlayModifiersTests {
 
     @Test("_ShapeLineIntersection path and shapes")

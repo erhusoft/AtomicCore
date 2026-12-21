@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("ProposedViewSizeAndCornerRadiiTests")
+@MainActor
 struct ProposedViewSizeAndCornerRadiiTests {
     @Test
     func testProposedViewSize() {

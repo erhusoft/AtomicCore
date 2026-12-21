@@ -3,7 +3,8 @@ import AtomicGraph
 @_spi(Host) @testable import AtomicCore
 
 extension GraphHostTests {
-    @Suite(.serialized) struct DynamicContainerTests {
+    @Suite(.serialized) @MainActor
+ struct DynamicContainerTests {
         private enum ItemOutputKey: ViewOutputKey {
             typealias Value = String
         }

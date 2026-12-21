@@ -60,7 +60,8 @@ private func width(_ string: String) -> Double {
     Text(string).sizeThatFits(proposal: ProposedLayoutSize.unspecified).width
 }
 
-@Suite(.serialized) struct GridColumnTests {
+@Suite(.serialized) @MainActor
+ struct GridColumnTests {
     @Test func rowsShareTheWidthOfEachColumn() {
         let view = Mounted(Grid(alignment: .topLeading, horizontalSpacing: 4, verticalSpacing: 0) {
             GridRow { Text("a long name"); Text("b") }
@@ -117,7 +118,8 @@ private func width(_ string: String) -> Double {
     }
 }
 
-@Suite(.serialized) struct ViewportTests {
+@Suite(.serialized) @MainActor
+ struct ViewportTests {
     @Test func theRootFillsAndCentresInTheViewport() {
         let view = Mounted(Text("a"))
         #expect(view.positions["a"] == LayoutPoint(x: 0, y: 0))

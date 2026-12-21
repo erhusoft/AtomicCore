@@ -63,7 +63,8 @@ private final class Mounted {
     }
 }
 
-@Suite(.serialized) struct StateReadBackTests {
+@Suite(.serialized) @MainActor
+ struct StateReadBackTests {
     @Test func aWriteIsReadBackAtOnce() {
         let log = Log()
         let view = Mounted(Counter(log: log))

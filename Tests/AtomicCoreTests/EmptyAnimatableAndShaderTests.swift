@@ -3,6 +3,7 @@ import Testing
 @testable import AtomicCore
 
 @Suite("EmptyAnimatableAndShaderTests")
+@MainActor
 struct EmptyAnimatableAndShaderTests {
     @Test func emptyAnimatableDataObeysVectorArithmeticIdentity() {
         var value = EmptyAnimatableData.zero

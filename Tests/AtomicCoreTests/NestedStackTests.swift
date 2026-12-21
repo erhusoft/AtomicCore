@@ -67,7 +67,8 @@ private func textSize(_ string: String) -> LayoutSize {
     Text(string).sizeThatFits(proposal: ProposedLayoutSize.unspecified)
 }
 
-@Suite(.serialized) struct NestedStackTests {
+@Suite(.serialized) @MainActor
+ struct NestedStackTests {
     @Test func aRowInsideAColumnStaysARow() {
         let view = Mounted(VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .top, spacing: 2) { Text("a"); Text("b") }

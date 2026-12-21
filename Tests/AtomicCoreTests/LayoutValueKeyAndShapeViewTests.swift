@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("LayoutValueKey and ShapeView Tests")
+@MainActor
 struct LayoutValueKeyAndShapeViewTests {
     // MARK: - LayoutValueKey Tests
     struct PriorityLayoutKey: LayoutValueKey {

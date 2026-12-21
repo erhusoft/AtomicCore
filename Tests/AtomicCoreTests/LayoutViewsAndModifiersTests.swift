@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("LayoutViewsAndModifiersTests")
+@MainActor
 struct LayoutViewsAndModifiersTests {
     struct TestColorView: View {
         var colorId: Int

@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Visual Compositing and Filter Effects Tests")
+@MainActor
 struct VisualCompositingAndFilterEffectsTests {
 
     @Test("_BlendModeEffect properties and modifier behavior")

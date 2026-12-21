@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Preference and Transaction Modifiers and Views Tests")
+@MainActor
 struct PreferenceAndTransactionModifiersAndViewsTests {
 
     struct TestKey: PreferenceKey {

@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Detached Views and Drawing Effects Tests")
+@MainActor
 struct DetachedViewsAndDrawingEffectsTests {
 
     @Test("_DrawingGroupEffect properties and modifier")

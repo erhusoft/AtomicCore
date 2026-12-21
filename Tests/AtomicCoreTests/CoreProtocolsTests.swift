@@ -8,6 +8,7 @@ import AtomicGraphics
 @testable import AtomicCore
 
 @Suite("Core Protocols Tests")
+@MainActor
 struct CoreProtocolsTests {
     // MARK: - CustomAnimation Test
     struct TestPulseAnimation: CustomAnimation {

@@ -14,7 +14,8 @@ private func draw<V: View>(_ view: V) -> DisplayList {
     return withExtendedLifetime(host) { outputs?[DisplayListOutputKey.self]?.value ?? DisplayList(items: []) }
 }
 
-@Suite(.serialized) struct BlurEffectTests {
+@Suite(.serialized) @MainActor
+ struct BlurEffectTests {
     @Test func aBlurredViewIsWrappedInABlurEffect() {
         let items = draw(Color.red.frame(width: 40, height: 20).blur(radius: 3)).items
         #expect(items.first?.content == .beginBlur(radius: 3, isOpaque: false))

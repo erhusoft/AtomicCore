@@ -16,6 +16,7 @@ private struct AnimationStateModel: Animatable {
 }
 
 @Suite("KeyframeAnimationsTests")
+@MainActor
 struct KeyframeAnimationsTests {
     @Test
     func testIdentityTransition() {

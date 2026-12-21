@@ -22,7 +22,8 @@ private func text<V: View>(_ view: V) -> (string: String, style: _TextStyle, siz
     return nil
 }
 
-@Suite(.serialized) struct TextModifierTests {
+@Suite(.serialized) @MainActor
+ struct TextModifierTests {
     @Test func aPlainTextHasThePlainStyle() throws {
         #expect(try #require(text(Text("hola"))).style == .plain)
     }

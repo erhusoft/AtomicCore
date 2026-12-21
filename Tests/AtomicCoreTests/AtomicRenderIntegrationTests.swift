@@ -10,7 +10,8 @@ import ImageIO
 import UniformTypeIdentifiers
 #endif
 
-@Suite struct AtomicRenderIntegrationTests {
+@Suite @MainActor
+ struct AtomicRenderIntegrationTests {
     private struct CurvedClip: Shape {
         func path(in rect: LayoutRect) -> Path {
             Path([.move(to: .init(x: 0, y: 0)),

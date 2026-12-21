@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Container and Shape Modifiers Tests")
+@MainActor
 struct ContainerAndShapeModifiersTests {
 
     @Test("_ContainerShapeModifier wraps shape")

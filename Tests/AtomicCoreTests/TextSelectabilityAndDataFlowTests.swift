@@ -12,6 +12,7 @@ private struct TestContainerTag: ContainerValueKey {
 }
 
 @Suite("TextSelectabilityAndDataFlowTests")
+@MainActor
 struct TextSelectabilityAndDataFlowTests {
     @Test
     func testTextSelectability() {

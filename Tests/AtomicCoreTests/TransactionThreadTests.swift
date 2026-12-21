@@ -6,7 +6,8 @@ private final class Seen: @unchecked Sendable {
     var animation: Animation?
 }
 
-@Suite struct TransactionThreadTests {
+@Suite @MainActor
+ struct TransactionThreadTests {
     @Test func theAnimationOfOneThreadIsNotSeenFromAnother() {
         let seen = Seen()
         withAnimation(.linear(duration: 7)) {

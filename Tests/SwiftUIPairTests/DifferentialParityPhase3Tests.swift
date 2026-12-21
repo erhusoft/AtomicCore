@@ -2,6 +2,7 @@ import Testing
 import Foundation
 
 @Suite("DifferentialParityPhase3Tests")
+@MainActor
 struct DifferentialParityPhase3Tests {
 
     // MARK: - Estado y ciclo de vida (D12 - D16)

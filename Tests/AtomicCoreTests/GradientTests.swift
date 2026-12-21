@@ -3,6 +3,7 @@ import AtomicGraph
 @_spi(Host) import AtomicCore
 
 @Suite("GradientTests")
+@MainActor
 struct GradientTests {
 
     @MainActor

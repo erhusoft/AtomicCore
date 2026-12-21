@@ -2,6 +2,7 @@ import Testing
 @testable import AtomicCore
 
 @Suite("LayoutDirectionAndEdgeTests")
+@MainActor
 struct LayoutDirectionAndEdgeTests {
     @Test
     func testLayoutDirectionEnvironment() {

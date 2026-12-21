@@ -2,6 +2,7 @@ import Testing
 @testable import AtomicCore
 
 @Suite("VisualEffectsAndGlassTests")
+@MainActor
 struct VisualEffectsAndGlassTests {
     @Test
     func testForegroundStyleAndEnvironment() {

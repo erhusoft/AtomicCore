@@ -29,7 +29,8 @@ private let red = Color(red: 1, green: 0, blue: 0)
 private let green = Color(red: 0, green: 1, blue: 0)
 private let blue = Color(red: 0, green: 0, blue: 1)
 
-@Suite struct SafeAreaPaddingTests {
+@Suite @MainActor
+ struct SafeAreaPaddingTests {
     @Test func theContentStaysInsideThePadding() {
         #expect(fills(red.safeAreaPadding(10).frame(width: 100, height: 100))
             == [Fill(color: "red", x: 10, y: 10, width: 80, height: 80)])
@@ -52,7 +53,8 @@ private let blue = Color(red: 0, green: 0, blue: 1)
     }
 }
 
-@Suite struct IgnoresSafeAreaTests {
+@Suite @MainActor
+ struct IgnoresSafeAreaTests {
     @Test func aViewCanReachUnderThePadding() {
         #expect(fills(red.ignoresSafeArea().safeAreaPadding(10).frame(width: 100, height: 100))
             == [Fill(color: "red", x: 0, y: 0, width: 100, height: 100)])
@@ -103,7 +105,8 @@ private let blue = Color(red: 0, green: 0, blue: 1)
     }
 }
 
-@Suite struct SafeAreaInsetTests {
+@Suite @MainActor
+ struct SafeAreaInsetTests {
     @Test func theInsetSitsAtItsEdgeAndTheContentAboveIt() {
         let view = red.safeAreaInset(edge: .bottom) { blue.frame(height: 20) }
         #expect(fills(view.frame(width: 100, height: 100)) == [

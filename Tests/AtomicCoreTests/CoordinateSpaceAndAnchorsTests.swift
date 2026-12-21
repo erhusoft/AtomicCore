@@ -2,6 +2,7 @@ import Testing
 @testable import AtomicCore
 
 @Suite("CoordinateSpaceAndAnchorsTests")
+@MainActor
 struct CoordinateSpaceAndAnchorsTests {
     @Test
     func testCoordinateSpaces() {

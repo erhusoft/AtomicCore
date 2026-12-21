@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Shaders and Separator Shape Style Tests")
+@MainActor
 struct ShadersAndSeparatorStyleTests {
     @Test("SeparatorShapeStyle conforms to ShapeStyle and equality")
     func testSeparatorShapeStyle() {

@@ -33,7 +33,8 @@ private final class Mounted {
 
 private let size = Text("a").sizeThatFits(proposal: ProposedLayoutSize.unspecified)
 
-@Suite(.serialized) struct FlexibleFillTests {
+@Suite(.serialized) @MainActor
+ struct FlexibleFillTests {
     @Test func maxWidthInfinityTakesTheProposedWidth() {
         let view = Mounted(VStack {
             Text("a").frame(maxWidth: .infinity, alignment: .trailing)

@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Layout Roots, Safe Area, and Trait Modifiers Tests")
+@MainActor
 struct LayoutRootsAndSafeAreaModifiersTests {
 
     @Test("_SafeAreaIgnoringLayout edges")

@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Gesture Buffer and Internal Pipeline Types Tests")
+@MainActor
 struct GestureBufferAndInternalPipelineTypesTests {
 
     @Test("_GestureInputs and _GestureOutputs properties")

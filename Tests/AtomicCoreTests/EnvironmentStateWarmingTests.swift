@@ -72,6 +72,7 @@ private func makeFreshArray(_ last: Int) -> [Int] {
 }
 
 @Suite("EnvironmentStateWarmingTests", .serialized)
+@MainActor
 struct EnvironmentStateWarmingTests {
     @Test
     func part1ViewBodyRulePersistsAndUpdatesStateAcrossEvaluations() {

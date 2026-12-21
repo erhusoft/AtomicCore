@@ -37,7 +37,8 @@ private struct Sales: AXChartDescriptorRepresentable {
 }
 #endif
 
-@Suite(.serialized) struct AccessibilityInViewsTests {
+@Suite(.serialized) @MainActor
+ struct AccessibilityInViewsTests {
     @Test func theDetailsReachEveryItemInside() throws {
         let inner = described {
             $0.value = "3"

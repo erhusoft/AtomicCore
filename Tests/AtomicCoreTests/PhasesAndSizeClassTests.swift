@@ -2,6 +2,7 @@ import Testing
 @testable import AtomicCore
 
 @Suite("PhasesAndSizeClassTests")
+@MainActor
 struct PhasesAndSizeClassTests {
     @Test
     func testVisibilityAndShapeRole() {

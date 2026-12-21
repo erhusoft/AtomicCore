@@ -14,7 +14,8 @@ private func nest(_ depth: Int) -> AnyView {
     return view
 }
 
-@Suite(.serialized) struct DeepLayoutTests {
+@Suite(.serialized) @MainActor
+ struct DeepLayoutTests {
     /// Each level may measure its children several times, so the cost has to stay far from doubling per level.
     @Test(.timeLimit(.minutes(1))) func nestedStacksStayAffordable() {
         for depth in [6, 14, 40] {

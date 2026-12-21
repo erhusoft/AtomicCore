@@ -55,7 +55,8 @@ private struct LanguageProbe: View {
     }
 }
 
-@Suite(.serialized) struct TextInViewsTests {
+@Suite(.serialized) @MainActor
+ struct TextInViewsTests {
     @Test func concatenatedTextsKeepTheirOwnStyles() throws {
         let text = Text("a").bold() + Text("bc").foregroundColor(Color(red: 1, green: 0, blue: 0)).underline()
             + Text("d").font(.system(size: 30)).baselineOffset(4)

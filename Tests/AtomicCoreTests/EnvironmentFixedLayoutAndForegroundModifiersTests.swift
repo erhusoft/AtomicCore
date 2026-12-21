@@ -28,6 +28,7 @@ private struct TintReader: View {
 }
 
 @Suite("Environment, Fixed Layout, and Foreground Modifiers Tests")
+@MainActor
 struct EnvironmentFixedLayoutAndForegroundModifiersTests {
 
     @Test("_EnvironmentKeyTransformModifier transforms environment values")

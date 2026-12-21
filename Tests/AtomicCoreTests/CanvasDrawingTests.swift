@@ -19,7 +19,8 @@ private func pathColor(_ item: DisplayListItem?) -> (Double, Double, Double, Dou
     return (r, g, b, a, isStroke, width)
 }
 
-@Suite(.serialized) struct CanvasDrawingTests {
+@Suite(.serialized) @MainActor
+ struct CanvasDrawingTests {
     @Test func aFilledPathBecomesAnItemAtItsPlace() {
         let items = draw(Canvas { context, _ in
             context.fill(Path(LayoutRect(x: 10, y: 5, width: 20, height: 8)), with: .color(.red))

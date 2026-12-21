@@ -28,7 +28,8 @@ private struct Rows: View {
     }
 }
 
-@Suite struct RootStackingTests {
+@Suite @MainActor
+ struct RootStackingTests {
     /// Where the texts of a root view end up, in a viewport of 200 by 200.
     private func texts<V: View>(_ view: V) -> [(string: String, x: Double, y: Double, height: Double)] {
         let host = GraphHost(sharedGraph: Graph())

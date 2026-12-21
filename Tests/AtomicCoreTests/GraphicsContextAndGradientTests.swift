@@ -31,7 +31,8 @@ private let blue = Color(red: 0, green: 0, blue: 1)
 
 // MARK: - Strokes
 
-@Suite(.serialized) struct StrokeStyleTests {
+@Suite(.serialized) @MainActor
+ struct StrokeStyleTests {
     @Test func strokeStyleHasCapsAndJoins() {
         let style = StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .bevel, miterLimit: 3, dash: [2, 1], dashPhase: 1)
         #expect(style.lineCap == .round && style.lineJoin == .bevel)
@@ -70,7 +71,8 @@ private let blue = Color(red: 0, green: 0, blue: 1)
 
 // MARK: - Angular gradients
 
-@Suite(.serialized) struct AngularGradientTests {
+@Suite(.serialized) @MainActor
+ struct AngularGradientTests {
     @Test func anAngularGradientFillsItsFrameTurningFromItsStartAngle() throws {
         let gradient = AngularGradient(colors: [red, blue], center: .center, startAngle: .degrees(90), endAngle: .degrees(270))
         let paint = try commands(gradient.frame(width: 40, height: 20)).compactMap {
@@ -102,7 +104,8 @@ private let blue = Color(red: 0, green: 0, blue: 1)
 
 // MARK: - GraphicsContext
 
-@Suite(.serialized) struct GraphicsContextTests {
+@Suite(.serialized) @MainActor
+ struct GraphicsContextTests {
     @Test func aCopyOfTheContextDrawsIntoTheSameCanvas() {
         let items = draw(canvas { context, _ in
             var moved = context
@@ -230,7 +233,8 @@ private let blue = Color(red: 0, green: 0, blue: 1)
 
 // MARK: - Other drawing
 
-@Suite(.serialized) struct MeshAndFillShapeTests {
+@Suite(.serialized) @MainActor
+ struct MeshAndFillShapeTests {
     @Test func aMeshGradientBlendsItsColorsAcrossTheFrame() {
         let mesh = MeshGradient(width: 2, height: 2,
                                 points: [[0, 0], [1, 0], [0, 1], [1, 1]],

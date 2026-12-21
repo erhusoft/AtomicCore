@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("GestureCompositionTests")
+@MainActor
 struct GestureCompositionTests {
     private func feed<G: GestureRecognizing>(_ gesture: inout G, _ events: [PointerEvent]) {
         for event in events { gesture.process(event) }

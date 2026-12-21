@@ -36,7 +36,8 @@ private func fills<V: View>(_ view: V) throws -> [(RenderPath, RenderPaint, Rend
 
 private let red = Color(red: 1, green: 0, blue: 0)
 
-@Suite(.serialized) struct TransformedShapesInViewsTests {
+@Suite(.serialized) @MainActor
+ struct TransformedShapesInViewsTests {
     @Test func anOffsetShapeMovesItsPath() throws {
         let fill = try #require(try fills(Rectangle().offset(x: 10, y: 5).fill(red).frame(width: 40, height: 20)).first)
         #expect(bounds(fill.0) == (10, 5, 50, 25))
@@ -61,7 +62,8 @@ private let red = Color(red: 1, green: 0, blue: 0)
     }
 }
 
-@Suite(.serialized) struct RoundedAndInsetShapesInViewsTests {
+@Suite(.serialized) @MainActor
+ struct RoundedAndInsetShapesInViewsTests {
     @Test func anUnevenRoundedRectangleRoundsOnlyItsRoundedCorners() throws {
         let shape = UnevenRoundedRectangle(topLeadingRadius: 10, bottomLeadingRadius: 0, bottomTrailingRadius: 0,
                                            topTrailingRadius: 0)
@@ -135,7 +137,8 @@ private let red = Color(red: 1, green: 0, blue: 0)
     }
 }
 
-@Suite(.serialized) struct ShapeStylesInViewsTests {
+@Suite(.serialized) @MainActor
+ struct ShapeStylesInViewsTests {
     @Test func aColorGradientPaintsTopToBottom() throws {
         let fill = try #require(try fills(Rectangle().fill(red.gradient).frame(width: 40, height: 20)).first)
         guard case let .linearGradient(stops, start, end) = fill.1 else {

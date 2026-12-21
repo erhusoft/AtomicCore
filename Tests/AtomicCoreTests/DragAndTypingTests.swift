@@ -46,7 +46,8 @@ private func field(_ name: String, _ log: Log) -> some View {
         input: { log.events.append("\(name) \($0)") })
 }
 
-@Suite(.serialized) struct DragAndTypingTests {
+@Suite(.serialized) @MainActor
+ struct DragAndTypingTests {
     @Test func aSliderTrackFollowsTheDrag() {
         let log = Log()
         let view = Mounted(_SliderTrack(fraction: 0.5) { log.fractions.append($0) }.frame(width: 116))

@@ -1,7 +1,8 @@
 import Testing
 @testable import AtomicCore
 
-@Suite struct TextHistoryTests {
+@Suite @MainActor
+ struct TextHistoryTests {
     private final class Input {
         var text = ""
         var selection = _TextSelection(anchor: 0, head: 0)

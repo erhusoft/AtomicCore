@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("RenderHostTests")
+@MainActor
 struct RenderHostTests {
     final class Runs { var count = 0 }
 
@@ -37,6 +38,7 @@ struct RenderHostTests {
 }
 
 @Suite("RenderStepTwoTests")
+@MainActor
 struct RenderStepTwoTests {
     private struct ScaleTenRule: Rule {
         let input: Attribute<Int>
@@ -67,6 +69,7 @@ struct RenderStepTwoTests {
 }
 
 @Suite("WithUpdateTests")
+@MainActor
 struct WithUpdateTests {
     final class Runs { var count = 0 }
 
@@ -105,6 +108,7 @@ struct WithUpdateTests {
 }
 
 @Suite("HeadlessEndToEndTests")
+@MainActor
 struct HeadlessEndToEndTests {
     private struct DoubleRule: Rule {
         let input: Attribute<Int>
@@ -147,6 +151,7 @@ struct HeadlessEndToEndTests {
 }
 
 @Suite("HeadlessDepthTests")
+@MainActor
 struct HeadlessDepthTests {
     private struct IncrementRule: Rule {
         let input: Attribute<Int>

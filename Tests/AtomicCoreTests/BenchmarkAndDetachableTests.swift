@@ -8,6 +8,7 @@ import AtomicGraphics
 @testable import AtomicCore
 
 @Suite("Benchmark and Detachable Tests")
+@MainActor
 struct BenchmarkAndDetachableTests {
     // MARK: - _Test and _Benchmark Tests
     final class MockBenchmarkHost: _BenchmarkHost {

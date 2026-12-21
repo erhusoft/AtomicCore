@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("GestureDepthTests")
+@MainActor
 struct GestureDepthTests {
     /// C11 step 6 (DISENO-C11 §5.6): many wrappers under one gesture host, without recursion. The wrappers are flat
     /// siblings with a secondary parent, which measures breadth, not depth.

@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("LayoutAlgorithmTests")
+@MainActor
 struct LayoutAlgorithmTests {
     final class Recorder { var proposals: [ProposedLayoutSize] = [] }
 
@@ -46,6 +47,7 @@ struct LayoutAlgorithmTests {
 }
 
 @Suite("StackLayoutTests")
+@MainActor
 struct StackLayoutTests {
     final class Recorder { var proposals: [ProposedLayoutSize] = [] }
 
@@ -85,6 +87,7 @@ struct StackLayoutTests {
 }
 
 @Suite("VerticalStackLayoutTests")
+@MainActor
 struct VerticalStackLayoutTests {
     final class Recorder { var proposals: [ProposedLayoutSize] = [] }
 
@@ -118,6 +121,7 @@ struct VerticalStackLayoutTests {
 }
 
 @Suite("StackPlacementTests")
+@MainActor
 struct StackPlacementTests {
     private func child(width: Double, height: Double) -> LayoutEngineBox {
         LayoutEngineBox { _ in LayoutSize(width: width, height: height) }

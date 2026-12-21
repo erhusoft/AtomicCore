@@ -6,6 +6,7 @@ import AtomicGraph
 /// C12 measurement: the cost of building a `ViewRecord` from a `ViewRecordable` type, in release.
 /// Run with: swift test -c release -Xswiftc -enable-testing --filter ViewRecordPerformance
 @Suite("ViewRecordPerformance")
+@MainActor
 struct ViewRecordPerformanceTests {
     private struct Button: Equatable, ViewRecordable {
         static var recordedPropertyNames: [String] { ["title", "isEnabled", "tint"] }; var title: String; var isEnabled: Bool; var tint: Int }

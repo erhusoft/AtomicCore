@@ -1,7 +1,8 @@
 import Testing
 @_spi(Host) @testable import AtomicCore
 
-@Suite struct TextEditingTests {
+@Suite @MainActor
+ struct TextEditingTests {
     /// Applies `events` to `start`, where `|` is the cursor and `[` `]` the ends of a selection made left to right.
     private func edit(_ start: String, _ events: TextInputEvent...) -> String {
         var text = ""

@@ -14,7 +14,8 @@ private struct HoldsACycle: View {
     var body: some View { Text("count \(count)") }
 }
 
-@Suite(.serialized) struct DynamicPropertyScanTests {
+@Suite(.serialized) @MainActor
+ struct DynamicPropertyScanTests {
     @Test(.timeLimit(.minutes(1))) func aViewThatHoldsObjectsWithACycleMounts() {
         let first = Node()
         let second = Node()

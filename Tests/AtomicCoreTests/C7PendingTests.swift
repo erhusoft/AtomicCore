@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("C7PendingTests")
+@MainActor
 struct C7PendingTests {
     final class Recorder { var proposals: [ProposedLayoutSize] = [] }
 

@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("ForEachTests")
+@MainActor
 struct ForEachTests {
     struct Item: Identifiable, Equatable {
         let id: Int

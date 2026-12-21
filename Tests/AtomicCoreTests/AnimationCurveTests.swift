@@ -41,7 +41,8 @@ private func animationAfterTapping<V: View>(_ view: V) -> (Animation?, Animation
     return (host.takeChangeAnimation(), host.takeChangeAnimation())
 }
 
-@Suite(.serialized) struct AnimationCurveTests {
+@Suite(.serialized) @MainActor
+ struct AnimationCurveTests {
     @Test func theEaseCurvesAreBezierCurves() {
         // Cubic bezier (0.42, 0, 0.58, 1) and its one-sided versions, at a quarter of the time.
         #expect(abs(progress(.easeInOut(duration: 1), 0.25) - 0.1292) < 0.001)

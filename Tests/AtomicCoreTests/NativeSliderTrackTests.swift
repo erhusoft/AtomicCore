@@ -4,7 +4,9 @@ import AtomicGraph
 @_spi(Host) @testable import AtomicCore
 
 /// A slider track can draw the platform's own slider, which still follows the pointer.
-@Suite(.serialized) struct NativeSliderTrackTests {
+@Suite(.serialized)
+@MainActor
+struct NativeSliderTrackTests {
     private func items<V: View>(_ view: V) throws -> [DisplayListItem] {
         let host = GraphHost(sharedGraph: Graph())
         var outputs: ViewOutputs?

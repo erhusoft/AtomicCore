@@ -2,6 +2,7 @@ import Testing
 import Foundation
 
 @Suite("DifferentialParityPhase2Tests")
+@MainActor
 struct DifferentialParityPhase2Tests {
 
     @MainActor

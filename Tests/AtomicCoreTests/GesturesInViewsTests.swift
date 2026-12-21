@@ -41,7 +41,8 @@ private func square<G: Gesture>(_ gesture: G, including mask: GestureMask = .all
     Color(red: 0, green: 0, blue: 1).frame(width: 100, height: 100).gesture(gesture, including: mask)
 }
 
-@Suite(.serialized) struct GesturesInViewsTests {
+@Suite(.serialized) @MainActor
+ struct GesturesInViewsTests {
     @Test func anExclusiveDoubleTapWaitsBeforeTheSingleTap() {
         let log = Log()
         let gesture = TapGesture(count: 2).onEnded { log.events.append("double") }

@@ -51,7 +51,8 @@ private final class Mounted {
     }
 }
 
-@Suite(.serialized) struct ValueAnimationTests {
+@Suite(.serialized) @MainActor
+ struct ValueAnimationTests {
     @Test func onlyWhatIsInsideAnimatesWhenItsValueChanges() {
         let view = Mounted(.linear(duration: 1))
         view.probe.move?()

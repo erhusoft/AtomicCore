@@ -2,6 +2,7 @@ import Testing
 @testable import AtomicCore
 
 @Suite("DynamicTypeSizeTests")
+@MainActor
 struct DynamicTypeSizeTests {
     @Test
     func testDynamicTypeSizeComparisonAndAccessibility() {

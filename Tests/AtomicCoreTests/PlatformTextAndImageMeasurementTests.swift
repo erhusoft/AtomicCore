@@ -3,6 +3,7 @@ import AtomicGraph
 @_spi(Host) import AtomicCore
 
 @Suite("PlatformTextAndImageMeasurementTests")
+@MainActor
 struct PlatformTextAndImageMeasurementTests {
 
     @Test func defaultTextMeasurerProportionalSizing() {

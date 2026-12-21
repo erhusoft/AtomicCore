@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("CoreConcreteTypesTests")
+@MainActor
 struct CoreConcreteTypesTests {
 
     @Test

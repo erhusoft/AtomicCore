@@ -1,4 +1,5 @@
 import Testing
 @testable import AtomicCore
 
-@Suite struct SAGCoreTests {}
+@Suite @MainActor
+ struct SAGCoreTests {}

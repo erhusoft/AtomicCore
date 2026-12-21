@@ -23,7 +23,8 @@ private final class Drawn<V: View> {
     }
 }
 
-@Suite(.serialized) struct BackgroundStyleTests {
+@Suite(.serialized) @MainActor
+ struct BackgroundStyleTests {
     @Test func theEnvironmentStyleIsDrawnBehindAPlainBackground() {
         let view = Drawn(
             Color(red: 0, green: 1, blue: 0).frame(width: 10, height: 10)

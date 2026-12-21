@@ -3,7 +3,9 @@ import AtomicGraph
 @_spi(Host) @testable import AtomicCore
 
 /// A text with no color of its own is drawn in the primary color of its color scheme.
-@Suite(.serialized) struct SchemeTextColorTests {
+@Suite(.serialized)
+@MainActor
+struct SchemeTextColorTests {
     private func color<V: View>(_ view: V) throws -> (Double, Double, Double, Double) {
         let host = GraphHost(sharedGraph: Graph())
         var outputs: ViewOutputs?

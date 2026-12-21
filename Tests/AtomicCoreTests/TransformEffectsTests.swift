@@ -6,6 +6,7 @@ import CoreFoundation
 @testable import AtomicCore
 
 @Suite("TransformEffectsTests")
+@MainActor
 struct TransformEffectsTests {
     @Test
     func testAngleConversions() {

@@ -3,6 +3,7 @@ import AtomicGraph
 @_spi(Host) import AtomicCore
 
 @Suite("AnyLayoutAndGridTests")
+@MainActor
 struct AnyLayoutAndGridTests {
 
     struct DummyLayout: Layout {

@@ -3,7 +3,8 @@ import AtomicGraph
 @_spi(Host) @testable import AtomicCore
 
 extension GraphHostTests {
-    @Suite(.serialized) struct EnvironmentTests {
+    @Suite(.serialized) @MainActor
+ struct EnvironmentTests {
         private enum ScaleKey: EnvironmentKey {
             static let defaultValue: Int = 1
         }

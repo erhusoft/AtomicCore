@@ -2,7 +2,9 @@ import Testing
 import AtomicGraph
 @_spi(Host) @testable import AtomicCore
 
-@Suite(.serialized) struct GraphHostTests {
+@Suite(.serialized)
+@MainActor
+struct GraphHostTests {
     /// Checks whether `node` is `ancestor` itself or is reachable from it through child edges.
     static func isAncestor(_ ancestor: Subgraph, of node: Subgraph) -> Bool {
         if ancestor == node { return true }

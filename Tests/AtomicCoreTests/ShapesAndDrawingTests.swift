@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("ShapesAndDrawingTests")
+@MainActor
 struct ShapesAndDrawingTests {
     @Test
     func affineShapeTransformMapsEndpointsAndBezierControls() {

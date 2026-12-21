@@ -81,7 +81,8 @@ private func list(_ probe: Probe, _ values: [String]) -> Mounted {
     })
 }
 
-@Suite(.serialized) struct ForEachViewTests {
+@Suite(.serialized) @MainActor
+ struct ForEachViewTests {
     @Test func drawsOneRowPerElement() {
         #expect(list(Probe(), ["a", "b", "c"]).strings == ["a", "b", "c"])
     }

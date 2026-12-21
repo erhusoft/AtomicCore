@@ -32,7 +32,8 @@ private func near(_ a: [Double], _ b: [Double]) -> Bool {
 
 private let square = Color.red.frame(width: 20, height: 20)
 
-@Suite(.serialized) struct ColorEffectTests {
+@Suite(.serialized) @MainActor
+ struct ColorEffectTests {
     @Test func colorInvertTurnsWhiteIntoBlack() throws {
         let m = try #require(matrix(square.colorInvert()))
         #expect(near(apply(m, [1, 1, 1, 1]), [0, 0, 0, 1]))

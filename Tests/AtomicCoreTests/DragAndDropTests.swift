@@ -53,7 +53,8 @@ private func target(_ name: String, _ log: Log, takes: Set<String> = ["card"], t
         })
 }
 
-@Suite(.serialized) struct DragAndDropTests {
+@Suite(.serialized) @MainActor
+ struct DragAndDropTests {
     @Test func aDragFromASourceDropsItsPayloadWhereItIsReleased() {
         let log = Log()
         let view = Mounted(VStack(spacing: 0) {

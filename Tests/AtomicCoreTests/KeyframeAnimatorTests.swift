@@ -8,7 +8,8 @@ private struct Values: Equatable {
     var offset = 0.0
 }
 
-@Suite struct KeyframeTimelineTests {
+@Suite @MainActor
+ struct KeyframeTimelineTests {
     private func close(_ a: Double, _ b: Double, _ tolerance: Double = 1e-9) -> Bool { abs(a - b) <= tolerance }
 
     @Test func linearKeyframesFollowEachOther() {

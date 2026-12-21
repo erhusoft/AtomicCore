@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Variadic and Transitions Tests")
+@MainActor
 struct VariadicAndTransitionsTests {
     // MARK: - TransactionKey Tests
     struct CustomTransactionTagKey: TransactionKey {

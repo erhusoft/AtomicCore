@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Shape Operations and Insettable Background Modifiers Tests")
+@MainActor
 struct ShapeOperationsAndInsettableBackgroundModifiersTests {
 
     @Test("_ShapeIntersection path in rect")

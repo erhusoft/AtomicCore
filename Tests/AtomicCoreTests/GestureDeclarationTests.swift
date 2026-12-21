@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("GestureDeclarationTests")
+@MainActor
 struct GestureDeclarationTests {
     @Test
     func testTapGestureAndCombinators() {

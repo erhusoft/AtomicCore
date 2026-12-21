@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Gradients and Anchored Shape Styles Tests")
+@MainActor
 struct GradientsAndAnchoredStylesTests {
 
     @Test("_AnyLinearGradient creation and stops")

@@ -2,7 +2,8 @@ import Testing
 import AtomicGraph
 @_spi(Host) @testable import AtomicCore
 
-@Suite struct ViewCompositionTests {
+@Suite @MainActor
+ struct ViewCompositionTests {
     struct SampleLeafView: View, Equatable {
         let title: String
         var body: Never { fatalError() }

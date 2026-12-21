@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("StateObjectAndTransitionTests")
+@MainActor
 struct StateObjectAndTransitionTests {
 
     final class TestModel {

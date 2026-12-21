@@ -1,7 +1,8 @@
 import Testing
 @testable import AtomicCore
 
-@Suite struct CoreInventoryClosureTests {
+@Suite @MainActor
+ struct CoreInventoryClosureTests {
     @Test func layoutDirectionBehaviorDistinguishesMirrorsAndFixed() {
         #expect(LayoutDirectionBehavior.mirrors != .fixed)
         let set: Set<LayoutDirectionBehavior> = [.mirrors, .fixed, .mirrors]

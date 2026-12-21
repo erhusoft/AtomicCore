@@ -3,6 +3,7 @@ import AtomicGraph
 @_spi(Host) import AtomicCore
 
 @Suite("DisplayListRenderingPipelineTests")
+@MainActor
 struct DisplayListRenderingPipelineTests {
 
     @Test func textProducesDisplayListOutputInGraph() {

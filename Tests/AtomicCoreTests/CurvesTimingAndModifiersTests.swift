@@ -3,6 +3,7 @@ import Foundation
 @_spi(Host) @testable import AtomicCore
 
 @Suite("Curves, Timing, and Internal Modifiers Tests")
+@MainActor
 struct CurvesTimingAndModifiersTests {
 
     @Test("UnitCurve pre-defined curves and evaluation")

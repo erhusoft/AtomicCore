@@ -79,7 +79,8 @@ private final class Mounted {
     }
 }
 
-@Suite(.serialized) struct ObservationTests {
+@Suite(.serialized) @MainActor
+ struct ObservationTests {
     @Test func aViewFollowsOnlyWhatItsBodyReads() {
         guard #available(macOS 14, *) else { return }
         let model = Model()

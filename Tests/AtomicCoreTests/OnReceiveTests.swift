@@ -44,7 +44,8 @@ private final class Mounted {
     }
 }
 
-@Suite(.serialized) struct OnReceiveTests {
+@Suite(.serialized) @MainActor
+ struct OnReceiveTests {
     @Test func theActionRunsForEachValueThePublisherSends() {
         let subject = PassthroughSubject<Int, Never>()
         let probe = Probe()

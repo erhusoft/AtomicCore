@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("PreferenceTests")
+@MainActor
 struct PreferenceTests {
     enum Sum: PreferenceKey {
         static var defaultValue: Int { 0 }

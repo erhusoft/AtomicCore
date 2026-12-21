@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("AttributedText, AXChartDescriptor, and WorldRecenterPhase Tests")
+@MainActor
 struct AttributedTextAndCoreEnumsTests {
 
     // 1. AttributedText protocols & enum

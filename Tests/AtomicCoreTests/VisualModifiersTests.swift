@@ -2,6 +2,7 @@ import Testing
 @testable import AtomicCore
 
 @Suite("VisualModifiersTests")
+@MainActor
 struct VisualModifiersTests {
     @Test
     func testBackgroundAndOverlayModifiers() {

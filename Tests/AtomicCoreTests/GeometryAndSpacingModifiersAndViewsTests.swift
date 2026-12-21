@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Geometry and Spacing Modifiers and Views Tests")
+@MainActor
 struct GeometryAndSpacingModifiersAndViewsTests {
 
     @Test("_GeometryActionModifier action invocation")

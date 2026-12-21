@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Color Matrix and Compositing Effects Tests")
+@MainActor
 struct ColorMatrixAndCompositingEffectsTests {
 
     @Test("_ColorMatrix identity and row subscripts")

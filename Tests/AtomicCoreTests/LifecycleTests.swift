@@ -80,7 +80,8 @@ private struct RemovalStatus: View {
     }
 }
 
-@Suite(.serialized) struct LifecycleTests {
+@Suite(.serialized) @MainActor
+ struct LifecycleTests {
     @Test func onAppearRunsOnceAndItsChangesAreDrawn() {
         let log = Log()
         let probe = Probe()

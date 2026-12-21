@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("ViewRecordLifetimeTests")
+@MainActor
 struct ViewRecordLifetimeTests {
     private struct Button: Equatable, ViewRecordable {
         static var recordedPropertyNames: [String] { ["title"] }; var title: String }

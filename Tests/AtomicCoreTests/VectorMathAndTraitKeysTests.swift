@@ -15,6 +15,7 @@ enum TestTagTraitKey: _ViewTraitKey {
 }
 
 @Suite("VectorMath, TraitKeys, and AnimatableValues Tests")
+@MainActor
 struct VectorMathAndTraitKeysTests {
 
     @Test("VectorMath operations")

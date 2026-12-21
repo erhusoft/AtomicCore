@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("PreferenceCrossContextTests")
+@MainActor
 struct PreferenceCrossContextTests {
     private struct AddOneRule: Rule {
         let input: Attribute<Int>

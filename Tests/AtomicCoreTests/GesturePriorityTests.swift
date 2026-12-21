@@ -39,7 +39,8 @@ private func tapped(_ outer: Outer, at point: LayoutPoint = LayoutPoint(x: 50, y
     return log.ran
 }
 
-@Suite(.serialized) struct GesturePriorityTests {
+@Suite(.serialized) @MainActor
+ struct GesturePriorityTests {
     @Test func theInnerGestureWinsByDefault() {
         #expect(tapped(.plain) == ["child"])
     }

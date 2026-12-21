@@ -7,6 +7,7 @@ private final class CounterModel: @unchecked Sendable {
 }
 
 @Suite("ObservedObjectAndPhasesTests")
+@MainActor
 struct ObservedObjectAndPhasesTests {
     @Test
     func testObservedObject() {

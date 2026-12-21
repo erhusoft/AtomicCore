@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("AnimationAndTransitionTests")
+@MainActor
 struct AnimationAndTransitionTests {
     @Test
     func testAnyTransitionCombinations() {

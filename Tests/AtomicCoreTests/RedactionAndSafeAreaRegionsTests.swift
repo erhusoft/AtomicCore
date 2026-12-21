@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("RedactionAndSafeAreaRegionsTests")
+@MainActor
 struct RedactionAndSafeAreaRegionsTests {
     @Test
     func testRedactionReasons() {

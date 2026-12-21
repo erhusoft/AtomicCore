@@ -193,7 +193,8 @@ private final class MountedClock<S: Shape> {
     }
 }
 
-@Suite(.serialized) struct AnimationInViewsTests {
+@Suite(.serialized) @MainActor
+ struct AnimationInViewsTests {
     @Test func transitionTypesComeAndGoAsTheirBodiesSay() {
         let opacity = Mounted(AnyTransition(OpacityTransition()))
         _ = opacity.toggle(at: 0)

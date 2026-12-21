@@ -30,7 +30,8 @@ private func swatch(_ red: Double) -> some View {
     Color(red: red, green: 0, blue: 0).frame(width: 10, height: 10)
 }
 
-@Suite(.serialized) struct ZIndexTests {
+@Suite(.serialized) @MainActor
+ struct ZIndexTests {
     @Test func aHigherZIndexIsDrawnLaterInALayerStack() {
         let view = Drawn(ZStack {
             swatch(0.1).zIndex(2)
@@ -68,7 +69,8 @@ private func swatch(_ red: Double) -> some View {
     }
 }
 
-@Suite(.serialized) struct GridCellColumnsTests {
+@Suite(.serialized) @MainActor
+ struct GridCellColumnsTests {
     @Test func aCellSpansTheColumnsItAsksFor() {
         let view = Drawn(Grid(alignment: .topLeading, horizontalSpacing: 4, verticalSpacing: 0) {
             GridRow {
@@ -90,7 +92,8 @@ private func swatch(_ red: Double) -> some View {
     }
 }
 
-@Suite(.serialized) struct CompositingGroupTests {
+@Suite(.serialized) @MainActor
+ struct CompositingGroupTests {
     private func opened(_ items: [DisplayListItem]) -> [String] {
         items.compactMap { item in
             switch item.content {

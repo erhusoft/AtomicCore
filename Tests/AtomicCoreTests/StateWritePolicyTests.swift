@@ -37,6 +37,7 @@ private struct StateReadRule<Value>: Rule {
 }
 
 @Suite("StateWritePolicyTests", .serialized)
+@MainActor
 struct StateWritePolicyTests {
     @Test func equalStateWritesUseColdThenWarmComparisonAndDifferentWritesReevaluate() {
         checkStateWrites(initial: 7, equal: 7, different: 8)

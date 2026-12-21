@@ -83,7 +83,8 @@ private final class Mounted {
     }
 }
 
-@Suite(.serialized) struct CustomModifierTests {
+@Suite(.serialized) @MainActor
+ struct CustomModifierTests {
     @Test func theContentIsDrawn() {
         #expect(Mounted(Text("a").modifier(Passthrough())).strings == ["a"])
     }

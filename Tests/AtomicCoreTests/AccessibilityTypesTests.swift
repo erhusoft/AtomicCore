@@ -2,6 +2,7 @@ import Testing
 @testable import AtomicCore
 
 @Suite("AccessibilityTypesTests")
+@MainActor
 struct AccessibilityTypesTests {
     @Test
     func testAccessibilityTraitsSetAlgebra() {

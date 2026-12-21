@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("DynamicPropertyCacheTests")
+@MainActor
 struct DynamicPropertyCacheTests {
 
     @Test

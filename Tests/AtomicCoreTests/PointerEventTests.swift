@@ -87,7 +87,8 @@ private func offset(_ point: LayoutPoint, by dx: Double) -> LayoutPoint {
     LayoutPoint(x: point.x + dx, y: point.y)
 }
 
-@Suite(.serialized) struct PointerEventTests {
+@Suite(.serialized) @MainActor
+ struct PointerEventTests {
     @Test func cursorRespectsDrawingOrderAndBarriers() {
         let layered = Mounted(ZStack {
             Text("back").frame(width: 120, height: 40)._pointerCursor(.openHand)

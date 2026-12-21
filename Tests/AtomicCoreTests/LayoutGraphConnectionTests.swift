@@ -3,6 +3,7 @@ import AtomicGraph
 @_spi(Host) import AtomicCore
 
 @Suite("LayoutGraphConnectionTests")
+@MainActor
 struct LayoutGraphConnectionTests {
 
     @Test func vStackProducesLayoutComputerAttributeInGraph() {

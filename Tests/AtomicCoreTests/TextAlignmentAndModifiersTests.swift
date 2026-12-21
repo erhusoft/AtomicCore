@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("TextAlignmentAndModifiersTests")
+@MainActor
 struct TextAlignmentAndModifiersTests {
     @Test
     func testTextAlignmentValues() {

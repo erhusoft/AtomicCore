@@ -53,7 +53,8 @@ private struct TestSection<Header: View, Content: View>: View, _SectionProducing
     EmptyView()
 }
 
-@Suite(.serialized) struct SubviewsInViewsTests {
+@Suite(.serialized) @MainActor
+ struct SubviewsInViewsTests {
     @Test func contentSplitsIntoItsSubviews() {
         let found = subviews(of: mixedContent(show: false, extra: nil))
         #expect(found.count == 5)

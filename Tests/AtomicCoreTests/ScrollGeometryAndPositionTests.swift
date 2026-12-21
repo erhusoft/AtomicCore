@@ -8,6 +8,7 @@ import AtomicGraphics
 @testable import AtomicCore
 
 @Suite("ScrollGeometryAndPositionTests")
+@MainActor
 struct ScrollGeometryAndPositionTests {
     @Test
     func testScrollGeometry() {

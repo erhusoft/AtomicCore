@@ -77,7 +77,8 @@ private final class Mounted {
     }
 }
 
-@Suite(.serialized) struct FocusAndDisabledTests {
+@Suite(.serialized) @MainActor
+ struct FocusAndDisabledTests {
     @Test func tabMovesThroughTheFieldsAndBack() {
         let log = Log()
         let view = Mounted(VStack { field("one", log); field("two", log) })

@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("DisplayListTests")
+@MainActor
 struct DisplayListTests {
     private struct ContentCutRule: StatefulRule {
         typealias Value = Bool

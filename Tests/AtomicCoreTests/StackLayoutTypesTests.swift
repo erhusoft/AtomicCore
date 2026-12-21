@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) @testable import AtomicCore
 
 @Suite("StackLayoutTypesTests")
+@MainActor
 struct StackLayoutTypesTests {
     @Test
     func testHStackLayoutCalculations() {

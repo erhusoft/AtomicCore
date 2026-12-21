@@ -20,7 +20,8 @@ private final class Counter: @unchecked Sendable {
 }
 
 /// Separate hosts may render on separate threads, and they all share the action queue.
-@Suite struct UpdateThreadingTests {
+@Suite @MainActor
+ struct UpdateThreadingTests {
     @Test func everyActionRunsOnceWhenThreadsUpdateAtTheSameTime() {
         let counter = Counter()
         DispatchQueue.concurrentPerform(iterations: 8) { _ in

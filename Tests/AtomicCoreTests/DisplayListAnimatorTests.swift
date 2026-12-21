@@ -89,7 +89,8 @@ private func drawings<V: View>(of scene: V) -> (GraphHost, () -> [DisplayListIte
     })
 }
 
-@Suite(.serialized) struct DisplayListAnimatorTests {
+@Suite(.serialized) @MainActor
+ struct DisplayListAnimatorTests {
     private let second = Animation.linear(duration: 1)
 
     @Test func viewTransformComposesScaleRotationAndTranslationAroundItsAnchor() {

@@ -60,7 +60,8 @@ private func ideal(_ string: String) -> LayoutSize {
     Text(string).sizeThatFits(proposal: ProposedLayoutSize.unspecified)
 }
 
-@Suite(.serialized) struct SpacerAndPriorityTests {
+@Suite(.serialized) @MainActor
+ struct SpacerAndPriorityTests {
     @Test func aSpacerPushesTheRestToTheEnd() {
         let view = Mounted(HStack { Text("a"); Spacer(); Text("b") }.frame(width: 200))
         #expect(view.frame(of: "a")?.minX == 0)

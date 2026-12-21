@@ -5,7 +5,9 @@ import AtomicGraph
 
 /// Views are drawn on whole pixels: each edge of what a view draws goes to the nearest pixel of the window, and a text
 /// takes whole pixels, so that it is never drawn across one.
-@Suite(.serialized) struct PixelSnappingTests {
+@Suite(.serialized)
+@MainActor
+struct PixelSnappingTests {
     private func list<V: View>(_ view: V, scale: Double = 1) throws -> DisplayList {
         let host = GraphHost(sharedGraph: Graph())
         host.data.environment.value.displayScale = scale

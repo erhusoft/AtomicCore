@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("GestureWrapperTests")
+@MainActor
 struct GestureWrapperTests {
     /// C11 step 2 (DISENO-C11 D2, corrected by the oracle): a wrapper with a secondary parent is invalidated as soon as
     /// either parent is invalidated [O, subgraph-add-child-secondary-parent(-reverse)].

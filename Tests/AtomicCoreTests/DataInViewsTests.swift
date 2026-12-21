@@ -78,7 +78,8 @@ private struct ActiveProbe: View {
 /// The data of a view made from a collection, whatever its modifiers.
 private func data<V: DynamicViewContent>(of view: V) -> [V.Data.Element] { Array(view.data) }
 
-@Suite(.serialized) struct DataInViewsTests {
+@Suite(.serialized) @MainActor
+ struct DataInViewsTests {
     @Test func anEnvironmentalModifierResolvesInTheEnvironment() {
         let square = Color(red: 1, green: 0, blue: 0).modifier(Widening())
         #expect(Mounted(square).widths == [10])

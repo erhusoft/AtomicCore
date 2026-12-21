@@ -55,7 +55,8 @@ private func measure(_ string: String, width: Double?) -> LayoutSize {
 /// 5 words of 4 letters: 24 characters, 192 points in one line.
 private let sentence = "word word word word word"
 
-@Suite(.serialized) struct TextWrappingTests {
+@Suite(.serialized) @MainActor
+ struct TextWrappingTests {
     @Test func aTextWrapsBetweenWords() {
         #expect(measure(sentence, width: nil) == LayoutSize(width: 192, height: 20))
         #expect(measure(sentence, width: .infinity) == LayoutSize(width: 192, height: 20))

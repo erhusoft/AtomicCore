@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("CoreFlowTests")
+@MainActor
 struct CoreFlowTests {
     private func child(width: Double, height: Double) -> LayoutEngineBox {
         LayoutEngineBox { _ in LayoutSize(width: width, height: height) }

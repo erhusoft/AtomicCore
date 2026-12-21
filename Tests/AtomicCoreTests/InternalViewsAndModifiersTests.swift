@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Internal Views and Action Modifiers Tests")
+@MainActor
 struct InternalViewsAndModifiersTests {
 
     @Test("_AnimationView structure and body evaluation")

@@ -3,6 +3,7 @@ import AtomicGraph
 @_spi(Host) import AtomicCore
 
 @Suite("CustomLayoutTests")
+@MainActor
 struct CustomLayoutTests {
 
     struct SimpleRowLayout: Layout {

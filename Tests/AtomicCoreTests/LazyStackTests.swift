@@ -3,6 +3,7 @@ import AtomicGraph
 @_spi(Host) import AtomicCore
 
 @Suite("LazyStackTests")
+@MainActor
 struct LazyStackTests {
 
     @MainActor

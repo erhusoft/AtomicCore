@@ -41,7 +41,8 @@ private struct EnvironmentProbe: View {
     }
 }
 
-@Suite(.serialized) struct GeometryAndDirectionInViewsTests {
+@Suite(.serialized) @MainActor
+ struct GeometryAndDirectionInViewsTests {
     @Test func readersMeasureInNamedGlobalAndLocalSpaces() {
         let view = VStack(spacing: 0) {
             box(5, 7)

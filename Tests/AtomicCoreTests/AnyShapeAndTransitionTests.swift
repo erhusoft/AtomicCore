@@ -7,6 +7,7 @@ import AtomicGraphics
 @testable import AtomicCore
 
 @Suite("AnyShapeAndTransitionTests")
+@MainActor
 struct AnyShapeAndTransitionTests {
     @Test
     func testAnyShapeErasedPath() {

@@ -8,6 +8,7 @@ import AtomicGraphics
 @testable import AtomicCore
 
 @Suite("Core Extension Types Batch 65 Tests")
+@MainActor
 struct CoreExtensionTypesTests {
 
     @Test("Test Box Bases for Type Erasure")

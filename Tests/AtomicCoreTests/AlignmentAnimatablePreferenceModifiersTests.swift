@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Alignment, Animatable, and Preference Modifiers Tests")
+@MainActor
 struct AlignmentAnimatablePreferenceModifiersTests {
 
     @Test("_AnyAnimatableData type erasure and zero vector")

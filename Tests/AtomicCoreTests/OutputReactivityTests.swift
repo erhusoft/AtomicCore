@@ -78,7 +78,8 @@ private func expectRedraw<Content: View>(
 
 private func label(_ changed: Bool) -> String { changed ? "a much longer label" : "a" }
 
-@Suite(.serialized) struct OutputReactivityTests {
+@Suite(.serialized) @MainActor
+ struct OutputReactivityTests {
     @Test func text() { expectRedraw { Text(label($0)) } }
 
     @Test func color() { expectRedraw { $0 ? Color.blue : Color.red } }

@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("ViewRecordDepthTests")
+@MainActor
 struct ViewRecordDepthTests {
     private struct Leaf: Equatable, ViewRecordable {
         static var recordedPropertyNames: [String] { ["level"] }; var level: Int }

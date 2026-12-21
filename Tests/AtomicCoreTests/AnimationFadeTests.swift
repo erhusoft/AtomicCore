@@ -17,7 +17,8 @@ private func text(_ string: String) -> DisplayListContent {
           colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 1)
 }
 
-@Suite(.serialized) struct AnimationFadeTests {
+@Suite(.serialized) @MainActor
+ struct AnimationFadeTests {
     private let second = Animation.linear(duration: 1)
 
     @Test func colorsAreMixedOnTheWay() {

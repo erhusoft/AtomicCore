@@ -1,7 +1,8 @@
 import Testing
 @_spi(Host) @testable import AtomicCore
 
-@Suite struct TextLineBreakingTests {
+@Suite @MainActor
+ struct TextLineBreakingTests {
     /// The lines of `text` at ten units a character.
     private func lines(_ text: String, width: Double) -> [String] {
         let characters = Array(text)

@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("GestureHostTests")
+@MainActor
 struct GestureHostTests {
     /// C11 step 1 (DISENO-C11 D1): the gesture graph is separate from the view graph; nodes created in one do not appear
     /// in the other.
@@ -23,6 +24,7 @@ struct GestureHostTests {
 }
 
 @Suite("GestureHostOwnershipTests")
+@MainActor
 struct GestureHostOwnershipTests {
     /// C11 step 5 (DISENO-C11 D3, principle 2 of AGENTS.md): destroying the gesture host returns its nodes to the base.
     @Test

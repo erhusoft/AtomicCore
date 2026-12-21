@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("MeshGradientAndMoveTransitionsTests")
+@MainActor
 struct MeshGradientAndMoveTransitionsTests {
     @Test
     func testMaterialActiveAppearance() {

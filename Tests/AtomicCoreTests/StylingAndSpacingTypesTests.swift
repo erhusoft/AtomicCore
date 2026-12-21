@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Styling and Spacing Types Tests")
+@MainActor
 struct StylingAndSpacingTypesTests {
 
     @Test("SymbolVariants operations and pre-defined variants")

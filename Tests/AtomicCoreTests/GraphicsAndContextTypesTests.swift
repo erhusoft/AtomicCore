@@ -8,6 +8,7 @@ private enum SampleCustomAlignment: AlignmentID {
 }
 
 @Suite("GraphicsAndContextTypesTests")
+@MainActor
 struct GraphicsAndContextTypesTests {
     @Test
     func testEventModifiersOptionSet() {

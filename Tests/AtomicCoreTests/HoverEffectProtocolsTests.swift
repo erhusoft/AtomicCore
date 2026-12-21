@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("CustomHoverEffect and HoverEffectContent Protocols Tests")
+@MainActor
 struct HoverEffectProtocolsTests {
 
     struct MyCustomHoverEffect: CustomHoverEffect {

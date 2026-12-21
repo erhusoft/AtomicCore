@@ -66,7 +66,8 @@ private final class Mounted {
     }
 }
 
-@Suite(.serialized) struct ConditionalViewTests {
+@Suite(.serialized) @MainActor
+ struct ConditionalViewTests {
     @Test func ifElseShowsTheCurrentBranch() {
         let probe = Probe()
         let view = Mounted(Branches(probe: probe))

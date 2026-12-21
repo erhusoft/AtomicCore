@@ -9,7 +9,8 @@ private struct Narrow: PlatformTextMeasurer {
     }
 }
 
-@Suite struct TextMeasurerTests {
+@Suite @MainActor
+ struct TextMeasurerTests {
     @Test func theEnvironmentMeasurerSizesTheText() {
         let host = GraphHost(sharedGraph: Graph())
         var outputs: ViewOutputs?

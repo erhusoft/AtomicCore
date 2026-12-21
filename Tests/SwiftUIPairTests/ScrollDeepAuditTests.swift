@@ -2,6 +2,7 @@ import Testing
 import Foundation
 
 @Suite("ScrollDeepAuditTests")
+@MainActor
 struct ScrollDeepAuditTests {
 
     @MainActor

@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Foreground Style and Color Adjustment Effects Tests")
+@MainActor
 struct ForegroundStyleAndColorAdjustmentEffectsTests {
 
     @Test("_ForegroundStyleModifier with single style")

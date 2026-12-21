@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("TextAndFontTests")
+@MainActor
 struct TextAndFontTests {
     @Test
     func fontSystemAndPresets() {

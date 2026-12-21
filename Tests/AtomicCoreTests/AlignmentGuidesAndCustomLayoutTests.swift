@@ -90,7 +90,8 @@ private struct Stretch: Layout {
     }
 }
 
-@Suite(.serialized) struct AlignmentGuidesInViewsTests {
+@Suite(.serialized) @MainActor
+ struct AlignmentGuidesInViewsTests {
     @Test func aGuideMovesAViewInAStack() {
         let found = rects(VStack(alignment: .leading, spacing: 0) {
             box(20, 10).alignmentGuide(.leading) { _ in 10 }
@@ -168,7 +169,8 @@ private struct Stretch: Layout {
     }
 }
 
-@Suite(.serialized) struct CustomLayoutInViewsTests {
+@Suite(.serialized) @MainActor
+ struct CustomLayoutInViewsTests {
     @Test func aLayoutPlacesEachSubview() {
         let found = rects(Diagonal { box(10, 10); box(20, 10); box(10, 10) }.fixedSize())
         #expect(found.map(\.origin) == [LayoutPoint(x: 0, y: 0), LayoutPoint(x: 10, y: 10), LayoutPoint(x: 30, y: 20)])

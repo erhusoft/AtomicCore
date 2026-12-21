@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("Layout Primitives and Internal Adaptors Tests")
+@MainActor
 struct LayoutPrimitivesAndInternalAdaptorsTests {
 
     @Test("_Placement position and size")

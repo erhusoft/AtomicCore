@@ -2,6 +2,7 @@ import Testing
 import Foundation
 
 @Suite("DifferentialParityPhase4Tests")
+@MainActor
 struct DifferentialParityPhase4Tests {
 
     // MARK: - Coordenadas y geometría (D27 - D30)

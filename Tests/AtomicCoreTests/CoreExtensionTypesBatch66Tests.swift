@@ -8,6 +8,7 @@ import AtomicGraphics
 @testable import AtomicCore
 
 @Suite("Core Extension Types Batch 66 Tests")
+@MainActor
 struct CoreExtensionTypesBatch66Tests {
 
     @Test("Test SystemFormatStyle and Text DateStyle")

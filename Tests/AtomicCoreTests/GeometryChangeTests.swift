@@ -85,7 +85,8 @@ private struct AnchorScene: View {
     }
 }
 
-@Suite(.serialized) struct GeometryChangeTests {
+@Suite(.serialized) @MainActor
+ struct GeometryChangeTests {
     @Test func anchorPreferenceResolvesBoundsInTheReadersCoordinateSpace() {
         let view = Mounted(AnchorScene())
         #expect(view.settled() == ["20/30/10"])

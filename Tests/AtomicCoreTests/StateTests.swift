@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("StateTests")
+@MainActor
 struct StateTests {
 
     @Test

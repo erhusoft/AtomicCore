@@ -85,7 +85,8 @@ private final class Mounted {
     }
 }
 
-@Suite(.serialized) struct TransitionTests {
+@Suite(.serialized) @MainActor
+ struct TransitionTests {
     @Test func slideComesFromTheLeadingEdgeAndLeavesByTheTrailingOne() {
         let view = Mounted(.slide)
         #expect(view.toggle(at: 0) == Box(x: -40, y: 10, opacity: 1, scale: 1))

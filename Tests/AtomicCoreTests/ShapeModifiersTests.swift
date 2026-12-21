@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("ShapeModifiersTests")
+@MainActor
 struct ShapeModifiersTests {
     @Test
     func testCapsuleGeometry() {

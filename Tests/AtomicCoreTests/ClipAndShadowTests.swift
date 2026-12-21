@@ -18,7 +18,8 @@ private func contents<V: View>(_ view: V) -> [(DisplayListContent?, LayoutSize)]
     displayList(view).items.map { ($0.content, $0.size) }
 }
 
-@Suite(.serialized) struct ClipAndShadowTests {
+@Suite(.serialized) @MainActor
+ struct ClipAndShadowTests {
     private let square = Color(red: 1, green: 0, blue: 0).frame(width: 40, height: 20)
 
     @Test func clippingSurroundsTheContentWithItsShape() {

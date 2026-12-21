@@ -18,6 +18,7 @@ let oracleAnimationPath: String = {
 var oracleAnimationFileExists: Bool { FileManager.default.fileExists(atPath: oracleAnimationPath) }
 
 @Suite("OracleAnimationTests", .enabled(if: oracleAnimationFileExists))
+@MainActor
 struct OracleAnimationTests {
     private func simulate(dest: Double, delay: Double?, samples: [(Double, Double)]) -> [String] {
         let graph = Graph()

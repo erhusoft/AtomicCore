@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("PrioritizedStackTests")
+@MainActor
 struct PrioritizedStackTests {
     /// A child that takes what it is offered but never less than `minimum`, like `frame(minWidth:idealWidth:)` with
     /// no maximum (the measured `Color.clear` case).
@@ -37,6 +38,7 @@ struct PrioritizedStackTests {
 }
 
 @Suite("PrioritizedPlacementTests")
+@MainActor
 struct PrioritizedPlacementTests {
     private func flexible(minimum: Double) -> LayoutEngineBox {
         LayoutEngineBox { proposal in
@@ -57,6 +59,7 @@ struct PrioritizedPlacementTests {
 }
 
 @Suite("EqualPriorityTests")
+@MainActor
 struct EqualPriorityTests {
     private func flexible(minimum: Double) -> LayoutEngineBox {
         LayoutEngineBox { proposal in

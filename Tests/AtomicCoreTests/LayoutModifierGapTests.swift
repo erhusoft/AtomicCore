@@ -17,7 +17,8 @@ private func textItem(_ list: DisplayList) -> DisplayListItem? {
     list.items.first { if case .text? = $0.content { true } else { false } }
 }
 
-@Suite(.serialized) struct LayoutModifierGapTests {
+@Suite(.serialized) @MainActor
+ struct LayoutModifierGapTests {
     @Test func fixedSizeKeepsTheIdealSizeInsteadOfTheProposal() throws {
         let text = "una frase bastante larga"
         let wrapped = try #require(textItem(draw(Text(text).frame(width: 30))))

@@ -60,7 +60,8 @@ private func textSize(_ string: String) -> LayoutSize {
 
 private var spare: Double { textSize(long).width - textSize(short).width }
 
-@Suite(.serialized) struct AlignmentLayoutTests {
+@Suite(.serialized) @MainActor
+ struct AlignmentLayoutTests {
     @Test(arguments: [(HorizontalAlignment.leading, 0.0), (.center, 0.5), (.trailing, 1.0)])
     func columnsAlignHorizontally(alignment: HorizontalAlignment, factor: Double) {
         let p = Mounted(VStack(alignment: alignment) { Text(short); Text(long) }).positions

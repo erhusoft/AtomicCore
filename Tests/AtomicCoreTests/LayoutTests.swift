@@ -3,6 +3,7 @@ import Testing
 import AtomicGraph
 
 @Suite("LayoutTests")
+@MainActor
 struct LayoutTests {
     final class Counter { var value = 0 }
 

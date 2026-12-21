@@ -59,7 +59,8 @@ extension Transaction {
     }
 }
 
-@Suite(.serialized) struct TransactionModifierTests {
+@Suite(.serialized) @MainActor
+ struct TransactionModifierTests {
     @Test func completionsRunOnceTheAnimationIsDone() {
         let view = Mounted { _ in }
         var done = 0

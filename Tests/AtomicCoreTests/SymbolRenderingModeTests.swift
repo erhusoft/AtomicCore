@@ -32,7 +32,8 @@ private final class Drawn<V: View> {
     }
 }
 
-@Suite(.serialized) struct SymbolRenderingModeTests {
+@Suite(.serialized) @MainActor
+ struct SymbolRenderingModeTests {
     @Test func aSymbolHasNoModeOfItsOwnByDefault() {
         #expect(Drawn(Image(systemName: "star.fill")).mode == .some(nil))
     }

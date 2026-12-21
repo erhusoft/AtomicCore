@@ -58,7 +58,8 @@ private func received<Content: View>(
     return withExtendedLifetime(view) { probe.received }
 }
 
-@Suite(.serialized) struct PreferenceViewTests {
+@Suite(.serialized) @MainActor
+ struct PreferenceViewTests {
     @Test func actionReceivesTheValueAndItsChanges() {
         #expect(received(changingTo: [2, 2, 5]) { Text("a").preference(key: Sum.self, value: $0) } == [1, 2, 5])
     }

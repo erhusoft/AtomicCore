@@ -59,7 +59,8 @@ private final class Mounted {
     }
 }
 
-@Suite(.serialized) struct GeometryGroupTests {
+@Suite(.serialized) @MainActor
+ struct GeometryGroupTests {
     @Test func withoutAGroupAViewThatArrivesIsDrawnWhereItEndsUp() {
         let view = Mounted(grouped: false)
         withAnimation(.linear(duration: 1)) { view.probe.move?() }

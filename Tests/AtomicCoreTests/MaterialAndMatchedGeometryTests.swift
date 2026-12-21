@@ -3,6 +3,7 @@ import Foundation
 @testable import AtomicCore
 
 @Suite("MaterialAndMatchedGeometryTests")
+@MainActor
 struct MaterialAndMatchedGeometryTests {
     @Test
     func testMaterialVariants() {

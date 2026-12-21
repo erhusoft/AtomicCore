@@ -62,7 +62,8 @@ private func hearing<V: View>(_ view: V, _ name: String, _ log: Log, taking take
     }
 }
 
-@Suite(.serialized) struct FocusableTests {
+@Suite(.serialized) @MainActor
+ struct FocusableTests {
     @Test func aClickGivesAFocusableViewTheKeyboardAndAClickElsewhereTakesItAway() {
         let log = Log()
         let view = Mounted(VStack(spacing: 0) {
@@ -128,7 +129,8 @@ private func hearing<V: View>(_ view: V, _ name: String, _ log: Log, taking take
     }
 }
 
-@Suite(.serialized) struct KeyInputTests {
+@Suite(.serialized) @MainActor
+ struct KeyInputTests {
     @Test func keysGoToTheFocusedViewAndOutwardUntilOneTakesThem() {
         let log = Log()
         let view = Mounted(hearing(VStack(spacing: 0) {
@@ -184,7 +186,8 @@ private func hearing<V: View>(_ view: V, _ name: String, _ log: Log, taking take
     }
 }
 
-@Suite struct HelpTagTests {
+@Suite @MainActor
+ struct HelpTagTests {
     @Test func helpTagsAreWhereTheirViewsAre() {
         let view = Mounted(VStack(spacing: 0) {
             Color(red: 0, green: 0, blue: 0).frame(width: 100, height: 20)._help("first")

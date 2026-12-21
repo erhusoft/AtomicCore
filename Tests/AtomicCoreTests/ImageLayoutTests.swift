@@ -24,7 +24,8 @@ private func items<V: View>(_ view: V) -> [DisplayListItem] {
     return outputs?[DisplayListOutputKey.self]?.value.items ?? []
 }
 
-@Suite(.serialized) struct ImageLayoutTests {
+@Suite(.serialized) @MainActor
+ struct ImageLayoutTests {
     @Test func anImageTakesItsOwnSize() {
         let list = items(VStack { Image("photo") })
         #expect(list.map(\.size) == [LayoutSize(width: 40, height: 30)])

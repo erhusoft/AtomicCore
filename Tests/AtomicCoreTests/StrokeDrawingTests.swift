@@ -13,7 +13,8 @@ private func draw<V: View>(_ view: V) -> [DisplayListItem] {
     return withExtendedLifetime(host) { outputs?[DisplayListOutputKey.self]?.value.items ?? [] }
 }
 
-@Suite(.serialized) struct StrokeDrawingTests {
+@Suite(.serialized) @MainActor
+ struct StrokeDrawingTests {
     private let color = Color(red: 0.5, green: 0.25, blue: 0.75)
 
     @Test func aStrokedShapeIsAnOutline() {

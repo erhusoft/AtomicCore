@@ -2,6 +2,7 @@ import Testing
 @testable import AtomicCore
 
 @Suite("AppearanceAndCompositingTests")
+@MainActor
 struct AppearanceAndCompositingTests {
     @Test
     func testColorSchemeEnvironment() {

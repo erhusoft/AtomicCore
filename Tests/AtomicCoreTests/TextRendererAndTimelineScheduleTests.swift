@@ -8,6 +8,7 @@ import AtomicGraphics
 @testable import AtomicCore
 
 @Suite("TextRenderer and TimelineSchedule Tests")
+@MainActor
 struct TextRendererAndTimelineScheduleTests {
     // MARK: - TimelineSchedule Tests
     @Test("TimelineSchedule static factories and entries")

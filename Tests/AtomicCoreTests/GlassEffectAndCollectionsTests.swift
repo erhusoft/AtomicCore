@@ -2,6 +2,7 @@ import Testing
 @_spi(Host) import AtomicCore
 
 @Suite("GlassEffectAndCollectionsTests")
+@MainActor
 struct GlassEffectAndCollectionsTests {
 
     @Test

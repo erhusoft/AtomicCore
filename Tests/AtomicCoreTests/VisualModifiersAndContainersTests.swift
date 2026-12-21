@@ -4,6 +4,7 @@ import AtomicGraph
 @testable import AtomicCore
 
 @Suite("VisualModifiersAndContainersTests")
+@MainActor
 struct VisualModifiersAndContainersTests {
 
     @Test func opacityHiddenAndOffsetModifiers() {

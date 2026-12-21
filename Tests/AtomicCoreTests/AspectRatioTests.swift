@@ -21,7 +21,8 @@ private func drawn<V: View>(_ view: V) -> DisplayListItem? {
     return outputs?[DisplayListOutputKey.self]?.value.items.first
 }
 
-@Suite(.serialized) struct AspectRatioTests {
+@Suite(.serialized) @MainActor
+ struct AspectRatioTests {
     private let photo = Image("p").resizable()
 
     @Test func scaledToFitCentersAnImageInsideItsParent() {

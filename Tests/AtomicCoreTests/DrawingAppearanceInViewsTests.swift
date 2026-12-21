@@ -56,7 +56,8 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
     shape.fill(red).frame(width: 40, height: 20)
 }
 
-@Suite(.serialized) struct ResolvedColorTests {
+@Suite(.serialized) @MainActor
+ struct ResolvedColorTests {
     @Test func aColorResolvesToItsComponents() {
         let resolved = Color(red: 0.5, green: 0.25, blue: 1, opacity: 0.8).resolve(in: EnvironmentValues())
         #expect(resolved == Color.Resolved(red: 0.5, green: 0.25, blue: 1, opacity: 0.8))
@@ -77,7 +78,8 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
     }
 }
 
-@Suite(.serialized) struct ColorSchemeInViewsTests {
+@Suite(.serialized) @MainActor
+ struct ColorSchemeInViewsTests {
     @Test func theSchemeAndContrastReachTheViewsInside() throws {
         #expect(try fillColors(SchemeProbe()).first.map { near($0.green, 1) } == true)
         #expect(try fillColors(SchemeProbe().colorScheme(.dark)).first.map { near($0.red, 1) } == true)
@@ -87,7 +89,8 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
     }
 }
 
-@Suite(.serialized) struct MaterialAndProminenceInViewsTests {
+@Suite(.serialized) @MainActor
+ struct MaterialAndProminenceInViewsTests {
     @Test func aMaterialIsATranslucentFillThatFollowsTheScheme() throws {
         let light = try #require(try fillColors(Color.clear.frame(width: 10, height: 10).background(.ultraThinMaterial)).first)
         #expect(near(light.red, 0.98) && near(light.alpha, 0.35))
@@ -114,7 +117,8 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
     }
 }
 
-@Suite(.serialized) struct ImagePaintInViewsTests {
+@Suite(.serialized) @MainActor
+ struct ImagePaintInViewsTests {
     @Test func anImageOfKnownSizeTilesTheShape() {
         let items = draw(Rectangle().fill(ImagePaint(image: Image(systemName: "star"), scale: 1))
             .frame(width: 40, height: 20).environment(\.imageProvider, TenPointImages()))
@@ -145,7 +149,8 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
     }
 }
 
-@Suite(.serialized) struct SymbolVariantsInViewsTests {
+@Suite(.serialized) @MainActor
+ struct SymbolVariantsInViewsTests {
     @Test func variantsPickTheSymbol() {
         #expect(symbolNames(Image(systemName: "heart").symbolVariant(.fill)) == ["heart.fill"])
         #expect(symbolNames(Image(systemName: "heart").symbolVariant(.circle.fill)) == ["heart.circle.fill"])
@@ -174,7 +179,8 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
     }
 }
 
-@Suite(.serialized) struct GlassInViewsTests {
+@Suite(.serialized) @MainActor
+ struct GlassInViewsTests {
     @Test func glassIsATranslucentCapsuleWithALightEdge() throws {
         let items = draw(Color.clear.frame(width: 60, height: 20).glassEffect())
         let commands = try DisplayList(items: items).renderDisplayList().commands
@@ -207,7 +213,8 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
     }
 }
 
-@Suite(.serialized) struct ShapeKindsInViewsTests {
+@Suite(.serialized) @MainActor
+ struct ShapeKindsInViewsTests {
     @Test func shapesAreFilledUnlessTheySayOtherwise() {
         #expect(Circle.role == .fill && Rectangle.role == .fill)
         #expect(SeparatorLine.role == .separator)
@@ -243,7 +250,8 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
     }
 }
 
-@Suite(.serialized) struct ShapeStyleBackgroundTests {
+@Suite(.serialized) @MainActor
+ struct ShapeStyleBackgroundTests {
     @Test func aStyleInAShapeIsDrawnBehindOrInFront() throws {
         let blue = Color(red: 0, green: 0, blue: 1)
         let behind = try fillColors(blue.frame(width: 20, height: 20).background(red, in: Circle()))
