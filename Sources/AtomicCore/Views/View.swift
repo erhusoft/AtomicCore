@@ -27,6 +27,14 @@ extension View {
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
+        _makeBody(view: view, inputs: inputs)
+    }
+
+    /// The outputs of `body`, for a view that has them made with other inputs.
+    @_spi(Host) nonisolated public static func _makeBody(
+        view: _GraphValue<Self>,
+        inputs: _ViewInputs
+    ) -> _ViewOutputs {
         let observation = BodyObservation(host: inputs.base.host)
         let bodyAttribute = inputs.owner.apply {
             Attribute(

@@ -15,6 +15,9 @@ extension GraphHost {
     /// - Returns: Whether an action ran, so that it has to be rendered again.
     @discardableResult
     @_spi(Host) public func processLifecycle() -> Bool {
+        // What these actions ask for waits for what they change to be drawn.
+        let waiting = actionsAfterDrawing
+        actionsAfterDrawing = []
         let markers = (readRootOutput(for: DisplayListOutputKey.self)?.items ?? []).compactMap { item in
             if case let .lifecycle(marker)? = item.content { return marker }
             return nil
@@ -58,9 +61,10 @@ extension GraphHost {
         }
         gone = [:]
 
-        guard !actions.isEmpty else { return false }
+        guard !actions.isEmpty || !waiting.isEmpty else { return false }
         Update.begin()
         for action in actions { action() }
+        for action in waiting { action() }
         Update.end()
         return true
     }

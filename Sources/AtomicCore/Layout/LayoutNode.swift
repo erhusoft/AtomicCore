@@ -24,20 +24,26 @@ func setNode(_ layout: Attribute<LayoutComputer>, in outputs: inout ViewOutputs,
 func makeViewportDisplayList(
     in owner: Subgraph,
     layout: Attribute<LayoutComputer>,
-    viewport: Attribute<LayoutSize?>
+    viewport: Attribute<LayoutSize?>,
+    drawsHidden: Attribute<Bool>,
+    record: LazyDrawing.Record
 ) -> Attribute<DisplayList> {
     makeDisplayListOutput(in: owner) {
         let engine = layout.value.engine
+        record.hasHidden = false
+        let drawing = LazyDrawing(drawsHidden: drawsHidden.value, record: record)
         guard let area = viewport.value else {
             let size = engine.size(ProposedLayoutSize.unspecified)
-            return engine.items(in: LayoutRect(size: size)).drawingOverlays(in: size).resolvingMatchedGeometry()
+            return drawing.draw { engine.items(in: LayoutRect(size: size)) }.drawingOverlays(in: size).resolvingMatchedGeometry()
         }
         let size = engine.size(proposing: area)
-        return engine.items(in: LayoutRect(
-            x: max(0, area.width - size.width) / 2,
-            y: max(0, area.height - size.height) / 2,
-            width: size.width,
-            height: size.height))
+        return drawing.draw {
+            engine.items(in: LayoutRect(
+                x: max(0, area.width - size.width) / 2,
+                y: max(0, area.height - size.height) / 2,
+                width: size.width,
+                height: size.height))
+        }
             .drawingOverlays(in: area).resolvingMatchedGeometry()
     }
 }
@@ -65,6 +71,27 @@ extension LayoutEngineBox {
         return node
     }
 
+    /// A lazy stack around the line of its children: it takes the whole breadth it is offered, and aligns the line in it.
+    /// With none on offer it is as broad as the line.
+    func fillingAcross(vertical: Bool, factor: Double) -> LayoutEngineBox {
+        LayoutEngineBox(priority: priority, measure: { proposal in
+            var size = self.size(proposal)
+            if vertical, let width = proposal.width, width.isFinite { size.width = width }
+            if !vertical, let height = proposal.height, height.isFinite { size.height = height }
+            return size
+        }, draw: { frame in
+            let size = self.size(proposing: frame.size)
+            let area = LayoutRect(
+                x: frame.origin.x + (vertical ? (frame.width - size.width) * factor : 0),
+                y: frame.origin.y + (vertical ? 0 : (frame.height - size.height) * factor),
+                width: size.width, height: size.height)
+            var drawing = LazyDrawing.current
+            guard drawing.visible != nil, self.isLine else { return self.items(in: area) }
+            drawing.isInLazyStack = true
+            return drawing.draw { self.items(in: area) }
+        })
+    }
+
     /// The size of the node proposed exactly `size`.
     func size(proposing size: LayoutSize) -> LayoutSize {
         self.size(ProposedLayoutSize(width: size.width, height: size.height))
@@ -79,6 +106,13 @@ extension Array where Element == DisplayListItem {
             item.frame.x += x
             item.frame.y += y
             return item
+        }
+    }
+
+    /// Whether both arrays are the same one, and not only equal.
+    func hasSameStorage(as other: [DisplayListItem]) -> Bool {
+        withUnsafeBufferPointer { own in
+            other.withUnsafeBufferPointer { own.baseAddress == $0.baseAddress && own.count == $0.count }
         }
     }
 }

@@ -75,6 +75,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let trackpad: _TrackpadSettings?
     let gestureFactory: GestureFactory?
     let virtualScrollTarget: ((AnyHashable) -> LayoutRect?)?
+    /// For the views that a lazy stack left out, whether one of their regions, given its `id`, takes the keyboard.
+    let hidesKeyboardOwner: ((UInt64) -> Bool)?
     let dragStart: ((LayoutPoint, LayoutSize) -> Void)?
     let usesDragTranslation: Bool
     let focus: (Bool) -> Void
@@ -82,6 +84,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     /// Scrolls by the movement of the content, and returns whether it could.
     let scroll: (Double, Double) -> Bool
     let wheel: ((Double, Double, _ScrollWheelPhase) -> Bool)?
+    /// Whether a scroll view is on its way to where it was asked to go.
+    var isMoving: () -> Bool = { false }
     /// The value an option stands for.
     let tag: AnyHashable?
     /// Where the pointer pressed, with the count of quick clicks, or zero while it is dragged.
@@ -131,6 +135,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         trackpad: _TrackpadSettings? = nil,
         gestureFactory: GestureFactory? = nil,
         virtualScrollTarget: ((AnyHashable) -> LayoutRect?)? = nil,
+        hidesKeyboardOwner: ((UInt64) -> Bool)? = nil,
         dragStart: ((LayoutPoint, LayoutSize) -> Void)? = nil,
         usesDragTranslation: Bool = false,
         focus: @escaping (Bool) -> Void = { _ in },
@@ -184,6 +189,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.trackpad = trackpad
         self.gestureFactory = gestureFactory
         self.virtualScrollTarget = virtualScrollTarget
+        self.hidesKeyboardOwner = hidesKeyboardOwner
         self.focus = focus
         self.input = input
     }

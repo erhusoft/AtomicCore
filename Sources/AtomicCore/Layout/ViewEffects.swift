@@ -41,7 +41,7 @@ extension GeometryEffect {
         let value = modifier.value
         wrapNode(&outputs, owner: inputs.owner) { child in
             let effect = value.value
-            return surrounding(child, identity: displayIdentity(value.id)) { frame in
+            return surrounding(child.drawingEverything(), identity: displayIdentity(value.id)) { frame in
                 .beginTransform(_viewTransform(of: effect, size: CGSize(width: frame.width, height: frame.height)))
             }
         }

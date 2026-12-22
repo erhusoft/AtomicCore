@@ -29,12 +29,13 @@ public struct LazyHStack<Content: View>: View {
         view: _GraphValue<LazyHStack<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let contentOutputs = Content._makeView(
+        var outputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LazyHStackContentRule(stack: view.value)) }),
-            inputs: inputs.arranged(.row(spacing: { view.value.value.spacing ?? 8 }, alignment: { view.value.value.alignment }))
+            inputs: inputs.arrangedLazily(.row(spacing: { view.value.value.spacing ?? 8 }, alignment: { view.value.value.alignment }))
         )
-
-        return contentOutputs
+        let stack = view.value
+        wrapNode(&outputs, owner: inputs.owner) { $0.fillingAcross(vertical: false, factor: stack.value.alignment.factor) }
+        return outputs
     }
 
     nonisolated public static func _makeViewList(

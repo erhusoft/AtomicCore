@@ -31,6 +31,12 @@ func scrollTargetFrame(for id: AnyHashable, in item: DisplayListItem) -> LayoutR
     return region.virtualScrollTarget?(id)
 }
 
+private extension DisplayListContent? {
+    var isMovingScroll: Bool {
+        if case .hitRegion(let region)? = self { region.isMoving() } else { false }
+    }
+}
+
 public struct _VirtualScrollTargetModifier: ViewModifier {
     let resolve: (AnyHashable) -> LayoutRect?
 
@@ -71,12 +77,27 @@ public final class _ScrollTargets {
     private var items: [DisplayListItem] = []
     private var pending: (id: AnyHashable, anchor: UnitPoint?, retries: Int)?
     private var correctionScheduled = false
+    private var wanted: (id: AnyHashable, anchor: UnitPoint?)?
+    private weak var host: GraphHost?
 
     public init() {}
 
+    /// Scrolls to the view marked `id` once what has changed along with the request is drawn. The last request wins.
+    public func request(_ id: AnyHashable, anchor: UnitPoint?) {
+        guard let host else { return }
+        let isWaiting = wanted != nil
+        wanted = (id, anchor)
+        guard !isWaiting else { return }
+        host.enqueueAfterDrawing { [weak self] in
+            guard let self, let wanted = self.wanted else { return }
+            self.wanted = nil
+            self.scroll(to: wanted.id, anchor: wanted.anchor)
+        }
+    }
+
     /// Moves the scroll views around the view marked `id`, the inner one first. With no anchor they move as little
     /// as it takes to show it. An estimated target is corrected after the scroll view has mounted the real row.
-    public func scroll(to id: AnyHashable, anchor: UnitPoint?) {
+    func scroll(to id: AnyHashable, anchor: UnitPoint?) {
         pending = nil
         guard let target = target(for: id) else { return }
         if reveal(target.frame, in: target.scrollers, anchor: anchor), target.estimated {
@@ -86,6 +107,7 @@ public final class _ScrollTargets {
 
     func update(_ items: [DisplayListItem], host: GraphHost?) {
         self.items = items
+        self.host = host
         guard pending != nil, !correctionScheduled, let host else { return }
         correctionScheduled = true
         host.enqueueViewportUpdate { [weak self] _ in
@@ -94,6 +116,11 @@ public final class _ScrollTargets {
             guard let request = self.pending else { return }
             self.pending = nil
             guard let target = self.target(for: request.id) else { return }
+            // Corrected once it gets there: it is drawn on every step.
+            if target.scrollers.contains(where: { $0.content.isMovingScroll }) {
+                self.pending = request
+                return
+            }
             let moved = self.reveal(target.frame, in: target.scrollers, anchor: request.anchor)
             if (moved || target.estimated) && request.retries > 1 {
                 self.pending = (request.id, request.anchor, request.retries - 1)

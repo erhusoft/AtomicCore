@@ -16,6 +16,8 @@ public struct _ScrollModifier: ViewModifier {
     /// The axes whose indicator is drawn, among those that scroll.
     public var indicatorAxes: Axis.Set = [.horizontal, .vertical]
     var settle: _ScrollTargetResolver? = nil
+    /// Where `offset` is kept, if it is. Read as the view is laid out, so that scrolling does not make the content again.
+    var position: Binding<LayoutPoint>? = nil
 
     public func body(content: Content) -> some View {
         content
@@ -26,15 +28,26 @@ public struct _ScrollModifier: ViewModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
+        var content = inputs
+        content.isInScrollView = true
+        var outputs = body(_Graph(), content)
         let value = modifier.value
         let environment = inputs.base.environment
         weak let host = inputs.base.host
+        let frameTick = inputs.owner.apply { Attribute(value: 0 as UInt64) }
+        let lazyScroll = LazyScroll(host: host, frameTick: frameTick)
         wrapNode(&outputs, owner: inputs.owner) { child in
+            _ = frameTick.value
             let values = environment.value
             let request = values._scrollPositionRequest
             let observers = values._scrollGeometryObservers
-            return value.value.node(around: child, identity: UInt64(value.id.rawValue), request: request) { geometry in
+            var scroll = value.value
+            if let position = scroll.position { scroll.offset = position.wrappedValue }
+            return scroll.node(around: child, identity: UInt64(value.id.rawValue), request: request,
+                                    lazyScroll: lazyScroll,
+                                    keepOffset: { point in
+                                        host?.enqueueViewportUpdate { _ in scroll.onScroll(point) }
+                                    }) { geometry in
                 guard let host else { return }
                 let updates = observers.compactMap { observer in
                     observer.update(geometry).map { (action: $0, affectsLayout: observer.affectsLayout) }
@@ -50,6 +63,7 @@ public struct _ScrollModifier: ViewModifier {
 
     private func node(
         around child: LayoutEngineBox, identity: UInt64, request: _ScrollPositionRequest?,
+        lazyScroll: LazyScroll, keepOffset: @escaping (LayoutPoint) -> Void,
         updateGeometry: @escaping (ScrollGeometry) -> Void
     ) -> LayoutEngineBox {
         let requested = request?.position.wrappedValue.type
@@ -95,20 +109,43 @@ public struct _ScrollModifier: ViewModifier {
                 default: break
                 }
                 position = clamp(position)
+                var drawing = LazyDrawing.current
+                drawing.visible = frame
+                // Settling on a view needs the ones further than what is shown.
+                drawing.margin = settle == nil ? LazyDrawing.nearby
+                    : max(LazyDrawing.nearby, horizontal ? frame.width : 0, vertical ? frame.height : 0)
+                // Only what is drawn to be shown asks for rows, not what is drawn to look for something in it.
+                let shown = drawing.record == nil ? nil : lazyScroll
+                drawing.scroll = shown
+                func draw(at place: LayoutRect) -> [DisplayListItem] {
+                    shown?.begin(at: place.origin, visible: frame)
+                    return drawing.draw { child.items(in: place) }
+                }
+                let limit = LayoutPoint(x: maxX, y: maxY)
+                if case .id? = requested {} else { position = shown?.position(movingTo: position) ?? position }
                 var place = contentFrame(at: position)
-                var contentItems = child.items(in: place)
+                var contentItems = draw(at: place)
+                if requested == nil, let displacement = shown?.displacement(limit: limit) {
+                    shown?.displace(displacement)
+                    position = LayoutPoint(x: position.x + displacement.x, y: position.y + displacement.y)
+                    keepOffset(LayoutPoint(x: offset.x + displacement.x, y: offset.y + displacement.y))
+                    place = contentFrame(at: position)
+                    contentItems = draw(at: place)
+                }
                 if case .id(let id) = requested,
                    let target = contentItems.lazy.compactMap({ scrollTargetFrame(for: id, in: $0) }).first {
                     let anchor = request?.anchor ?? .topLeading
                     let next = clamp(LayoutPoint(
                         x: target.origin.x - place.origin.x + anchor.x * (target.width - frame.width),
                         y: target.origin.y - place.origin.y + anchor.y * (target.height - frame.height)))
-                    if position != next {
-                        position = next
+                    let step = shown?.position(movingTo: next) ?? next
+                    if position != step {
+                        position = step
                         place = contentFrame(at: position)
-                        contentItems = child.items(in: place)
+                        contentItems = draw(at: place)
                     }
                 }
+                shown?.end(at: position, limit: limit)
                 let x = position.x, y = position.y
                 let current = position
                 let geometry = ScrollGeometry(
@@ -140,6 +177,7 @@ public struct _ScrollModifier: ViewModifier {
                 let region = HitRegion(id: identity, kind: .scroll,
                     scroll: { scroll($0, $1, phase: .discrete, fromWheel: false) },
                     wheel: { scroll($0, $1, phase: $2, fromWheel: true) })
+                region.isMoving = { [weak lazyScroll] in lazyScroll?.isMoving == true }
                 let small = displayIdentity(identity)
                 func item(_ rect: LayoutRect, _ content: DisplayListContent) -> DisplayListItem {
                     DisplayListItem(
@@ -246,11 +284,12 @@ extension View {
     }
 
     @_spi(Host) nonisolated public func _scrollable(
-        _ axes: Axis.Set, showsIndicators: Bool, offset: LayoutPoint, isDisabled: Bool,
-        indicatorAxes: Axis.Set, settle: _ScrollTargetResolver?, onScroll: @escaping (LayoutPoint) -> Void
+        _ axes: Axis.Set, showsIndicators: Bool, position: Binding<LayoutPoint>, isDisabled: Bool,
+        indicatorAxes: Axis.Set, settle: _ScrollTargetResolver?
     ) -> ModifiedContent<Self, _ScrollModifier> {
-        modifier(_ScrollModifier(axes: axes, showsIndicators: showsIndicators, offset: offset, onScroll: onScroll,
-                                 isDisabled: isDisabled, indicatorAxes: indicatorAxes, settle: settle))
+        modifier(_ScrollModifier(axes: axes, showsIndicators: showsIndicators, offset: .zero,
+                                 onScroll: { position.wrappedValue = $0 }, isDisabled: isDisabled,
+                                 indicatorAxes: indicatorAxes, settle: settle, position: position))
     }
 
     nonisolated public func _page(isActive: Bool) -> ModifiedContent<Self, _PageModifier> {

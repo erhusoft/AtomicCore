@@ -28,10 +28,10 @@ public struct VStack<Content: View>: View {
     ) -> _ViewOutputs {
         let spacing = view[\.spacing].value
         let alignment = view[\.alignment].value
-        return Content._makeView(
+        return inputs.asOneRow(Content._makeView(
             view: view[\.content],
             inputs: inputs.arranged(.column(spacing: { spacing.value ?? 8.0 }, alignment: { alignment.value }))
-        )
+        ))
     }
 
     nonisolated public static func _makeViewList(

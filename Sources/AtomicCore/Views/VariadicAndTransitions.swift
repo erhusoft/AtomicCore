@@ -224,7 +224,7 @@ struct _VisualEffectModifier<Effect: VisualEffect>: ViewModifier {
             return child.redrawing { frame in
                 let proxy = GeometryProxy(placement: GeometryPlacement(frame: frame, spaces: DrawingCoordinateSpaces.current))
                 let steps = (make(EmptyVisualEffect(), proxy) as? any _VisualEffectSteps)?._steps ?? []
-                return Self.apply(steps, to: child, in: frame, identity: identity)
+                return Self.apply(steps, to: child.drawingEverything(), in: frame, identity: identity)
             }
         }
         return outputs

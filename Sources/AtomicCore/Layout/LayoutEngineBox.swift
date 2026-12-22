@@ -54,6 +54,10 @@
     var gridRowAlignment: VerticalAlignment?
     /// The rows of a grid being built in parts, such as a `ForEach` among other rows.
     var gridRows: [LayoutEngineBox]?
+    /// Whether the node only puts its children in a line, as a `ForEach` does with its rows inside a stack.
+    var isLine = false
+    /// The rows of a lazy `ForEach` that the node stands for.
+    var lazyRows: LazyRowSpan?
     /// The cells of a lazy grid being built in parts.
     var lazyCells: [LayoutEngineBox]?
 

@@ -61,6 +61,10 @@ import Foundation
 
     private var tracked: [Key: Tracked] = [:]
     private var order: [Key] = []
+    /// Whether any of the tracked items is on its way somewhere.
+    private var hasMotions = false
+    /// The last list, when nothing in it moved. `tracked` and `order` are made from it once something does.
+    private var settled: [DisplayListItem]?
     private var ghosts: [Ghost] = []
     private var transitions: Set<ObjectIdentifier> = []
     private var arrivals: [ObjectIdentifier: Arrival] = [:]
@@ -68,11 +72,14 @@ import Foundation
     private var hasDrawn = false
     private var matchedSources: [MatchedGeometryKey: (key: Key, frame: LayoutRect, anchor: UnitPoint)] = [:]
 
+    /// Whether something else is still moving, such as a scroll view, so that what waits for the end waits more.
+    @_spi(Host) public var waits = false
+
     @_spi(Host) public init() {}
 
     /// Whether another frame would draw something different.
     @_spi(Host) public var isAnimating: Bool {
-        !ghosts.isEmpty || !arrivals.isEmpty || tracked.values.contains { $0.motion != nil }
+        !ghosts.isEmpty || !arrivals.isEmpty || hasMotions
     }
 
     /// The items to draw at `time` for the list `items`. `animation` is the one its changes were made with.
@@ -85,7 +92,7 @@ import Foundation
         completions += transaction.completions.actions
         let drawn = self.items(for: items, animation: transaction.animation, at: time)
         // What waited for the animations runs once nothing moves any more.
-        if !isAnimating, !completions.isEmpty {
+        if !isAnimating, !waits, !completions.isEmpty {
             let done = completions
             completions = []
             done.forEach { $0() }
@@ -97,6 +104,8 @@ import Foundation
         for items: [DisplayListItem], animation: Animation?, at time: Double
     ) -> [DisplayListItem] {
         transactionAnimation = animation
+        if settle(items, animation: animation) { return items }
+        trackSettled()
         let keys = keys(of: items)
         let animations = animations(of: items, transaction: animation)
         removeItems(notIn: Set(keys), following: zip(keys, animations).map { ($0, $1) }, at: time)
@@ -175,8 +184,60 @@ import Foundation
         tracked = newTracked
         matchedSources = nextSources
         order = keys
+        hasMotions = newTracked.values.contains { $0.motion != nil }
         hasDrawn = true
         return merged(drawn, keys: keys, at: time)
+    }
+
+    /// Takes `items` as they are, when nothing is moving and nothing in them starts to. Most lists are like that, and
+    /// matching their items with the ones before is most of the work.
+    private mutating func settle(_ items: [DisplayListItem], animation: Animation?) -> Bool {
+        guard animation == nil, !isAnimating else { return false }
+        if let settled, settled.hasSameStorage(as: items) { return true }
+        var scopes: [ObjectIdentifier: AnimationScope] = [:]
+        var present = Set<ObjectIdentifier>()
+        var sources: [Int] = []
+        for index in items.indices {
+            switch items[index].content {
+            case .beginAnimation(let scope)?:
+                guard scope.value != nil, scope.transform == nil else { return false }
+                let key = ObjectIdentifier(scope.identity)
+                if let before = scopeValues[key]?.value, !scope.isSame(before) { return false }
+                scopes[key] = scope
+            case .beginTransition(let scope)?:
+                present.insert(ObjectIdentifier(scope.identity))
+            default:
+                break
+            }
+            if items[index].matchedGeometry?.isSource == true { sources.append(index) }
+        }
+        // A view with a transition that comes or goes may bring its own animation.
+        guard !hasDrawn || present == transitions else { return false }
+
+        var nextSources: [MatchedGeometryKey: (key: Key, frame: LayoutRect, anchor: UnitPoint)] = [:]
+        if !sources.isEmpty {
+            let keys = keys(of: items)
+            for index in sources {
+                guard let match = items[index].matchedGeometry else { continue }
+                nextSources[match.key] = (keys[index], rect(of: items[index]), match.anchor)
+            }
+        }
+        matchedSources = nextSources
+        scopeValues = scopes
+        transitions = present
+        settled = items
+        tracked = [:]
+        order = []
+        hasDrawn = true
+        return true
+    }
+
+    /// Tracks the items of the last list, when it was taken as it was.
+    private mutating func trackSettled() {
+        guard let items = settled else { return }
+        settled = nil
+        order = keys(of: items)
+        tracked = Dictionary(uniqueKeysWithValues: zip(order, items.lazy.map { Tracked(item: $0, motion: nil) }))
     }
 
     /// Where each view with a transition begins and ends in the list.

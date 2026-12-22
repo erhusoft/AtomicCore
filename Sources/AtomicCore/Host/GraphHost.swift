@@ -205,6 +205,16 @@ import AtomicGraph
     /// A virtualized scroll view has requested a layout pass to mount newly visible content.
     @_spi(Host) public private(set) var hasPendingViewportUpdate = false
 
+    /// What waits for the changes made with it to be drawn.
+    var actionsAfterDrawing: [() -> Void] = []
+
+    /// Runs `action` once what has changed up to now is drawn, with the transaction of the caller.
+    func enqueueAfterDrawing(_ action: @escaping () -> Void) {
+        actionsAfterDrawing.append(action)
+        // It has to be drawn again even if nothing changed.
+        asyncTransaction(_currentTransaction) { _ in }
+    }
+
     func enqueueViewportUpdate(_ action: @escaping (GraphHost) -> Void) {
         hasPendingViewportUpdate = true
         asyncTransaction(Transaction(), action)
@@ -480,6 +490,67 @@ import AtomicGraph
         viewportInput?.value = size
     }
 
+    private let lazyRecord = LazyDrawing.Record()
+    private var drawsHiddenInput: Attribute<Bool>?
+
+    /// The time of the frame being drawn, for what moves step by step, or `nil` when nobody draws one after another.
+    @_spi(Host) public var animationTime: Double?
+    private var movingScrolls: [ObjectIdentifier: LazyScroll] = [:]
+
+    /// Whether a scroll view is on its way somewhere and needs another frame.
+    @_spi(Host) public var isScrolling: Bool { !movingScrolls.isEmpty }
+
+    /// The animation of the changes being drawn.
+    var currentChangeAnimation: Animation? { changeAnimation }
+
+    /// Moves the scroll views that are on their way to where they are at `time`.
+    @_spi(Host) public func advanceScrolls(at time: Double) {
+        animationTime = time
+        movingScrolls = movingScrolls.filter { $0.value.step() }
+    }
+
+    func keepMoving(_ scroll: LazyScroll) { movingScrolls[ObjectIdentifier(scroll)] = scroll }
+    func stopMoving(_ scroll: LazyScroll) {
+        if !movingScrolls.isEmpty { movingScrolls[ObjectIdentifier(scroll)] = nil }
+    }
+
+    /// Whether the views that lazy stacks leave out are drawn too, as an animation that moves them needs.
+    @_spi(Host) public private(set) var drawsHiddenViews = false
+
+    /// Draws the views that lazy stacks left out as they are now, when a change with an animation is waiting, so that
+    /// it can move them from where they were.
+    ///
+    /// - Returns: Whether there is a new drawing.
+    @_spi(Host) public func drawHiddenViewsBeforeAnimating(at time: Time) -> Bool {
+        guard !drawsHiddenViews, lazyRecord.hasHidden, pendingTransactions.contains(where: {
+            $0.transaction.animation != nil && !$0.transaction.disablesAnimations
+        }) else { return false }
+        setDrawsHiddenViews(true, at: time)
+        return true
+    }
+
+    /// Leaves out again the views that lazy stacks do not show.
+    ///
+    /// - Returns: Whether there is a new drawing.
+    @_spi(Host) public func stopDrawingHiddenViews(at time: Time) -> Bool {
+        guard drawsHiddenViews else { return false }
+        setDrawsHiddenViews(false, at: time)
+        return true
+    }
+
+    private func setDrawsHiddenViews(_ draws: Bool, at time: Time) {
+        drawsHiddenViews = draws
+        drawsHiddenInput?.value = draws
+        Update.begin()
+        defer { Update.end() }
+        let token = Graph.clearUpdate()
+        defer { Graph.setUpdate(token) }
+        updateOutputs(at: time)
+    }
+
+    /// The regions of the last drawing, see `hitRegions()`.
+    var placedRegions: (items: [DisplayListItem], regions: [PlacedRegion])?
+
     /// Builds the root view input (`External<V>`) and its outputs inside `data.rootSubgraph` following the FASE4 §3
     /// owner-scope pattern (`GraphHost.inScope`), marks all returned output attributes with ``updateOutputsFlag``
     /// (`0x1`, `AGGraphSetFlags(#1)` [O, FASE3 §3]), and stores weak references in ``rootOutputs``
@@ -500,8 +571,10 @@ import AtomicGraph
             if let layout = outputs[LayoutOutputKey.self] {
                 let viewport = Attribute(value: viewportSize)
                 viewportInput = viewport
+                let drawsHidden = Attribute(value: drawsHiddenViews)
+                drawsHiddenInput = drawsHidden
                 outputs[DisplayListOutputKey.self] = makeViewportDisplayList(
-                    in: rootSubgraph, layout: layout, viewport: viewport)
+                    in: rootSubgraph, layout: layout, viewport: viewport, drawsHidden: drawsHidden, record: lazyRecord)
             }
             for attribute in outputs.all {
                 attribute.flags = GraphHost.updateOutputsFlag

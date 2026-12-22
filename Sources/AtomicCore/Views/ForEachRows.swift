@@ -86,7 +86,8 @@ extension ForEach: RowProducingView {
         arrangement: StackArrangement?,
         inputs: ViewInputs
     ) -> ViewOutputs {
-        arrangeOutputs(rowOutputs(source: source, inputs: inputs), as: arrangement, in: inputs.owner)
+        if inputs.isLazy, let arrangement { return lazyRowOutputs(source: source, arrangement: arrangement, inputs: inputs) }
+        return arrangeOutputs(rowOutputs(source: source, inputs: inputs), as: arrangement, in: inputs.owner)
     }
 
     /// The only row, as it is: it is proposed what its container is.
@@ -104,12 +105,45 @@ extension ForEach: RowProducingView {
     /// Makes the rows, and returns a way to read the ones there are.
     private static func rowOutputs(source: @escaping () -> Self, inputs: ViewInputs) -> () -> [ViewOutputs] {
         let owner = inputs.owner
+        let index = rowIndex(source: source, inputs: inputs)
+        let state = RowsState<ID>()
+        state.container = container(of: index, inputs: inputs)
+        let rows = owner.apply { Attribute(RowsRule(index: index, state: state)) }
+        let current: () -> [ViewOutputs] = {
+            _ = rows.value
+            return state.container?.items.map(\.outputs) ?? []
+        }
+        return current
+    }
+
+    /// Makes only the rows that a scroll view asks for.
+    private static func lazyRowOutputs(
+        source: @escaping () -> Self, arrangement: StackArrangement, inputs: ViewInputs
+    ) -> ViewOutputs {
+        let index = rowIndex(source: source, inputs: inputs)
+        let explicitID: ((ID) -> AnyHashable?)? = Content.self is any _ExplicitlyIdentified.Type ? { id in
+            let index = index.value
+            return index.elements[id].flatMap { (index.content($0) as? any _ExplicitlyIdentified)?._explicitID }
+        } : nil
+        return makeLazyRowOutputs(ids: { index.value.ids }, explicitID: explicitID, arrangement: arrangement,
+                                  inputs: inputs) { container(of: index, inputs: inputs) }
+    }
+
+    private static func rowIndex(
+        source: @escaping () -> Self, inputs: ViewInputs
+    ) -> Attribute<RowIndex<Data.Element, ID, Content>> {
         // The data may come from an observable object too.
         let dataObservation = BodyObservation(host: inputs.base.host)
-        let index = owner.apply { Attribute(RowIndexRule(source: source, observation: dataObservation)) }
+        let index = inputs.owner.apply { Attribute(RowIndexRule(source: source, observation: dataObservation)) }
         dataObservation.attach(index)
-        let state = RowsState<ID>()
-        state.container = DynamicContainer<ID>(graph: owner.graph, parent: owner, inputs: inputs) { id, childInputs in
+        return index
+    }
+
+    private static func container(
+        of index: Attribute<RowIndex<Data.Element, ID, Content>>, inputs: ViewInputs
+    ) -> DynamicContainer<ID> {
+        let owner = inputs.owner
+        return DynamicContainer<ID>(graph: owner.graph, parent: owner, inputs: inputs) { id, childInputs in
             let observation = BodyObservation(host: childInputs.base.host)
             let row = childInputs.owner.apply {
                 Attribute(RowContentRule(index: index, id: id, observation: observation))
@@ -130,11 +164,5 @@ extension ForEach: RowProducingView {
             }
             return outputs
         }
-        let rows = owner.apply { Attribute(RowsRule(index: index, state: state)) }
-        let current: () -> [ViewOutputs] = {
-            _ = rows.value
-            return state.container?.items.map(\.outputs) ?? []
-        }
-        return current
     }
 }

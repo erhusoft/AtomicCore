@@ -10,7 +10,10 @@ enum LazyGridLayout {
     }
 
     /// The tracks of `items` in `available` points. With no length on offer, they take what the widest cell asks for.
-    private static func tracks(_ items: [GridItem], available: Double?, ideal: () -> Double) -> [Track] {
+    /// An item with no alignment of its own uses `alignment`.
+    private static func tracks(
+        _ items: [GridItem], alignment inherited: Alignment, available: Double?, ideal: () -> Double
+    ) -> [Track] {
         func gap(_ item: GridItem) -> Double { item.spacing ?? 8 }
         var taken = items.dropLast().reduce(0) { $0 + gap($1) }
         var unsized = 0
@@ -32,7 +35,7 @@ enum LazyGridLayout {
 
         var tracks: [Track] = []
         for item in items {
-            let alignment = item.alignment ?? .center
+            let alignment = item.alignment ?? inherited
             switch item.size {
             case .fixed(let length):
                 tracks.append(Track(length: length, gap: gap(item), alignment: alignment))
@@ -57,12 +60,20 @@ enum LazyGridLayout {
     ///   - cells: The views of the grid, in order.
     ///   - vertical: Whether the grid grows downwards, with `items` as its columns.
     ///   - spacing: The gap between one line of cells and the next.
-    ///   - factor: The share of the spare room across the grid that goes before its tracks.
+    ///   - alignment: Where the tracks go in the spare room across the grid, and the cells in their tracks.
     static func engine(
-        cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing: Double, factor: Double,
+        cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing: Double, alignment: Alignment,
         priority: Double
     ) -> LayoutEngineBox {
         let present = cells.filter(StackNode.isPresent)
+        // The cells that a lazy `ForEach` has not made are there too, `run` being the first of those they are with.
+        var slots: [(cell: LayoutEngineBox, span: LazyRowSpan?, run: Int)] = []
+        for cell in present {
+            guard let span = cell.lazyRows else { slots.append((cell, nil, slots.count)); continue }
+            let first = slots.count
+            for offset in span.positions.indices { slots.append((cell, span[offset - span.positions.lowerBound], first)) }
+        }
+        let factor = vertical ? alignment.horizontal.factor : alignment.vertical.factor
 
         func across(_ size: LayoutSize) -> Double { vertical ? size.width : size.height }
         func along(_ size: LayoutSize) -> Double { vertical ? size.height : size.width }
@@ -78,18 +89,29 @@ enum LazyGridLayout {
             var along: Double
         }
         func solve(_ available: Double?) -> Solution {
-            let tracks = tracks(items, available: available) {
+            let tracks = tracks(items, alignment: alignment, available: available) {
                 present.reduce(0) { max($0, across($1.size(ProposedLayoutSize.unspecified))) }
             }
             var lines: [Double] = []
             if !tracks.isEmpty {
-                for (index, cell) in present.enumerated() {
-                    let length = along(cell.size(proposal(tracks[index % tracks.count].length)))
-                    if index % tracks.count == 0 {
-                        lines.append(length)
-                    } else {
-                        lines[lines.count - 1] = max(lines[lines.count - 1], length)
+                // A line with no cell made is as long as the others are on average.
+                var unmade: [Int] = []
+                var hasMade = false
+                for (index, slot) in slots.enumerated() {
+                    let column = index % tracks.count
+                    if column == 0 {
+                        lines.append(0)
+                        hasMade = false
                     }
+                    if slot.span?.isMade != false {
+                        hasMade = true
+                        lines[lines.count - 1] = max(lines[lines.count - 1], along(slot.cell.size(proposal(tracks[column].length))))
+                    }
+                    if !hasMade, column == tracks.count - 1 || index == slots.count - 1 { unmade.append(lines.count - 1) }
+                }
+                if !unmade.isEmpty, lines.count > unmade.count {
+                    let average = lines.reduce(0, +) / Double(lines.count - unmade.count)
+                    for line in unmade { lines[line] = average }
                 }
             }
             let breadth = tracks.reduce(0) { $0 + $1.length } + tracks.dropLast().reduce(0) { $0 + $1.gap }
@@ -110,9 +132,13 @@ enum LazyGridLayout {
             let breadth = vertical ? frame.width : frame.height
             let solution = solve(breadth)
             var drawn: [DisplayListItem] = []
+            let drawing = LazyDrawing.current
+            var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []
             var position = 0.0
             var offset = (breadth - solution.across) * factor
-            for (index, cell) in present.enumerated() where !solution.tracks.isEmpty {
+            // Where each slot is, for the cells that are not made.
+            var frames: [LayoutRect] = []
+            for (index, (cell, span, run)) in slots.enumerated() where !solution.tracks.isEmpty {
                 let column = index % solution.tracks.count
                 if column == 0, index > 0 {
                     position += solution.lines[index / solution.tracks.count - 1] + spacing
@@ -120,20 +146,38 @@ enum LazyGridLayout {
                 }
                 let track = solution.tracks[column]
                 let length = solution.lines[index / solution.tracks.count]
-                let size = cell.size(proposal(track.length))
+                let corner = LayoutPoint(x: frame.origin.x + (vertical ? offset : position),
+                                         y: frame.origin.y + (vertical ? position : offset))
                 let slot = vertical
                     ? LayoutSize(width: track.length, height: length)
                     : LayoutSize(width: length, height: track.length)
-                drawn += cell.items(in: LayoutRect(
-                    x: frame.origin.x + (vertical ? offset : position)
-                        + (slot.width - size.width) * track.alignment.horizontal.factor,
-                    y: frame.origin.y + (vertical ? position : offset)
-                        + (slot.height - size.height) * track.alignment.vertical.factor,
-                    width: size.width,
-                    height: size.height))
                 offset += track.length + track.gap
+                let place = LayoutRect(origin: corner, size: slot)
+                if let span {
+                    drawing.scroll?.place(span, in: place, vertical: vertical, spacing: spacing, drawing: drawing)
+                    if !span.isMade {
+                        frames.append(place)
+                        if index == slots.count - 1 || slots[index + 1].run != run {
+                            let run = frames
+                            frames = []
+                            if let whole = cell.lazyRows { drawn.append(unmadeRowsItem(whole, at: run[0].origin) { run[$0] }) }
+                        }
+                        continue
+                    }
+                }
+                let size = cell.size(proposal(track.length))
+                let region = LayoutRect(
+                    x: corner.x + (slot.width - size.width) * track.alignment.horizontal.factor,
+                    y: corner.y + (slot.height - size.height) * track.alignment.vertical.factor,
+                    width: size.width,
+                    height: size.height)
+                if drawing.hides(region) {
+                    hidden.append((cell, region))
+                } else {
+                    drawn += cell.items(in: region)
+                }
             }
-            return drawn
+            return drawn + drawing.standing(for: hidden, at: frame.origin)
         })
     }
 }

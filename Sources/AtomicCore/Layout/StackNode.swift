@@ -52,6 +52,7 @@ enum StackNode {
     /// Whether a child draws or takes room; one that does neither, like an optional view that is not there, gets no
     /// spacing. A child that takes nothing until it is offered room, like a spacer with no minimum length, is there.
     static func isPresent(_ child: LayoutEngineBox) -> Bool {
+        if child.lazyRows?.isMade == false { return true }
         let size = child.size(ProposedLayoutSize.unspecified)
         if size.width > 0 || size.height > 0 || child.items(in: LayoutRect(size: size)).contains(where: { $0.isDrawing }) {
             return true
@@ -115,17 +116,37 @@ enum StackNode {
             let crossInsets = insets(sizes).insets
             var offset = 0.0
             var parts: [(LayoutEngineBox, [DisplayListItem])] = []
+            let drawing = LazyDrawing.current
+            var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []
             for ((child, size), inset) in zip(zip(present, sizes), crossInsets) {
                 let region = horizontal
                     ? LayoutRect(x: frame.origin.x + offset, y: frame.origin.y + inset,
                                  width: size.width, height: size.height)
                     : LayoutRect(x: frame.origin.x + inset, y: frame.origin.y + offset,
                                  width: size.width, height: size.height)
-                parts.append((child, child.items(in: region)))
                 offset += length(child, size) + spacing
+                if let span = child.lazyRows {
+                    drawing.scroll?.place(span, in: region, vertical: !horizontal, spacing: spacing, drawing: drawing)
+                    if !span.isMade {
+                        parts.append((child, child.items(in: region)))
+                        continue
+                    }
+                }
+                if drawing.isInLazyStack, !child.isLine {
+                    if drawing.hides(region) {
+                        hidden.append((child, region))
+                    } else {
+                        var inside = drawing
+                        inside.isInLazyStack = false
+                        parts.append((child, inside.draw { child.items(in: region) }))
+                    }
+                } else {
+                    parts.append((child, child.items(in: region)))
+                }
             }
-            return inDrawingOrder(parts)
+            return inDrawingOrder(parts) + drawing.standing(for: hidden, at: frame.origin)
         })
+        node.isLine = true
         // The line's guide across it is where its children's guides meet; only register it as an explicit guide when
         // it is a non-geometric guide (baseline/custom) or a child actually sets an explicit guide for it.
         if !guide.isStandardGeometric || present.contains(where: { $0.alignmentGuides[guide] != nil }) {

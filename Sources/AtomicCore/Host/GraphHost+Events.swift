@@ -136,8 +136,15 @@ extension GraphHost {
                     update { (hit.region.dragStart ?? hit.region.drag)(hit.relative(point), hit.item.size) }
                     told = true
                 }
-                if hit.region.kind == .dragSource {
+                switch hit.region.kind {
+                case .dragSource:
                     pointerState.dragSource = (hit.region, point)
+                case .press, .option, .tap:
+                    // A button or a tap inside what can be dragged: a click is its own, and moving away starts the drag.
+                    if let source = reachable.last(where: { $0.region.kind == .dragSource }) {
+                        pointerState.dragSource = (source.region, point)
+                    }
+                default: break
                 }
                 if hit.region.kind == .textInput,
                    let characters = regions.last(where: { $0.region.kind == .caret && $0.visible(point) }) {
@@ -163,6 +170,10 @@ extension GraphHost {
                         return false
                     }
                     pointerState.dragging = payload
+                    // It is no longer a click of the button the press started on.
+                    _ = hold(false)
+                    pointerState.held = nil
+                    pointerState.pressed = nil
                 }
                 if let payload = pointerState.dragging {
                     _ = dragOver(payload, at: point, in: regions)
@@ -347,7 +358,9 @@ extension GraphHost {
         updateGestureSessions { sessions, actions in
             switch event {
             case let .down(point, time):
-                let under = regions.filter { $0.takesPresses && $0.visible(point) }
+                // What a barrier covers hears nothing, however it recognizes its gestures.
+                let visible = regions.filter { $0.takesPresses && $0.visible(point) }
+                let under = visible.lastIndex { $0.region.kind == .barrier }.map { Array(visible[$0...]) } ?? visible
                 let primary = primaryGestureRegion(in: under)
                 let targets = under.reversed().filter {
                     $0.region.gestureFactory != nil && ($0.region.id == primary?.region.id || $0.region.priority == .simultaneous)
@@ -667,6 +680,9 @@ extension GraphHost {
         return true
     }
 
+    /// Whether a text input or a focusable view has the keyboard.
+    @_spi(Host) public var hasFocusedView: Bool { pointerState.focused != nil }
+
     /// Whether a text input has the keyboard.
     @_spi(Host) public var hasKeyboardFocus: Bool { pointerState.focused?.kind == .textInput }
 
@@ -813,7 +829,11 @@ extension GraphHost {
     @_spi(Host) public func reconcileFocus() -> Bool {
         let regions = hitRegions()
         let fields = regions.map(\.region).filter(\.takesKeyboard)
-        var target = pointerState.focused.flatMap { focused in fields.last { $0.id == focused.id } }
+        var target = pointerState.focused.flatMap { focused in
+            // One that scrolled away in a lazy stack keeps the keyboard.
+            fields.last { $0.id == focused.id }
+                ?? (regions.contains { $0.region.hidesKeyboardOwner?(focused.id) == true } ? focused : nil)
+        }
         var requested: [UInt64: Bool] = [:]
         for field in fields {
             guard let wants = field.wantsFocus else { continue }
@@ -853,9 +873,18 @@ extension GraphHost {
 
     /// The regions of the drawing, back to front, each with what clips and effects do to it.
     private func hitRegions() -> [PlacedRegion] {
+        let items = readRootOutput(for: DisplayListOutputKey.self)?.items ?? []
+        // Each pass asks several times. The same storage, which `placedRegions` keeps alive, holds the same drawing.
+        if let placedRegions, placedRegions.items.hasSameStorage(as: items) { return placedRegions.regions }
+        let regions = placeRegions(of: items)
+        placedRegions = (items, regions)
+        return regions
+    }
+
+    private func placeRegions(of items: [DisplayListItem]) -> [PlacedRegion] {
         var regions: [PlacedRegion] = []
         var open = [PointerSpace()]
-        for item in readRootOutput(for: DisplayListOutputKey.self)?.items ?? [] {
+        for item in items {
             var space = open[open.count - 1]
             switch item.content {
             case .hitRegion(let region)?:
@@ -885,7 +914,7 @@ extension GraphHost {
 }
 
 /// Where the pointer is for what is inside some effects.
-private struct PointerSpace {
+struct PointerSpace {
     /// Takes a point of the drawing to the coordinates in which the content was laid out.
     var fromDrawing = ProjectionTransform()
     /// What clips let through, each in the coordinates it was laid out in.
@@ -894,7 +923,7 @@ private struct PointerSpace {
 }
 
 /// A hit region where it is drawn.
-private struct PlacedRegion {
+struct PlacedRegion {
     let item: DisplayListItem
     let region: HitRegion
     let space: PointerSpace
