@@ -31,14 +31,15 @@ public struct Spacer: View, Equatable, Sendable {
         let spacer = view.value
         return makeNodeOutputs(in: inputs.owner) {
             let length = spacer.value.minLength ?? 8
-            return LayoutEngineBox { proposal in
+            // The other children of the stack get the room they want before it does.
+            return LayoutEngineBox(priority: -.infinity, measure: { proposal in
                 guard let horizontal else {
                     return LayoutSize(width: max(length, proposal.width ?? length),
                                       height: max(length, proposal.height ?? length))
                 }
                 let taken = max(length, (horizontal ? proposal.width : proposal.height) ?? length)
                 return LayoutSize(width: horizontal ? taken : 0, height: horizontal ? 0 : taken)
-            }
+            }, draw: { _ in [] })
         }
     }
 

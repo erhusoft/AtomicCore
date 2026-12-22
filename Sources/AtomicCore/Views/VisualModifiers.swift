@@ -2,6 +2,16 @@ import Foundation
 import AtomicGraph
 import AtomicRender
 
+private extension Alignment {
+    /// Where a layer of `size` goes over or behind `frame`. A drawing without a size of its own takes that of the frame,
+    /// so it is not moved.
+    func place(_ size: LayoutSize, in frame: LayoutRect) -> LayoutRect {
+        LayoutRect(x: frame.origin.x + (size.width > 0 ? (frame.width - size.width) * horizontal.factor : 0),
+                   y: frame.origin.y + (size.height > 0 ? (frame.height - size.height) * vertical.factor : 0),
+                   width: size.width, height: size.height)
+    }
+}
+
 /// A modifier that layers a secondary view behind a primary view.
 @frozen public struct _BackgroundModifier<Background: View>: ViewModifier {
     public typealias Body = Never
@@ -30,6 +40,7 @@ import AtomicRender
 
         // Draw the background first, in the region of the content
         let background = bgOutputs[LayoutOutputKey.self]
+        let container = modifier.value
         wrapNode(&contentOutputs, owner: inputs.owner) { content in
             let back = childEngine(background)
             return content.redrawing { frame in
@@ -38,7 +49,7 @@ import AtomicRender
                     ? (SafeArea.region?.reaching(from: frame, edges: .all) ?? frame)
                     : frame
                 let measured = back.size(proposing: bgFrame.size)
-                var backItems = back.items(in: LayoutRect(origin: bgFrame.origin, size: measured))
+                var backItems = back.items(in: container.value.alignment.place(measured, in: bgFrame))
 
                 // If background items have size 0, adopt the bounding size of content items or of the frame
                 var width = frame.width
@@ -87,11 +98,12 @@ import AtomicRender
 
         // Content first, then the overlay on top of it
         let overlay = overlayOutputs[LayoutOutputKey.self]
+        let container = modifier.value
         wrapNode(&contentOutputs, owner: inputs.owner) { content in
             let front = childEngine(overlay)
             return content.redrawing { frame in
                 let measured = front.size(proposing: frame.size)
-                return content.items(in: frame) + front.items(in: LayoutRect(origin: frame.origin, size: measured))
+                return content.items(in: frame) + front.items(in: container.value.alignment.place(measured, in: frame))
             }
         }
 
