@@ -153,6 +153,16 @@ private struct Triggered<Content: View>: View {
 
     var current: String { seen.last ?? "" }
 
+    /// Follows the view until `condition` holds. The keyframes play in real time and the main actor may be busy with
+    /// other tests for seconds, so what is waited for is what is drawn, not a time.
+    func watch(atMost seconds: Double = 40, until condition: (Watched) -> Bool) async {
+        let end = Date().addingTimeInterval(seconds)
+        while !condition(self), Date() < end {
+            try? await Task.sleep(nanoseconds: 5_000_000)
+            render()
+        }
+    }
+
     func watch(for seconds: Double) async {
         let end = Date().addingTimeInterval(seconds)
         while Date() < end {
@@ -171,7 +181,7 @@ private struct Triggered<Content: View>: View {
             LinearKeyframe(1.0, duration: 0.05)
             LinearKeyframe(0.0, duration: 0.05)
         })
-        await view.watch(for: 0.5)
+        await view.watch { $0.seen.count >= 6 }
         #expect(view.seen.count >= 6)
         #expect(Array(view.seen.prefix(4)) == ["low", "high", "low", "high"])
     }
@@ -182,18 +192,18 @@ private struct Triggered<Content: View>: View {
             KeyframeAnimator(initialValue: 0.0, trigger: trigger) { value in
                 Text(String(format: "%.0f", value))
             } keyframes: { start in
-                LinearKeyframe(start + 10, duration: 0.1)
+                LinearKeyframe(start + 10, duration: 0.3)
             }
         })
         await view.watch(for: 0.15)
         #expect(view.seen == ["0"])
         probe.set?(1)
-        await view.watch(for: 0.3)
+        await view.watch { $0.current == "10" }
         #expect(view.current == "10")
         #expect(view.seen.count > 2)
         // The next run starts where the last one ended.
         probe.set?(2)
-        await view.watch(for: 0.3)
+        await view.watch { $0.current == "20" }
         #expect(view.current == "20")
     }
 
@@ -211,7 +221,7 @@ private struct Triggered<Content: View>: View {
         })
         #expect(view.current == "v0")
         probe.set?(1)
-        await view.watch(for: 0.25)
+        await view.watch { $0.current == "v+" }
         #expect(view.current == "v+")
     }
 }

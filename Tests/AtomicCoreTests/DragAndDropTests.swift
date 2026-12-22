@@ -78,6 +78,25 @@ private func target(_ name: String, _ log: Log, takes: Set<String> = ["card"], t
         #expect(log.events.isEmpty)
     }
 
+    @Test func aButtonThatCanBeDraggedIsPressedByAClickAndDraggedByAMove() {
+        let log = Log()
+        let view = Mounted(VStack(spacing: 0) {
+            box().modifier(_PressModifier(action: { log.events.append("pressed") },
+                                          pressing: { log.events.append($0 ? "down" : "up") }))
+                ._onDragSource { _DragPayload(items: ["card"]) }
+            box()._onDropTarget(target("bin", log))
+        })
+        view.drag([(10, 10), (11, 11)])
+        #expect(log.events == ["down", "up", "pressed"])
+        log.events = []
+        view.drag([(10, 10), (10, 30), (10, 60)])
+        #expect(log.events == ["down", "up", "bin in", "bin got card at 10,20", "bin out"])
+        log.events = []
+        // Back where it started, the drag is still not a click.
+        view.drag([(10, 10), (10, 30), (10, 10)])
+        #expect(log.events == ["down", "up"])
+    }
+
     @Test func onlyATargetThatAcceptsThePayloadTakesIt() {
         let log = Log()
         let view = Mounted(VStack(spacing: 0) {

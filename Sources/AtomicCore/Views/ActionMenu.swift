@@ -4,8 +4,8 @@ import AtomicGraph
 /// Where a menu finds its items: the buttons of its content, as they are when it is opened.
 /// One line of a menu of actions.
 public indirect enum _MenuEntry {
-    /// A button: its title and what it does.
-    case action(title: String, action: () -> Void)
+    /// A button: its title, what it does and the keys that press it.
+    case action(title: String, action: () -> Void, shortcut: _KeyShortcut? = nil)
     /// A button that cannot be chosen now.
     case disabled(title: String)
     /// A line between groups, from a `Divider`.
@@ -19,7 +19,7 @@ public indirect enum _MenuEntry {
     public static func actions(in entries: [_MenuEntry]) -> [(title: String, action: () -> Void)] {
         entries.flatMap { entry -> [(title: String, action: () -> Void)] in
             switch entry {
-            case let .action(title, action): [(title, action)]
+            case let .action(title, action, _): [(title, action)]
             case let .submenu(_, children): actions(in: children)
             case .disabled, .separator, .header: []
             }
@@ -104,7 +104,7 @@ private func menuEntries(in drawn: [DisplayListItem]) -> [_MenuEntry] {
             }.joined(separator: " ")
             let children = region.menu()
             if children.isEmpty {
-                entries.append(.action(title: title, action: region.action))
+                entries.append(.action(title: title, action: region.action, shortcut: region.shortcut))
             } else {
                 // The arrow a `Menu` draws beside its label is not part of its title.
                 let name = title.replacingOccurrences(of: "\u{2335}", with: "").trimmingCharacters(in: .whitespaces)
