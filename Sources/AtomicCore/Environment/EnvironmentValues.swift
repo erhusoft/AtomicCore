@@ -41,10 +41,13 @@ public struct EnvironmentValues: Equatable {
     }
 
     /// Display scale (`DisplayScaleKey` in `CAHostingLayer.updateEnvironment` [O, FASE5 §2]).
-    @_spi(Host) public var displayScale: Double {
+    public var displayScale: Double {
         get { plist[DisplayScaleKey.self] }
         set { plist[DisplayScaleKey.self] = newValue }
     }
+
+    /// How many points a pixel of the screen takes (`SwiftUI.EnvironmentValues.pixelLength`).
+    public var pixelLength: Double { displayScale > 0 ? 1 / displayScale : 1 }
 
     /// Accesses the environment value associated with `key` (`EnvironmentValues.subscript` [O, FASE5 §1 #3-4]).
     public subscript<K: EnvironmentKey>(key: K.Type) -> K.Value {

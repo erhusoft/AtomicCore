@@ -27,6 +27,7 @@ extension Text {
     var runs: [RenderTextRun] {
         var location = 0
         var result: [RenderTextRun] = []
+        let surrounding = Font.resolve(resolvedFont)
         for (string, modifiers) in segments {
             let shown: String = switch paragraph.textCase {
             case .uppercase?: string.uppercased()
@@ -34,7 +35,7 @@ extension Text {
             case nil: string
             }
             let length = (shown as NSString).length
-            if let run = Self.run(location: location, length: length, modifiers: modifiers) {
+            if let run = Self.run(location: location, length: length, modifiers: modifiers, surrounding: surrounding) {
                 result.append(run)
             }
             location += length
@@ -43,26 +44,52 @@ extension Text {
     }
 
     /// The run of a part with `modifiers`, or `nil` when they change nothing.
-    private static func run(location: Int, length: Int, modifiers: [Modifier]) -> RenderTextRun? {
+    private static func run(location: Int, length: Int, modifiers: [Modifier], surrounding: Font.Resolved) -> RenderTextRun? {
         func last<V>(_ value: (Modifier) -> V?) -> V? { modifiers.reversed().lazy.compactMap(value).first }
         var run = RenderTextRun(location: location, length: length)
         var changed = false
+        var whole = surrounding
         if let font = last({ $0.font }) {
             let resolved = Font.resolve(font)
+            whole = resolved
             run.fontName = resolved.name
             run.fontSize = resolved.size
+            run.design = resolved.design.rendered
+            run.style = resolved.textStyle?.rendered
+            if resolved.monospacedDigit { run.monospacedDigit = true }
             if resolved.weight != .regular { run.weight = resolved.weight.value }
+            if resolved.isItalic { run.isItalic = true }
+            changed = true
+        }
+        if let image = last({ $0.image }) {
+            run.image = image.inText(pointSize: run.fontSize ?? whole.size)
             changed = true
         }
         if let weight = last({ $0.weight }) {
             run.weight = weight.value
             changed = true
         } else if let bold = last({ $0.boldOverride ?? ($0.bold ? true : nil) }) {
-            run.weight = bold ? Font.Weight.bold.value : Font.Weight.regular.value
+            run.weight = bold ? whole.emphasizedWeight.value : Font.Weight.regular.value
+            changed = true
+        }
+        if let design = last({ $0.design }) {
+            run.design = design.rendered
+            changed = true
+        }
+        if let digits = last({ $0.monospacedDigit }) {
+            run.monospacedDigit = digits
             changed = true
         }
         if let italic = last({ $0.italicOverride ?? ($0.italic ? true : nil) }) {
             run.isItalic = italic
+            changed = true
+        }
+        if let width = last({ $0.width }) ?? (last { $0.font } == nil ? nil : whole.width) {
+            run.width = Double(width.value)
+            changed = true
+        }
+        if last({ $0.scale }) == .secondary {
+            run.fontSize = Text.secondarySize(of: whole.size)
             changed = true
         }
         if let color = last({ $0.foregroundColor }) {
@@ -75,10 +102,12 @@ extension Text {
         }
         if let underline = last({ $0.underline }) {
             run.isUnderlined = underline
+            run.underlineStyle = last { $0.underlineStyle }?.rendered
             changed = true
         }
         if let strikethrough = last({ $0.strikethrough }) {
             run.isStrikethrough = strikethrough
+            run.strikethroughStyle = last { $0.strikethroughStyle }?.rendered
             changed = true
         }
         let kerning = last { $0.kerning }
@@ -101,6 +130,66 @@ extension Text {
         modifier.baselineOffset = Double(offset)
         copy.modifiers.append(modifier)
         return copy
+    }
+}
+
+extension Text {
+    /// An image in a line of text (`SwiftUI.Text.init(_:)` for `Image`). A symbol takes the font and the color of the text.
+    public init(_ image: Image) {
+        var part = Text(verbatim: "\u{FFFC}")
+        var modifier = Modifier()
+        modifier.image = image
+        part.modifiers = [modifier]
+        self.init(part, Text(verbatim: ""))
+    }
+}
+
+extension Image {
+    /// What is drawn for this image among letters of `pointSize`.
+    func inText(pointSize: Double) -> RenderTextRun.Image {
+        let scale = givenScale == .small ? 0.8 : givenScale == .large ? 1.25 : 1
+        switch storage {
+        case .system(let name):
+            let mode: RenderSymbolMode = switch givenSymbolMode {
+            case .hierarchical?: .hierarchical
+            case .multicolor?: .multicolor
+            default: .monochrome
+            }
+            return .init(source: .systemSymbol(name, pointSize: pointSize * scale, tint: nil, mode: mode))
+        case let .named(name, bundle):
+            return .init(source: .named(name, bundlePath: bundle.flatMap {
+                Bundle(identifier: $0)?.bundlePath ?? Bundle(path: $0)?.bundlePath
+            }))
+        case .loaded(let image):
+            return .init(source: image.bitmap.map { .bitmap($0) } ?? .encoded(image.data),
+                         width: image.width, height: image.height)
+        }
+    }
+}
+
+extension Text {
+    /// The size of the letters of a secondary text whose font has `size`, as measured in the system's.
+    static func secondarySize(of size: Double) -> Double {
+        let steps: [(Double, Double)] = [(9, 8), (10, 8.8), (13, 11.3), (17, 14.7), (20, 16.9), (26, 20.7), (34, 24.75),
+                                         (40, 27.5), (60, 33.5)]
+        guard let upper = steps.first(where: { $0.0 >= size }) else { return size * 33.5 / 60 }
+        guard let lower = steps.last(where: { $0.0 < size }) else { return size * 8 / 9 }
+        return lower.1 + (upper.1 - lower.1) * (size - lower.0) / (upper.0 - lower.0)
+    }
+}
+
+extension Text.LineStyle {
+    var rendered: RenderText.LineStyle {
+        let pattern: RenderText.LineStyle.Pattern = switch pattern {
+        case .dot: .dot
+        case .dash: .dash
+        case .dashDot: .dashDot
+        case .dashDotDot: .dashDotDot
+        default: .solid
+        }
+        return RenderText.LineStyle(pattern: pattern, color: color.map {
+            RenderColor(red: $0.red, green: $0.green, blue: $0.blue, alpha: $0.opacity)
+        })
     }
 }
 
@@ -201,35 +290,8 @@ extension Text {
     /// markdown gives them, are drawn too.
     @_disfavoredOverload
     public init(_ attributedContent: AttributedString) {
-        var parts: [Text] = []
-        for run in attributedContent.runs {
-            let string = String(attributedContent[run.range].characters)
-            var modifier = Modifier()
-            let swiftUI = run.attributes
-            modifier.font = swiftUI[AttributeScopes.SwiftUIAttributes.FontAttribute.self]
-            modifier.foregroundColor = swiftUI[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self]
-            modifier.backgroundColor = swiftUI[AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute.self]
-            if swiftUI[AttributeScopes.SwiftUIAttributes.StrikethroughStyleAttribute.self] != nil {
-                modifier.strikethrough = true
-            }
-            if swiftUI[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] != nil {
-                modifier.underline = true
-            }
-            modifier.kerning = swiftUI[AttributeScopes.SwiftUIAttributes.KerningAttribute.self].map { Double($0) }
-            modifier.tracking = swiftUI[AttributeScopes.SwiftUIAttributes.TrackingAttribute.self].map { Double($0) }
-            modifier.baselineOffset = swiftUI[AttributeScopes.SwiftUIAttributes.BaselineOffsetAttribute.self]
-                .map { Double($0) }
-            #if canImport(Darwin)
-            if let intent = run.inlinePresentationIntent {
-                if intent.contains(.stronglyEmphasized) { modifier.boldOverride = true }
-                if intent.contains(.emphasized) { modifier.italicOverride = true }
-                if intent.contains(.strikethrough) { modifier.strikethrough = true }
-                if intent.contains(.code) { modifier.design = .monospaced }
-            }
-            #endif
-            var part = Text(verbatim: string)
-            if modifier != Modifier() { part.modifiers = [modifier] }
-            parts.append(part)
+        let parts = attributedContent.runs.map {
+            Text.part(String(attributedContent[$0.range].characters), $0.attributes)
         }
         guard var whole = parts.first else {
             self.init(verbatim: "")
@@ -240,11 +302,42 @@ extension Text {
         self = parts.count == 1 ? Text(whole, Text(verbatim: "")) : whole
     }
 
+    /// `string` with the look of `swiftUI`.
+    static func part(_ string: String, _ swiftUI: AttributeContainer) -> Text {
+        var modifier = Modifier()
+        modifier.font = swiftUI[AttributeScopes.SwiftUIAttributes.FontAttribute.self]
+        modifier.foregroundColor = swiftUI[AttributeScopes.SwiftUIAttributes.ForegroundColorAttribute.self]
+        modifier.backgroundColor = swiftUI[AttributeScopes.SwiftUIAttributes.BackgroundColorAttribute.self]
+        if let style = swiftUI[AttributeScopes.SwiftUIAttributes.StrikethroughStyleAttribute.self] {
+            modifier.strikethrough = true
+            if style != .single { modifier.strikethroughStyle = style }
+        }
+        if let style = swiftUI[AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] {
+            modifier.underline = true
+            if style != .single { modifier.underlineStyle = style }
+        }
+        modifier.kerning = swiftUI[AttributeScopes.SwiftUIAttributes.KerningAttribute.self].map { Double($0) }
+        modifier.tracking = swiftUI[AttributeScopes.SwiftUIAttributes.TrackingAttribute.self].map { Double($0) }
+        modifier.baselineOffset = swiftUI[AttributeScopes.SwiftUIAttributes.BaselineOffsetAttribute.self]
+            .map { Double($0) }
+        #if canImport(Darwin)
+        if let intent = swiftUI.inlinePresentationIntent {
+            if intent.contains(.stronglyEmphasized) { modifier.boldOverride = true }
+            if intent.contains(.emphasized) { modifier.italicOverride = true }
+            if intent.contains(.strikethrough) { modifier.strikethrough = true }
+            if intent.contains(.code) { modifier.design = .monospaced }
+        }
+        #endif
+        var part = Text(verbatim: string)
+        if modifier != Modifier() { part.modifiers = [modifier] }
+        return part
+    }
+
     /// The text of `key`, with the bold, italic, code and strikethrough of its markdown drawn, as `Text` does with a
     /// string literal. Without markdown in it, or where Foundation cannot read markdown, the key is shown as it is.
     static func markdown(_ key: String) -> Text? {
         #if canImport(Darwin)
-        guard key.contains(where: { "*_~`".contains($0) }),
+        guard mayHaveMarkdown(key),
               let parsed = try? AttributedString(
                 markdown: key,
                 options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)),

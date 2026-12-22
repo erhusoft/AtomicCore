@@ -111,7 +111,7 @@ private func menuEntries(in drawn: [DisplayListItem]) -> [_MenuEntry] {
                 entries.append(.submenu(title: name, entries: children))
             }
         case let .text(string, _, _, _, _, _, _, _, alpha)? where !buttons.contains(where: { inside(item, rect($0)) }):
-            entries.append(alpha < 0.99 ? .disabled(title: string) : .header(title: string))
+            entries.append(alpha < 0.45 ? .disabled(title: string) : .header(title: string))
         case .fillRect? where item.size.height <= 1.5 && item.size.height > 0
                 && !buttons.contains(where: { inside(item, rect($0)) }):
             entries.append(.separator)

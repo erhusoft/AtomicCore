@@ -146,7 +146,8 @@ private let red = Color(red: 1, green: 0, blue: 0)
             return
         }
         #expect(start == RenderPoint(x: 20, y: 0) && end == RenderPoint(x: 20, y: 20))
-        #expect(stops.count == 2)
+        #expect(stops.first?.location == 0 && stops.last == RenderGradientStop(color: RenderColor(red: 1, green: 0, blue: 0), location: 1))
+        #expect(stops.first.map { $0.color.green > 0.15 && $0.color.red == 1 } == true)
     }
 
     @Test func anEllipticalGradientPaintsFromTheCenter() throws {

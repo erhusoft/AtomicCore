@@ -49,10 +49,10 @@ private final class Drawn<V: View> {
         #expect(view.fills.first?.red == 0.5)
     }
 
-    @Test func withoutAStyleABackgroundUsesTheWindowColor() {
+    @Test func withoutAStyleABackgroundUsesTheColorBehindText() {
         let view = Drawn(Color(red: 0, green: 1, blue: 0).frame(width: 10, height: 10).background())
         #expect(view.fills.count == 2)
-        #expect(view.fills.first?.green != 1)
+        #expect(view.fills.first?.red == 1 && view.fills.first?.green == 1)
     }
 
     @Test func theStyleCanBeRead() {

@@ -75,6 +75,7 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
     let environment: Attribute<EnvironmentValues>?
     let observation: BodyObservation?
     private var propertyCache: DynamicPropertyCache.Instance?
+    private var opener: BodyOpener?
 
     init(
         view: Attribute<V>,
@@ -104,9 +105,14 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
         nonisolated(unsafe) let viewCopy = v
         nonisolated(unsafe) var evaluated: V.Body!
         let obs = observation
+        if opener == nil, let host, let subgraph {
+            opener = BodyOpener(host: host, owner: subgraph, environment: environment)
+        }
+        let outer = opener?.begin()
         MainActor.assumeIsolated {
             evaluated = obs.map { $0.track { viewCopy.body } } ?? viewCopy.body
         }
+        opener?.end(outer: outer ?? nil)
         value = evaluated
     }
 }

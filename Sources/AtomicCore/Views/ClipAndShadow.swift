@@ -4,6 +4,7 @@ extension LayoutEngineBox {
     /// This node, drawing between the start and the end of an effect over `area` of its frame.
     func surrounded(
         identity: UInt32,
+        hasContinuousCorners: Bool = false,
         by begin: @escaping (_ area: LayoutRect) -> (DisplayListContent, LayoutRect)
     ) -> LayoutEngineBox {
         redrawing { frame in
@@ -17,7 +18,9 @@ extension LayoutEngineBox {
                     payload: 5,
                     content: content)
             }
-            return [marker(content)] + self.items(in: frame) + [marker(.endEffect)]
+            var opening = marker(content)
+            if hasContinuousCorners { opening.hasContinuousCorners = true }
+            return [opening] + self.items(in: frame) + [marker(.endEffect)]
         }
     }
 }
@@ -33,7 +36,8 @@ extension _ClipEffect {
         wrapNode(&outputs, owner: inputs.owner) { child in
             let clip = value.value
             let shape = clip.shape
-            return child.surrounded(identity: displayIdentity(value.id)) { frame in
+            return child.surrounded(identity: displayIdentity(value.id),
+                                    hasContinuousCorners: shape._hasContinuousCorners) { frame in
                 // The shape may not fill the frame, as a circle in a rectangle does not.
                 var size = shape.sizeThatFits(ProposedLayoutSize(width: frame.width, height: frame.height))
                 if shape is Circle {
@@ -45,7 +49,7 @@ extension _ClipEffect {
                         x: frame.origin.x + (frame.width - size.width) / 2,
                         y: frame.origin.y + (frame.height - size.height) / 2),
                     size: size)
-                func marker(radius: Double = 0, ellipse: Bool = false, elements: [Path.Element]? = nil) -> DisplayListContent {
+                func marker(radius: Double = 0, ellipse: Bool = false, elements: [Path.Segment]? = nil) -> DisplayListContent {
                     .beginClip(cornerRadius: radius, isEllipse: ellipse, elements: elements,
                                isEOFilled: clip.style.isEOFilled, antialiased: clip.style.isAntialiased)
                 }
@@ -78,16 +82,18 @@ extension _ShadowEffect {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
+        let environment = inputs.base.environment
         wrapNode(&outputs, owner: inputs.owner) { child in
             let shadow = value.value
+            let color = shadow.color.resolved(in: environment.value)
             let content = DisplayListContent.beginShadow(
                 radius: Double(shadow.radius),
                 x: Double(shadow.offset.width),
                 y: Double(shadow.offset.height),
-                red: shadow.color.red,
-                green: shadow.color.green,
-                blue: shadow.color.blue,
-                alpha: shadow.color.opacity)
+                red: color.red,
+                green: color.green,
+                blue: color.blue,
+                alpha: color.opacity)
             return child.surrounded(identity: displayIdentity(value.id)) { (content, $0) }
         }
         return outputs

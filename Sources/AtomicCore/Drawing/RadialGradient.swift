@@ -23,6 +23,10 @@ public struct RadialGradient: View, ShapeStyle, Equatable, Sendable {
         self.endRadius = endRadius
     }
 
+    public init(stops: [Gradient.Stop], center: UnitPoint, startRadius: Double, endRadius: Double) {
+        self.init(gradient: Gradient(stops: stops), center: center, startRadius: startRadius, endRadius: endRadius)
+    }
+
     public var body: Never {
         fatalError("RadialGradient.body cannot be evaluated directly")
     }
@@ -32,15 +36,18 @@ public struct RadialGradient: View, ShapeStyle, Equatable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let gradient = source.value
+            let values = environment.value
             return LayoutEngineBox(
                 measure: { LayoutSize(width: $0.width ?? 10, height: $0.height ?? 10) },
                 draw: { frame in
                     [DisplayListItem(frame: frame.origin, size: frame.size, version: DisplayVersion(value: 1),
                         identity: displayIdentity(source.id), payload: 5,
                         content: .radialGradient(centerX: gradient.center.x, centerY: gradient.center.y,
-                            startRadius: gradient.startRadius, endRadius: gradient.endRadius, stops: gradient.gradient.stops))]
+                            startRadius: gradient.startRadius, endRadius: gradient.endRadius, stops: gradient.gradient.stops)
+                            .mappingStops { Gradient.resolved($0, in: values) })]
                 })
         }
     }
@@ -111,14 +118,16 @@ public struct AngularGradient: View, ShapeStyle, Equatable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let gradient = source.value
+            let values = environment.value
             return LayoutEngineBox(
                 measure: { LayoutSize(width: $0.width ?? 10, height: $0.height ?? 10) },
                 draw: { frame in
                     [DisplayListItem(frame: frame.origin, size: frame.size, version: DisplayVersion(value: 1),
                                      identity: displayIdentity(source.id), payload: 5,
-                                     content: gradient.displayListContent)]
+                                     content: gradient.displayListContent.mappingStops { Gradient.resolved($0, in: values) })]
                 })
         }
     }

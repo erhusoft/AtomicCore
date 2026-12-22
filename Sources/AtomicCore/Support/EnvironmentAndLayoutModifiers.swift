@@ -71,13 +71,8 @@ public struct _EnvironmentBackgroundStyleModifier: ViewModifier, Equatable, Send
 
 /// Reads the background style where the background is drawn.
 private struct BackgroundFromEnvironment: ViewModifier {
-    @Environment(\.backgroundStyle) private var style
-    @Environment(\.colorScheme) private var scheme
-
     func body(content: Content) -> some View {
-        // Only plain colors can be drawn by shapes for now; another style falls back to the window's color.
-        let window = scheme == .dark ? Color(white: 0.196) : Color(white: 0.925)
-        return content.background(Rectangle().fill(style?.color ?? window))
+        content.background(Rectangle().fill(BackgroundStyle()))
     }
 }
 

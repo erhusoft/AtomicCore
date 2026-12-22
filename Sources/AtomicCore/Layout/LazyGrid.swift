@@ -40,7 +40,7 @@ public struct LazyVGrid<Content: View>: View {
         wrapNode(&outputs, owner: inputs.owner) { child in
             LazyGridLayout.engine(
                 cells: child.lazyCells ?? [child], items: grid.value.columns, vertical: true,
-                spacing: grid.value.spacing ?? 8, alignment: Alignment(horizontal: grid.value.alignment, vertical: .center),
+                spacing: grid.value.spacing, alignment: Alignment(horizontal: grid.value.alignment, vertical: .center),
                 priority: child.priority)
         }
         return outputs
@@ -102,7 +102,7 @@ public struct LazyHGrid<Content: View>: View {
         wrapNode(&outputs, owner: inputs.owner) { child in
             LazyGridLayout.engine(
                 cells: child.lazyCells ?? [child], items: grid.value.rows, vertical: false,
-                spacing: grid.value.spacing ?? 8, alignment: Alignment(horizontal: .center, vertical: grid.value.alignment),
+                spacing: grid.value.spacing, alignment: Alignment(horizontal: .center, vertical: grid.value.alignment),
                 priority: child.priority)
         }
         return outputs

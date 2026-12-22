@@ -2,7 +2,10 @@ import AtomicGraph
 
 /// Base class for type-erased view storage (`SwiftUI.AnyViewStorageBase` in Apple's SwiftUICore).
 @usableFromInline
-internal class AnyViewStorageBase {
+internal class AnyViewStorageBase: ComparedByContent {
+    @usableFromInline
+    var comparedContent: Any? { content }
+
     @usableFromInline
     var childType: ObjectIdentifier {
         fatalError("AnyViewStorageBase.childType must be overridden")

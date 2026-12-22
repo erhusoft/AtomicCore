@@ -3,6 +3,8 @@ import AtomicRender
 
 public enum _PointerCursor: Equatable, Sendable {
     case arrow, iBeam, pointingHand, resizeLeftRight, resizeUpDown, openHand, closedHand
+    case verticalIBeam, crosshair, zoomIn, zoomOut, hidden
+    case resizeLeft, resizeRight, resizeUp, resizeDown
 }
 
 /// An area of the drawing that answers to the pointer. It travels in the display list, so it is laid out, moved and
@@ -84,6 +86,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     /// Scrolls by the movement of the content, and returns whether it could.
     let scroll: (Double, Double) -> Bool
     let wheel: ((Double, Double, _ScrollWheelPhase) -> Bool)?
+    /// Hears whether the keyboard is inside the view, whichever view there has it.
+    var focusWithin: ((Bool) -> Void)?
     /// Whether a scroll view is on its way to where it was asked to go.
     var isMoving: () -> Bool = { false }
     /// The value an option stands for.
@@ -433,7 +437,7 @@ public struct _TextInputModifier: ViewModifier {
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: environment) {
             let values = environment.value
             let request = values.focusRequest
-            let submit = values.submitHandler
+            let submit = values.submitHandler, trigger = values._submitTrigger
             let modifier = $0
             return HitRegion(
                 id: $1,
@@ -443,11 +447,9 @@ public struct _TextInputModifier: ViewModifier {
                     modifier.focus(focused)
                 },
                 input: { event in
-                    if event == .submit, let submit, !modifier.takesReturn {
-                        submit.action()
-                    } else {
-                        modifier.input(event)
-                    }
+                    // A field takes what was typed in it before anyone hears that it was submitted.
+                    modifier.input(event)
+                    if event == .submit, let submit, !modifier.takesReturn { submit.run(trigger) }
                 },
                 wantsFocus: request?.get(),
                 selection: modifier.selection,
@@ -464,6 +466,8 @@ public struct _SliderTrack: View {
 
     public var fraction: Double
     public var onChange: (Double) -> Void
+    /// Hears when the pointer takes the thumb and when it lets it go.
+    public var onEditingChanged: (Bool) -> Void = { _ in }
     /// The platform's own slider, drawn in place of the track's shapes.
     public var native: RenderControl?
     /// The height of the track, and the width of its thumb, which the pointer moves the middle of.
@@ -501,15 +505,15 @@ public struct _SliderTrack: View {
             let enabled = environment.value.isEnabled
             let palette = _ControlPalette(environment.value.colorScheme)
             let identity = UInt64(source.id.rawValue)
-            let region = HitRegion(id: identity, kind: .drag, drag: { point, size in
+            let region = HitRegion(id: identity, kind: .drag, pressing: { track.onEditingChanged($0) }, drag: { point, size in
                 let travel = max(1, size.width - thumb)
                 track.onChange(min(1, max(0, (point.x - thumb / 2) / travel)))
             })
             let fraction = track.fraction.isFinite ? min(1, max(0, track.fraction)) : 0
             return LayoutEngineBox(
                 measure: { proposal in
-                    let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 150
-                    return LayoutSize(width: max(thumb, width), height: height)
+                    let width = proposal.width ?? 0
+                    return LayoutSize(width: width, height: height)
                 },
                 draw: { frame in
                     let small = displayIdentity(identity)
@@ -698,9 +702,15 @@ public struct _FocusableModifier: ViewModifier {
 /// The modifier with which a view hears the keys of the view with the keyboard inside it.
 public struct _KeyInputModifier: ViewModifier {
     public var handler: (_KeyInput) -> Bool
+    var focusWithin: ((Bool) -> Void)?
 
     public init(handler: @escaping (_KeyInput) -> Bool) {
+        self.init(handler: handler, focusWithin: nil)
+    }
+
+    init(handler: @escaping (_KeyInput) -> Bool, focusWithin: ((Bool) -> Void)?) {
         self.handler = handler
+        self.focusWithin = focusWithin
     }
 
     public func body(content: Content) -> some View {
@@ -714,7 +724,9 @@ public struct _KeyInputModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         addScopedRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
-            HitRegion(id: $1, kind: .keyInput, keyInput: $0.handler)
+            let region = HitRegion(id: $1, kind: .keyInput, keyInput: $0.handler)
+            region.focusWithin = $0.focusWithin
+            return region
         }
         return outputs
     }
@@ -766,6 +778,11 @@ extension View {
     nonisolated public func _onKeyInput(_ handler: @escaping (_KeyInput) -> Bool)
         -> ModifiedContent<Self, _KeyInputModifier> {
         modifier(_KeyInputModifier(handler: handler))
+    }
+
+    /// Tells `action` when the keyboard comes to this view or one inside, and when it leaves.
+    nonisolated public func _onFocusWithin(_ action: @escaping (Bool) -> Void) -> ModifiedContent<Self, _KeyInputModifier> {
+        modifier(_KeyInputModifier(handler: { _ in false }, focusWithin: action))
     }
 
     /// Shows `text` while the pointer rests on this view; an empty text shows nothing.

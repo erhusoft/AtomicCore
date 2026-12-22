@@ -471,6 +471,9 @@ import AtomicGraph
         return transaction
     }
 
+    /// Whether a geometry reader has just learned its size, so that what is drawn was built without it.
+    var hasNewReaders = false
+
     /// The views that asked to hear about their life, see `processLifecycle()`.
     var lifecycle: [ObjectIdentifier: LifecycleState] = [:]
 
@@ -483,6 +486,8 @@ import AtomicGraph
     /// The size of the area the root view is shown in, or `nil` to draw it at its ideal size.
     @_spi(Host) public private(set) var viewportSize: LayoutSize?
     private var viewportInput: Attribute<LayoutSize?>?
+    /// The size of the area the root view is shown in, followed by what reads it.
+    var viewportExtent: LayoutSize { viewportInput?.value ?? viewportSize ?? .zero }
 
     /// Changes the area the root view is shown in. The view is proposed that size and centred in it.
     @_spi(Host) public func setViewportSize(_ size: LayoutSize?) {
@@ -491,7 +496,7 @@ import AtomicGraph
         viewportInput?.value = size
     }
 
-    private var rootOrigin = LayoutPoint.zero
+    @_spi(Host) public private(set) var rootOrigin = LayoutPoint.zero
     private var rootOriginInput: Attribute<LayoutPoint>?
 
     /// Says where the root view is, from the top left corner of its window with the title bar: the global coordinate

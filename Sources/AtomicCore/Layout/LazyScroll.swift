@@ -32,6 +32,26 @@ final class LazyScroll {
     private var target: LayoutPoint?
     private var motion: Motion?
 
+    /// The marked view at the anchor of the scroll view, as last told.
+    var shownID: AnyHashable?
+    var phase = ScrollPhase.idle
+    /// Whether what is shown is not what was at first.
+    var hasBeenScrolled: Bool { drawn.map { $0.x > 0.5 || $0.y > 0.5 } ?? false }
+
+    /// Where the content goes so that its anchor is where it was, at first or after a change of size; `nil` when it
+    /// does not have to move.
+    func anchored(_ position: LayoutPoint, limit: LayoutPoint, initial: UnitPoint?, sizeChanges: UnitPoint?) -> LayoutPoint? {
+        guard let drawn else {
+            guard let initial, limit != .zero else { return nil }
+            return LayoutPoint(x: limit.x * initial.x, y: limit.y * initial.y)
+        }
+        guard let sizeChanges, self.limit != limit else { return nil }
+        // Only what was at the anchor stays at it.
+        func isThere(_ value: Double, _ length: Double, _ anchor: Double) -> Bool { abs(value - length * anchor) < 1 }
+        guard isThere(drawn.x, self.limit.x, sizeChanges.x), isThere(drawn.y, self.limit.y, sizeChanges.y) else { return nil }
+        return LayoutPoint(x: limit.x * sizeChanges.x, y: limit.y * sizeChanges.y)
+    }
+
     // MARK: While drawing
     private var visible = LayoutRect.zero
     private var origin = LayoutPoint.zero

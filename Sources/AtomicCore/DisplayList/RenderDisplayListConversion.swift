@@ -95,14 +95,28 @@ extension DisplayList {
                 commands.append(.fill(.rect(rect), paint: paint))
                 commands.append(.endMask)
             }
+            func drawImage(_ given: RenderImage) {
+                var image = given
+                item.imageStyle?.apply(to: &image)
+                // A stencil for a gradient lets it through where the image has something.
+                if image.tint != nil, let foreground {
+                    image.tint = .white
+                    drawForeground(foreground, through: .image(image, in: local))
+                } else {
+                    commands.append(.image(image, in: rect))
+                }
+            }
+            func rounded(_ radius: Double) -> RenderPath {
+                item.hasContinuousCorners ? .continuousRoundedRect(rect, radius: radius) : .roundedRect(rect, radius: radius)
+            }
             switch content {
             case let .fillRect(r, g, b, a): fill(.rect(rect), r, g, b, a)
             case let .strokeRect(r, g, b, a, width): stroke(.rect(rect), r, g, b, a, width)
-            case let .roundedRect(radius, r, g, b, a): fill(.roundedRect(rect, radius: radius), r, g, b, a)
-            case let .strokeRoundedRect(radius, r, g, b, a, width): stroke(.roundedRect(rect, radius: radius), r, g, b, a, width)
+            case let .roundedRect(radius, r, g, b, a): fill(rounded(radius), r, g, b, a)
+            case let .strokeRoundedRect(radius, r, g, b, a, width): stroke(rounded(radius), r, g, b, a, width)
             case let .ellipse(r, g, b, a): fill(.ellipse(in: rect), r, g, b, a)
             case let .strokeEllipse(r, g, b, a, width): stroke(.ellipse(in: rect), r, g, b, a, width)
-            case let .capsule(r, g, b, a): fill(.roundedRect(rect, radius: min(rect.width, rect.height) / 2), r, g, b, a)
+            case let .capsule(r, g, b, a): fill(rounded(min(rect.width, rect.height) / 2), r, g, b, a)
             case let .path(_, r, g, b, a, isStroke, width, elements):
                 let path = Path(elements)
                 let bounds = path.boundingRect
@@ -118,13 +132,13 @@ extension DisplayList {
                 let source: RenderImage.Source = system
                     ? .systemSymbol(name, pointSize: rect.height, tint: nil)
                     : .named(name, bundlePath: bundle.flatMap { Bundle(identifier: $0)?.bundlePath ?? Bundle(path: $0)?.bundlePath })
-                commands.append(.image(.init(source: source), in: rect))
+                drawImage(RenderImage(source: source))
             case let .control(control):
                 guard rect.width > 0, rect.height > 0 else { continue }
                 commands.append(.control(control, in: rect))
             case let .encodedImage(image):
                 guard rect.width > 0, rect.height > 0 else { continue }
-                commands.append(.image(.init(source: .encoded(image.data)), in: rect))
+                drawImage(RenderImage(source: image.bitmap.map { .bitmap($0) } ?? .encoded(image.data)))
             case let .symbol(name, size, r, g, b, a, mode):
                 guard rect.width > 0, rect.height > 0 else { continue }
                 let tint = color(r, g, b, a)
@@ -135,11 +149,15 @@ extension DisplayList {
                 default: .monochrome
                 }
                 if let foreground {
-                    let stencil = RenderImage(source: .systemSymbol(name, pointSize: size, tint: .white))
+                    var stencil = RenderImage(source: .systemSymbol(name, pointSize: size, tint: .white),
+                                              symbolWeight: item.textStyle.weight)
+                    item.imageStyle?.apply(to: &stencil)
                     drawForeground(foreground, through: .image(stencil, in: local))
                 } else {
-                    commands.append(.image(.init(source: .systemSymbol(name, pointSize: size, tint: tint, mode: rendered)),
-                                           in: rect))
+                    var image = RenderImage(source: .systemSymbol(name, pointSize: size, tint: tint, mode: rendered),
+                                            symbolWeight: item.textStyle.weight)
+                    item.imageStyle?.apply(to: &image)
+                    commands.append(.image(image, in: rect))
                 }
             case let .linearGradient(sx, sy, ex, ey, count, values):
                 guard count == values.count else { throw DisplayListConversionError.incompleteGradient }
@@ -161,13 +179,13 @@ extension DisplayList {
             case let .beginClip(radius, ellipse, elements, evenOdd, antialiased):
                 commands.append(.save); endings.append(.restore)
                 let path = elements.map { Path($0).renderPath(offsetX: rect.x, offsetY: rect.y) }
-                    ?? (ellipse ? RenderPath.ellipse(in: rect) : .roundedRect(rect, radius: radius))
+                    ?? (ellipse ? RenderPath.ellipse(in: rect) : rounded(radius))
                 let rule: RenderFillRule = evenOdd ? .evenOdd : .nonZero
                 commands.append(antialiased ? .clip(path, rule: rule) : .clipAliased(path, rule: rule))
             case let .beginMask(stencil):
                 commands.append(.beginMask(stencil, bounds: rect)); endings.append(.endMask)
             case let .beginBlend(mode):
-                commands.append(.beginBlend(RenderBlendMode(rawValue: mode.rawValue) ?? .normal))
+                commands.append(.beginBlend(mode))
                 endings.append(.endLayer)
             case let .beginShadow(radius, x, y, r, g, b, a):
                 commands.append(.beginLayer(shadow: .init(offset: .init(x: x, y: y), blur: radius * 2, color: color(r, g, b, a))))
@@ -293,20 +311,59 @@ extension Text {
     }
 }
 
+extension Font.Design {
+    var rendered: RenderText.Design {
+        switch self {
+        case .default: .default
+        case .serif: .serif
+        case .rounded: .rounded
+        case .monospaced: .monospaced
+        }
+    }
+}
+
+extension Font.TextStyle {
+    var rendered: RenderText.Style {
+        switch self {
+        case .largeTitle: .largeTitle
+        case .title: .title
+        case .title2: .title2
+        case .title3: .title3
+        case .headline: .headline
+        case .subheadline: .subheadline
+        case .body: .body
+        case .callout: .callout
+        case .footnote: .footnote
+        case .caption: .caption
+        case .caption2: .caption2
+        }
+    }
+}
+
 /// The text the renderer draws for a text item set with `style`.
 func renderText(_ string: String, _ name: String, _ size: Double, _ bold: Bool, _ italic: Bool,
                         _ color: RenderColor, _ style: _TextStyle) -> RenderText {
     var text = RenderText(string, fontName: name, fontSize: size, isBold: bold, isItalic: italic, color: color,
                           alignment: style.alignment == .center ? .center : style.alignment == .trailing ? .trailing : .leading)
     text.weight = style.weight
-    text.design = switch style.design {
-    case .default: .default
-    case .serif: .serif
-    case .rounded: .rounded
-    case .monospaced: .monospaced
+    text.design = style.design.rendered
+    text.style = style.fontStyle?.rendered
+    text.leading = switch style.fontLeading {
+    case .standard: .standard
+    case .tight: .tight
+    case .loose: .loose
     }
+    text.lowercaseSmallCaps = style.lowercaseSmallCaps
+    text.uppercaseSmallCaps = style.uppercaseSmallCaps
     text.isUnderlined = style.isUnderlined
     text.isStrikethrough = style.isStrikethrough
+    text.underlineStyle = style.underlineStyle?.rendered
+    text.strikethroughStyle = style.strikethroughStyle?.rendered
+    text.width = style.width
+    if style.isSecondaryScale {
+        text.lineFontSize = size
+        text.fontSize = Text.secondarySize(of: size)
+    }
     text.kerning = style.kerning + style.tracking
     text.lineSpacing = style.lineSpacing
     text.lineLimit = style.lineLimit

@@ -11,6 +11,8 @@ struct LazyDrawing: @unchecked Sendable {
     var visible: LayoutRect?
     /// Whether the line being drawn is the content of a lazy stack.
     var isInLazyStack = false
+    /// Whether the innermost scroll view scrolls up and down.
+    var scrollsVertically = true
     /// Draws the hidden views too, though they still do nothing. A change with an animation needs them: what it brings
     /// in comes from where it was.
     var drawsHidden = false

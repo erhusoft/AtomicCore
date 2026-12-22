@@ -80,7 +80,7 @@ private struct RowsRule<Element, ID: Hashable, Content: View>: Rule {
     }
 }
 
-extension ForEach: RowProducingView {
+extension ForEach: RowProducingView where Content: View {
     static func makeRows(
         source: @escaping () -> Self,
         arrangement: StackArrangement?,

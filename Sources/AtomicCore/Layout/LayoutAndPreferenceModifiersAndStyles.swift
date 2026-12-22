@@ -121,8 +121,11 @@ public struct _ShadowShapeStyle<Style: ShapeStyle>: ShapeStyle, Sendable where S
         self.y = y
     }
 
+    var isInner = false
+
     public init(style: Style, shadowStyle: ShadowStyle) {
         self.style = style
+        self.isInner = shadowStyle.isInner
         self.color = shadowStyle.color
         self.radius = shadowStyle.radius
         self.x = shadowStyle.x

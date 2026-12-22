@@ -66,7 +66,7 @@ private struct LanguageProbe: View {
         #expect(found.item.textStyle.runs == [
             run(0, 1) { $0.weight = 700 },
             run(1, 2) { $0.color = red; $0.isUnderlined = true },
-            run(3, 1) { $0.fontName = Font.resolve(.system(size: 30)).name; $0.fontSize = 30; $0.baselineOffset = 4 },
+            run(3, 1) { $0.fontName = Font.resolve(.system(size: 30)).name; $0.fontSize = 30; $0.design = .default; $0.baselineOffset = 4 },
         ])
         // The renderer gets them, and measures the text with them.
         let commands = try DisplayList(items: [found.item]).renderDisplayList().commands
@@ -90,7 +90,7 @@ private struct LanguageProbe: View {
         let found = try #require(textItem(Text(string)))
         #expect(found.string == "Hola mundo")
         #expect(found.item.textStyle.runs == [
-            run(0, 4) { $0.fontName = Font.resolve(.system(size: 20)).name; $0.fontSize = 20; $0.weight = 700; $0.kerning = 2 },
+            run(0, 4) { $0.fontName = Font.resolve(.system(size: 20)).name; $0.fontSize = 20; $0.design = .default; $0.weight = 700; $0.kerning = 2 },
             run(5, 5) {
                 $0.color = red
                 $0.background = RenderColor(red: 0, green: 0, blue: 1, alpha: 1)
@@ -120,13 +120,14 @@ private struct LanguageProbe: View {
         #expect(shown(Text(epoch, style: .date)) == "January 1, 1970")
         let now = Date()
         #expect(shown(Text(now.addingTimeInterval(2 * 3600 + 15 * 60 + 30), style: .relative)) == "2 hr, 15 min")
-        #expect(shown(Text(now.addingTimeInterval(-3 * 3600 - 10), style: .offset)) == "-3 hours")
+        #expect(shown(Text(now.addingTimeInterval(-3 * 3600 - 10), style: .offset)) == "+3 hours")
+        #expect(shown(Text(now.addingTimeInterval(3 * 3600 + 10), style: .offset)) == "\u{2212}3 hours")
         #expect(shown(Text(now.addingTimeInterval(125.5), style: .timer)) == "2:05")
         #expect(shown(Text(now.addingTimeInterval(2 * 3600 + 5.5), style: .timer)) == "2:00:05")
 
         let reference = Date(timeIntervalSince1970: 1_000_000)
         #expect(shown(Text(reference.addingTimeInterval(120), format: .offset(to: reference).locale(english)))
-            == "+2 minutes")
+            == "2 minutes")
         #expect(shown(Text(reference, format: .reference(to: reference.addingTimeInterval(7200)).locale(english)))
             == "in 2 hours")
     }

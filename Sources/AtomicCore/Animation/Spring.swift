@@ -42,7 +42,7 @@ public struct Spring: Hashable, Sendable {
         let d = max(1e-4, duration)
         let dampingRatio: Double
         if bounce <= 0 {
-            dampingRatio = 1.0 - bounce
+            dampingRatio = 1.0 / (1.0 + max(bounce, -0.99))
         } else {
             dampingRatio = max(0.05, 1.0 - bounce)
         }
@@ -136,31 +136,140 @@ public struct Spring: Hashable, Sendable {
         }
     }
 
-    /// Calculates the settling duration until the spring amplitude stays within `epsilon`.
+    /// How long the spring takes to stay within `epsilon` of its end.
     public func settlingDuration(fromValue: Double = 0, toValue: Double = 1, initialVelocity: Double = 0, epsilon: Double = 0.001) -> TimeInterval {
-        let delta = abs(fromValue - toValue)
-        let v0 = abs(initialVelocity)
-        if delta < epsilon && v0 < epsilon { return 0 }
-        let omega0 = sqrt(stiffness / mass)
-        let zeta = damping / (2.0 * sqrt(stiffness * mass))
-        let effectiveOmega = zeta < 1.0 ? zeta * omega0 : (zeta - sqrt(max(0, zeta * zeta - 1.0))) * omega0
-        let factor = max(1.0, (delta + v0) / epsilon)
-        let estimated = log(factor) / max(1e-4, effectiveOmega)
-        return max(0.1, min(10.0, estimated))
+        let distance = abs(toValue - fromValue)
+        guard epsilon > 0, distance > 0 || initialVelocity != 0 else { return 0 }
+        let omega = sqrt(stiffness / mass), zeta = dampingRatio
+        if zeta < 1 {
+            let decay = zeta * omega
+            guard decay > 0 else { return .infinity }
+            // What the wave is contained in, position and velocity at the start.
+            return max(0, log((distance + abs(initialVelocity) + decay * distance) / epsilon) / decay)
+        }
+        // Without waves it only comes near: it is found by tenths of a second.
+        for tenth in 1...600 {
+            let time = Double(tenth) * 0.1
+            if abs(value(fromValue: fromValue, toValue: toValue, initialVelocity: initialVelocity, time: time) - toValue) < epsilon {
+                return time
+            }
+        }
+        return 60
     }
 
-    /// Preset smooth spring (no bounce).
-    public static var smooth: Spring {
-        Spring(duration: 0.5, bounce: 0.0)
+    /// Creates a spring that settles in `settlingDuration`.
+    public init(settlingDuration: TimeInterval, dampingRatio: Double, epsilon: Double = 0.001) {
+        let zeta = min(1, max(1e-4, dampingRatio))
+        let omega: Double
+        if zeta < 1 {
+            omega = max(1e-3, -log(epsilon * sqrt(1 - zeta * zeta) / zeta)) / (zeta * max(1e-4, settlingDuration))
+        } else {
+            // (1 + x) e^-x = epsilon, found by halving.
+            var (low, high) = (0.0, 100.0)
+            for _ in 0..<60 {
+                let middle = (low + high) / 2
+                if (1 + middle) * exp(-middle) > epsilon { low = middle } else { high = middle }
+            }
+            omega = low / max(1e-4, settlingDuration)
+        }
+        self.init(response: 2 * .pi / omega, dampingRatio: dampingRatio)
     }
 
-    /// Preset snappy spring (small bounce).
-    public static var snappy: Spring {
-        Spring(duration: 0.5, bounce: 0.15)
+    /// How long the movement seems to take.
+    public var duration: TimeInterval { response }
+
+    /// How much it bounces: 0 for none, and below 0 when it is held back more than needed.
+    public var bounce: Double { dampingRatio > 1 ? 1 / dampingRatio - 1 : 1 - dampingRatio }
+
+    /// How long the spring takes to settle.
+    public var settlingDuration: TimeInterval { settlingDuration(fromValue: 0, toValue: 1) }
+
+    // MARK: Any value
+
+    /// How far the spring has gone at `time`, from 0 to 1, and what a velocity at the start adds.
+    private func parts(at time: TimeInterval) -> (reached: Double, launched: Double) {
+        (value(fromValue: 0, toValue: 1, initialVelocity: 0, time: time),
+         value(fromValue: 0, toValue: 0, initialVelocity: 1, time: time))
     }
 
-    /// Preset bouncy spring.
-    public static var bouncy: Spring {
-        Spring(duration: 0.5, bounce: 0.3)
+    /// The value at `time` of a spring that goes from zero to `target`.
+    public func value<V: VectorArithmetic>(target: V, initialVelocity: V = .zero, time: TimeInterval) -> V {
+        let (reached, launched) = parts(at: time)
+        return target.scaled(by: reached) + initialVelocity.scaled(by: launched)
+    }
+
+    /// The velocity at `time` of a spring that goes from zero to `target`.
+    public func velocity<V: VectorArithmetic>(target: V, initialVelocity: V = .zero, time: TimeInterval) -> V {
+        target.scaled(by: velocity(fromValue: 0, toValue: 1, initialVelocity: 0, time: time))
+            + initialVelocity.scaled(by: velocity(fromValue: 0, toValue: 0, initialVelocity: 1, time: time))
+    }
+
+    /// Moves `value` and `velocity` on by `deltaTime` toward `target`.
+    public func update<V: VectorArithmetic>(value: inout V, velocity: inout V, target: V, deltaTime: TimeInterval) {
+        let distance = target - value, start = velocity
+        value += self.value(target: distance, initialVelocity: start, time: deltaTime)
+        velocity = self.velocity(target: distance, initialVelocity: start, time: deltaTime)
+    }
+
+    /// The force on something at `position` that moves at `velocity`.
+    public func force<V: VectorArithmetic>(target: V, position: V, velocity: V) -> V {
+        (target - position).scaled(by: stiffness) - velocity.scaled(by: damping)
+    }
+
+    /// How long the spring takes to stay within `epsilon` of `target`.
+    public func settlingDuration<V: VectorArithmetic>(target: V, initialVelocity: V = .zero, epsilon: Double) -> TimeInterval {
+        settlingDuration(fromValue: 0, toValue: target.magnitudeSquared.squareRoot(),
+                         initialVelocity: initialVelocity.magnitudeSquared.squareRoot(), epsilon: epsilon)
+    }
+
+    /// The value at `time` between two animatable ones.
+    public func value<V: Animatable>(fromValue: V, toValue: V, initialVelocity: V, time: TimeInterval) -> V {
+        var result = toValue
+        let from = fromValue.animatableData
+        result.animatableData = from + value(target: toValue.animatableData - from,
+                                             initialVelocity: initialVelocity.animatableData, time: time)
+        return result
+    }
+
+    /// The velocity at `time` between two animatable values.
+    public func velocity<V: Animatable>(fromValue: V, toValue: V, initialVelocity: V, time: TimeInterval) -> V {
+        var result = toValue
+        result.animatableData = velocity(target: toValue.animatableData - fromValue.animatableData,
+                                         initialVelocity: initialVelocity.animatableData, time: time)
+        return result
+    }
+
+    /// The force on something on its way between two animatable values.
+    public func force<V: Animatable>(fromValue: V, toValue: V, position: V, velocity: V) -> V {
+        var result = toValue
+        result.animatableData = force(target: toValue.animatableData - fromValue.animatableData,
+                                      position: position.animatableData, velocity: velocity.animatableData)
+        return result
+    }
+
+    // MARK: Presets
+
+    /// A spring that does not bounce.
+    public static var smooth: Spring { smooth() }
+
+    /// A spring that bounces only as much as `extraBounce`.
+    public static func smooth(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Spring {
+        Spring(duration: duration, bounce: extraBounce)
+    }
+
+    /// A spring that bounces a little.
+    public static var snappy: Spring { snappy() }
+
+    /// A spring that bounces a little, and `extraBounce` more.
+    public static func snappy(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Spring {
+        Spring(duration: duration, bounce: 0.15 + extraBounce)
+    }
+
+    /// A spring that bounces.
+    public static var bouncy: Spring { bouncy() }
+
+    /// A spring that bounces, and `extraBounce` more.
+    public static func bouncy(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Spring {
+        Spring(duration: duration, bounce: 0.3 + extraBounce)
     }
 }

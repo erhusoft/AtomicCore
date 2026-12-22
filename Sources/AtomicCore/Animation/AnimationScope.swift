@@ -15,6 +15,11 @@ public final class AnimationScope: Equatable, @unchecked Sendable {
     /// `animation`.
     /// What a `transaction` modifier makes of the transaction around it.
     let transform: ((Transaction) -> Animation?)?
+    /// Set on the scope of what `animation(_:body:)` and `transaction(_:body:)` put on a view, and on the view inside,
+    /// which keeps the animation from outside.
+    var role = Role.all
+
+    enum Role { case all, effects, content }
 
     init(identity: Identity, animation: Animation?, value: Any?, isSame: @escaping (Any) -> Bool,
          transform: ((Transaction) -> Animation?)? = nil) {
@@ -73,6 +78,64 @@ extension _AnimationModifier {
         let attribute = modifier.value
         addScope(to: &outputs, inputs: inputs, attribute: attribute.id) { identity in
             AnimationScope(identity: identity, animation: attribute.value.animation, value: nil) { _ in false }
+        }
+        return outputs
+    }
+}
+
+/// Changes the transaction of the changes to what it surrounds that come with another value.
+struct _ValueTransactionScopeModifier<Value: Equatable>: ViewModifier {
+    let value: Value
+    let transform: (inout Transaction) -> Void
+
+    func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let attribute = modifier.value
+        addScope(to: &outputs, inputs: inputs, attribute: attribute.id) { identity in
+            let current = attribute.value
+            return AnimationScope(identity: identity, animation: nil, value: current.value,
+                                  isSame: { ($0 as? Value) == current.value }) { outside in
+                var transaction = outside
+                current.transform(&transaction)
+                return transaction.disablesAnimations ? nil : transaction.animation
+            }
+        }
+        return outputs
+    }
+}
+
+/// Surrounds what a closure puts on a view, or the view inside, for `transaction(_:body:)`.
+struct _ScopedTransactionModifier: ViewModifier {
+    let transform: ((inout Transaction) -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let attribute = modifier.value
+        addScope(to: &outputs, inputs: inputs, attribute: attribute.id) { identity in
+            let transform = attribute.value.transform
+            let scope = AnimationScope(identity: identity, animation: nil, value: nil, isSame: { _ in false }) { outside in
+                var transaction = outside
+                transform?(&transaction)
+                return transaction.disablesAnimations ? nil : transaction.animation
+            }
+            scope.role = transform == nil ? .content : .effects
+            return scope
         }
         return outputs
     }

@@ -13,6 +13,22 @@ public protocol PlatformTextMeasurer: Sendable {
         of text: Text,
         proposal: ProposedLayoutSize
     ) -> LayoutSize
+
+    /// How far below its top the first and the last baselines of `text` are when it takes `width`, or `nil` when they
+    /// are not known and have to be estimated.
+    func baselines(of text: Text, width: Double) -> (first: Double, last: Double)?
+
+    /// The space `text` wants around it in a stack that sets none, or `nil` for the standard one.
+    func spacing(of text: Text) -> TextSpacing?
+
+    /// The height of the capital letters of `font`, or `nil` when it is not known.
+    func capHeight(of font: Font?) -> Double?
+}
+
+extension PlatformTextMeasurer {
+    public func baselines(of text: Text, width: Double) -> (first: Double, last: Double)? { nil }
+    public func spacing(of text: Text) -> TextSpacing? { nil }
+    public func capHeight(of font: Font?) -> Double? { nil }
 }
 
 /// A default text measurer for headless or testing environments that provides proportional approximations.

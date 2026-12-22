@@ -1,5 +1,6 @@
 import Foundation
 import AtomicGraph
+import enum AtomicRender.RenderBlendMode
 
 /// Modes for compositing overlapping visual content (`SwiftUI.BlendMode`).
 public enum BlendMode: String, CaseIterable, Hashable, Sendable {
@@ -24,6 +25,10 @@ public enum BlendMode: String, CaseIterable, Hashable, Sendable {
     case destinationOut
     case plusDarker
     case plusLighter
+}
+
+extension BlendMode {
+    var rendered: RenderBlendMode { RenderBlendMode(rawValue: rawValue) ?? .normal }
 }
 
 /// Modes for rendering color content (`SwiftUI.ColorRenderingMode`).
@@ -62,7 +67,7 @@ private struct _BlendModeModifier: ViewModifier {
         wrapNode(&outputs, owner: inputs.owner) { child in
             let mode = value.value.blendMode
             guard mode != .normal else { return child }
-            return child.surrounded(identity: displayIdentity(value.id)) { (.beginBlend(mode), $0) }
+            return child.surrounded(identity: displayIdentity(value.id)) { (.beginBlend(mode.rendered), $0) }
         }
         return outputs
     }

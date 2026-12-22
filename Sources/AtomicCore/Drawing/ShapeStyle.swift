@@ -109,5 +109,173 @@ extension ShapeStyle where Self == Color {
     public static var purple: Color { Color.purple }
     public static var pink: Color { Color.pink }
     public static var gray: Color { Color.gray }
+    public static var mint: Color { Color.mint }
+    public static var teal: Color { Color.teal }
+    public static var cyan: Color { Color.cyan }
+    public static var indigo: Color { Color.indigo }
+    public static var brown: Color { Color.brown }
     public static var accentColor: Color { Color.accentColor }
+}
+
+// MARK: - Semantic styles
+
+extension ShapeStyle where Self == ForegroundStyle {
+    /// The foreground style of the environment (`SwiftUI.ShapeStyle.foreground`).
+    public static var foreground: ForegroundStyle { ForegroundStyle() }
+}
+
+extension ShapeStyle where Self == BackgroundStyle {
+    /// The background style of the environment (`SwiftUI.ShapeStyle.background`).
+    public static var background: BackgroundStyle { BackgroundStyle() }
+}
+
+/// The color of a link (`SwiftUI.LinkShapeStyle`).
+public struct LinkShapeStyle: ShapeStyle, _ErasableShapeStyle, Sendable {
+    public init() {}
+    public var _erased: AnyShapeStyle { AnyShapeStyle(Color.link) }
+}
+
+/// The color of the text a field shows while it is empty (`SwiftUI.PlaceholderTextShapeStyle`).
+public struct PlaceholderTextShapeStyle: ShapeStyle, _ErasableShapeStyle, Sendable {
+    public init() {}
+    public var _erased: AnyShapeStyle { AnyShapeStyle(Color.placeholder) }
+}
+
+/// The color behind what is selected (`SwiftUI.SelectionShapeStyle`).
+public struct SelectionShapeStyle: ShapeStyle, _ErasableShapeStyle, Sendable {
+    public init() {}
+    public var _erased: AnyShapeStyle { AnyShapeStyle(Color.selection) }
+}
+
+/// The color of a window (`SwiftUI.WindowBackgroundShapeStyle`).
+public struct WindowBackgroundShapeStyle: ShapeStyle, _ErasableShapeStyle, Sendable {
+    public init() {}
+    public var _erased: AnyShapeStyle { ._windowBackground }
+}
+
+/// The filling of a shape that stands out little (`SwiftUI.FillShapeStyle`).
+public struct FillShapeStyle: ShapeStyle, _ErasableShapeStyle, Sendable {
+    public init() {}
+    public var _erased: AnyShapeStyle { ._fill }
+}
+
+extension ShapeStyle where Self == LinkShapeStyle {
+    /// The color of a link.
+    public static var link: LinkShapeStyle { LinkShapeStyle() }
+}
+
+extension ShapeStyle where Self == PlaceholderTextShapeStyle {
+    /// The color of the text a field shows while it is empty.
+    public static var placeholder: PlaceholderTextShapeStyle { PlaceholderTextShapeStyle() }
+}
+
+extension ShapeStyle where Self == SelectionShapeStyle {
+    /// The color behind what is selected.
+    public static var selection: SelectionShapeStyle { SelectionShapeStyle() }
+}
+
+extension ShapeStyle where Self == WindowBackgroundShapeStyle {
+    /// The color of a window.
+    public static var windowBackground: WindowBackgroundShapeStyle { WindowBackgroundShapeStyle() }
+}
+
+extension ShapeStyle where Self == FillShapeStyle {
+    /// The filling of a shape that stands out little.
+    public static var fill: FillShapeStyle { FillShapeStyle() }
+}
+
+// MARK: - Gradients and images
+
+extension ShapeStyle where Self == LinearGradient {
+    /// A gradient along a line.
+    public static func linearGradient(_ gradient: Gradient, startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient {
+        LinearGradient(gradient: gradient, startPoint: startPoint, endPoint: endPoint)
+    }
+
+    /// A gradient along a line.
+    public static func linearGradient(colors: [Color], startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient {
+        LinearGradient(gradient: Gradient(colors: colors), startPoint: startPoint, endPoint: endPoint)
+    }
+
+    /// A gradient along a line.
+    public static func linearGradient(stops: [Gradient.Stop], startPoint: UnitPoint, endPoint: UnitPoint) -> LinearGradient {
+        LinearGradient(gradient: Gradient(stops: stops), startPoint: startPoint, endPoint: endPoint)
+    }
+}
+
+extension ShapeStyle where Self == RadialGradient {
+    /// A gradient in circles.
+    public static func radialGradient(_ gradient: Gradient, center: UnitPoint = .center, startRadius: Double = 0, endRadius: Double) -> RadialGradient {
+        RadialGradient(gradient: gradient, center: center, startRadius: startRadius, endRadius: endRadius)
+    }
+
+    /// A gradient in circles.
+    public static func radialGradient(colors: [Color], center: UnitPoint = .center, startRadius: Double = 0, endRadius: Double) -> RadialGradient {
+        RadialGradient(gradient: Gradient(colors: colors), center: center, startRadius: startRadius, endRadius: endRadius)
+    }
+
+    /// A gradient in circles.
+    public static func radialGradient(stops: [Gradient.Stop], center: UnitPoint = .center, startRadius: Double = 0, endRadius: Double) -> RadialGradient {
+        RadialGradient(gradient: Gradient(stops: stops), center: center, startRadius: startRadius, endRadius: endRadius)
+    }
+}
+
+extension ShapeStyle where Self == EllipticalGradient {
+    /// A gradient in ellipses.
+    public static func ellipticalGradient(_ gradient: Gradient, center: UnitPoint = .center, startRadiusFraction: Double = 0, endRadiusFraction: Double = 0.5) -> EllipticalGradient {
+        EllipticalGradient(gradient: gradient, center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
+    }
+
+    /// A gradient in ellipses.
+    public static func ellipticalGradient(colors: [Color], center: UnitPoint = .center, startRadiusFraction: Double = 0, endRadiusFraction: Double = 0.5) -> EllipticalGradient {
+        EllipticalGradient(gradient: Gradient(colors: colors), center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
+    }
+
+    /// A gradient in ellipses.
+    public static func ellipticalGradient(stops: [Gradient.Stop], center: UnitPoint = .center, startRadiusFraction: Double = 0, endRadiusFraction: Double = 0.5) -> EllipticalGradient {
+        EllipticalGradient(gradient: Gradient(stops: stops), center: center, startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
+    }
+}
+
+extension ShapeStyle where Self == AngularGradient {
+    /// A gradient that turns around a point.
+    public static func angularGradient(_ gradient: Gradient, center: UnitPoint = .center, startAngle: Angle, endAngle: Angle) -> AngularGradient {
+        AngularGradient(gradient: gradient, center: center, startAngle: startAngle, endAngle: endAngle)
+    }
+
+    /// A gradient that turns around a point.
+    public static func angularGradient(colors: [Color], center: UnitPoint = .center, startAngle: Angle, endAngle: Angle) -> AngularGradient {
+        AngularGradient(gradient: Gradient(colors: colors), center: center, startAngle: startAngle, endAngle: endAngle)
+    }
+
+    /// A gradient that turns around a point.
+    public static func angularGradient(stops: [Gradient.Stop], center: UnitPoint = .center, startAngle: Angle, endAngle: Angle) -> AngularGradient {
+        AngularGradient(gradient: Gradient(stops: stops), center: center, startAngle: startAngle, endAngle: endAngle)
+    }
+}
+
+extension ShapeStyle where Self == AngularGradient {
+    /// A gradient that turns a whole turn around a point.
+    public static func conicGradient(_ gradient: Gradient, center: UnitPoint = .center, angle: Angle = .zero) -> AngularGradient {
+        AngularGradient(gradient: gradient, center: center, angle: angle)
+    }
+
+    /// A gradient that turns a whole turn around a point.
+    public static func conicGradient(colors: [Color], center: UnitPoint = .center, angle: Angle = .zero) -> AngularGradient {
+        AngularGradient(gradient: Gradient(colors: colors), center: center, angle: angle)
+    }
+
+    /// A gradient that turns a whole turn around a point.
+    public static func conicGradient(stops: [Gradient.Stop], center: UnitPoint = .center, angle: Angle = .zero) -> AngularGradient {
+        AngularGradient(gradient: Gradient(stops: stops), center: center, angle: angle)
+    }
+}
+
+extension ShapeStyle where Self == ImagePaint {
+    /// Fills with `image`, over and over.
+    public static func image(
+        _ image: Image, sourceRect: LayoutRect = LayoutRect(x: 0, y: 0, width: 1, height: 1), scale: Double = 1
+    ) -> ImagePaint {
+        ImagePaint(image: image, sourceRect: sourceRect, scale: scale)
+    }
 }

@@ -10,7 +10,7 @@ public struct SeparatorShapeStyle: ShapeStyle, Sendable, Equatable {
 
     /// Evaluates the shape style in the given layout context.
     public func _resolve(in environment: EnvironmentValues) -> Color {
-        Color(white: 0.5, opacity: 0.3)
+        Color.separator.resolved(in: environment)
     }
 
     public static func == (lhs: SeparatorShapeStyle, rhs: SeparatorShapeStyle) -> Bool {

@@ -26,13 +26,13 @@ public struct Spacer: View, Equatable, Sendable {
         case .column: horizontal = false
         // In a custom layout it takes what is proposed in both axes.
         case .custom(let adapter): horizontal = adapter.axis.map { $0 == .horizontal }
-        case .gridRow, .grid, .layers, .cells, nil: return _ViewOutputs()
+        case .gridRow, .grid, .layers, .fitting, .cells, .made, nil: return _ViewOutputs()
         }
         let spacer = view.value
         return makeNodeOutputs(in: inputs.owner) {
             let length = spacer.value.minLength ?? 8
             // The other children of the stack get the room they want before it does.
-            return LayoutEngineBox(priority: -.infinity, measure: { proposal in
+            let node = LayoutEngineBox(priority: -.infinity, measure: { proposal in
                 guard let horizontal else {
                     return LayoutSize(width: max(length, proposal.width ?? length),
                                       height: max(length, proposal.height ?? length))
@@ -40,6 +40,8 @@ public struct Spacer: View, Equatable, Sendable {
                 let taken = max(length, (horizontal ? proposal.width : proposal.height) ?? length)
                 return LayoutSize(width: horizontal ? taken : 0, height: horizontal ? 0 : taken)
             }, draw: { _ in [] })
+            node.spacingSource = .made { .zero }
+            return node
         }
     }
 
@@ -70,7 +72,7 @@ public struct Spacer: View, Equatable, Sendable {
         switch inputs.arrangement {
         case .row: vertical = true
         case .custom(let adapter): vertical = adapter.axis == .horizontal
-        case .column, .gridRow, .grid, .layers, .cells, nil: vertical = false
+        case .column, .gridRow, .grid, .layers, .fitting, .cells, .made, nil: vertical = false
         }
         let source = view.value
         let environment = inputs.base.environment

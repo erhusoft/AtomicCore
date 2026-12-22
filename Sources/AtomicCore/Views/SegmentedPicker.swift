@@ -33,6 +33,19 @@ extension ControlSize {
         }
     }
 
+    /// The width a segmented picker of this size takes when it is free to choose, for the widths of its titles.
+    func segmentedIdealWidth(titles: [Double]) -> Double {
+        let widest = (titles.max() ?? 0).rounded(.up)
+        let (padding, ends, uneven): (Double, Double, Double) = switch self {
+        case .mini: (9, 1, 2)
+        case .small: (11, 3, 4)
+        case .regular: (13, 3, 4)
+        case .large, .extraLarge: (13, 15, 10)
+        }
+        let width = (widest + padding) * Double(titles.count) + ends
+        return titles.contains { $0 != titles[0] } ? width - uneven : width
+    }
+
     var renderSizeCore: RenderControl.Size {
         switch self {
         case .mini: .mini
@@ -63,10 +76,10 @@ extension ControlSize {
     /// The metrics of a pop up button of this size, as SwiftUI sets them on the Mac.
     public var popupMetrics: _PopupMetrics {
         switch self {
-        case .mini: _PopupMetrics(height: 13, titleInset: 6, chevronSpace: 15, fontSize: 9)
-        case .small: _PopupMetrics(height: 16, titleInset: 7, chevronSpace: 17, fontSize: 11)
-        case .regular: _PopupMetrics(height: 20, titleInset: 8, chevronSpace: 19, fontSize: 13)
-        case .large, .extraLarge: _PopupMetrics(height: 28, titleInset: 9, chevronSpace: 21, fontSize: 13)
+        case .mini: _PopupMetrics(height: 13, titleInset: 5, chevronSpace: 15, fontSize: 9)
+        case .small: _PopupMetrics(height: 16, titleInset: 6, chevronSpace: 18, fontSize: 11)
+        case .regular: _PopupMetrics(height: 20, titleInset: 8, chevronSpace: 24, fontSize: 13)
+        case .large, .extraLarge: _PopupMetrics(height: 28, titleInset: 8, chevronSpace: 32, fontSize: 13)
         }
     }
 }
@@ -127,6 +140,7 @@ public struct _SegmentedChromeModifier: ViewModifier {
         let childEnvironment = inputs.owner.apply {
             Attribute(ChildEnvironment(parent: inputs.base.environment) { environment in
                 environment._optionAppearance = .segmentedNative
+                environment.font = .system(size: environment.controlSize.segmentedMetrics.fontSize)
             })
         }
         var childInputs = inputs.arranged(nil)
@@ -166,11 +180,12 @@ public struct _SegmentedChromeModifier: ViewModifier {
                 }
                 return found
             }
-            return LayoutEngineBox(
+            let node = LayoutEngineBox(
                 measure: { proposal in
                     // Measuring the options here would measure them again while the row measures itself.
                     let metrics = environment.value.controlSize.segmentedMetrics
-                    let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 200
+                    let width = proposal.width
+                        ?? environment.value.controlSize.segmentedIdealWidth(titles: options().map(\.textWidth))
                     return LayoutSize(width: width, height: metrics.height)
                 },
                 draw: { frame in
@@ -182,7 +197,7 @@ public struct _SegmentedChromeModifier: ViewModifier {
                         size: values.controlSize)
                     let control = RenderControl(
                         .segmentedPicker, size: values.controlSize.renderSizeCore,
-                        isEnabled: values.isEnabled, segments: options.count, selectedSegment: selected,
+                        segments: options.count, selectedSegment: selected,
                         segmentWidths: widths).resolved(in: values)
                     var items = [makeItem(frame.origin.x, frame.origin.y, frame.width, frame.height, .control(control))]
                     // Every option over its own segment, its title centered in it.
@@ -208,12 +223,19 @@ public struct _SegmentedChromeModifier: ViewModifier {
                                 isRegion(item) ? frame.height : item.size.height,
                                 item.content ?? .fillRect(colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 0), at: item.identity)
                             placed.allowsHitTesting = item.allowsHitTesting
-                            items.append(placed)
+                            placed.textStyle = item.textStyle
+                            // Only the titles of a disabled picker are dimmed, not its track.
+                            items += values.isEnabled || isRegion(item) ? [placed] : [placed].faded(by: 0.28)
                         }
                         x += width
                     }
                     return items
                 })
+            let values = environment.value
+            let metrics = values.controlSize.segmentedMetrics
+            node.setBaseline(top: (metrics.height - 16) / 2 - (values.controlSize == .small ? 0 : 1),
+                             of: Text(verbatim: "Ag").font(.system(size: metrics.fontSize)), in: values)
+            return node
         }
         return outputs
     }

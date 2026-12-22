@@ -18,6 +18,8 @@ struct TrackpadSequence {
 
 /// What the host remembers between pointer events.
 struct PointerState {
+    /// The views that hear whether the keyboard is inside them, while it is.
+    var focusScopes: [HitRegion] = []
     var trackpad: [_TrackpadGestureKind: TrackpadSequence] = [:]
     var gestureSessions: [GestureSession] = []
     var longPress: (region: HitRegion, origin: LayoutPoint, deadline: Double, distance: Double)?
@@ -133,6 +135,7 @@ extension GraphHost {
                             return LayoutPoint(x: local.x - start.x, y: local.y - start.y)
                         }
                     }
+                    update { hit.region.pressing(true) }
                     update { (hit.region.dragStart ?? hit.region.drag)(hit.relative(point), hit.item.size) }
                     told = true
                 }
@@ -225,6 +228,7 @@ extension GraphHost {
             switch region.kind {
             case .drag:
                 update { region.drag(translation ?? current.relative(point), item.size) }
+                update { region.pressing(false) }
                 return true
             case .longPress:
                 return released
@@ -866,6 +870,12 @@ extension GraphHost {
         Update.begin()
         previous?.focus(false)
         target?.focus(true)
+        let around = target.flatMap { target in
+            regions.lastIndex { $0.region.id == target.id && $0.region.takesKeyboard }
+        }.map { openScopes(before: $0, in: regions).filter { $0.focusWithin != nil } } ?? []
+        for scope in pointerState.focusScopes where !around.contains(where: { $0.id == scope.id }) { scope.focusWithin?(false) }
+        for scope in around where !pointerState.focusScopes.contains(where: { $0.id == scope.id }) { scope.focusWithin?(true) }
+        pointerState.focusScopes = around
         if !fromPointer { target?.selectsAll?() }
         Update.end()
         return true

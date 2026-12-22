@@ -30,7 +30,7 @@ public struct VStack<Content: View>: View {
         let alignment = view[\.alignment].value
         return inputs.asOneRow(Content._makeView(
             view: view[\.content],
-            inputs: inputs.arranged(.column(spacing: { spacing.value ?? 8.0 }, alignment: { alignment.value }))
+            inputs: inputs.arranged(.column(spacing: { spacing.value }, alignment: { alignment.value }))
         ))
     }
 

@@ -27,8 +27,7 @@ public protocol _TupleViewElementProtocol {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
-        let elementUnpacker: any _TupleViewElementProtocol = source.value
-        return elementUnpacker._makeElementViewOutputs(source: { source.value }, inputs: inputs)
+        return source.value.makeElements(source: { source.value }, inputs: inputs)
     }
 
     nonisolated public static func _makeViewList(
@@ -53,13 +52,22 @@ private func _makeElement<V: View>(_ inputs: _ViewInputs, _ element: @escaping (
     return V._makeView(view: _GraphValue(value: input), inputs: inputs)
 }
 
-private func _makeElement<V: View>(
+private func _makeElement<V: View, T>(
     like _: V,
     at index: Int,
-    of source: @escaping () -> Any,
+    field: StoredField?,
+    of source: @escaping () -> TupleView<T>,
     inputs: _ViewInputs
 ) -> _ViewOutputs {
-    _makeElement(inputs) { () -> V in
+    if let field, field.type == V.self {
+        // Read in place: the elements are read each time that the tuple changes.
+        return _makeElement(inputs) { () -> V in
+            withUnsafePointer(to: source().value) { tuple in
+                (UnsafeRawPointer(tuple) + field.offset).assumingMemoryBound(to: V.self).pointee
+            }
+        }
+    }
+    return _makeElement(inputs) { () -> V in
         guard let view = tupleElements(of: source())[index] as? V else {
             preconditionFailure("the type of a tuple element cannot change")
         }
@@ -74,8 +82,22 @@ private func tupleElements(of tupleView: Any) -> [Any] {
 
 extension TupleView: _TupleViewElementProtocol {
     public func _makeElementViewOutputs(source: @escaping () -> Any, inputs: _ViewInputs) -> _ViewOutputs {
-        let parts = tupleElements(of: self).enumerated().compactMap { index, element in
-            (element as? any View).map { _makeElement(like: $0, at: index, of: source, inputs: inputs) }
+        makeElements(source: {
+            guard let tuple = source() as? TupleView<T> else {
+                preconditionFailure("the type of a tuple cannot change")
+            }
+            return tuple
+        }, inputs: inputs)
+    }
+
+    fileprivate func makeElements(source: @escaping () -> TupleView<T>, inputs: _ViewInputs) -> _ViewOutputs {
+        let elements = tupleElements(of: self)
+        let fields = storedFields(of: T.self) ?? []
+        let parts = elements.enumerated().compactMap { index, element in
+            (element as? any View).map {
+                _makeElement(like: $0, at: index, field: fields.count == elements.count ? fields[index] : nil,
+                             of: source, inputs: inputs)
+            }
         }
         return arrangeOutputs({ parts }, as: inputs.arrangement, in: inputs.owner)
     }

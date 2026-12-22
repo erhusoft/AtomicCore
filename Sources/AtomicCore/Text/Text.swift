@@ -1,5 +1,8 @@
 import AtomicGraph
 import Foundation
+#if os(macOS)
+import struct AppKit.NSUnderlineStyle
+#endif
 import struct AtomicGraphics.CGSize
 
 /// A view that displays one or more lines of text (`SwiftUI.Text` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
@@ -28,6 +31,12 @@ public struct Text: View, Equatable, Sendable {
         public var monospacedDigit: Bool?
         var backgroundColor: Color?
         var baselineOffset: Double?
+        var underlineStyle: LineStyle?
+        var strikethroughStyle: LineStyle?
+        var width: Font.Width?
+        var scale: Scale?
+        /// The image in place of this part, which is a single character.
+        var image: Image?
 
         public init(font: Font? = nil, foregroundColor: Color? = nil, bold: Bool = false, italic: Bool = false) {
             self.font = font
@@ -47,8 +56,8 @@ public struct Text: View, Equatable, Sendable {
     public var modifiers: [Modifier]
     /// How the lines are set, from the text's surroundings.
     var paragraph = _TextParagraph()
-    /// The date this text shows, formatted again where it is drawn.
-    var date: _TextDate?
+    /// What this text shows that is worked out where it is drawn.
+    var live: LiveText?
 
     public init(verbatim content: String) {
         self.storage = .verbatim(content)
@@ -59,15 +68,6 @@ public struct Text: View, Equatable, Sendable {
     @_disfavoredOverload
     public init<S: StringProtocol>(_ content: S) {
         self.storage = .verbatim(String(content))
-        self.modifiers = []
-    }
-
-    public init(_ key: LocalizedStringKey) {
-        if let styled = Text.markdown(key.key) {
-            self = styled
-            return
-        }
-        self.storage = .verbatim(key.key)
         self.modifiers = []
     }
 
@@ -92,7 +92,8 @@ public struct Text: View, Equatable, Sendable {
     }
 
     public var isItalic: Bool {
-        modifiers.reversed().lazy.compactMap { $0.italicOverride ?? ($0.italic ? true : nil) }.first ?? false
+        modifiers.reversed().lazy.compactMap { $0.italicOverride ?? ($0.italic ? true : nil) }.first
+            ?? resolvedFont?.traits.isItalic ?? false
     }
 
     public var body: Never {
@@ -109,10 +110,16 @@ public struct Text: View, Equatable, Sendable {
         let weakSelection = WeakAttribute(selection)
         return makeNodeOutputs(in: inputs.owner) {
             let values = environment.value
-            let original = source.value
+            var original = source.value
+            if original.isLive {
+                _ = selection.value.ticks
+                let now = Date()
+                original = original.updating(in: values, at: now)
+                if let next = original.nextChange(after: now) { TextClock.wait(until: next, for: weakSelection) }
+            }
             let foreground = original.modifiers.last { $0.foregroundStyle != nil || $0.foregroundColor != nil }
-            let styleInEnvironment = foreground?.foregroundStyle?.inheriting(values.foregroundStyle)
-                ?? foreground?.foregroundColor.map(AnyShapeStyle.init)
+            let styleInEnvironment = foreground?.foregroundStyle?.resolved(in: values)
+                ?? foreground?.foregroundColor.map { AnyShapeStyle($0.resolved(in: values)) }
                 ?? values.foregroundStyle
             let text = original.inheriting(font: values.font, color: styleInEnvironment.color).styled(in: values)
             let measurer = values.textMeasurer
@@ -121,7 +128,7 @@ public struct Text: View, Equatable, Sendable {
             let font = Font.resolve(text.resolvedFont)
             let color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
             let style = text.textStyle
-            let redacted = values.redactionReasons.obscuresContent
+            let redacted = values.obscuresContent
             let selecting: SelectableTextDrawing?
             if !redacted, values.isEnabled, values.textSelectability?.allowsSelection == true {
                 selecting = SelectableTextDrawing(text: text, measurer: measurer,
@@ -169,11 +176,19 @@ public struct Text: View, Equatable, Sendable {
                     let selectionFrame = LayoutRect(origin: frame.origin, size: size)
                     return (selecting?.items(in: selectionFrame) ?? []) + [item]
                 })
+            node.spacingSource = .made { .text(measurer.spacing(of: text)) }
+            func baselines(_ width: Double, _ height: Double) -> (first: Double, last: Double) {
+                TextBaselines.of(text, size: LayoutSize(width: width, height: height), measurer: measurer)
+            }
             node.alignmentGuides[VerticalAlignment.firstTextBaseline.guide] = { dimensions in
-                TextBaselines.first(fontSize: font.size, height: dimensions.height)
+                baselines(dimensions.width, dimensions.height).first
+            }
+            node.alignmentGuides[VerticalAlignment._capitalCenter.guide] = { dimensions in
+                guard let height = measurer.capHeight(of: text.resolvedFont) else { return dimensions.height / 2 }
+                return baselines(dimensions.width, dimensions.height).first - height / 2
             }
             node.alignmentGuides[VerticalAlignment.lastTextBaseline.guide] = { dimensions in
-                TextBaselines.last(fontSize: font.size, height: dimensions.height)
+                baselines(dimensions.width, dimensions.height).last
             }
             return node
         }
@@ -203,7 +218,13 @@ public struct Text: View, Equatable, Sendable {
         measurer: PlatformTextMeasurer = DefaultTextMeasurer(),
         scale: Double = 1
     ) -> LayoutSize {
-        let size = measurer.size(of: self, proposal: proposal)
+        var size = measurer.size(of: self, proposal: proposal)
+        if let lines = paragraph.reservedLines, lines > 1 {
+            var filled = self
+            filled.storage = .verbatim(String(repeating: "\n", count: lines - 1) + "A")
+            filled.paragraph.lineLimit = nil
+            size.height = max(size.height, measurer.size(of: filled, proposal: ProposedLayoutSize(width: nil, height: nil)).height)
+        }
         let scale = scale > 0 && scale.isFinite ? scale : 1
         return LayoutSize(width: (size.width * scale).rounded(.up) / scale,
                           height: (size.height * scale).rounded(.up) / scale)
@@ -278,12 +299,40 @@ public struct Text: View, Equatable, Sendable {
     /// Sets the design of this text's font (`SwiftUI.Text.fontDesign(_:)`).
     public func fontDesign(_ design: Font.Design?) -> Text { with { $0.design = design } }
 
-    /// Underlines this text (`SwiftUI.Text.underline(_:color:)`; the color is the text's).
-    public func underline(_ isActive: Bool = true, color: Color? = nil) -> Text { with { $0.underline = isActive } }
+    /// Sets the width of this text's letters (`SwiftUI.Text.fontWidth(_:)`).
+    public func fontWidth(_ width: Font.Width?) -> Text { with { $0.width = width } }
 
-    /// Strikes this text through (`SwiftUI.Text.strikethrough(_:color:)`; the color is the text's).
+    /// Shows this text in the fixed-width font of its family (`SwiftUI.Text.monospaced(_:)`).
+    public func monospaced(_ isActive: Bool = true) -> Text { with { $0.design = isActive ? .monospaced : nil } }
+
+    /// Makes the letters smaller than their lines, for what goes with the main text
+    /// (`SwiftUI.Text.textScale(_:isEnabled:)`).
+    public func textScale(_ scale: Scale, isEnabled: Bool = true) -> Text { isEnabled ? with { $0.scale = scale } : self }
+
+    /// Underlines this text (`SwiftUI.Text.underline(_:color:)`).
+    public func underline(_ isActive: Bool = true, color: Color? = nil) -> Text {
+        underline(isActive, pattern: .solid, color: color)
+    }
+
+    /// Underlines this text with a pattern (`SwiftUI.Text.underline(_:pattern:color:)`).
+    public func underline(_ isActive: Bool = true, pattern: LineStyle.Pattern, color: Color? = nil) -> Text {
+        with {
+            $0.underline = isActive
+            $0.underlineStyle = pattern == .solid && color == nil ? nil : LineStyle(pattern: pattern, color: color)
+        }
+    }
+
+    /// Strikes this text through (`SwiftUI.Text.strikethrough(_:color:)`).
     public func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> Text {
-        with { $0.strikethrough = isActive }
+        strikethrough(isActive, pattern: .solid, color: color)
+    }
+
+    /// Strikes this text through with a pattern (`SwiftUI.Text.strikethrough(_:pattern:color:)`).
+    public func strikethrough(_ isActive: Bool = true, pattern: LineStyle.Pattern, color: Color? = nil) -> Text {
+        with {
+            $0.strikethrough = isActive
+            $0.strikethroughStyle = pattern == .solid && color == nil ? nil : LineStyle(pattern: pattern, color: color)
+        }
     }
 
     /// Adds `kerning` points after each character (`SwiftUI.Text.kerning(_:)`).
@@ -297,6 +346,16 @@ public struct Text: View, Equatable, Sendable {
 }
 
 extension Text {
+    /// How large the letters of a text are for its font (`SwiftUI.Text.Scale`).
+    public struct Scale: Hashable, Sendable {
+        private let isSecondary: Bool
+
+        /// The size of the font.
+        public static let `default` = Scale(isSecondary: false)
+        /// Smaller, for what goes with the main text, such as a unit.
+        public static let secondary = Scale(isSecondary: true)
+    }
+
     /// The truncation mode for text that is too long to fit in the available space (`SwiftUI.Text.TruncationMode`).
     public enum TruncationMode: Hashable, CaseIterable, Sendable {
         case head
@@ -361,5 +420,20 @@ extension Text {
         }
 
         public static let single = LineStyle(pattern: .solid)
+
+        #if os(macOS)
+        /// The style an AppKit underline style draws, or `nil` when it draws none.
+        public init?(nsUnderlineStyle: NSUnderlineStyle) {
+            guard nsUnderlineStyle.rawValue & 0xF != 0 else { return nil }
+            let pattern: Pattern = switch nsUnderlineStyle.rawValue & 0x700 {
+            case 0x100: .dot
+            case 0x200: .dash
+            case 0x300: .dashDot
+            case 0x400: .dashDotDot
+            default: .solid
+            }
+            self.init(pattern: pattern)
+        }
+        #endif
     }
 }

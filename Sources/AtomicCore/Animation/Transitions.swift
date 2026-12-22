@@ -60,12 +60,20 @@ extension TransitionPlan {
                 case let effect as _OffsetEffect:
                     offsetX += effect.offset.width
                     offsetY += effect.offset.height
-                case let effect as _ScaleEffect: scale *= Double(effect.scale.width)
+                case let effect as _ScaleEffect:
+                    let factor = Double(effect.scale.width)
+                    // Scaling about another point is scaling about the middle and moving.
+                    shiftX += (1 - factor) * (effect.anchor.x - 0.5)
+                    shiftY += (1 - factor) * (effect.anchor.y - 0.5)
+                    scale *= factor
                 case let effect as _BlurEffect: blur += Double(effect.radius)
                 case let effect as _TransitionEdgeShift:
                     shiftX += effect.x
                     shiftY += effect.y
                 case let effect as _AppliedTransition: merge(TransitionPlan(effect.transition, arriving: arriving))
+                case let composed as any ViewModifier:
+                    // What a modifier of the app does is in its body.
+                    if let body = Self.body(of: composed) { pending.append(body) }
                 default: break
                 }
                 if let content { pending.append(content) }
@@ -76,6 +84,17 @@ extension TransitionPlan {
                let branch = Mirror(reflecting: storage).children.first?.value {
                 pending.append(branch)
             }
+        }
+    }
+}
+
+extension TransitionPlan {
+    private static func body<M: ViewModifier>(of modifier: M) -> Any? {
+        guard M.Body.self != Never.self else { return nil }
+        // A body only builds a value, so it is read wherever the host draws.
+        nonisolated(unsafe) let modifier = modifier
+        return withoutActuallyEscaping({ @MainActor in modifier.body(content: _ViewModifier_Content<M>()) as Any }) {
+            unsafeBitCast($0, to: (() -> Any).self)()
         }
     }
 }
@@ -212,11 +231,39 @@ extension Edge {
 
 // MARK: - Using transitions
 
+extension Transition {
+    /// This transition with `animation`.
+    public func animation(_ animation: Animation?) -> some Transition {
+        ErasedTransition(transition: AnyTransition(self).animation(animation))
+    }
+
+    /// This transition and `other` at once.
+    public func combined<T: Transition>(with other: T) -> some Transition {
+        ErasedTransition(transition: AnyTransition(self).combined(with: AnyTransition(other)))
+    }
+
+    /// Applies the look of this transition in `phase` to a view.
+    public func apply<V: View>(content: V, phase: TransitionPhase) -> some View {
+        content.modifier(_AppliedTransition(transition: AnyTransition(self), phase: phase))
+    }
+}
+
+/// A transition made from the ones it combines.
+struct ErasedTransition: Transition {
+    let transition: AnyTransition
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content.modifier(_AppliedTransition(transition: transition, phase: phase))
+    }
+}
+
 extension AnyTransition {
     /// A transition that does what `transition` says in its body (`SwiftUI.AnyTransition.init(_:)`).
     public init<T: Transition>(_ transition: T) {
         if let asymmetric = transition as? AsymmetricTransition {
             self = .asymmetric(insertion: asymmetric.insertion, removal: asymmetric.removal)
+        } else if let erased = transition as? ErasedTransition {
+            self = erased.transition
         } else if transition is IdentityTransition {
             self = .identity
         } else {

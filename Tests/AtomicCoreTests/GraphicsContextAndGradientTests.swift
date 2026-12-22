@@ -85,7 +85,8 @@ private let blue = Color(red: 0, green: 0, blue: 1)
         #expect(center == RenderPoint(x: 20, y: 10))
         #expect(abs(angle - .pi / 2) < 1e-9)
         // Half a turn holds the colors; the rest of the turn keeps the last one.
-        #expect(stops.map(\.location) == [0, 0.5, 1])
+        // Between the two colors there is the one that looks halfway.
+        #expect(stops.map(\.location) == [0, 0.25, 0.5, 1])
         #expect(stops.last?.color == RenderColor(red: 0, green: 0, blue: 1, alpha: 1))
     }
 

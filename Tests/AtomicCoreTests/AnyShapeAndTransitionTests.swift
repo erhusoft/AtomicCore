@@ -29,7 +29,7 @@ struct AnyShapeAndTransitionTests {
         let _ = style
 
         let gradient = Color.blue.gradient
-        #expect(gradient.stops.count == 2)
+        #expect(gradient.stops.count == 4)
     }
 
     @Test

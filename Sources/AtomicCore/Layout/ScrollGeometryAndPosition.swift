@@ -59,7 +59,8 @@ public struct ScrollGeometry: Equatable, Sendable {
 public struct ScrollPosition: Equatable, Hashable, @unchecked Sendable {
     enum PositionType: Hashable {
         case user
-        case point(AtomicGraphics.CGPoint)
+        /// Where to go along each axis; the one that says nothing stays where it is.
+        case point(x: Double?, y: Double?)
         case edge(Edge)
         case id(AnyHashable)
     }
@@ -69,7 +70,8 @@ public struct ScrollPosition: Equatable, Hashable, @unchecked Sendable {
     private init(type: PositionType) { self.type = type }
 
     public init(point: AtomicGraphics.CGPoint.PlatformValue) {
-        self.type = .point(.init(platformValue: point))
+        let point = AtomicGraphics.CGPoint(platformValue: point)
+        self.type = .point(x: Double(point.x), y: Double(point.y))
     }
 
     public init(edge: Edge) {
@@ -85,9 +87,61 @@ public struct ScrollPosition: Equatable, Hashable, @unchecked Sendable {
     public var isPositionedByUser: Bool { type == .user }
 
     public var point: AtomicGraphics.CGPoint.PlatformValue? {
-        if case .point(let point) = type { return point.platformValue }
+        if case .point(let x?, let y?) = type { return AtomicGraphics.CGPoint(x: x, y: y).platformValue }
         return nil
     }
+
+    /// Where it is along the horizontal axis, when it was sent there.
+    public var x: Double? {
+        if case .point(let x, _) = type { return x }
+        return nil
+    }
+
+    /// Where it is along the vertical axis, when it was sent there.
+    public var y: Double? {
+        if case .point(_, let y) = type { return y }
+        return nil
+    }
+
+    /// The identity of the view it was sent to, whatever its type.
+    public var viewID: (any Hashable & Sendable)? {
+        guard case .id(let id) = type else { return nil }
+        // They only differ for the compiler.
+        return (id.base as? any Hashable).map { unsafeBitCast($0, to: (any Hashable & Sendable).self) }
+    }
+
+    /// The point of the view that lines up with the same point of the scroll view, when it was sent to a view.
+    public internal(set) var anchor: UnitPoint?
+
+    /// A position on a view, with the point of it that lines up (`SwiftUI.ScrollPosition.init(id:anchor:)`).
+    @_disfavoredOverload
+    public init(id: some Hashable & Sendable, anchor: UnitPoint? = nil) {
+        self.type = .id(AnyHashable(id))
+        self.anchor = anchor
+    }
+
+    /// A position that will tell which view of that type of identity is at the start
+    /// (`SwiftUI.ScrollPosition.init(idType:)`).
+    public init(idType: (some Hashable & Sendable).Type) { self.init() }
+
+    public init(idType: (some Hashable & Sendable).Type, edge: Edge) { self.init(edge: edge) }
+
+    public init(idType: (some Hashable & Sendable).Type, point: AtomicGraphics.CGPoint.PlatformValue) { self.init(point: point) }
+
+    public init(idType: (some Hashable & Sendable).Type = Never.self, x: Double, y: Double) { self.type = .point(x: x, y: y) }
+
+    public init(idType: (some Hashable & Sendable).Type = Never.self, x: Double) { self.type = .point(x: x, y: nil) }
+
+    public init(idType: (some Hashable & Sendable).Type = Never.self, y: Double) { self.type = .point(x: nil, y: y) }
+
+    @_disfavoredOverload
+    public mutating func scrollTo(id: some Hashable & Sendable, anchor: UnitPoint? = nil) {
+        self = ScrollPosition(id: id, anchor: anchor)
+    }
+
+    public mutating func scrollTo(x: Double, y: Double) { self = ScrollPosition(x: x, y: y) }
+    public mutating func scrollTo(x: Double) { self = ScrollPosition(x: x) }
+    public mutating func scrollTo(y: Double) { self = ScrollPosition(y: y) }
 
     public var edge: Edge? {
         if case .edge(let edge) = type { return edge }
@@ -143,6 +197,14 @@ public struct ScrollTarget: Equatable, Sendable {
 @_spi(Host) public struct _ScrollPositionRequest {
     let position: Binding<ScrollPosition>
     let anchor: UnitPoint?
+    /// Hears the identifier of the view that is at the anchor, when it is asked for.
+    var idShown: ((AnyHashable) -> Void)?
+
+    init(position: Binding<ScrollPosition>, anchor: UnitPoint?, idShown: ((AnyHashable) -> Void)? = nil) {
+        self.position = position
+        self.anchor = anchor
+        self.idShown = idShown
+    }
 }
 
 @_spi(Host) public struct _ScrollGeometryObserver: @unchecked Sendable {

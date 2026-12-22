@@ -4,7 +4,10 @@ import Foundation
 /// A property wrapper that reads an observable object supplied by a parent or ancestor view (`SwiftUI.EnvironmentObject`).
 @propertyWrapper
 public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _EnvironmentPropertyBox {
-    private final class Storage {
+    private final class Storage: ComparedByContent {
+        /// A property tells itself apart once it is in the view tree.
+        var comparedContent: Any? { watch }
+
         var environment: Attribute<EnvironmentValues>?
         var watch: ObjectWatch?
     }
@@ -67,10 +70,7 @@ public struct Bindable<Value: AnyObject>: @unchecked Sendable {
     }
 
     public subscript<Subject>(dynamicMember keyPath: ReferenceWritableKeyPath<Value, Subject>) -> Binding<Subject> {
-        Binding(
-            get: { self.wrappedValue[keyPath: keyPath] },
-            set: { self.wrappedValue[keyPath: keyPath] = $0 }
-        )
+        Binding(ObjectLocation(wrappedValue, keyPath))
     }
 }
 
@@ -119,6 +119,11 @@ extension EnvironmentValues {
 
     func environmentObject<T: AnyObject>(for type: T.Type) -> T? {
         self[object: ObjectType<T>()].object as? T
+    }
+
+    /// Gives an object to the views that read this environment, under its type.
+    @_spi(Host) public mutating func _setObject<T: AnyObject>(_ object: T?) {
+        self[object: ObjectType<T>()] = EnvironmentObjectBox(object: object)
     }
 
     fileprivate subscript<T: AnyObject>(required type: ObjectType<T>) -> T {

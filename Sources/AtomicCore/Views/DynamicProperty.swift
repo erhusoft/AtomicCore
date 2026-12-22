@@ -43,30 +43,31 @@ package enum DynamicPropertyCache {
     package struct Instance {
         private let hasFields: Bool
         private let cachedBoxes: [Any]
+        private let places: [PropertyPlace]
 
-        fileprivate init(hasFields: Bool, cachedBoxes: [Any] = []) {
+        fileprivate init(hasFields: Bool, cachedBoxes: [Any], places: [PropertyPlace]) {
             self.hasFields = hasFields
             self.cachedBoxes = cachedBoxes
+            self.places = places
         }
 
         package func update<Value>(_ value: inout Value) {
             guard hasFields else { return }
             if !cachedBoxes.isEmpty {
-                var boxIndex = 0
-                var stack: [Any] = [value]
-                var isRoot = true
-                while let current = stack.popLast() {
-                    if var box = current as? _DynamicPropertyBox {
-                        if boxIndex < cachedBoxes.count {
-                            box._updateProperty(from: cachedBoxes[boxIndex])
+                var boxes = cachedBoxes[...]
+                withUnsafePointer(to: value) { value in
+                    for place in places {
+                        let address = UnsafeRawPointer(value) + place.offset
+                        switch place.content {
+                        case .property(let update):
+                            if let cached = boxes.popFirst() { update(address, cached) }
+                        case .unknown(let read):
+                            DynamicPropertyCache.forEachBox(in: read(address), isRoot: place.isRoot) { box in
+                                var box = box
+                                if let cached = boxes.popFirst() { box._updateProperty(from: cached) }
+                            }
                         }
-                        boxIndex += 1
-                        continue
                     }
-                    for child in DynamicPropertyCache.stored(in: current, isRoot: isRoot).reversed() {
-                        stack.append(child.value)
-                    }
-                    isRoot = false
                 }
             }
             if var prop = value as? DynamicProperty {
@@ -130,20 +131,29 @@ package enum DynamicPropertyCache {
     ) -> Instance {
         let discovered = fields(for: value)
         var boxes: [Any] = []
-        var stack: [Any] = [value]
-        var isRoot = true
-        while let current = stack.popLast() {
-            if var envBox = current as? _EnvironmentPropertyBox {
+        forEachBox(in: value, isRoot: true) { found in
+            if var envBox = found as? _EnvironmentPropertyBox {
                 envBox._detachStorage()
                 envBox._makeEnvironmentProperty(environment: environment ?? host.data.environment)
                 envBox._makeProperty(in: subgraph, host: host)
                 boxes.append(envBox)
-                continue
-            }
-            if var box = current as? _DynamicPropertyBox {
+            } else {
+                var box = found
                 box._detachStorage()
                 box._makeProperty(in: subgraph, host: host)
                 boxes.append(box)
+            }
+        }
+        return Instance(hasFields: !discovered.isEmpty, cachedBoxes: boxes, places: boxes.isEmpty ? [] : places(in: Value.self))
+    }
+
+    /// Calls `body` with the dynamic properties of `root`, in the order they are stored.
+    fileprivate static func forEachBox(in root: Any, isRoot: Bool, _ body: (any _DynamicPropertyBox) -> Void) {
+        var stack: [Any] = [root]
+        var isRoot = isRoot
+        while let current = stack.popLast() {
+            if let box = current as? _DynamicPropertyBox {
+                body(box)
                 continue
             }
             for child in stored(in: current, isRoot: isRoot).reversed() {
@@ -151,7 +161,65 @@ package enum DynamicPropertyCache {
             }
             isRoot = false
         }
-        return Instance(hasFields: !discovered.isEmpty, cachedBoxes: boxes)
+    }
+
+    /// Where the values of a type have a dynamic property, or something that may hold some.
+    fileprivate struct PropertyPlace {
+        enum Content {
+            case property((UnsafeRawPointer, Any) -> Void)
+            /// What it holds depends on the value, as with an optional: it is looked into each time.
+            case unknown((UnsafeRawPointer) -> Any)
+        }
+
+        let offset: Int
+        let isRoot: Bool
+        let content: Content
+    }
+
+    private nonisolated(unsafe) static var knownPlaces: [ObjectIdentifier: [PropertyPlace]] = [:]
+
+    /// The places where `forEachBox` finds the properties of a value of `type`, without going through the value.
+    private static func places(in type: Any.Type) -> [PropertyPlace] {
+        lock.lock()
+        defer { lock.unlock() }
+        if let known = knownPlaces[ObjectIdentifier(type)] { return known }
+        var places: [PropertyPlace] = []
+        var stack: [(type: Any.Type, offset: Int, isRoot: Bool)] = [(type, 0, true)]
+        while let (type, offset, isRoot) = stack.popLast() {
+            if let property = type as? any _DynamicPropertyBox.Type {
+                places.append(PropertyPlace(offset: offset, isRoot: isRoot, content: .property(updater(of: property))))
+                continue
+            }
+            // A property keeps an object of its own, so that a plain value has none.
+            guard isRoot || !(type is any View.Type || type is any ViewModifier.Type), !isPlain(type) else { continue }
+            if type is any Collection.Type || type is AnyClass { continue }
+            if !(type is any CustomReflectable.Type), let fields = storedFields(of: type) {
+                for field in fields.reversed() where field.isStrong {
+                    stack.append((field.type, offset + field.offset, false))
+                }
+            } else {
+                places.append(PropertyPlace(offset: offset, isRoot: isRoot, content: .unknown(reader(of: type))))
+            }
+        }
+        knownPlaces[ObjectIdentifier(type)] = places
+        return places
+    }
+
+    private static func updater<P: _DynamicPropertyBox>(of _: P.Type) -> (UnsafeRawPointer, Any) -> Void {
+        { address, cached in
+            var property = address.assumingMemoryBound(to: P.self).pointee
+            property._updateProperty(from: cached)
+        }
+    }
+
+    private static func reader(of type: Any.Type) -> (UnsafeRawPointer) -> Any {
+        func open<T>(_: T.Type) -> (UnsafeRawPointer) -> Any { { $0.assumingMemoryBound(to: T.self).pointee } }
+        return _openExistential(type, do: open)
+    }
+
+    private static func isPlain(_ type: Any.Type) -> Bool {
+        func open<T>(_: T.Type) -> Bool { _isPOD(T.self) }
+        return _openExistential(type, do: open)
     }
 
     /// The stored properties of `value` that may hold its dynamic properties. A view or modifier kept by the one

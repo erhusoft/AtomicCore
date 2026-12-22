@@ -28,6 +28,23 @@ public enum VerticalDirection: CaseIterable, Hashable, Sendable {
 
     /// Downward.
     case down
+
+    /// Several of them (`SwiftUI.VerticalDirection.Set`).
+    public struct Set: OptionSet, Hashable, Sendable {
+        public let rawValue: Int8
+
+        public init(rawValue: Int8) {
+            self.rawValue = rawValue
+        }
+
+        public init(_ direction: VerticalDirection) {
+            self = direction == .up ? .up : .down
+        }
+
+        public static let up = Set(rawValue: 1)
+        public static let down = Set(rawValue: 2)
+        public static let all: Set = [.up, .down]
+    }
 }
 
 /// The role of a shape when rendering background or strokes (`SwiftUI.ShapeRole`).

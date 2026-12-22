@@ -2,7 +2,7 @@ import Foundation
 import AtomicGraph
 
 /// A background material effect with varying blur and translucency levels (`SwiftUI.Material`).
-public struct Material: ShapeStyle, Sendable {
+public struct Material: ShapeStyle, Equatable, Sendable {
     public enum Thickness: Hashable, Sendable {
         case ultraThin
         case thin
@@ -13,8 +13,15 @@ public struct Material: ShapeStyle, Sendable {
 
     public let thickness: Thickness
 
+    private let isBar: Bool
+
     public init(thickness: Thickness) {
+        self.init(thickness: thickness, isBar: false)
+    }
+
+    private init(thickness: Thickness, isBar: Bool) {
         self.thickness = thickness
+        self.isBar = isBar
     }
 
     public static let ultraThinMaterial = Material(thickness: .ultraThin)
@@ -23,20 +30,30 @@ public struct Material: ShapeStyle, Sendable {
     public static let thickMaterial = Material(thickness: .thick)
     public static let ultraThickMaterial = Material(thickness: .ultraThick)
 
-    public static let bar = Material(thickness: .regular)
+    public static let bar = Material(thickness: .regular, isBar: true)
+
+    public static let ultraThin = Material(thickness: .ultraThin)
+    public static let thin = Material(thickness: .thin)
+    public static let regular = Material(thickness: .regular)
+    public static let thick = Material(thickness: .thick)
+    public static let ultraThick = Material(thickness: .ultraThick)
 
     /// The translucent color the material is drawn with; what is behind it is not blurred.
     func color(in environment: EnvironmentValues) -> Color {
-        var opacity: Double = switch thickness {
-        case .ultraThin: 0.35
-        case .thin: 0.5
-        case .regular: 0.7
-        case .thick: 0.82
-        case .ultraThick: 0.92
+        let isDark = environment.colorScheme == .dark
+        // The bar of a window covers what is behind it.
+        if isBar { return Color(white: isDark ? 30 / 255.0 : 1) }
+        // Over a window, each gives the gray the system's material gives there.
+        var (opacity, light, dark): (Double, Double, Double) = switch thickness {
+        case .ultraThin: (0.35, 244, 37)
+        case .thin: (0.5, 246, 40)
+        case .regular: (0.7, 245, 46)
+        case .thick: (0.82, 235, 44)
+        case .ultraThick: (0.92, 232, 42)
         }
         // An inactive material shows less of what is behind it.
         if environment.materialActiveAppearance == .inactive { opacity = min(1, opacity + 0.15) }
-        return environment.colorScheme == .dark ? Color(white: 0.12, opacity: opacity) : Color(white: 0.98, opacity: opacity)
+        return Color(white: (isDark ? dark : light) / 255, opacity: opacity)
     }
 }
 
@@ -81,6 +98,10 @@ public struct AnimationState<Value: VectorArithmetic>: @unchecked Sendable {
     public var velocity: Value
     /// The values kept under `AnimationStateKey`s.
     var stored: [ObjectIdentifier: Any] = [:]
+
+    public init() {
+        self.init(value: .zero)
+    }
 
     public init(value: Value, velocity: Value = .zero) {
         self.value = value

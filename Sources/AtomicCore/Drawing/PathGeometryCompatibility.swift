@@ -7,14 +7,6 @@ extension Path {
                              width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 
-    public init(roundedRect rect: CGRect, cornerRadius: CGFloat) {
-        self.init(
-            roundedRect: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
-                                    width: Double(rect.size.width), height: Double(rect.size.height)),
-            cornerRadius: Double(cornerRadius)
-        )
-    }
-
     public init(ellipseIn rect: CGRect) {
         self.init(ellipseIn: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
                                         width: Double(rect.size.width), height: Double(rect.size.height)))
@@ -41,15 +33,5 @@ extension Path {
             to: LayoutPoint(x: Double(point.x), y: Double(point.y)),
             control: LayoutPoint(x: Double(control.x), y: Double(control.y))
         )
-    }
-
-    public mutating func addRect(_ rect: CGRect) {
-        addRect(LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
-                           width: Double(rect.size.width), height: Double(rect.size.height)))
-    }
-
-    public mutating func addEllipse(in rect: CGRect) {
-        addEllipse(in: LayoutRect(x: Double(rect.origin.x), y: Double(rect.origin.y),
-                                  width: Double(rect.size.width), height: Double(rect.size.height)))
     }
 }

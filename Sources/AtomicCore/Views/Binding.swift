@@ -1,20 +1,75 @@
+import AtomicGraph
+
+/// Where a binding reads and writes. Two bindings to the same place are the same, though each was made on its own.
+class BindingLocation<Value>: ComparedByContent {
+    func get() -> Value { fatalError("BindingLocation.get must be overridden") }
+    func set(_ value: Value) { fatalError("BindingLocation.set must be overridden") }
+    var comparedContent: Any? { fatalError("BindingLocation.comparedContent must be overridden") }
+}
+
+private final class ClosureLocation<Value>: BindingLocation<Value> {
+    private let getter: () -> Value
+    private let setter: (Value) -> Void
+
+    init(get: @escaping () -> Value, set: @escaping (Value) -> Void) {
+        getter = get
+        setter = set
+    }
+
+    override func get() -> Value { getter() }
+    override func set(_ value: Value) { setter(value) }
+    override var comparedContent: Any? { (getter, setter) }
+}
+
+/// A part of what another binding refers to.
+private final class PartLocation<Whole, Value>: BindingLocation<Value> {
+    private let whole: Binding<Whole>
+    private let keyPath: WritableKeyPath<Whole, Value>
+
+    init(_ whole: Binding<Whole>, _ keyPath: WritableKeyPath<Whole, Value>) {
+        self.whole = whole
+        self.keyPath = keyPath
+    }
+
+    override func get() -> Value { whole.wrappedValue[keyPath: keyPath] }
+    override func set(_ value: Value) { whole.wrappedValue[keyPath: keyPath] = value }
+    override var comparedContent: Any? { (whole, keyPath) }
+}
+
+/// A property of an object.
+final class ObjectLocation<Object: AnyObject, Value>: BindingLocation<Value> {
+    private let object: Object
+    private let keyPath: ReferenceWritableKeyPath<Object, Value>
+
+    init(_ object: Object, _ keyPath: ReferenceWritableKeyPath<Object, Value>) {
+        self.object = object
+        self.keyPath = keyPath
+    }
+
+    override func get() -> Value { object[keyPath: keyPath] }
+    override func set(_ value: Value) { object[keyPath: keyPath] = value }
+    override var comparedContent: Any? { (object, keyPath) }
+}
+
 /// A property wrapper type that can read and write a value owned by a source of truth.
 @propertyWrapper
 @dynamicMemberLookup
 public struct Binding<Value> {
-    private let get: () -> Value
-    private let set: (Value) -> Void
+    private let location: BindingLocation<Value>
+
+    init(_ location: BindingLocation<Value>) {
+        self.location = location
+    }
 
     /// Creates a binding with closures that read and write the underlying value.
     public init(get: @escaping () -> Value, set: @escaping (Value) -> Void) {
-        self.get = get
-        self.set = set
+        location = ClosureLocation(get: get, set: set)
     }
 
     /// The underlying value referenced by the binding variable.
     public var wrappedValue: Value {
-        get { get() }
-        nonmutating set { set(newValue) }
+        get { location.get() }
+        nonmutating set { location.set(newValue) }
     }
 
     /// A projection of the binding value that returns a binding.
@@ -24,10 +79,7 @@ public struct Binding<Value> {
 
     /// Returns a binding to the resulting value of a given key path (`SwiftUI.Binding.subscript(dynamicMember:)`).
     public subscript<Subject>(dynamicMember keyPath: WritableKeyPath<Value, Subject>) -> Binding<Subject> {
-        Binding<Subject>(
-            get: { wrappedValue[keyPath: keyPath] },
-            set: { wrappedValue[keyPath: keyPath] = $0 }
-        )
+        Binding<Subject>(PartLocation(self, keyPath))
     }
 }
 

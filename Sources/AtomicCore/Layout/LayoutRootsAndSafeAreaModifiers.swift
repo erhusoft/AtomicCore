@@ -137,7 +137,7 @@ extension View {
 // MARK: - _ValueActionModifier
 
 /// An internal view modifier performing an action when a value changes or is emitted.
-public struct _ValueActionModifier<Value: Sendable>: ViewModifier {
+public struct _ValueActionModifier<Value: Sendable>: ViewModifier, _AppliedOnce {
     public var value: Value
     public var action: (Value) -> Void
 

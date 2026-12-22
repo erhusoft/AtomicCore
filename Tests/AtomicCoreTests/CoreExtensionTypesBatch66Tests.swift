@@ -48,8 +48,9 @@ struct CoreExtensionTypesBatch66Tests {
         let rect = FixedRoundedRect(rect: CGRect(x: 0, y: 0, width: 100, height: 50), cornerRadius: 8)
         #expect(rect.cornerRadius == 8)
 
-        let arg = LocalizedStringKey.FormatArgument(value: "arg1")
-        #expect(arg.value == "arg1")
+        let key: LocalizedStringKey = "\("arg1") of \(2)"
+        #expect(key.key == "%@ of %lld")
+        #expect(key.arguments.count == 2)
 
         let idView = IDView(content: Text("Hello"), id: "item-1")
         #expect(idView.id == "item-1")

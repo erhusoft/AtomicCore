@@ -35,7 +35,7 @@ struct TaskAction: @unchecked Sendable {
 }
 
 /// The modifier behind `onAppear`, `onDisappear`, `onChange` and `task`.
-public struct _LifecycleModifier: ViewModifier {
+public struct _LifecycleModifier: ViewModifier, _AppliedOnce {
     let event: LifecycleMarker.Event
 
     public func body(content: Content) -> some View {
@@ -72,6 +72,13 @@ extension DisplayListItem {
     var isLifecycleMarker: Bool {
         if case .lifecycle? = content { return true }
         return false
+    }
+
+    /// Whether this item starts or ends an effect on the ones around it.
+    var isEffect: Bool {
+        if case .lifecycle? = content { return false }
+        if case .overlay? = content { return false }
+        return !isDrawing
     }
 
     /// Whether this item is something to see or touch, and not only a note about the items around it.

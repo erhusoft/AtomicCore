@@ -33,7 +33,7 @@ public struct MoveTransition: Equatable, Sendable {
 }
 
 /// A 2D mesh gradient defined by grid points and colors (`SwiftUI.MeshGradient`).
-public struct MeshGradient: ShapeStyle, View, Sendable {
+public struct MeshGradient: ShapeStyle, View, Equatable, Sendable {
     public typealias Body = Never
 
     public var width: Int
@@ -128,13 +128,22 @@ public struct MeshGradient: ShapeStyle, View, Sendable {
         return result
     }
 
+    /// The mesh with the colors `environment` gives it.
+    func resolved(in environment: EnvironmentValues) -> MeshGradient {
+        var mesh = self
+        mesh.colors = colors.map { $0.resolved(in: environment) }
+        mesh.background = background.resolved(in: environment)
+        return mesh
+    }
+
     nonisolated public static func _makeView(
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
-            let mesh = source.value
+            let mesh = source.value.resolved(in: environment.value)
             let identity = displayIdentity(source.id)
             return LayoutEngineBox(
                 measure: { LayoutSize(width: $0.width ?? 10, height: $0.height ?? 10) },

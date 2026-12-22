@@ -1,7 +1,14 @@
+import AtomicGraphics
+import AtomicRender
 import AtomicGraph
 
 /// A 2D shape that can be used to draw paths and views (`SwiftUI.Shape` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
 public protocol Shape: Animatable, View {
+    /// Describes this shape as a path within a rectangular frame of reference.
+    ///
+    /// A shape implements this method or the one that takes a `LayoutRect`; each one calls the other by default.
+    func path(in rect: AtomicGraphics.CGRect.PlatformValue) -> Path
+
     /// Describes this shape as a path within a rectangular frame of reference.
     func path(in rect: LayoutRect) -> Path
 
@@ -11,12 +18,21 @@ public protocol Shape: Animatable, View {
     /// Produces the structured display list content for this shape.
     var displayListContent: DisplayListContent { get }
 
+    /// Whether the corners of its `displayListContent` are of the continuous style.
+    var _hasContinuousCorners: Bool { get }
+
     /// What the shape is drawn as; most shapes are filled (`SwiftUI.Shape.role`).
     static var role: ShapeRole { get }
 }
 
 extension Shape {
     public static var role: ShapeRole { .fill }
+
+    public func path(in rect: AtomicGraphics.CGRect.PlatformValue) -> Path { path(in: LayoutRect(rect)) }
+
+    public func path(in rect: LayoutRect) -> Path { path(in: rect.platformRect) }
+
+    public var _hasContinuousCorners: Bool { false }
 
     /// A path with no elements, which stands for the shape's own `path(in:)`.
     public var displayListContent: DisplayListContent {
@@ -38,7 +54,6 @@ extension Shape {
     ) -> _ViewOutputs {
         let source = view.value
         let environment = inputs.base.environment
-        guard environment.value.explicitForegroundStyle != nil else { return _ViewOutputs() }
         return makeNodeOutputs(in: inputs.owner) {
             let shape = source.value
             let style = environment.value.foregroundStyle
@@ -78,6 +93,16 @@ public struct Circle: Shape, Equatable, Sendable {
         .ellipse(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
     }
 
+    /// The largest circle that fits.
+    public func sizeThatFits(_ proposal: ProposedLayoutSize) -> LayoutSize {
+        let side = switch (proposal.width, proposal.height) {
+        case let (width?, height?): min(width, height)
+        case let (side?, nil), let (nil, side?): side
+        case (nil, nil): 10.0
+        }
+        return LayoutSize(width: side, height: side)
+    }
+
     public func path(in rect: LayoutRect) -> Path {
         let side = min(rect.size.width, rect.size.height)
         let centeredOrigin = LayoutPoint(
@@ -104,7 +129,7 @@ public struct Ellipse: Shape, Equatable, Sendable {
 /// A rounded rectangle shape (`SwiftUI.RoundedRectangle` [O, DISENO-FRONTERA §1.4]).
 public struct RoundedRectangle: Shape, Equatable, Sendable {
     public var cornerSize: LayoutSize
-    /// How the corners are rounded. Continuous corners are drawn as circular ones for now.
+    /// How the corners are rounded.
     public var style: RoundedCornerStyle
 
     public init(cornerSize: LayoutSize, style: RoundedCornerStyle = .continuous) {
@@ -121,40 +146,16 @@ public struct RoundedRectangle: Shape, Equatable, Sendable {
         .roundedRect(cornerRadius: cornerSize.width, colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
     }
 
+    public var _hasContinuousCorners: Bool { style == .continuous }
+
     public func path(in rect: LayoutRect) -> Path {
-        var path = Path()
-        let w = rect.size.width
-        let h = rect.size.height
-        let rx = min(cornerSize.width, w / 2)
-        let ry = min(cornerSize.height, h / 2)
-
-        let x = rect.origin.x
-        let y = rect.origin.y
-
-        // Each corner is a quarter ellipse drawn as a cubic curve.
-        let kx = rx * 0.5522847498, ky = ry * 0.5522847498
-        path.move(to: LayoutPoint(x: x + rx, y: y))
-        path.addLine(to: LayoutPoint(x: x + w - rx, y: y))
-        if rx > 0, ry > 0 {
-            path.addCurve(to: LayoutPoint(x: x + w, y: y + ry), control1: LayoutPoint(x: x + w - rx + kx, y: y),
-                          control2: LayoutPoint(x: x + w, y: y + ry - ky))
+        guard cornerSize.width != cornerSize.height, cornerSize.width > 0, cornerSize.height > 0 else {
+            return Path(rounded: rect, corners: .init(all: min(cornerSize.width, cornerSize.height)), style: style)
         }
-        path.addLine(to: LayoutPoint(x: x + w, y: y + h - ry))
-        if rx > 0, ry > 0 {
-            path.addCurve(to: LayoutPoint(x: x + w - rx, y: y + h), control1: LayoutPoint(x: x + w, y: y + h - ry + ky),
-                          control2: LayoutPoint(x: x + w - rx + kx, y: y + h))
-        }
-        path.addLine(to: LayoutPoint(x: x + rx, y: y + h))
-        if rx > 0, ry > 0 {
-            path.addCurve(to: LayoutPoint(x: x, y: y + h - ry), control1: LayoutPoint(x: x + rx - kx, y: y + h),
-                          control2: LayoutPoint(x: x, y: y + h - ry + ky))
-        }
-        path.addLine(to: LayoutPoint(x: x, y: y + ry))
-        if rx > 0, ry > 0 {
-            path.addCurve(to: LayoutPoint(x: x + rx, y: y), control1: LayoutPoint(x: x, y: y + ry - ky),
-                          control2: LayoutPoint(x: x + rx - kx, y: y))
-        }
-        path.closeSubpath()
-        return path
+        // Corners taller than wide, or the other way round, are the same ones stretched.
+        let stretch = cornerSize.height / cornerSize.width
+        let square = LayoutRect(x: 0, y: 0, width: rect.width, height: rect.height / stretch)
+        return Path(rounded: square, corners: .init(all: cornerSize.width), style: style)
+            .mapped(by: AtomicGraphics.CGAffineTransform(a: 1, b: 0, c: 0, d: stretch, tx: rect.origin.x, ty: rect.origin.y))
     }
 }

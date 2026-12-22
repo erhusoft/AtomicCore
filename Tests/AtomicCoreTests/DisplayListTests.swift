@@ -420,7 +420,7 @@ struct DisplayListTests {
         }
         let rectList = rectListAttr.value
         #expect(!rectList.items.isEmpty)
-        #expect(rectList.items[0].content == DisplayListContent.fillRect(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0))
+        #expect(rectList.items[0].content == DisplayListContent.fillRect(colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 216 / 255))
 
         // Test _ShapeView<Circle, ForegroundStyle> produces .ellipse
         let circleView = _ShapeView(shape: Circle(), style: ForegroundStyle())
@@ -440,7 +440,7 @@ struct DisplayListTests {
         }
         let circleList = circleListAttr.value
         #expect(!circleList.items.isEmpty)
-        #expect(circleList.items[0].content == DisplayListContent.ellipse(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0))
+        #expect(circleList.items[0].content == DisplayListContent.ellipse(colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 216 / 255))
 
         // Test _ShapeView<RoundedRectangle, ForegroundStyle> produces .roundedRect
         let roundedView = _ShapeView(shape: RoundedRectangle(cornerRadius: 8.0), style: ForegroundStyle())
@@ -460,7 +460,7 @@ struct DisplayListTests {
         }
         let roundedList = roundedListAttr.value
         #expect(!roundedList.items.isEmpty)
-        #expect(roundedList.items[0].content == DisplayListContent.roundedRect(cornerRadius: 8.0, colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0))
+        #expect(roundedList.items[0].content == DisplayListContent.roundedRect(cornerRadius: 8.0, colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 216 / 255))
         withExtendedLifetime(graph) {}
     }
 }

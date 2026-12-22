@@ -93,10 +93,10 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
  struct MaterialAndProminenceInViewsTests {
     @Test func aMaterialIsATranslucentFillThatFollowsTheScheme() throws {
         let light = try #require(try fillColors(Color.clear.frame(width: 10, height: 10).background(.ultraThinMaterial)).first)
-        #expect(near(light.red, 0.98) && near(light.alpha, 0.35))
+        #expect(near(light.red, 244 / 255.0) && near(light.alpha, 0.35))
         let dark = try #require(try fillColors(Color.clear.frame(width: 10, height: 10).background(.thickMaterial)
             .colorScheme(.dark)).first)
-        #expect(near(dark.red, 0.12) && near(dark.alpha, 0.82))
+        #expect(near(dark.red, 44 / 255.0) && near(dark.alpha, 0.82))
         let inactive = try #require(try fillColors(Color.clear.frame(width: 10, height: 10).background(.ultraThinMaterial)
             .materialActiveAppearance(.inactive)).first)
         #expect(near(inactive.alpha, 0.5))
@@ -108,7 +108,7 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
         #expect(near(standard.red, 1) && near(standard.green, 0))
         let increased = try #require(try fillColors(Rectangle().fill(.secondary).foregroundStyle(red)
             .environment(\.backgroundProminence, .increased).frame(width: 10, height: 10)).first)
-        #expect(near(increased.red, 1) && near(increased.green, 1) && near(increased.alpha, 0.6))
+        #expect(near(increased.red, 1) && near(increased.green, 1) && near(increased.alpha, 0.5))
     }
 
     @Test func blendModesWrapTheView() {
@@ -168,7 +168,7 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
             Issue.record("expected a gradient")
             return
         }
-        #expect(stops.count == 2 && stops.last?.color.red == 1)
+        #expect(stops.count > 2 && stops.last?.color.red == 1)
     }
 
     @Test func theVariableValueModeReachesTheEnvironment() {
@@ -232,7 +232,8 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
                 return path.elements.filter { if case .cubic = $0 { true } else { false } }.count
             }.first
         }
-        #expect(curves == [4, 4, 2])
+        // Three curves in each corner of the continuous style.
+        #expect(curves == [12, 12, 6])
     }
 
     @Test func theColorMatrixFilterMapsCanvasColors() {

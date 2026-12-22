@@ -12,7 +12,7 @@ struct ShadersAndSeparatorStyleTests {
         #expect(sep1 == sep2)
 
         let resolved = sep1._resolve(in: EnvironmentValues())
-        #expect(resolved == Color(white: 0.5, opacity: 0.3))
+        #expect(resolved == Color(white: 0, opacity: 25.0 / 255))
     }
 
     @Test("ShaderLibrary default and bundles")

@@ -141,12 +141,12 @@ public final class _ScrollTargets {
                 if let target = scrollTargetFrame(for: id, in: item) {
                     return (target, open.compactMap { $0 }, region.tag == nil)
                 }
-            case .beginClip?:
+            case .beginClip?, .beginOpacity?:
                 // A scroll view draws its region and then the clip of the same frame.
                 let own = scroller.flatMap { $0.frame == item.frame && $0.size == item.size ? $0 : nil }
                 open.append(own)
                 scroller = nil
-            case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?:
+            case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?:
                 open.append(nil)
             case .endEffect?:
                 _ = open.popLast()

@@ -19,7 +19,7 @@ import CoreGraphics
 
     /// `items` seen through an area of 60 by 60 at (20, 20). As a path, the clip says nothing of what it lets through.
     private func clipped(_ items: [DisplayListItem], asPath: Bool) -> DisplayList {
-        let elements: [Path.Element]? = asPath ? Path(LayoutRect(x: 0, y: 0, width: 60, height: 60)).elements : nil
+        let elements: [Path.Segment]? = asPath ? Path(LayoutRect(x: 0, y: 0, width: 60, height: 60)).elements : nil
         return DisplayList(items: [item(.beginClip(cornerRadius: 0, isEllipse: false, elements: elements), 20, 20, 60, 60)]
             + items + [item(.endEffect, 20, 20, 60, 60)])
     }

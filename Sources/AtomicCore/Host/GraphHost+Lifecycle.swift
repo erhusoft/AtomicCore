@@ -29,6 +29,11 @@ extension GraphHost {
     /// - Returns: Whether an action ran, so that it has to be rendered again.
     @discardableResult
     @_spi(Host) public func processLifecycle() -> Bool {
+        // A view that appears inside a geometry reader does so with its real size.
+        if hasNewReaders {
+            hasNewReaders = false
+            return true
+        }
         // What these actions ask for waits for what they change to be drawn.
         let waiting = actionsAfterDrawing
         actionsAfterDrawing = []

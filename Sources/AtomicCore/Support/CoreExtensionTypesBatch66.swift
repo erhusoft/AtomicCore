@@ -77,17 +77,6 @@ public struct FixedRoundedRect: Sendable, Equatable {
     }
 }
 
-extension LocalizedStringKey {
-    /// Internal format argument for localized string keys (`SwiftUICore.LocalizedStringKey.FormatArgument`).
-    public struct FormatArgument: Sendable, Equatable {
-        public var value: String
-
-        public init(value: String) {
-            self.value = value
-        }
-    }
-}
-
 // MARK: - IDView & Text Attributes
 
 /// Internal ID-tagged view (`SwiftUICore.IDView`).

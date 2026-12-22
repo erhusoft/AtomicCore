@@ -8,6 +8,30 @@ enum SubviewEntry {
     case section(SectionConfiguration)
 }
 
+extension SubviewEntry {
+    /// Applies a modifier to the views of the entry, or only to the first. False when it has none.
+    mutating func apply(once: Bool, _ modify: (any View) -> AnyView) -> Bool {
+        var isApplied = false
+        func modified(_ views: SubviewsCollection) -> SubviewsCollection {
+            SubviewsCollection(views.map { view in
+                if once && isApplied { return view }
+                isApplied = true
+                return Subview(id: view.id, view: modify(view.view), containerValues: view.containerValues)
+            })
+        }
+        switch self {
+        case .subview(let view):
+            self = .subview(Subview(id: view.id, view: modify(view.view), containerValues: view.containerValues))
+        case .section(let section):
+            self = .section(SectionConfiguration(id: section.id, containerValues: section.containerValues,
+                                                 header: modified(section.header), content: modified(section.content),
+                                                 footer: modified(section.footer)))
+            return isApplied
+        }
+        return true
+    }
+}
+
 /// A view whose content splits into several subviews, such as a tuple or a `ForEach`.
 protocol _SubviewsProducing {
     func _subviewEntries(path: [AnyHashable], values: ContainerValues) -> [SubviewEntry]
@@ -21,8 +45,8 @@ public protocol _SectionProducing {
 }
 
 /// The parts of `view`: views that split into several, such as tuples, `ForEach`, `Group`, optional and conditional
-/// views, are opened; a section stays one entry; any other view is one subview. A custom view is one subview: its body
-/// is not evaluated.
+/// views, are opened, and so are the views of the app whose body is one of them; a section stays one entry; any other
+/// view is one subview.
 func subviewEntries(of view: any View, path: [AnyHashable] = [], values: ContainerValues = ContainerValues())
     -> [SubviewEntry] {
     if let producing = view as? any _SubviewsProducing {
@@ -37,6 +61,9 @@ func subviewEntries(of view: any View, path: [AnyHashable] = [], values: Contain
             content: SubviewsCollection(subviews(of: section._sectionContent, path: path + ["content"])),
             footer: SubviewsCollection(subviews(of: section._sectionFooter, path: path + ["footer"])))
         )]
+    }
+    if let body = _openedBody(of: view, at: path) {
+        return subviewEntries(of: body, path: path + ["body"], values: values)
     }
     return [.subview(Subview(id: Subview.ID(path: path), view: AnyView(view), containerValues: values))]
 }
@@ -84,7 +111,7 @@ extension TupleView: _SubviewsProducing {
     }
 }
 
-extension ForEach: _SubviewsProducing {
+extension ForEach: _SubviewsProducing where Content: View {
     func _subviewEntries(path: [AnyHashable], values: ContainerValues) -> [SubviewEntry] {
         data.enumerated().flatMap { offset, element -> [SubviewEntry] in
             let id: AnyHashable = idGenerator.map { AnyHashable(element[keyPath: $0]) } ?? AnyHashable(offset)
@@ -93,7 +120,7 @@ extension ForEach: _SubviewsProducing {
     }
 }
 
-extension Group: _SubviewsProducing {
+extension Group: _SubviewsProducing where Content: View {
     func _subviewEntries(path: [AnyHashable], values: ContainerValues) -> [SubviewEntry] {
         subviewEntries(of: content, path: path, values: values)
     }
@@ -262,7 +289,7 @@ public struct GroupSectionsOfContent<Sections: View, Content: View>: View {
     }
 }
 
-extension Group {
+extension Group where Content: View {
     /// Hands `transform` the subviews of `view`, to arrange as it likes (`SwiftUI.Group.init(subviews:transform:)`).
     public init<Base: View, Result: View>(
         subviews view: Base,
@@ -304,7 +331,7 @@ public struct ForEachSectionCollection<Content: View>: RandomAccessCollection {
     public subscript(position: Int) -> SectionConfiguration { storage[position] }
 }
 
-extension ForEach {
+extension ForEach where Content: View {
     /// A view for each subview of `view` (`SwiftUI.ForEach.init(subviews:content:)`).
     public init<Base: View>(
         subviews view: Base,
@@ -347,9 +374,16 @@ extension _ContainerValueModifier: _ContainerValueWriting {
 
 extension ModifiedContent: _SubviewsProducing where Content: View, Modifier: ViewModifier {
     func _subviewEntries(path: [AnyHashable], values: ContainerValues) -> [SubviewEntry] {
-        // A container value set on content that splits applies to each of its subviews; any other modified view is
-        // one subview.
+        // A modifier on content that splits applies to each of its subviews; any other modified view is one subview.
         guard let writing = modifier as? any _ContainerValueWriting else {
+            if let content = _splitContent {
+                var entries = subviewEntries(of: content, path: path, values: values)
+                for index in entries.indices {
+                    let isDone = entries[index].apply(once: _appliesOnce) { AnyView(_modify($0)) }
+                    if isDone && _appliesOnce { break }
+                }
+                return entries
+            }
             return [.subview(Subview(id: Subview.ID(path: path), view: AnyView(self), containerValues: values))]
         }
         var written = values

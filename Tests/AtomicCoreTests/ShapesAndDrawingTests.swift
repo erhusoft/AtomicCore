@@ -60,10 +60,14 @@ struct ShapesAndDrawingTests {
         let rounded = RoundedRectangle(cornerRadius: 10)
         let path = rounded.path(in: rect)
 
-        // A move, four sides, four curved corners and the close.
-        #expect(path.elements.count == 10)
-        #expect(path.elements.filter { if case .curve = $0 { true } else { false } }.count == 4)
+        // A move, four sides, four corners of three curves and the close.
+        #expect(path.elements.count == 18)
+        #expect(path.elements.filter { if case .curve = $0 { true } else { false } }.count == 12)
         #expect(path.elements.last == .closeSubpath)
+
+        let circular = RoundedRectangle(cornerRadius: 10, style: .circular).path(in: rect)
+        #expect(circular.elements.count == 10)
+        #expect(circular.elements.filter { if case .curve = $0 { true } else { false } }.count == 4)
     }
 
     @Test
@@ -93,6 +97,7 @@ struct ShapesAndDrawingTests {
         }
         host.instantiateIfNeeded()
         #expect(capturedOutputs != nil)
-        #expect(capturedOutputs?.all.isEmpty == true)
+        // A shape alone is drawn with the foreground style.
+        #expect(capturedOutputs?.all.isEmpty == false)
     }
 }

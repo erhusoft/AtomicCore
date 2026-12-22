@@ -48,6 +48,28 @@ extension View {
         environment(\.lineLimit, number)
     }
 
+    /// Shows up to `limit` lines of text and, with `reservesSpace`, always takes the room of all of them
+    /// (`SwiftUI.View.lineLimit(_:reservesSpace:)`).
+    public func lineLimit(_ limit: Int, reservesSpace: Bool) -> some View {
+        environment(\.lineLimit, limit).environment(\._reservedLines, reservesSpace ? limit : nil)
+    }
+
+    /// Takes the room of at least the lower bound of `limit` lines and shows up to the upper one
+    /// (`SwiftUI.View.lineLimit(_:)`).
+    public func lineLimit(_ limit: ClosedRange<Int>) -> some View {
+        environment(\.lineLimit, limit.upperBound).environment(\._reservedLines, limit.lowerBound)
+    }
+
+    /// Takes the room of at least the lower bound of `limit` lines (`SwiftUI.View.lineLimit(_:)`).
+    public func lineLimit(_ limit: PartialRangeFrom<Int>) -> some View {
+        environment(\.lineLimit, nil).environment(\._reservedLines, limit.lowerBound)
+    }
+
+    /// Shows up to `limit` lines (`SwiftUI.View.lineLimit(_:)`).
+    public func lineLimit(_ limit: PartialRangeThrough<Int>) -> some View {
+        environment(\.lineLimit, limit.upperBound).environment(\._reservedLines, nil)
+    }
+
     /// Sets the truncation mode for lines of text that are too long to fit.
     public func truncationMode(_ mode: Text.TruncationMode) -> some View {
         environment(\.truncationMode, mode)

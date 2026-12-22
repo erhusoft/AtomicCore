@@ -54,12 +54,14 @@ extension Color {
 
     /// The color's components in `environment`.
     public func resolve(in environment: EnvironmentValues) -> Resolved {
-        Resolved(red: Float(red), green: Float(green), blue: Float(blue), opacity: Float(opacity))
+        let color = resolved(in: environment)
+        return Resolved(red: Float(color.red), green: Float(color.green), blue: Float(color.blue), opacity: Float(color.opacity))
     }
 
     /// The color's components in `environment`, with standard dynamic range: colors here do not go past white.
     public func resolveHDR(in environment: EnvironmentValues) -> ResolvedHDR {
-        ResolvedHDR(red: Float(red), green: Float(green), blue: Float(blue), opacity: Float(opacity))
+        let color = resolved(in: environment)
+        return ResolvedHDR(red: Float(color.red), green: Float(color.green), blue: Float(color.blue), opacity: Float(color.opacity))
     }
 
     /// A color with the components of `resolved`.
@@ -73,3 +75,59 @@ extension Color {
         self.init(resolved.resolved)
     }
 }
+
+extension Color.Resolved: Animatable, CustomStringConvertible {
+    /// Linear light, so that what is between two colors looks right.
+    public typealias AnimatableData = AnimatablePair<Float, AnimatablePair<Float, AnimatablePair<Float, Float>>>
+
+    /// Creates a color from components of `colorSpace`.
+    public init(colorSpace: Color.RGBColorSpace = .sRGB, red: Float, green: Float, blue: Float, opacity: Float = 1) {
+        let color = Color(colorSpace, red: Double(red), green: Double(green), blue: Double(blue), opacity: Double(opacity)).inSRGB
+        self.init(red: Float(color.red), green: Float(color.green), blue: Float(color.blue), opacity: opacity)
+    }
+
+    public var animatableData: AnimatableData {
+        get { AnimatablePair(red, AnimatablePair(green, AnimatablePair(blue, opacity))) }
+        set {
+            (red, green) = (newValue.first, newValue.second.first)
+            (blue, opacity) = (newValue.second.second.first, newValue.second.second.second)
+        }
+    }
+
+    public var description: String { Color(self).description }
+}
+
+#if canImport(CoreGraphics)
+import CoreGraphics
+
+extension Color {
+    /// The color of Core Graphics (`SwiftUI.Color.init(cgColor:)`).
+    public init(cgColor: CoreGraphics.CGColor) {
+        guard let space = CGColorSpace(name: CGColorSpace.extendedSRGB),
+              let color = cgColor.converted(to: space, intent: .defaultIntent, options: nil),
+              let parts = color.components, parts.count >= 3
+        else {
+            self = .clear
+            return
+        }
+        self.init(red: Double(parts[0]), green: Double(parts[1]), blue: Double(parts[2]), opacity: Double(color.alpha))
+    }
+
+    /// The color for Core Graphics, when it does not depend on the environment.
+    public var cgColor: CoreGraphics.CGColor? {
+        dark == nil && role == nil ? Resolved(self).cgColor : nil
+    }
+}
+
+extension Color.Resolved {
+    init(_ color: Color) {
+        let color = color.inSRGB
+        self.init(red: Float(color.red), green: Float(color.green), blue: Float(color.blue), opacity: Float(color.opacity))
+    }
+
+    /// The color for Core Graphics.
+    public var cgColor: CoreGraphics.CGColor {
+        CoreGraphics.CGColor(srgbRed: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(opacity))
+    }
+}
+#endif

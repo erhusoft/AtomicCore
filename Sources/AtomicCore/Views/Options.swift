@@ -84,7 +84,7 @@ func wrapOptionNode(
     case .plain: (0, 0, 0)
     case .segmented: (10, 10, 3)
     case .segmentedNative: (0, 0, 0)
-    case .radio: (20, 0, 1)
+    case .radio: (19, 0, 0)
     }
     return LayoutEngineBox(
         priority: child.priority,
@@ -107,7 +107,7 @@ func wrapOptionNode(
             var items = [option]
             if values.isEnabled { items.append(hitItem(hover, frame: frame, identity: small &+ 1)) }
             let pressed = selection.pressed == tag
-            if appearance != .segmentedNative, pressed || selection.hovered == tag {
+            if appearance != .segmentedNative, appearance != .radio || !drawsNativeRadio, pressed || selection.hovered == tag {
                 let dark = values.colorScheme == .dark
                 let shade: Double = dark ? 1 : 0
                 items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
@@ -118,6 +118,11 @@ func wrapOptionNode(
                     cornerRadius: 5, colorRed: palette.segment.red, colorGreen: palette.segment.green, colorBlue: palette.segment.blue, colorAlpha: palette.segment.opacity)))
             }
             if appearance == .radio {
+                #if os(macOS)
+                let circle = RenderControl(.radio, size: values.controlSize.renderSizeCore, isOn: selected,
+                                           isPressed: pressed, isEnabled: values.isEnabled).resolved(in: values)
+                items.append(item(frame.origin.x, frame.origin.y + (frame.height - 14) / 2, 14, 14, .control(circle)))
+                #else
                 let top = frame.origin.y + (frame.height - 13) / 2
                 items.append(item(frame.origin.x, top, 13, 13, .strokeEllipse(
                     colorRed: 0.6, colorGreen: 0.6, colorBlue: 0.6, colorAlpha: 1, lineWidth: 1)))
@@ -125,11 +130,26 @@ func wrapOptionNode(
                     items.append(item(frame.origin.x + 3, top + 3, 7, 7, .ellipse(
                         colorRed: 0, colorGreen: 0.48, colorBlue: 1, colorAlpha: 1)))
                 }
+                #endif
             }
             return items + child.items(in: LayoutRect(
                 x: frame.origin.x + leading, y: frame.origin.y + vertical,
                 width: frame.width - leading - trailing, height: frame.height - vertical * 2))
         })
+}
+
+/// Whether the platform draws the circle of a radio button, which then shows that it is pressed by itself.
+private var drawsNativeRadio: Bool {
+    #if os(macOS)
+    true
+    #else
+    false
+    #endif
+}
+
+/// The tag of a view, for the container that places it.
+struct NodeTag: LayoutValueKey {
+    static var defaultValue: AnyHashable? { nil }
 }
 
 extension _TagTraitWritingModifier {
@@ -142,7 +162,11 @@ extension _TagTraitWritingModifier {
         let value = modifier.value
         let environment = inputs.base.environment
         wrapNode(&outputs, owner: inputs.owner) { child in
-            wrapOptionNode(child, tag: AnyHashable(value.value.tag), identity: UInt64(value.id.rawValue), values: environment.value)
+            let node = wrapOptionNode(child, tag: AnyHashable(value.value.tag), identity: UInt64(value.id.rawValue),
+                                      values: environment.value)
+            node.layoutValues = child.layoutValues
+            node.layoutValues[NodeTag.self] = AnyHashable(value.value.tag)
+            return node
         }
         return outputs
     }
@@ -151,6 +175,9 @@ extension _TagTraitWritingModifier {
 /// Draws, in place of the options it is applied to, a button with the title of the selected one that opens a menu of
 /// all of them. The titles are the texts each tagged option draws.
 public struct _OptionMenuModifier: ViewModifier {
+    /// Whether only the title chosen is drawn, with room after it for an arrow that others draw.
+    var isPlain = false
+
     public func body(content: Content) -> some View {
         content
     }
@@ -177,7 +204,9 @@ public struct _OptionMenuModifier: ViewModifier {
             let selection = values._optionSelection
             let enabled = values.isEnabled
             let identity = UInt64(source.id.rawValue)
-            let metrics = values.controlSize.popupMetrics
+            let isPlain = source.value.isPlain
+            let metrics = isPlain ? _PopupMetrics(height: 16, titleInset: 0, chevronSpace: 22, fontSize: 13)
+                : values.controlSize.popupMetrics
             let font = Font.resolve(.system(size: metrics.fontSize))
             /// The options the content draws, with their titles.
             func options() -> [(region: HitRegion, title: String)] {
@@ -200,11 +229,11 @@ public struct _OptionMenuModifier: ViewModifier {
             func textSize(_ string: String) -> LayoutSize {
                 measurer.size(of: Text(string).font(.system(size: metrics.fontSize)), proposal: .unspecified)
             }
-            return LayoutEngineBox(
+            let node = LayoutEngineBox(
                 priority: child.priority,
                 measure: { proposal in
                     // Measuring the children here would measure them again while the row measures itself.
-                    let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 100
+                    let width = isPlain ? textSize(title()).width + metrics.chevronSpace : proposal.width ?? (options().map { textSize($0.title).width }.max() ?? 0) + metrics.titleInset + metrics.chevronSpace
                     return LayoutSize(width: width, height: metrics.height)
                 },
                 draw: { frame in
@@ -221,12 +250,13 @@ public struct _OptionMenuModifier: ViewModifier {
                         return item(x, frame.origin.y + ((frame.height - size.height) / 2).rounded(.down), size.width, size.height, .text(
                             string: string, fontName: font.name, fontSize: font.size, isBold: font.isBold,
                             isItalic: false, colorRed: dark ? 1 : 0, colorGreen: dark ? 1 : 0,
-                            colorBlue: dark ? 1 : 0, colorAlpha: dark ? 0.85 : 1))
+                            colorBlue: dark ? 1 : 0, colorAlpha: 216 / 255.0))
                     }
                     let bezel = RenderControl(.popupButton, size: values.controlSize.renderSizeCore,
                                               isPressed: isPressed, isEnabled: enabled).resolved(in: values)
-                    var drawn = [item(frame.origin.x, frame.origin.y, frame.width, frame.height, .control(bezel))]
-                    if enabled, isHovered, !isPressed {
+                    var drawn = isPlain ? []
+                        : [item(frame.origin.x, frame.origin.y, frame.width, frame.height, .control(bezel))]
+                    if enabled, isHovered, !isPressed, !isPlain {
                         let shade: Double = dark ? 1 : 0
                         drawn.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
                             cornerRadius: 5, colorRed: shade, colorGreen: shade, colorBlue: shade, colorAlpha: 0.05)))
@@ -255,6 +285,9 @@ public struct _OptionMenuModifier: ViewModifier {
                     return [hitItem(region, frame: frame, identity: small),
                             hitItem(hover, frame: frame, identity: small &+ 1)] + drawn
                 })
+            node.setBaseline(top: ((metrics.height - textSize("Ag").height) / 2).rounded(.down),
+                             of: Text(verbatim: "Ag").font(.system(size: metrics.fontSize)), in: values)
+            return node
         }
         return outputs
     }
@@ -266,7 +299,7 @@ extension View {
         environment(\._optionSelection, selection)
     }
 
-    nonisolated public func _optionMenu() -> ModifiedContent<Self, _OptionMenuModifier> {
-        modifier(_OptionMenuModifier())
+    nonisolated public func _optionMenu(isPlain: Bool = false) -> ModifiedContent<Self, _OptionMenuModifier> {
+        modifier(_OptionMenuModifier(isPlain: isPlain))
     }
 }

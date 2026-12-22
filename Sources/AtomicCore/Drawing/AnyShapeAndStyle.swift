@@ -21,46 +21,63 @@ public struct AnyShape: Shape, @unchecked Sendable {
 
 /// A type-erased shape style (`SwiftUI.AnyShapeStyle`).
 public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
+    /// A style the environment gives.
+    enum Semantic: Equatable, Sendable {
+        case foreground, tint, background
+        case material(Material)
+        /// A style of the app, which says what it is in each environment.
+        case custom(CustomShapeStyle)
+    }
+
     var color: Color?
     var gradient: DisplayListContent?
+    /// How the colors between the stops of the gradient are found.
+    var gradientSpace: Gradient.ColorSpace = .perceptual
     var emphasis: HierarchicalShapeStyle.Level?
+    var semantic: Semantic?
+    /// What multiplies the opacity of the style.
+    var alpha = 1.0
+    /// The styles of the secondary and the next levels, when they are not this one made fainter.
+    var variants: [AnyShapeStyle] = []
     /// The radii of an elliptical gradient as fractions of the smaller side of what it fills.
     var radiusFractions: (start: Double, end: Double)?
     /// The shadow drawn under what the style fills.
     var shadow: ShadowStyle?
     /// The image an image paint tiles over what the style fills.
     var imagePaint: ImagePaint?
+    /// The mesh drawn over what the style fills.
+    var mesh: MeshGradient?
 
     public static func == (lhs: AnyShapeStyle, rhs: AnyShapeStyle) -> Bool {
         lhs.color == rhs.color && lhs.gradient == rhs.gradient && lhs.emphasis == rhs.emphasis
+            && lhs.gradientSpace == rhs.gradientSpace && lhs.semantic == rhs.semantic && lhs.alpha == rhs.alpha
+            && lhs.variants == rhs.variants
             && lhs.radiusFractions?.start == rhs.radiusFractions?.start
             && lhs.radiusFractions?.end == rhs.radiusFractions?.end && lhs.shadow == rhs.shadow
-            && lhs.imagePaint == rhs.imagePaint
+            && lhs.imagePaint == rhs.imagePaint && lhs.mesh == rhs.mesh
     }
 
     public init<S: ShapeStyle>(_ style: S) {
-        if let erased = style as? AnyShapeStyle { self = erased; return }
-        if let foreground = style as? ForegroundStyle { self = foreground.style; return }
-        if let resolved = style as? Color.Resolved {
-            self = AnyShapeStyle(Color(resolved))
-            return
-        }
-        if let separator = style as? SeparatorShapeStyle {
-            self = AnyShapeStyle(separator._resolve(in: EnvironmentValues()))
-            return
-        }
-        if let elliptical = style as? EllipticalGradient {
+        switch style {
+        case let erased as AnyShapeStyle: self = erased
+        case let color as Color: self.color = color
+        case let level as HierarchicalShapeStyle: emphasis = level.level
+        case let foreground as ForegroundStyle:
+            if let style = foreground.style { self = style } else { semantic = .foreground }
+        case is TintShapeStyle: semantic = .tint
+        case is BackgroundStyle:
+            semantic = .background
+            func gray(_ light: Double, _ dark: Double) -> AnyShapeStyle {
+                AnyShapeStyle(Color(light: (light / 255, light / 255, light / 255, 1), dark: (dark / 255, dark / 255, dark / 255, 1)))
+            }
+            variants = [gray(248, 36), gray(255, 42), gray(248, 48)]
+        case let material as Material: semantic = .material(material)
+        case let resolved as Color.Resolved: color = Color(resolved)
+        case let paint as ImagePaint: imagePaint = paint
+        case let mesh as MeshGradient: self.mesh = mesh
+        case let elliptical as EllipticalGradient:
             self = AnyShapeStyle(RadialGradient(gradient: elliptical.gradient, center: elliptical.center, startRadius: 0, endRadius: 1))
             radiusFractions = (elliptical.startRadiusFraction, elliptical.endRadiusFraction)
-            return
-        }
-        if let shadowed = style as? any _ShadowedShapeStyle {
-            self = shadowed._erasedWithShadow
-            return
-        }
-        color = style as? Color
-        emphasis = (style as? HierarchicalShapeStyle)?.level
-        switch style {
         case let linear as LinearGradient:
             gradient = .linearGradient(startX: linear.startPoint.x, startY: linear.startPoint.y,
                 endX: linear.endPoint.x, endY: linear.endPoint.y, stopCount: linear.gradient.stops.count,
@@ -73,57 +90,249 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
         case let any as AnyGradient:
             gradient = .linearGradient(startX: 0.5, startY: 0, endX: 0.5, endY: 1,
                                        stopCount: any.stops.count, stops: any.stops)
+            gradientSpace = any.colorSpace
+        case let composed as any _ErasableShapeStyle: self = composed._erased
         default:
-            gradient = nil
+            if S.Resolved.self != Never.self { semantic = .custom(CustomShapeStyle(style)) }
         }
     }
 
+    /// This style, or what its level is of `base`.
     func inheriting(_ base: AnyShapeStyle) -> AnyShapeStyle {
         guard let emphasis else { return self }
-        guard let color = base.color else { return base }
-        let factor: Double = switch emphasis {
-        case .primary: 1
-        case .secondary: 0.6
-        case .tertiary: 0.35
-        case .quaternary: 0.2
-        case .quinary: 0.1
+        var style = base.level(emphasis.index)
+        style.alpha *= alpha
+        if let shadow { style.shadow = shadow }
+        return style
+    }
+
+    /// `base` when this is the foreground style, which cannot stand for itself.
+    func withoutForeground(_ base: AnyShapeStyle) -> AnyShapeStyle {
+        guard semantic == .foreground else { return self }
+        var style = base
+        style.alpha *= alpha
+        return style
+    }
+
+    /// The style of a level under this one: 0 is the style itself, 1 the secondary one and so on.
+    func level(_ index: Int) -> AnyShapeStyle {
+        if index > 0, !variants.isEmpty { return variants[min(index, variants.count) - 1] }
+        if let color, let role = color.role, role.isLabel, let level = Color.Role(rawValue: UInt8(min(index, 4))) {
+            // The levels of the system's text have colors of their own.
+            guard index > 0 else { return self }
+            var label = AnyShapeStyle(Color.label(level))
+            label.alpha = alpha * color.opacity / Color.label(role).opacity
+            return label
         }
-        return AnyShapeStyle(color.opacity(factor))
+        if semantic == .foreground, index > 0 {
+            var style = AnyShapeStyle(HierarchicalShapeStyle.primary)
+            style.emphasis = HierarchicalShapeStyle.Level(index: index)
+            style.alpha = alpha
+            return style
+        }
+        if emphasis != nil, index > 0 {
+            var style = self
+            style.emphasis = HierarchicalShapeStyle.Level(index: index)
+            return style
+        }
+        var style = self
+        let factor = [1, 0.5, 0.25, 0.18, 0.18][min(index, 4)]
+        if let color = style.color { style.color = color.opacity(factor) } else { style.alpha *= factor }
+        return style
+    }
+
+    /// The style with the colors `environment` gives it: no semantic style, level nor color of the system is left.
+    func resolved(in environment: EnvironmentValues) -> AnyShapeStyle {
+        var style = self
+        if emphasis != nil { style = inheriting(environment._foregroundStyle) }
+        if let semantic = style.semantic {
+            let alpha = style.alpha, shadow = style.shadow
+            switch semantic {
+            case .foreground: style = environment._foregroundStyle
+            case .tint: style = environment._tintStyle ?? AnyShapeStyle(Color.accentColor)
+            case .background: style = environment.backgroundStyle ?? AnyShapeStyle(Color.textBackground)
+            case .material(let material): style = AnyShapeStyle(material.color(in: environment))
+            case .custom(let custom): style = custom.resolve(environment)
+            }
+            // A style that is again one of the environment, such as a background with the tint.
+            if style.semantic == semantic { style = AnyShapeStyle(semantic == .background ? Color.textBackground : .primary) }
+            style = style.resolved(in: environment)
+            style.alpha *= alpha
+            if let shadow { style.shadow = shadow }
+        }
+        if let color = style.color { style.color = color.resolved(in: environment).opacity(style.alpha) }
+        if let gradient = style.gradient {
+            style.gradient = gradient.mappingStops {
+                Gradient.resolved($0, in: environment, colorSpace: style.gradientSpace).map {
+                    Gradient.Stop(color: $0.color.opacity(style.alpha), location: $0.location)
+                }
+            }
+            // The stops between the ones given are already there.
+            style.gradientSpace = .device
+        }
+        if style.color != nil || style.gradient != nil { style.alpha = 1 }
+        if let shadow = style.shadow { style.shadow?.color = shadow.color.resolved(in: environment) }
+        return style
+    }
+
+    /// Whether `resolved(in:)` would change nothing.
+    var isResolved: Bool {
+        semantic == nil && emphasis == nil && gradient == nil && alpha == 1 && shadow == nil
+            && (color.map { $0.dark == nil && $0.role == nil && $0.colorSpace == .sRGB } ?? true)
     }
 
     public func _apply(to shape: inout any Shape) {}
 }
 
-/// A style that draws a shadow under another style.
-protocol _ShadowedShapeStyle {
-    var _erasedWithShadow: AnyShapeStyle { get }
+/// A style of the app kept in an `AnyShapeStyle`.
+struct CustomShapeStyle: Equatable, Sendable {
+    private let style: any ShapeStyle
+    let resolve: @Sendable (EnvironmentValues) -> AnyShapeStyle
+
+    init<S: ShapeStyle>(_ style: S) {
+        self.style = style
+        resolve = { AnyShapeStyle(style.resolve(in: $0)) }
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        func equal<E: Equatable>(_ value: E, _ other: Any) -> Bool { (other as? E) == value }
+        guard let value = lhs.style as? any Equatable else { return false }
+        return equal(value, rhs.style)
+    }
 }
 
-extension _ShadowShapeStyle: _ShadowedShapeStyle {
-    var _erasedWithShadow: AnyShapeStyle {
+extension HierarchicalShapeStyle.Level {
+    init(index: Int) {
+        self = [.primary, .secondary, .tertiary, .quaternary, .quinary][Swift.min(Swift.max(index, 0), 4)]
+    }
+
+    var index: Int {
+        switch self {
+        case .primary: 0
+        case .secondary: 1
+        case .tertiary: 2
+        case .quaternary: 3
+        case .quinary: 4
+        }
+    }
+}
+
+extension DisplayListContent {
+    /// A gradient with other stops.
+    func mappingStops(_ transform: ([Gradient.Stop]) -> [Gradient.Stop]) -> DisplayListContent {
+        switch self {
+        case let .linearGradient(startX, startY, endX, endY, _, stops):
+            let stops = transform(stops)
+            return .linearGradient(startX: startX, startY: startY, endX: endX, endY: endY, stopCount: stops.count, stops: stops)
+        case let .radialGradient(x, y, start, end, stops):
+            return .radialGradient(centerX: x, centerY: y, startRadius: start, endRadius: end, stops: transform(stops))
+        case let .conicGradient(x, y, angle, stops):
+            return .conicGradient(centerX: x, centerY: y, angle: angle, stops: transform(stops))
+        default:
+            return self
+        }
+    }
+}
+
+/// A style made from another one, or that stands for a color.
+public protocol _ErasableShapeStyle {
+    var _erased: AnyShapeStyle { get }
+}
+
+extension AnyShapeStyle {
+    /// A style with a level of its own color: `Color.red.secondary`.
+    static func leveled(_ base: some ShapeStyle, _ index: Int) -> AnyShapeStyle {
+        AnyShapeStyle(base).level(index)
+    }
+
+    // The colors of the semantic styles.
+    @_spi(Host) public static var _link: AnyShapeStyle { AnyShapeStyle(Color.link) }
+    @_spi(Host) public static var _placeholder: AnyShapeStyle { AnyShapeStyle(Color.placeholder) }
+    @_spi(Host) public static var _selection: AnyShapeStyle { AnyShapeStyle(Color.selection) }
+    @_spi(Host) public static var _windowBackground: AnyShapeStyle {
+        var style = AnyShapeStyle(Color.windowBackground)
+        style.variants = [AnyShapeStyle(Color.windowBackground)]
+        return style
+    }
+    /// The filling of a shape that stands out little, and its fainter levels.
+    @_spi(Host) public static var _fill: AnyShapeStyle {
+        func fill(_ alpha: Double) -> AnyShapeStyle {
+            AnyShapeStyle(Color(light: (0, 0, 0, alpha / 255), dark: (1, 1, 1, alpha / 255)))
+        }
+        var style = fill(25)
+        style.variants = [fill(20), fill(12), fill(7), fill(2)]
+        return style
+    }
+}
+
+extension HierarchicalShapeStyleModifier: _ErasableShapeStyle {
+    public var _erased: AnyShapeStyle {
+        return .leveled(base, level)
+    }
+}
+
+extension _OpacityShapeStyle: _ErasableShapeStyle {
+    public var _erased: AnyShapeStyle {
         var erased = AnyShapeStyle(style)
-        erased.shadow = ShadowStyle(color: color, radius: radius, x: x, y: y)
+        erased.alpha *= opacity
+        return erased
+    }
+}
+
+extension _BlendModeShapeStyle: _ErasableShapeStyle {
+    public var _erased: AnyShapeStyle { AnyShapeStyle(style) }
+}
+
+extension _AnchoredShapeStyle: _ErasableShapeStyle {
+    public var _erased: AnyShapeStyle { AnyShapeStyle(style) }
+}
+
+extension SeparatorShapeStyle: _ErasableShapeStyle {
+    public var _erased: AnyShapeStyle {
+        var style = AnyShapeStyle(Color.separator)
+        // The separator has no levels: it gives the ones of the text.
+        style.variants = [Color.Role.secondary, .tertiary, .quaternary, .quinary].map { AnyShapeStyle(Color.label($0)) }
+        return style
+    }
+}
+
+extension _ShadowShapeStyle: _ErasableShapeStyle {
+    public var _erased: AnyShapeStyle {
+        var erased = AnyShapeStyle(style)
+        erased.shadow = ShadowStyle(color: color, radius: radius, x: x, y: y, isInner: isInner)
         return erased
     }
 }
 
 /// A type-erased gradient (`SwiftUI.AnyGradient`).
-public struct AnyGradient: ShapeStyle, Sendable {
+public struct AnyGradient: ShapeStyle, Hashable, Sendable {
     public let stops: [Gradient.Stop]
+    let colorSpace: Gradient.ColorSpace
 
     public init(gradient: Gradient) {
-        self.stops = gradient.stops
+        self.init(stops: gradient.stops)
+    }
+
+    public init(_ gradient: Gradient) {
+        self.init(stops: gradient.stops)
     }
 
     public init(stops: [Gradient.Stop]) {
+        self.init(stops: stops, colorSpace: .perceptual)
+    }
+
+    init(stops: [Gradient.Stop], colorSpace: Gradient.ColorSpace) {
         self.stops = stops
+        self.colorSpace = colorSpace
     }
 
     public init(colors: [Color]) {
-        self.stops = colors.enumerated().map { index, color in
-            let location = colors.count > 1 ? Double(index) / Double(colors.count - 1) : 0.0
-            return Gradient.Stop(color: color, location: location)
-        }
+        self.init(gradient: Gradient(colors: colors))
+    }
+
+    /// This gradient with the colors between its stops found in `space`.
+    public func colorSpace(_ space: Gradient.ColorSpace) -> AnyGradient {
+        AnyGradient(stops: stops, colorSpace: space)
     }
 }
 
@@ -135,10 +344,22 @@ extension ShapeStyle where Self == AnyShapeStyle {
 }
 
 extension Color {
-    /// Returns a gradient representation of this color.
+    /// A soft gradient made from this color (`SwiftUI.Color.gradient`): lighter at the top, or darker at the bottom when
+    /// the color is a light one.
     public var gradient: AnyGradient {
-        var faded = self
-        faded.opacity = self.opacity * 0.8
-        return AnyGradient(colors: [faded, self])
+        // The colors at the top, at 0.3, at 0.7 and at the bottom.
+        func colors(_ color: Color) -> [Color] {
+            if color.lightness > 0.8 {
+                let end = color.darkened(by: 0.075)
+                return [color, color, color.blended(with: end, by: 4.0 / 7, in: .perceptual), end]
+            }
+            func raised(_ value: Double) -> Double { min(1, 0.2 + 0.88 * value) }
+            let start = Color(red: raised(color.red), green: raised(color.green), blue: raised(color.blue), opacity: color.opacity)
+            return [start, start.blended(with: color, by: 3.0 / 7, in: .perceptual), color, color]
+        }
+        let light = colors(resolved(isDark: false)), dark = colors(resolved(isDark: true))
+        return AnyGradient(stops: zip(zip(light, dark), [0, 0.3, 0.7, 1]).map {
+            Gradient.Stop(color: Color(_light: $0.0.0, dark: $0.0.1), location: $0.1)
+        })
     }
 }

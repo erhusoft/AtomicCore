@@ -29,10 +29,12 @@ import AtomicGraph
         var foregroundGradient: DisplayListContent?
         var strokeStyle: StrokeStyle?
         var isEOFilled: Bool = false
+        var hasContinuousCorners: Bool = false
         var allowsHitTesting: Bool = true
         var contentHitShapes: [ContentHitShape] = []
         var gestureCoordinateSpaces: DrawingCoordinateSpaces?
         var textStyle: _TextStyle = .plain
+        var imageStyle: _ImageStyle?
     }
 
     private final class Details {
@@ -94,6 +96,11 @@ import AtomicGraph
         get { details.values.isEOFilled }
         set { values.isEOFilled = newValue }
     }
+    /// Whether the corners of a rounded rectangle or a capsule are of the continuous style.
+    var hasContinuousCorners: Bool {
+        get { details.values.hasContinuousCorners }
+        set { values.hasContinuousCorners = newValue }
+    }
     @_spi(Host) public internal(set) var allowsHitTesting: Bool {
         get { details.values.allowsHitTesting }
         set { values.allowsHitTesting = newValue }
@@ -110,6 +117,12 @@ import AtomicGraph
     @_spi(Host) public var textStyle: _TextStyle {
         get { details.values.textStyle }
         set { values.textStyle = newValue }
+    }
+
+    /// How an image is drawn, when that is more than its pixels stretched over the frame.
+    var imageStyle: _ImageStyle? {
+        get { details.values.imageStyle }
+        set { values.imageStyle = newValue }
     }
 
     /// Creates an item.

@@ -31,6 +31,12 @@ public struct LayoutRect: Equatable, Hashable, Sendable {
         size.width <= 0 || size.height <= 0
     }
 
+    /// What this rectangle and `other` have in common.
+    func intersection(_ other: LayoutRect) -> LayoutRect {
+        let x = max(minX, other.minX), y = max(minY, other.minY)
+        return LayoutRect(x: x, y: y, width: max(0, min(maxX, other.maxX) - x), height: max(0, min(maxY, other.maxY) - y))
+    }
+
     /// Returns a rectangle with its edges adjusted inwards by the specified amounts.
     public func insetBy(dx: Double, dy: Double) -> LayoutRect {
         let rect = AtomicGraphics.CGRect(x: origin.x, y: origin.y, width: size.width, height: size.height)

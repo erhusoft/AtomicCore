@@ -10,11 +10,12 @@ struct ShapeLinesAndOverlayModifiersTests {
     func shapeLineIntersectionBasics() {
         let r = Rectangle()
         let c = Circle()
-        let lineIntersection = _ShapeLineIntersection(shape1: r, shape2: c)
+        // The lines of the circle inside of the rectangle are all of them; the ones of the rectangle only touch it.
+        let lineIntersection = _ShapeLineIntersection(shape1: c, shape2: r)
         let path = lineIntersection.path(in: LayoutRect(origin: .zero, size: LayoutSize(width: 100, height: 100)))
         #expect(!path.isEmpty)
-        #expect(lineIntersection.shape1 == r)
-        #expect(lineIntersection.shape2 == c)
+        #expect(lineIntersection.shape1 == c)
+        #expect(lineIntersection.shape2 == r)
     }
 
     @Test("_ShapeLineSubtraction path and shapes")

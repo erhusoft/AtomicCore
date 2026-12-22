@@ -121,9 +121,10 @@ func makeLazyRowOutputs<ID: Hashable>(
 
         let rows = (made.container?.items ?? []).map { childEngine($0.outputs[LayoutOutputKey.self]) }
         let estimate = RowEstimate(rows, vertical: vertical)
+        let own = rows.first?.spacing ?? NodeSpacing()
         let spacing: Double = switch arrangement {
-        case .row(let spacing, _, _): spacing()
-        case .column(let spacing, _): spacing()
+        case .row(let spacing, _, _): spacing() ?? own.distance(to: own, horizontal: true)
+        case .column(let spacing, _): spacing() ?? own.distance(to: own, horizontal: false)
         default: 0
         }
         var children: [LayoutEngineBox] = []
@@ -132,6 +133,7 @@ func makeLazyRowOutputs<ID: Hashable>(
             guard end > next else { return }
             children.append(unmadeRows(LazyRowSpan(rows: lazyRows, positions: next..<end, isMade: false),
                                        estimate: estimate, spacing: spacing, vertical: vertical))
+            children.last?.spacingSource = rows.first.map { .node($0, keeping: .all) } ?? .standard
         }
         for (position, row) in zip(made.positions, rows) {
             leaveOut(until: position)

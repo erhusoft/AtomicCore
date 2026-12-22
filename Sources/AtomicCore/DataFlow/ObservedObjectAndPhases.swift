@@ -4,7 +4,10 @@ import Foundation
 /// A property wrapper that subscribes to an observable object and invalidates a view when the object changes (`SwiftUI.ObservedObject`).
 @propertyWrapper
 public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPropertyBox {
-    private final class Storage {
+    private final class Storage: ComparedByContent {
+        /// A property tells itself apart once it is in the view tree.
+        var comparedContent: Any? { watch }
+
         var watch: ObjectWatch?
     }
 

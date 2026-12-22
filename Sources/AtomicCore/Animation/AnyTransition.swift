@@ -1,4 +1,6 @@
 import AtomicGraph
+import struct AtomicGraphics.CGSize
+import Foundation
 
 /// A type-erased transition that controls how a view enters or leaves the screen (`SwiftUI.AnyTransition`).
 public struct AnyTransition: Equatable, Sendable {
@@ -55,6 +57,27 @@ public struct AnyTransition: Equatable, Sendable {
         AnyTransition(effect: .combined(self, other))
     }
 
+    /// A transition that moves the view by `offset` while it is absent.
+    public static func offset(_ offset: AtomicGraphics.CGSize.PlatformValue) -> AnyTransition {
+        AnyTransition(OffsetTransition(offset))
+    }
+
+    /// A transition that moves the view by `x` and `y` while it is absent.
+    public static func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyTransition { AnyTransition(OffsetTransition(x: x, y: y)) }
+
+    /// A transition that scales the view about `anchor`.
+    public static func scale(scale: Double = 0, anchor: UnitPoint) -> AnyTransition {
+        AnyTransition(ScaleTransition(scale, anchor: anchor))
+    }
+
+    /// A transition that brings the view in from `edge`, and out by the opposite one, fading.
+    public static func push(from edge: Edge) -> AnyTransition { AnyTransition(PushTransition(edge: edge)) }
+
+    /// A transition from the look `active` gives the view to the one `identity` gives it.
+    public static func modifier<E: ViewModifier>(active: E, identity: E) -> AnyTransition {
+        AnyTransition(ModifierTransition(active: active, identity: identity))
+    }
+
     /// Attaches an animation to this transition.
     public func animation(_ animation: Animation?) -> AnyTransition {
         if let anim = animation {
@@ -62,6 +85,16 @@ public struct AnyTransition: Equatable, Sendable {
         } else {
             return self
         }
+    }
+}
+
+/// A transition between two modifiers of the same type.
+struct ModifierTransition<Modifier: ViewModifier>: Transition, @unchecked Sendable {
+    let active: Modifier
+    let identity: Modifier
+
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content.modifier(phase.isIdentity ? identity : active)
     }
 }
 

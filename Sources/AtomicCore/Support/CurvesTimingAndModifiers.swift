@@ -98,19 +98,6 @@ public struct UnitCurve: Equatable, Hashable, Sendable {
     }
 }
 
-// MARK: - TimeDataSource
-
-/// A provider of regular clock ticks and elapsed time notifications.
-public struct TimeDataSource: Equatable, Hashable, Sendable {
-    public let interval: TimeInterval
-
-    public init(interval: TimeInterval) {
-        self.interval = interval
-    }
-
-    public static let system = TimeDataSource(interval: 1.0 / 60.0)
-}
-
 // MARK: - _AlignmentLayout
 
 /// An internal layout engine positioning subviews using an alignment guide.

@@ -59,6 +59,10 @@ public struct LinearGradient: View, ShapeStyle, Equatable, Sendable {
         self.endPoint = endPoint
     }
 
+    public init(stops: [Gradient.Stop], startPoint: UnitPoint, endPoint: UnitPoint) {
+        self.init(gradient: Gradient(stops: stops), startPoint: startPoint, endPoint: endPoint)
+    }
+
     public var body: Never {
         fatalError("LinearGradient.body cannot be evaluated directly")
     }
@@ -68,8 +72,10 @@ public struct LinearGradient: View, ShapeStyle, Equatable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let gradient = source.value
+            let values = environment.value
             return LayoutEngineBox(
                 measure: { LayoutSize(width: $0.width ?? 10, height: $0.height ?? 10) },
                 draw: { frame in
@@ -77,7 +83,8 @@ public struct LinearGradient: View, ShapeStyle, Equatable, Sendable {
                         identity: displayIdentity(source.id), payload: 5,
                         content: .linearGradient(startX: gradient.startPoint.x, startY: gradient.startPoint.y,
                             endX: gradient.endPoint.x, endY: gradient.endPoint.y,
-                            stopCount: gradient.gradient.stops.count, stops: gradient.gradient.stops))]
+                            stopCount: gradient.gradient.stops.count, stops: gradient.gradient.stops)
+                            .mappingStops { Gradient.resolved($0, in: values) })]
                 })
         }
     }
@@ -100,6 +107,10 @@ public struct UnitPoint: Equatable, Hashable, Sendable, Animatable {
     public var animatableData: AnimatableData {
         get { AnimatablePair(first: CGFloat(x), second: CGFloat(y)) }
         set { x = Double(newValue.first); y = Double(newValue.second) }
+    }
+
+    public init() {
+        self.init(x: 0, y: 0)
     }
 
     public init(x: Double, y: Double) {

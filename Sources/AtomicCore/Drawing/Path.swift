@@ -1,10 +1,12 @@
+import AtomicRender
 import AtomicGraph
 import AtomicGraphics
 
 /// A 2D geometric path (`SwiftUI.Path` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
 public struct Path: Equatable, Sendable {
     /// An element in a 2D path.
-    public enum Element: Equatable, Sendable {
+    /// One stretch of the path, in the geometry of the display list.
+    public enum Segment: Equatable, Sendable {
         case move(to: LayoutPoint)
         case line(to: LayoutPoint)
         case quadCurve(to: LayoutPoint, control: LayoutPoint)
@@ -12,13 +14,13 @@ public struct Path: Equatable, Sendable {
         case closeSubpath
     }
 
-    public private(set) var elements: [Element]
+    public private(set) var elements: [Segment]
 
     public init() {
         self.elements = []
     }
 
-    public init(_ elements: [Element]) {
+    public init(_ elements: [Segment]) {
         self.elements = elements
     }
 
@@ -107,41 +109,72 @@ public struct Path: Equatable, Sendable {
         elements.isEmpty
     }
 
-    /// The bounding box containing all points of the path.
+    /// The smallest rectangle that holds the path; the control points of its curves may be out of it.
     public var boundingRect: LayoutRect {
-        guard !elements.isEmpty else { return .zero }
-        var minX = Double.infinity
-        var minY = Double.infinity
-        var maxX = -Double.infinity
-        var maxY = -Double.infinity
-
-        for el in elements {
-            let pts: [LayoutPoint]
-            switch el {
-            case .move(to: let pt), .line(to: let pt):
-                pts = [pt]
-            case .quadCurve(to: let pt, control: let c):
-                pts = [pt, c]
-            case .curve(to: let pt, control1: let c1, control2: let c2):
-                pts = [pt, c1, c2]
-            case .closeSubpath:
-                pts = []
+        var minX = Double.infinity, minY = Double.infinity, maxX = -Double.infinity, maxY = -Double.infinity
+        func add(_ p: LayoutPoint) {
+            minX = min(minX, p.x); maxX = max(maxX, p.x)
+            minY = min(minY, p.y); maxY = max(maxY, p.y)
+        }
+        /// Adds the points where a cubic curve turns back, when a control point is out of what there is so far.
+        func addTurns(_ p0: LayoutPoint, _ p1: LayoutPoint, _ p2: LayoutPoint, _ p3: LayoutPoint) {
+            func isOut(_ p: LayoutPoint) -> Bool { p.x < minX || p.x > maxX || p.y < minY || p.y > maxY }
+            guard isOut(p1) || isOut(p2) else { return }
+            func turns(_ a: Double, _ b: Double, _ c: Double, _ d: Double) {
+                // The roots of the derivative.
+                let (q2, q1, q0) = (d - 3 * c + 3 * b - a, 2 * (c - 2 * b + a), b - a)
+                let roots: [Double]
+                if abs(q2) < 1e-12 {
+                    roots = q1 == 0 ? [] : [-q0 / q1]
+                } else {
+                    let inside = q1 * q1 - 4 * q2 * q0
+                    guard inside >= 0 else { return }
+                    let root = inside.squareRoot()
+                    roots = [(-q1 + root) / (2 * q2), (-q1 - root) / (2 * q2)]
+                }
+                for t in roots where t > 0 && t < 1 {
+                    let u = 1 - t
+                    let (k0, k1, k2, k3) = (u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t)
+                    add(LayoutPoint(x: k0 * p0.x + k1 * p1.x + k2 * p2.x + k3 * p3.x,
+                                    y: k0 * p0.y + k1 * p1.y + k2 * p2.y + k3 * p3.y))
+                }
             }
-            for p in pts {
-                minX = min(minX, p.x)
-                minY = min(minY, p.y)
-                maxX = max(maxX, p.x)
-                maxY = max(maxY, p.y)
+            turns(p0.x, p1.x, p2.x, p3.x)
+            turns(p0.y, p1.y, p2.y, p3.y)
+        }
+        var start = LayoutPoint.zero, current = LayoutPoint.zero
+        for element in elements {
+            switch element {
+            case .move(to: let p):
+                add(p)
+                (start, current) = (p, p)
+            case .line(to: let p):
+                add(p)
+                current = p
+            case .quadCurve(to: let p, control: let c):
+                add(p)
+                addTurns(current, current.mixed(with: c, by: 2.0 / 3), p.mixed(with: c, by: 2.0 / 3), p)
+                current = p
+            case .curve(to: let p, control1: let c1, control2: let c2):
+                add(p)
+                addTurns(current, c1, c2, p)
+                current = p
+            case .closeSubpath:
+                current = start
             }
         }
         guard minX.isFinite, minY.isFinite, maxX.isFinite, maxY.isFinite else { return .zero }
         return LayoutRect(x: minX, y: minY, width: max(0, maxX - minX), height: max(0, maxY - minY))
     }
+
+    mutating func append(_ element: Segment) {
+        elements.append(element)
+    }
 }
 
 extension Path {
     /// The path with every point mapped by `transform`.
-    func applying(_ transform: AtomicGraphics.CGAffineTransform) -> Path {
+    func mapped(by transform: AtomicGraphics.CGAffineTransform) -> Path {
         func mapped(_ p: LayoutPoint) -> LayoutPoint {
             let point = AtomicGraphics.CGPoint(x: p.x, y: p.y).applying(transform)
             return LayoutPoint(x: point.x, y: point.y)
@@ -164,11 +197,11 @@ extension Path {
         let about = AtomicGraphics.CGAffineTransform(translationX: -x, y: -y)
             .concatenating(transform)
             .concatenating(AtomicGraphics.CGAffineTransform(translationX: x, y: y))
-        return applying(about)
+        return mapped(by: about)
     }
 
     func transformed(a: Double, b: Double, c: Double, d: Double, tx: Double, ty: Double) -> Path {
-        applying(.init(a: a, b: b, c: c, d: d, tx: tx, ty: ty))
+        mapped(by: .init(a: a, b: b, c: c, d: d, tx: tx, ty: ty))
     }
 
     func scaled(x: Double, y: Double, about anchor: UnitPoint, in rect: LayoutRect) -> Path {
@@ -180,7 +213,7 @@ extension Path {
     }
 
     /// The path moved by `dx` and `dy`.
-    func offsetBy(dx: Double, dy: Double) -> Path {
+    public func offsetBy(dx: Double, dy: Double) -> Path {
         guard dx != 0 || dy != 0 else { return self }
         func moved(_ p: LayoutPoint) -> LayoutPoint { LayoutPoint(x: p.x + dx, y: p.y + dy) }
         return Path(elements.map { element in
@@ -236,45 +269,30 @@ extension Path: Shape {
             elements: elements
         )
     }
-
-    nonisolated public static func _makeView(
-        view: _GraphValue<Path>,
-        inputs: _ViewInputs
-    ) -> _ViewOutputs {
-        let source = view.value
-        return makeNodeOutputs(in: inputs.owner) {
-            let path = source.value
-            let bounds = path.boundingRect
-            let identity = displayIdentity(source.id)
-            return LayoutEngineBox(
-                measure: { proposal in
-                    LayoutSize(
-                        width: proposal.width ?? bounds.size.width,
-                        height: proposal.height ?? bounds.size.height
-                    )
-                },
-                draw: { frame in
-                    [DisplayListItem(
-                        frame: LayoutPoint(x: frame.origin.x + bounds.origin.x, y: frame.origin.y + bounds.origin.y),
-                        size: bounds.size,
-                        version: DisplayVersion(value: 1),
-                        identity: identity,
-                        payload: 5,
-                        content: path.displayListContent
-                    )]
-                })
-        }
-    }
-
-    nonisolated public static func _makeViewList(
-        view: _GraphValue<Path>,
-        inputs: _ViewListInputs
-    ) -> _ViewListOutputs {
-        _ViewListOutputs()
-    }
 }
 
 // MARK: - Rounded rectangles
+
+extension Path {
+    /// A rectangle with rounded corners, traced clockwise from the middle of its right side as SwiftUI does.
+    init(rounded rect: LayoutRect, corners: RenderPath.Corners, style: RoundedCornerStyle) {
+        func point(_ p: RenderPoint) -> LayoutPoint { LayoutPoint(x: p.x, y: p.y) }
+        self.init()
+        elements = RenderPath.rounded(
+            RenderRect(x: rect.origin.x, y: rect.origin.y, width: rect.width, height: rect.height),
+            corners: corners, continuous: style == .continuous
+        ).elements.map { element in
+            switch element {
+            case let .move(to): .move(to: point(to))
+            case let .line(to): .line(to: point(to))
+            case let .quad(control, end): .quadCurve(to: point(end), control: point(control))
+            case let .cubic(control1, control2, end):
+                .curve(to: point(end), control1: point(control1), control2: point(control2))
+            case .close: .closeSubpath
+            }
+        }
+    }
+}
 
 extension Path {
     public init(roundedRect rect: LayoutRect, cornerRadius: Double) {

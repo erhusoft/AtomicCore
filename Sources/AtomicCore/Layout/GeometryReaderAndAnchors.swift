@@ -153,6 +153,7 @@ public struct GeometryProxy: Sendable {
                 draw: { frame in
                     let next = GeometryPlacement(frame: frame, spaces: DrawingCoordinateSpaces.current)
                     if requested.value != next, let host = weakHost {
+                        if requested.value == nil { host.hasNewReaders = true }
                         requested.value = next
                         host.asyncTransaction { _ in
                             guard let placement = weakPlacement.attribute, placement.value != next else { return }

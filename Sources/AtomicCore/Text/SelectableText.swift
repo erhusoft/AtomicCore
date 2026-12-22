@@ -1,8 +1,31 @@
 import AtomicGraph
+import Foundation
 
 struct StaticTextSelection: Equatable {
     var selection = _TextSelection(anchor: 0, head: 0)
     var focused = false
+    /// How many times what the text shows has gone out of date.
+    var ticks = 0
+}
+
+/// Draws the texts that change by themselves again when it is time.
+enum TextClock {
+    nonisolated(unsafe) private static var waiting: [WeakAttribute<StaticTextSelection>: Date] = [:]
+
+    static func wait(until date: Date, for state: WeakAttribute<StaticTextSelection>) {
+        guard state.attribute != nil else { return }
+        // One wait at a time for a text: the earliest.
+        if let other = waiting[state], other <= date, other > Date() { return }
+        waiting[state] = date
+        let held = Waiting(state: state)
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(1.0 / 120, date.timeIntervalSinceNow)) {
+            guard waiting[held.state] == date else { return }
+            waiting[held.state] = nil
+            held.state.attribute?.value.ticks += 1
+        }
+    }
+
+    private struct Waiting: @unchecked Sendable { let state: WeakAttribute<StaticTextSelection> }
 }
 
 struct SelectableTextDrawing {

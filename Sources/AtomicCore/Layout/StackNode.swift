@@ -31,8 +31,12 @@ enum StackNode {
             return node
         case .layers(let alignment):
             return layers(children, alignment: alignment())
+        case .fitting(let axes):
+            return fitting(children, axes: axes())
         case .custom(let adapter):
             return adapter.engine(children: children)
+        case .made(let make):
+            return make(children)
         case .cells:
             let node = line(children, horizontal: false, spacing: 0, guide: HorizontalAlignment.leading.guide)
             node.lazyCells = children.flatMap { $0.lazyCells ?? [$0] }
@@ -64,10 +68,14 @@ enum StackNode {
     private static func line(
         _ children: [LayoutEngineBox],
         horizontal: Bool,
-        spacing: Double,
+        spacing: Double?,
         guide: GuideKey
     ) -> LayoutEngineBox {
         let present = children.filter(isPresent)
+        // The gap after each child but the last.
+        let gaps = zip(present, present.dropFirst()).map { spacing ?? $0.spacing.distance(to: $1.spacing, horizontal: horizontal) }
+        let allGaps = gaps.reduce(0, +)
+        let average = gaps.isEmpty ? 0 : allGaps / Double(gaps.count)
 
         func main(_ size: LayoutSize) -> Double { horizontal ? size.width : size.height }
         func cross(_ size: LayoutSize) -> Double { horizontal ? size.height : size.width }
@@ -76,7 +84,7 @@ enum StackNode {
 
         /// The size of each child for a proposal of the whole line.
         func sizes(_ proposal: ProposedLayoutSize) -> [LayoutSize] {
-            let resolved = PrioritizedStack.resolve(children: prioritized, spacing: spacing, proposal: proposal,
+            let resolved = PrioritizedStack.resolve(children: prioritized, spacing: average, proposal: proposal,
                                                     axis: horizontal ? .horizontal : .vertical)
             return zip(resolved.widths, resolved.heights).map { length, breadth in
                 horizontal
@@ -103,8 +111,7 @@ enum StackNode {
         }
 
         func total(_ sizes: [LayoutSize]) -> LayoutSize {
-            let gaps = spacing * Double(max(0, present.count - 1))
-            let along = zip(present, sizes).reduce(gaps) { $0 + main($1.1) }
+            let along = zip(present, sizes).reduce(allGaps) { $0 + main($1.1) }
             let across = insets(sizes).across
             return horizontal
                 ? LayoutSize(width: along, height: across)
@@ -121,7 +128,8 @@ enum StackNode {
             var parts: [(LayoutEngineBox, [DisplayListItem])] = []
             let drawing = LazyDrawing.current
             var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []
-            for ((child, size), inset) in zip(zip(present, sizes), crossInsets) {
+            for (index, ((child, size), inset)) in zip(zip(present, sizes), crossInsets).enumerated() {
+                let spacing = index < gaps.count ? gaps[index] : average
                 let region = horizontal
                     ? LayoutRect(x: frame.origin.x + offset, y: frame.origin.y + inset,
                                  width: size.width, height: size.height)
@@ -150,6 +158,21 @@ enum StackNode {
             return inDrawingOrder(parts) + drawing.standing(for: hidden, at: frame.origin)
         })
         node.isLine = true
+        node.mergedGuides = { key, size in
+            let (sizes, crossInsets) = placed.value(for: size) {
+                let sizes = sizes(ProposedLayoutSize(width: size.width, height: size.height))
+                return (sizes, insets(sizes).insets)
+            }
+            var offset = 0.0
+            var rects: [LayoutRect] = []
+            for (index, ((child, size), inset)) in zip(zip(present, sizes), crossInsets).enumerated() {
+                rects.append(horizontal ? LayoutRect(x: offset, y: inset, width: size.width, height: size.height)
+                                        : LayoutRect(x: inset, y: offset, width: size.width, height: size.height))
+                offset += length(child, size) + (index < gaps.count ? gaps[index] : average)
+            }
+            return LayoutEngineBox.merged(key, of: present, in: rects)
+        }
+        node.spacingSource = .made { .line(present, horizontal: horizontal) }
         // The line's guide across it is where its children's guides meet; only register it as an explicit guide when
         // it is a non-geometric guide (baseline/custom) or a child actually sets an explicit guide for it.
         if !guide.isStandardGeometric || present.contains(where: { $0.alignmentGuides[guide] != nil }) {
@@ -173,7 +196,7 @@ enum StackNode {
     /// whole grid.
     private static func grid(
         _ rows: [LayoutEngineBox],
-        rowSpacing: Double,
+        rowSpacing given: Double?,
         columnSpacing: Double,
         alignment: Alignment
     ) -> LayoutEngineBox {
@@ -190,14 +213,25 @@ enum StackNode {
             guard let cells = pair.0.gridCells, let last = cells.last, let start = pair.1?.last else { return result }
             return max(result, start + last.gridColumnSpan)
         }
+        // The gap after each row but the last: what the cells of its columns want, or the whole rows.
+        let gaps = zip(rows, rows.dropFirst()).map { row, next -> Double in
+            if let given { return given }
+            guard let cells = row.gridCells, let others = next.gridCells, !cells.isEmpty, !others.isEmpty else {
+                return row.spacing.bottom.distance(to: next.spacing.top)
+            }
+            return zip(cells, others).reduce(0) { max($0, $1.0.spacing.bottom.distance(to: $1.1.spacing.top)) }
+        }
         // A column behaves as one child that is as large as its largest cell. A cell over several columns does not
         // widen them.
+        var columnAlignments: [HorizontalAlignment?] = []
         let columns = (0..<count).map { column in
-            let cells = zip(rows, rowStarts).flatMap { row, starts -> [LayoutEngineBox] in
+            let inColumn = zip(rows, rowStarts).flatMap { row, starts -> [LayoutEngineBox] in
                 guard let cells = row.gridCells, let starts else { return [] }
-                return zip(cells, starts).compactMap { cell, start in
-                    start == column && cell.gridColumnSpan == 1 ? cell : nil
-                }
+                return zip(cells, starts).compactMap { cell, start in start == column ? cell : nil }
+            }
+            columnAlignments.append(inColumn.lazy.compactMap { $0.layoutValues[GridColumnAlignmentKey.self] }.first)
+            let cells = inColumn.filter {
+                $0.gridColumnSpan == 1 && !$0.layoutValues[GridCellUnsizedAxesKey.self].contains(.horizontal)
             }
             let widest = LayoutEngineBox(measure: { proposal in
                 LayoutSize(width: cells.reduce(0) { max($0, $1.size(proposal).width) }, height: 0)
@@ -231,33 +265,38 @@ enum StackNode {
             var width = cellsWidth
             let heights = zip(rows, rowStarts).map { row, starts -> Double in
                 guard let cells = row.gridCells, let starts else {
-                    let size = row.size(ProposedLayoutSize(width: proposal.width, height: nil))
-                    width = max(width, size.width)
+                    let unsized = row.layoutValues[GridCellUnsizedAxesKey.self]
+                    let offered = unsized.contains(.horizontal) ? cellsWidth : proposal.width
+                    let size = row.size(ProposedLayoutSize(width: offered, height: nil))
+                    if !unsized.contains(.horizontal) { width = max(width, size.width) }
                     return size.height
                 }
                 return zip(cells, starts).reduce(0) { height, pair in
+                    guard !pair.0.layoutValues[GridCellUnsizedAxesKey.self].contains(.vertical) else { return height }
                     let span = spanWidth(widths, from: pair.1, count: pair.0.gridColumnSpan)
                     return max(height, pair.0.size(ProposedLayoutSize(width: span, height: nil)).height)
                 }
             }
-            let height = heights.reduce(0, +) + rowSpacing * Double(max(0, rows.count - 1))
+            let height = heights.reduce(0, +) + gaps.reduce(0, +)
             return Solution(columns: widths, heights: heights, size: LayoutSize(width: width, height: height))
         }
 
-        return LayoutEngineBox(measure: { solve($0).size }, draw: { frame in
+        let node = LayoutEngineBox(measure: { solve($0).size }, draw: { frame in
             let solution = solve(ProposedLayoutSize(width: frame.width, height: nil))
             var parts: [(LayoutEngineBox, [DisplayListItem])] = []
             var y = frame.origin.y
-            for ((row, starts), height) in zip(zip(rows, rowStarts), solution.heights) {
+            for (index, ((row, starts), height)) in zip(zip(rows, rowStarts), solution.heights).enumerated() {
                 if let cells = row.gridCells, let starts {
                     let vertical = (row.gridRowAlignment ?? alignment.vertical).factor
                     for (cell, start) in zip(cells, starts) where start < solution.columns.count {
                         let column = spanWidth(solution.columns, from: start, count: cell.gridColumnSpan)
                         let size = cell.size(ProposedLayoutSize(width: column, height: height))
+                        let anchor = cell.layoutValues[GridCellAnchorKey.self]
+                        let horizontal = (columnAlignments[start] ?? alignment.horizontal).factor
                         parts.append((cell, cell.items(in: LayoutRect(
                             x: frame.origin.x + columnOffset(solution.columns, start)
-                                + max(0, column - size.width) * alignment.horizontal.factor,
-                            y: y + max(0, height - size.height) * vertical,
+                                + max(0, column - size.width) * (anchor.map { Double($0.x) } ?? horizontal),
+                            y: y + max(0, height - size.height) * (anchor.map { Double($0.y) } ?? vertical),
                             width: size.width,
                             height: size.height))))
                     }
@@ -267,10 +306,12 @@ enum StackNode {
                         x: frame.origin.x + max(0, frame.width - size.width) * alignment.horizontal.factor,
                         y: y, width: size.width, height: size.height))))
                 }
-                y += height + rowSpacing
+                y += height + (index < gaps.count ? gaps[index] : 0)
             }
             return inDrawingOrder(parts)
         })
+        node.spacingSource = .made { .line(rows, horizontal: false) }
+        return node
     }
 
     private static func layers(_ children: [LayoutEngineBox], alignment: Alignment) -> LayoutEngineBox {
@@ -295,7 +336,7 @@ enum StackNode {
         }
 
         let placed = LastValue<LayoutSize, (sizes: [LayoutSize], origins: [LayoutPoint])>()
-        return LayoutEngineBox(measure: { proposal in
+        let node = LayoutEngineBox(measure: { proposal in
             arrange(children.map { $0.size(proposal) }).extent
         }, draw: { frame in
             // Each child is proposed the size of the stack, so that shapes grow to the largest of them.
@@ -309,6 +350,53 @@ enum StackNode {
                                                           width: size.width, height: size.height)))
             })
         })
+        node.spacingSource = .made { .layers(children) }
+        node.mergedGuides = { key, size in
+            let (sizes, origins) = placed.value(for: size) {
+                let sizes = children.map { $0.size(proposing: size) }
+                return (sizes, arrange(sizes).origins)
+            }
+            return LayoutEngineBox.merged(key, of: children, in: zip(origins, sizes).map {
+                LayoutRect(x: $0.x, y: $0.y, width: $1.width, height: $1.height)
+            })
+        }
+        return node
+    }
+
+    /// Shows one child: the first whose ideal size fits what is proposed along `axes`, or the last one.
+    private static func fitting(_ children: [LayoutEngineBox], axes: Axis.Set) -> LayoutEngineBox {
+        guard let last = children.last else { return LayoutEngineBox(measure: { _ in .zero }, draw: { _ in [] }) }
+
+        func choice(_ proposal: ProposedLayoutSize) -> LayoutEngineBox {
+            children.dropLast().first { child in
+                let ideal = child.size(ProposedLayoutSize.unspecified)
+                return !(axes.contains(.horizontal) && ideal.width > proposal.width ?? .infinity)
+                    && !(axes.contains(.vertical) && ideal.height > proposal.height ?? .infinity)
+            } ?? last
+        }
+
+        // The child measured for each size, so that the one drawn is the one that was measured.
+        var chosen: [LayoutSize: LayoutEngineBox] = [:]
+        func child(sized size: LayoutSize) -> LayoutEngineBox {
+            chosen[size] ?? choice(ProposedLayoutSize(width: size.width, height: size.height))
+        }
+        let node = LayoutEngineBox(measure: { proposal in
+            let child = choice(proposal)
+            let size = child.size(proposal)
+            chosen[size] = child
+            return size
+        }, draw: { frame in
+            child(sized: frame.size).items(in: frame)
+        })
+        node.spacingSource = .node(children[0], keeping: .all)
+        node.mergedGuides = { key, size in child(sized: size).dimensions(size).explicitValue(key) }
+        for guide in Set(children.flatMap(\.alignmentGuides.keys)) {
+            node.alignmentGuides[guide] = { dimensions in
+                let size = LayoutSize(width: dimensions.width, height: dimensions.height)
+                return child(sized: size).dimensions(size)[guide]
+            }
+        }
+        return node
     }
 
 }

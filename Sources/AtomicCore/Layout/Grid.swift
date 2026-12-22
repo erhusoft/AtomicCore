@@ -34,7 +34,7 @@ public struct Grid<Content: View>: View {
         var outputs = Content._makeView(
             view: _GraphValue(value: content),
             inputs: inputs.arranged(.grid(
-                spacing: { grid.value.verticalSpacing ?? 8 },
+                spacing: { grid.value.verticalSpacing },
                 columnSpacing: { grid.value.horizontalSpacing ?? 8 },
                 alignment: { grid.value.alignment }))
         )

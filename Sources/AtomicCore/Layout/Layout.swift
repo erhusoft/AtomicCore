@@ -50,10 +50,8 @@ public struct LayoutSubview {
     /// The layout priority of the subview, set with `layoutPriority(_:)`.
     public var priority: Double { engine.priority }
 
-    /// The space the subview wants around it: the standard 8 points on every side.
-    public var spacing: ViewSpacing {
-        ViewSpacing(top: 8, leading: 8, bottom: 8, trailing: 8)
-    }
+    /// The space the subview wants around it.
+    public var spacing: ViewSpacing { ViewSpacing(engine.spacing) }
 
     /// The value the subview sets for `key` with `layoutValue(key:value:)`.
     public subscript<K: LayoutValueKey>(key: K.Type) -> K.Value {
@@ -120,13 +118,13 @@ extension Layout {
         subviews.reduce(ViewSpacing.zero) { $0.union($1.spacing) }
     }
 
-    /// Where the container's guide is; `nil` leaves it at its default. It is not used yet.
+    /// Where the container's guide is; `nil` leaves it where the guides of its subviews are.
     public func explicitAlignment(of guide: HorizontalAlignment, in bounds: LayoutRect, proposal: ProposedLayoutSize,
                                   subviews: LayoutSubviews, cache: inout Self.Cache) -> Double? {
         nil
     }
 
-    /// Where the container's guide is; `nil` leaves it at its default. It is not used yet.
+    /// Where the container's guide is; `nil` leaves it where the guides of its subviews are.
     public func explicitAlignment(of guide: VerticalAlignment, in bounds: LayoutRect, proposal: ProposedLayoutSize,
                                   subviews: LayoutSubviews, cache: inout Self.Cache) -> Double? {
         nil

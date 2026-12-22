@@ -10,6 +10,7 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
         case displayP3
     }
 
+    /// The components in the light appearance.
     public var red: Double
     public var green: Double
     public var blue: Double
@@ -17,9 +18,21 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
 
     /// Returns a new Color with modified opacity.
     public func opacity(_ opacity: Double) -> Color {
-        Color(red: red, green: green, blue: blue, opacity: self.opacity * opacity)
+        var color = self
+        color.opacity *= opacity
+        color.dark?.opacity *= opacity
+        return color
     }
     public var colorSpace: RGBColorSpace
+
+    /// The components in the dark appearance, when they are others.
+    var dark: Components?
+    /// What the color stands for, when the environment has a say in it.
+    var role: Role?
+
+    struct Components: Hashable, Sendable {
+        var red: Double, green: Double, blue: Double, opacity: Double
+    }
 
     public init(
         _ colorSpace: RGBColorSpace = .sRGB,
@@ -52,11 +65,12 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let color = view.value
+        let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
-            let value = color.value
+            let value = color.value.resolved(in: environment.value)
             let identity = displayIdentity(color.id)
             return LayoutEngineBox(
-                measure: { proposal in LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0) },
+                measure: { proposal in LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10) },
                 draw: { frame in [colorItem(value, frame: frame, identity: identity)] })
         }
     }
@@ -67,20 +81,6 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
     ) -> _ViewListOutputs {
         _ViewListOutputs()
     }
-
-    // Standard palette colors
-    public static let clear = Color(white: 0, opacity: 0)
-    public static let black = Color(white: 0)
-    public static let white = Color(white: 1)
-    public static let red = Color(red: 1, green: 0.231, blue: 0.188)
-    public static let green = Color(red: 0.204, green: 0.780, blue: 0.349)
-    public static let blue = Color(red: 0, green: 0.478, blue: 1)
-    public static let yellow = Color(red: 1, green: 0.8, blue: 0)
-    public static let orange = Color(red: 1, green: 0.584, blue: 0)
-    public static let purple = Color(red: 0.686, green: 0.322, blue: 0.871)
-    public static let pink = Color(red: 1, green: 0.176, blue: 0.333)
-    public static let gray = Color(white: 0.6)
-    public static let accentColor = Color(red: 0, green: 0.478, blue: 1)
 }
 
 private func colorItem(_ color: Color, frame: LayoutRect, identity: UInt32) -> DisplayListItem {

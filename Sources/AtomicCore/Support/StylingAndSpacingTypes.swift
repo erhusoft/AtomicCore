@@ -1,3 +1,4 @@
+import AtomicRender
 import Foundation
 
 // MARK: - SymbolVariants
@@ -119,7 +120,7 @@ public struct UnevenRoundedRectangle: Shape, Equatable, Sendable {
         bottomLeadingRadius: CGFloat = 0,
         bottomTrailingRadius: CGFloat = 0,
         topTrailingRadius: CGFloat = 0,
-        style: RoundedCornerStyle = .circular
+        style: RoundedCornerStyle = .continuous
     ) {
         self.topLeadingRadius = topLeadingRadius
         self.bottomLeadingRadius = bottomLeadingRadius
@@ -130,7 +131,7 @@ public struct UnevenRoundedRectangle: Shape, Equatable, Sendable {
 
     public init(
         cornerRadii: RectangleCornerRadii,
-        style: RoundedCornerStyle = .circular
+        style: RoundedCornerStyle = .continuous
     ) {
         self.topLeadingRadius = cornerRadii.topLeading
         self.bottomLeadingRadius = cornerRadii.bottomLeading
@@ -140,38 +141,10 @@ public struct UnevenRoundedRectangle: Shape, Equatable, Sendable {
     }
 
     public func path(in rect: LayoutRect) -> Path {
-        var path = Path()
-        guard !rect.isEmpty else { return path }
-        let limit = min(rect.size.width, rect.size.height) / 2
-        let tl = min(max(0, topLeadingRadius), limit), tr = min(max(0, topTrailingRadius), limit)
-        let br = min(max(0, bottomTrailingRadius), limit), bl = min(max(0, bottomLeadingRadius), limit)
-        let (minX, minY) = (rect.origin.x, rect.origin.y)
-        let (maxX, maxY) = (minX + rect.size.width, minY + rect.size.height)
-        // How far along a quarter circle's tangent its cubic control points sit.
-        let k = 0.5522847498
-        path.move(to: LayoutPoint(x: minX + tl, y: minY))
-        path.addLine(to: LayoutPoint(x: maxX - tr, y: minY))
-        if tr > 0 {
-            path.addCurve(to: LayoutPoint(x: maxX, y: minY + tr), control1: LayoutPoint(x: maxX - tr + tr * k, y: minY),
-                          control2: LayoutPoint(x: maxX, y: minY + tr - tr * k))
-        }
-        path.addLine(to: LayoutPoint(x: maxX, y: maxY - br))
-        if br > 0 {
-            path.addCurve(to: LayoutPoint(x: maxX - br, y: maxY), control1: LayoutPoint(x: maxX, y: maxY - br + br * k),
-                          control2: LayoutPoint(x: maxX - br + br * k, y: maxY))
-        }
-        path.addLine(to: LayoutPoint(x: minX + bl, y: maxY))
-        if bl > 0 {
-            path.addCurve(to: LayoutPoint(x: minX, y: maxY - bl), control1: LayoutPoint(x: minX + bl - bl * k, y: maxY),
-                          control2: LayoutPoint(x: minX, y: maxY - bl + bl * k))
-        }
-        path.addLine(to: LayoutPoint(x: minX, y: minY + tl))
-        if tl > 0 {
-            path.addCurve(to: LayoutPoint(x: minX + tl, y: minY), control1: LayoutPoint(x: minX, y: minY + tl - tl * k),
-                          control2: LayoutPoint(x: minX + tl - tl * k, y: minY))
-        }
-        path.closeSubpath()
-        return path
+        guard !rect.isEmpty else { return Path() }
+        return Path(rounded: rect, corners: .init(
+            topLeft: topLeadingRadius, topRight: topTrailingRadius, bottomRight: bottomTrailingRadius,
+            bottomLeft: bottomLeadingRadius), style: style)
     }
 }
 
@@ -196,6 +169,29 @@ public struct ViewSpacing: Equatable, Sendable {
         self.trailing = trailing
     }
 
+    /// What a node wants, with the numbers it was given as, to know when they have been changed.
+    private struct Source: @unchecked Sendable {
+        var spacing: NodeSpacing
+        var edges: [CGFloat]
+    }
+    private var node: Source?
+    private var edges: [CGFloat] { [top, leading, bottom, trailing] }
+
+    init(_ spacing: NodeSpacing) {
+        func length(_ edge: NodeSpacing.Edge, isTop: Bool) -> CGFloat {
+            switch edge {
+            case .standard: NodeSpacing.standard
+            case .none: 0
+            case let .text(text, _): isTop ? text.above : text.below
+            }
+        }
+        self.init(top: length(spacing.top, isTop: true), leading: spacing.leading,
+                  bottom: length(spacing.bottom, isTop: false), trailing: spacing.trailing)
+        node = Source(spacing: spacing, edges: edges)
+    }
+
+    public static func == (lhs: ViewSpacing, rhs: ViewSpacing) -> Bool { lhs.edges == rhs.edges }
+
     public static let zero = ViewSpacing(top: 0, leading: 0, bottom: 0, trailing: 0)
 
     public mutating func formUnion(_ other: ViewSpacing) {
@@ -212,6 +208,9 @@ public struct ViewSpacing: Equatable, Sendable {
     }
 
     public func distance(to other: ViewSpacing, along axis: Axis) -> CGFloat {
+        if let node, let next = other.node, node.edges == edges, next.edges == other.edges {
+            return node.spacing.distance(to: next.spacing, horizontal: axis == .horizontal)
+        }
         switch axis {
         case .horizontal:
             return max(self.trailing, other.leading)

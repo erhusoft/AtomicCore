@@ -25,6 +25,23 @@ public enum HorizontalDirection: CaseIterable, Hashable, Sendable {
 
     /// Toward the trailing edge.
     case trailing
+
+    /// Several of them (`SwiftUI.HorizontalDirection.Set`).
+    public struct Set: OptionSet, Hashable, Sendable {
+        public let rawValue: Int8
+
+        public init(rawValue: Int8) {
+            self.rawValue = rawValue
+        }
+
+        public init(_ direction: HorizontalDirection) {
+            self = direction == .leading ? .leading : .trailing
+        }
+
+        public static let leading = Set(rawValue: 1)
+        public static let trailing = Set(rawValue: 2)
+        public static let all: Set = [.leading, .trailing]
+    }
 }
 
 /// An edge along the horizontal axis (`SwiftUI.HorizontalEdge`).

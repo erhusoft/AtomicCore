@@ -56,13 +56,26 @@ enum LazyGridLayout {
         return tracks
     }
 
+    /// The distance between the lines of a grid that sets none: what the cells of a column want between them.
+    private static func gap(in cells: [LayoutEngineBox], items: [GridItem], vertical: Bool) -> Double {
+        guard vertical, let first = cells.first else { return NodeSpacing.standard }
+        let isAdaptive = items.contains { if case .adaptive = $0.size { true } else { false } }
+        // How many columns fit is not known yet: the first cell stands for all.
+        guard !isAdaptive, cells.count > items.count, !items.isEmpty else {
+            return first.spacing.bottom.distance(to: first.spacing.top)
+        }
+        return zip(cells, cells.dropFirst(items.count)).prefix(items.count).reduce(0) {
+            max($0, $1.0.spacing.bottom.distance(to: $1.1.spacing.top))
+        }
+    }
+
     /// - Parameters:
     ///   - cells: The views of the grid, in order.
     ///   - vertical: Whether the grid grows downwards, with `items` as its columns.
     ///   - spacing: The gap between one line of cells and the next.
     ///   - alignment: Where the tracks go in the spare room across the grid, and the cells in their tracks.
     static func engine(
-        cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing: Double, alignment: Alignment,
+        cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing given: Double?, alignment: Alignment,
         priority: Double
     ) -> LayoutEngineBox {
         let present = cells.filter(StackNode.isPresent)
@@ -73,6 +86,8 @@ enum LazyGridLayout {
             let first = slots.count
             for offset in span.positions.indices { slots.append((cell, span[offset - span.positions.lowerBound], first)) }
         }
+        // Without a spacing the lines are as far apart as their cells want, the same distance for all of them.
+        let spacing = given ?? gap(in: present, items: items, vertical: vertical)
         let factor = vertical ? alignment.horizontal.factor : alignment.vertical.factor
 
         func across(_ size: LayoutSize) -> Double { vertical ? size.width : size.height }

@@ -34,6 +34,14 @@ extension VectorArithmetic {
         delta.scale(by: amount)
         self += delta
     }
+
+    /// The value `amount` of the way from this one to `other`.
+    @inlinable
+    public func interpolated(towards other: Self, amount: Double) -> Self {
+        var result = self
+        result.interpolate(towards: other, amount: amount)
+        return result
+    }
 }
 
 extension Double: VectorArithmetic, Animatable {
@@ -114,6 +122,10 @@ public struct AnimatablePair<First: VectorArithmetic, Second: VectorArithmetic>:
     public init(first: First, second: Second) {
         self.first = first
         self.second = second
+    }
+
+    public init(_ first: First, _ second: Second) {
+        self.init(first: first, second: second)
     }
 
     public static func + (lhs: AnimatablePair, rhs: AnimatablePair) -> AnimatablePair {

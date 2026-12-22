@@ -2,17 +2,18 @@ import Foundation
 
 /// A shape style that sets the foreground color or style of views (`SwiftUI.ForegroundStyle`).
 public struct ForegroundStyle: ShapeStyle, Sendable {
-    public let style: AnyShapeStyle
+    /// The style it stands for, or `nil` for the one of the environment.
+    let style: AnyShapeStyle?
 
     public init() {
-        self.style = AnyShapeStyle(Color.black)
+        self.style = nil
     }
 
     public init<S: ShapeStyle>(_ style: S) {
         self.style = AnyShapeStyle(style)
     }
 
-    public static let foreground = ForegroundStyle(Color.black)
+    public static let foreground = ForegroundStyle()
 }
 
 /// An empty visual effect that performs no visual mutation (`SwiftUI.EmptyVisualEffect`).
@@ -104,8 +105,16 @@ extension EnvironmentValues {
 
     /// The foreground shape style in this environment.
     public var foregroundStyle: AnyShapeStyle {
-        // The primary color of the scheme, as the Mac's label color: black in the light, mostly opaque white in the dark.
-        get { explicitForegroundStyle ?? AnyShapeStyle(colorScheme == .dark ? Color(white: 1, opacity: 0.85) : Color.black) }
+        get {
+            let style = _foregroundStyle
+            return style.isResolved ? style : style.resolved(in: self)
+        }
+        set { self[ForegroundStyleKey.self] = newValue }
+    }
+
+    /// The foreground style as it was given, the color of the text of the system when none was.
+    var _foregroundStyle: AnyShapeStyle {
+        get { explicitForegroundStyle ?? AnyShapeStyle(Color.primary) }
         set { self[ForegroundStyleKey.self] = newValue }
     }
 
@@ -115,12 +124,32 @@ extension EnvironmentValues {
 extension View {
     /// Sets a foreground style for this view and its child hierarchy.
     public func foregroundStyle<S: ShapeStyle>(_ style: S) -> some View {
-        transformEnvironment(\.foregroundStyle) { $0 = AnyShapeStyle(style).inheriting($0) }
+        transformEnvironment(\._foregroundStyle) { $0 = AnyShapeStyle(style).inheriting($0).withoutForeground($0) }
+    }
+
+    /// Sets the foreground style for this view, and the one of its secondary level.
+    public func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> some View {
+        transformEnvironment(\._foregroundStyle) { base in
+            var style = AnyShapeStyle(primary).inheriting(base).withoutForeground(base)
+            style.variants = [AnyShapeStyle(secondary).inheriting(base)]
+            base = style
+        }
+    }
+
+    /// Sets the foreground style for this view, and the ones of its secondary and tertiary levels.
+    public func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle, S3: ShapeStyle>(
+        _ primary: S1, _ secondary: S2, _ tertiary: S3
+    ) -> some View {
+        transformEnvironment(\._foregroundStyle) { base in
+            var style = AnyShapeStyle(primary).inheriting(base).withoutForeground(base)
+            style.variants = [AnyShapeStyle(secondary).inheriting(base), AnyShapeStyle(tertiary).inheriting(base)]
+            base = style
+        }
     }
 
     /// Sets the color of the text in this view and its child hierarchy.
     public func foregroundColor(_ color: Color?) -> some View {
-        environment(\.foregroundStyle, AnyShapeStyle(color ?? Color.black))
+        environment(\._foregroundStyle, AnyShapeStyle(color ?? .primary))
     }
 
     /// Sets the font of the text in this view and its child hierarchy.

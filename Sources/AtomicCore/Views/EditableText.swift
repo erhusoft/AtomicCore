@@ -1,4 +1,5 @@
 import AtomicGraph
+import Foundation
 
 /// A line of a text as it is shown: the characters in it, and whether it goes on in the next one.
 public struct _TextLine: Equatable, Sendable {
@@ -114,9 +115,14 @@ public struct _EditableText: View {
     var revision: Int
     var onSelect: (_TextSelection, _ isDragging: Bool) -> Void
     var onScroll: () -> Void
+    /// Takes the height of its lines, within the limits of the environment, instead of the one it is offered.
+    var growsWithText = false
+    /// The same text with the look of its characters, when they have one.
+    var attributed: AttributedString?
 
     public init(text: String, selection: _TextSelection, isFocused: Bool, box: _TextBox, revision: Int,
-                onSelect: @escaping (_TextSelection, _ isDragging: Bool) -> Void, onScroll: @escaping () -> Void) {
+                onSelect: @escaping (_TextSelection, _ isDragging: Bool) -> Void, onScroll: @escaping () -> Void, growsWithText: Bool = false,
+                attributed: AttributedString? = nil) {
         self.text = text
         self.selection = selection
         self.isFocused = isFocused
@@ -124,6 +130,8 @@ public struct _EditableText: View {
         self.revision = revision
         self.onSelect = onSelect
         self.onScroll = onScroll
+        self.growsWithText = growsWithText
+        self.attributed = attributed
     }
 
     public var body: Never {
@@ -149,23 +157,58 @@ public struct _EditableText: View {
             }
             let characters = Array(input.text)
             let selection = input.selection.clamped(to: characters.count)
-            let height = size("Ag").height
+            // The pieces of the text that share a look, with where each starts.
+            let pieces: [(range: Range<Int>, style: (String) -> Text)] = {
+                guard let attributed = input.attributed else { return [] }
+                var start = 0
+                return attributed.runs.map { run in
+                    let count = attributed.characters[run.range].count
+                    defer { start += count }
+                    let attributes = run.attributes
+                    return (start..<(start + count), {
+                        Text.part($0, attributes)
+                            .inheriting(font: values.font, color: values.foregroundStyle.color)
+                    })
+                }
+            }()
+            /// What `range` is made of, piece by piece.
+            func parts(_ range: Range<Int>) -> [(text: String, styled: Text)] {
+                guard !pieces.isEmpty else {
+                    let string = String(characters[range])
+                    return [(string, styled(string))]
+                }
+                return pieces.compactMap { piece in
+                    let part = piece.range.clamped(to: range)
+                    guard !part.isEmpty else { return nil }
+                    let string = String(characters[part])
+                    return (string, piece.style(string))
+                }
+            }
+            func room(_ range: Range<Int>) -> Double {
+                parts(range).reduce(0) { $0 + $1.styled.sizeThatFits(proposal: .unspecified, measurer: measurer).width }
+            }
+            let height = pieces.reduce(size("Ag").height) {
+                max($0, $1.style("Ag").sizeThatFits(proposal: .unspecified, measurer: measurer).height)
+            }
             let font = Font.resolve(styled("Ag").resolvedFont)
-            let color = styled("Ag").resolvedColor ?? Color(red: 0, green: 0, blue: 0)
+            // Without a color of its own it is plain black or white, not the softer color of the labels.
+            let plain = values.colorScheme == .dark ? 1.0 : 0.001
+            let color = styled("Ag").resolvedColor ?? Color(red: plain, green: plain, blue: plain)
+            let gutter = values._scrollerGutter
             let box = input.box
 
             func layOut(width: Double) {
-                let key = "\(font.name) \(font.size) \(font.isBold)"
+                let key = "\(font.name) \(font.size) \(font.isBold) \(input.attributed.map { $0.hashValue } ?? 0)"
                 if box.width != width || box.font != key || box.characters != characters {
                     box.characters = characters
                     box.width = width
                     box.font = key
-                    box.lines = _wrappedLines(characters, width: width - cursorWidth) { size(String($0)).width }
+                    box.lines = _wrappedLines(characters, width: width - cursorWidth) { room($0.startIndex..<$0.endIndex) }
                 }
                 let lines = box.lines
                 func x(_ offset: Int, _ line: Int) -> Double {
                     let start = lines[line].range.lowerBound
-                    return offset <= start ? 0 : size(String(characters[start..<min(offset, characters.count)])).width
+                    return offset <= start ? 0 : room(start..<min(offset, characters.count))
                 }
                 box.x = x
                 box.offset = { position, line in
@@ -184,11 +227,15 @@ public struct _EditableText: View {
             return LayoutEngineBox(
                 measure: { proposal in
                     let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 200
-                    if let height = proposal.height, height.isFinite {
+                    if !input.growsWithText, let height = proposal.height, height.isFinite {
                         return LayoutSize(width: width, height: height)
                     }
                     layOut(width: width)
-                    return LayoutSize(width: width, height: height * Double(box.lines.count))
+                    var lines = box.lines.count
+                    if input.growsWithText {
+                        lines = min(max(lines, values._reservedLines ?? 1), max(1, values.lineLimit ?? Int.max))
+                    }
+                    return LayoutSize(width: width, height: height * Double(lines))
                 },
                 draw: { frame in
                     layOut(width: frame.width)
@@ -266,12 +313,21 @@ public struct _EditableText: View {
                             }
                         }
                         if !range.isEmpty {
-                            let shown = String(characters[range])
-                            items.append(item(frame.origin.x, top, size(shown).width, height, .text(
-                                string: shown, fontName: font.name, fontSize: font.size,
-                                isBold: styled(shown).isBold || font.isBold, isItalic: styled(shown).isItalic,
-                                colorRed: color.red, colorGreen: color.green, colorBlue: color.blue,
-                                colorAlpha: color.opacity)))
+                            var left = frame.origin.x
+                            for part in parts(range) {
+                                let taken = part.styled.sizeThatFits(proposal: .unspecified, measurer: measurer)
+                                let font = pieces.isEmpty ? font : Font.resolve(part.styled.resolvedFont)
+                                let color = pieces.isEmpty ? color : part.styled.resolvedColor ?? color
+                                // Larger letters share the bottom of the line with the smaller ones.
+                                var drawn = item(left, top + height - taken.height, taken.width, taken.height, .text(
+                                    string: part.text, fontName: font.name, fontSize: font.size,
+                                    isBold: part.styled.isBold || font.isBold, isItalic: part.styled.isItalic,
+                                    colorRed: color.red, colorGreen: color.green, colorBlue: color.blue,
+                                    colorAlpha: color.opacity))
+                                drawn.textStyle = part.styled.textStyle
+                                items.append(drawn)
+                                left += taken.width
+                            }
                         }
                     }
                     if input.isFocused && selection.isEmpty {
@@ -280,13 +336,17 @@ public struct _EditableText: View {
                                           frame.origin.y + height * Double(row) - scroll, cursorWidth, height,
                                           .fillRect(colorRed: 0, colorGreen: 0.48, colorBlue: 1, colorAlpha: 1)))
                     }
-                    if limit > 0 {
+                    items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .endEffect))
+                    // A field that grows scrolls without saying so.
+                    if limit > 0, !input.growsWithText {
                         let bar = max(20, frame.height * frame.height / total)
-                        items.append(item(frame.origin.x + frame.width - 4,
-                                          frame.origin.y + (frame.height - bar) * scroll / limit, 4, bar,
+                        // In its own strip beside the text, or over its edge where scroll bars float.
+                        let thickness = gutter > 0 ? 7.0 : 4.0
+                        let left = gutter > 0 ? frame.width + 5 + (gutter - thickness) / 2 : frame.width - thickness
+                        items.append(item(frame.origin.x + left,
+                                          frame.origin.y + (frame.height - bar) * scroll / limit, thickness, bar,
                                           .capsule(colorRed: palette.indicator.red, colorGreen: palette.indicator.green, colorBlue: palette.indicator.blue, colorAlpha: palette.indicator.opacity)))
                     }
-                    items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .endEffect))
                     return items
                 })
         }

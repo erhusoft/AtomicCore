@@ -14,7 +14,6 @@ public struct RedactionReasons: OptionSet, Sendable {
     /// Redacts content to protect sensitive user information.
     public static let privacy = RedactionReasons(rawValue: 1 << 1)
 
-    var obscuresContent: Bool { !intersection([.placeholder, .privacy]).isEmpty }
 }
 
 /// A shape that applies a rotation to another shape (`SwiftUI.RotatedShape`).
@@ -92,6 +91,20 @@ extension EnvironmentValues {
         static let defaultValue: RedactionReasons = []
     }
 
+    private struct PrivacySensitiveKey: EnvironmentKey {
+        static let defaultValue = false
+    }
+
+    fileprivate var isPrivacySensitive: Bool {
+        get { self[PrivacySensitiveKey.self] }
+        set { self[PrivacySensitiveKey.self] = newValue }
+    }
+
+    /// Whether what is drawn is hidden: a placeholder, or something private while private things are not shown.
+    var obscuresContent: Bool {
+        redactionReasons.contains(.placeholder) || (redactionReasons.contains(.privacy) && isPrivacySensitive)
+    }
+
     /// The redaction reasons applied in this environment.
     public var redactionReasons: RedactionReasons {
         get { self[RedactionReasonsKey.self] }
@@ -103,6 +116,11 @@ extension View {
     /// Applies a redaction reason to this view hierarchy.
     public func redacted(reason: RedactionReasons) -> some View {
         transformEnvironment(\.redactionReasons) { $0.formUnion(reason) }
+    }
+
+    /// Marks this view as private, so that the privacy redaction hides it (`SwiftUI.View.privacySensitive(_:)`).
+    nonisolated public func privacySensitive(_ sensitive: Bool = true) -> some View {
+        environment(\.isPrivacySensitive, sensitive)
     }
 
     /// Removes all redaction reasons from this view hierarchy.

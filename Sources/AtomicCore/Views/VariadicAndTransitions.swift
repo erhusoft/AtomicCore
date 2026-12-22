@@ -132,6 +132,9 @@ enum _VisualEffectStep: Sendable, Equatable {
     case scale(AtomicGraphics.CGSize, UnitPoint)
     case rotation(Double, UnitPoint)
     case blur(Double, opaque: Bool)
+    case content(DisplayListContent)
+    case rotation3D(_Rotation3DEffect)
+    case transform(ProjectionTransform)
 }
 
 /// The steps a visual effect takes.
@@ -192,6 +195,37 @@ extension VisualEffect {
     public func blur(radius: CGFloat, opaque: Bool = false) -> _VisualEffectChain {
         adding(.blur(Double(radius), opaque: opaque))
     }
+
+    /// Brightens what is drawn by `amount` (`SwiftUI.VisualEffect.brightness(_:)`).
+    public func brightness(_ amount: Double) -> _VisualEffectChain { adding(.content(.beginColorMatrix(.brightness(amount)))) }
+
+    /// Spreads the colors of what is drawn away from the middle gray.
+    public func contrast(_ amount: Double) -> _VisualEffectChain { adding(.content(.beginColorMatrix(.contrast(amount)))) }
+
+    /// Takes color away from what is drawn.
+    public func grayscale(_ amount: Double) -> _VisualEffectChain { adding(.content(.beginColorMatrix(.grayscale(amount)))) }
+
+    /// Sets how colorful what is drawn is.
+    public func saturation(_ amount: Double) -> _VisualEffectChain { adding(.content(.beginColorMatrix(.saturation(amount)))) }
+
+    /// Turns the hues of what is drawn.
+    public func hueRotation(_ angle: Angle) -> _VisualEffectChain {
+        adding(.content(.beginColorMatrix(.hueRotation(angle.radians))))
+    }
+
+    /// Mixes what is drawn with what is behind it by `blendMode`.
+    public func blendMode(_ blendMode: BlendMode) -> _VisualEffectChain { adding(.content(.beginBlend(blendMode.rendered))) }
+
+    /// Turns what is drawn in space (`SwiftUI.VisualEffect.rotation3DEffect(_:axis:anchor:anchorZ:perspective:)`).
+    public func rotation3DEffect(
+        _ angle: Angle, axis: (x: CGFloat, y: CGFloat, z: CGFloat), anchor: UnitPoint = .center,
+        anchorZ: CGFloat = 0, perspective: CGFloat = 1
+    ) -> _VisualEffectChain {
+        adding(.rotation3D(_Rotation3DEffect(angle: angle, axis: axis, anchor: anchor, anchorZ: anchorZ, perspective: perspective)))
+    }
+
+    /// Transforms what is drawn, in the coordinates of the view (`SwiftUI.VisualEffect.transformEffect(_:)`).
+    public func transformEffect(_ transform: ProjectionTransform) -> _VisualEffectChain { adding(.transform(transform)) }
 }
 
 extension View {
@@ -231,7 +265,7 @@ struct _VisualEffectModifier<Effect: VisualEffect>: ViewModifier {
     }
 
     /// The items of `child` drawn in `frame` with `steps`, the first step outermost.
-    private static func apply(_ steps: [_VisualEffectStep], to child: LayoutEngineBox, in frame: LayoutRect,
+    static func apply(_ steps: [_VisualEffectStep], to child: LayoutEngineBox, in frame: LayoutRect,
                               identity: UInt32) -> [DisplayListItem] {
         var area = frame
         var opening: [DisplayListContent] = []
@@ -254,6 +288,16 @@ struct _VisualEffectModifier<Effect: VisualEffect>: ViewModifier {
                 opening.append(.beginTransform(transform))
             case let .blur(radius, opaque):
                 opening.append(.beginBlur(radius: radius, isOpaque: opaque))
+            case .content(let content):
+                opening.append(content)
+            case .rotation3D(let rotation):
+                var transform = _ViewTransform()
+                transform.projective = rotation.effectValue(size: .init(width: area.width, height: area.height))
+                opening.append(.beginTransform(transform))
+            case .transform(let matrix):
+                var transform = _ViewTransform()
+                transform.projective = matrix
+                opening.append(.beginTransform(transform))
             }
         }
         func marker(_ content: DisplayListContent) -> DisplayListItem {

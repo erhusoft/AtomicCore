@@ -46,7 +46,14 @@ public struct StrokeStyle: Equatable, Sendable {
 
 /// A shape that has a capsule profile (`SwiftUI.Capsule`).
 public struct Capsule: Shape, Equatable, Sendable {
-    public init() {}
+    /// How the ends are rounded.
+    public var style: RoundedCornerStyle
+
+    public init(style: RoundedCornerStyle = .continuous) {
+        self.style = style
+    }
+
+    public var _hasContinuousCorners: Bool { style == .continuous }
 
     public var displayListContent: DisplayListContent {
         .capsule(colorRed: 1.0, colorGreen: 1.0, colorBlue: 1.0, colorAlpha: 1.0)
@@ -54,7 +61,7 @@ public struct Capsule: Shape, Equatable, Sendable {
 
     public func path(in rect: LayoutRect) -> Path {
         let cornerRadius = min(rect.size.width, rect.size.height) / 2
-        return RoundedRectangle(cornerRadius: cornerRadius).path(in: rect)
+        return RoundedRectangle(cornerRadius: cornerRadius, style: style).path(in: rect)
     }
 }
 
@@ -94,6 +101,10 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
                     if let paint = style.imagePaint {
                         return imagePaintItems(paint, filling: item, path: shapeView.shape.path(in: frame),
                                                environment: environment.value)
+                    }
+                    if let mesh = style.mesh {
+                        return clippedItems(mesh.resolved(in: environment.value).items(in: frame, identity: identity), to: item,
+                                       path: shapeView.shape.path(in: frame))
                     }
                     return shadowed([item], by: style.shadow)
                 })
@@ -179,7 +190,9 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
                         y: frame.origin.y + width / 2,
                         width: max(0, frame.width - width),
                         height: max(0, frame.height - width))
-                    var item = outline(shapeItem(shapeView.shape, style: style, frame: inner, identity: identity),
+                    let shape = (shapeView.shape as? any _RoundedByRadius)?._inset(by: width / 2) as? Content
+                        ?? shapeView.shape
+                    var item = outline(shapeItem(shape, style: style, frame: inner, identity: identity),
                                        lineWidth: width)
                     item.strokeStyle = shapeView.strokeStyle
                     return [item]
@@ -201,7 +214,19 @@ public struct _TrimmedShape<S: Shape>: Shape {
     }
 
     public func path(in rect: LayoutRect) -> Path {
-        shape.path(in: rect)
+        shape.path(in: rect).trimmedPath(from: startFraction, to: endFraction)
+    }
+
+    public func sizeThatFits(_ proposal: ProposedLayoutSize) -> LayoutSize {
+        shape.sizeThatFits(proposal)
+    }
+
+    public var animatableData: AnimatablePair<S.AnimatableData, AnimatablePair<Double, Double>> {
+        get { AnimatablePair(first: shape.animatableData, second: AnimatablePair(first: startFraction, second: endFraction)) }
+        set {
+            shape.animatableData = newValue.first
+            (startFraction, endFraction) = (newValue.second.first, newValue.second.second)
+        }
     }
 }
 
@@ -254,23 +279,13 @@ private func outline(_ item: DisplayListItem, lineWidth: Double) -> DisplayListI
 }
 
 private func resolvedShapeStyle(_ style: some ShapeStyle, environment: EnvironmentValues) -> AnyShapeStyle {
-    if style is TintShapeStyle {
-        return AnyShapeStyle(environment._tint ?? Color.accentColor)
-    }
-    if style is ForegroundStyle {
-        return environment.explicitForegroundStyle ?? AnyShapeStyle(Color.white)
-    }
-    if let material = style as? Material {
-        return AnyShapeStyle(material.color(in: environment))
-    }
-    if let paint = style as? ImagePaint {
-        var erased = AnyShapeStyle(Color.clear)
-        erased.imagePaint = paint
-        return erased
-    }
+    var style = AnyShapeStyle(style)
     // Over an increased background the hierarchical styles are white.
-    let base = environment.backgroundProminence == .increased ? AnyShapeStyle(Color.white) : environment.foregroundStyle
-    return AnyShapeStyle(style).inheriting(base)
+    if environment.backgroundProminence == .increased { style = style.inheriting(AnyShapeStyle(Color.white)) }
+    style = style.resolved(in: environment)
+    // What is not a plain color is drawn over the shape.
+    if style.imagePaint != nil || style.mesh != nil { style.color = .clear }
+    return style
 }
 
 /// The tiles of an image paint, clipped to the path of a filled shape's item.
@@ -318,6 +333,16 @@ func imagePaintItems(_ paint: ImagePaint, filling item: DisplayListItem, path: P
     }
     items.append(marker(.endEffect))
     return items
+}
+
+/// `items` seen only inside of the path of a filled shape's item.
+private func clippedItems(_ items: [DisplayListItem], to item: DisplayListItem, path: Path) -> [DisplayListItem] {
+    func marker(_ content: DisplayListContent) -> DisplayListItem {
+        DisplayListItem(frame: .zero, size: .zero, version: DisplayVersion(value: 1), identity: item.identity,
+                        payload: 6, content: content)
+    }
+    return [marker(.beginClip(cornerRadius: 0, isEllipse: false, elements: path.elements, isEOFilled: item.isEOFilled))]
+        + items + [marker(.endEffect)]
 }
 
 /// `items` wrapped in the drop shadow of a style; inner shadows are not drawn.
@@ -394,6 +419,7 @@ func shapeItem<S: Shape>(
                                                   endRadius: fractions.end * side, stops: stops)
     }
     item.isEOFilled = fillStyle.isEOFilled
+    if shape._hasContinuousCorners { item.hasContinuousCorners = true }
     item.animatableShape = animatableShape
     return item
 }

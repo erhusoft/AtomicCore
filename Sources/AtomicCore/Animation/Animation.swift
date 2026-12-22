@@ -12,6 +12,16 @@ public enum AnimationCurve: Hashable, Sendable {
     case unitCurve(UnitCurve)
     /// Asks a custom animation for each value.
     case custom(AnyCustomAnimation)
+    /// A spring that leaves with a velocity, in times the distance to go per second.
+    case launchedSpring(Spring, velocity: Double)
+    /// Another animation, after a wait.
+    indirect case delay(Animation, TimeInterval)
+    /// Another animation, that many times as fast.
+    indirect case speed(Animation, Double)
+    /// Another animation over and over, without end when there is no count.
+    indirect case repeated(Animation, count: Int?, autoreverses: Bool)
+    /// Another animation that counts as done after some time.
+    indirect case logicallyComplete(Animation, after: TimeInterval)
 }
 
 /// A `CustomAnimation` kept in an `Animation`.
@@ -60,7 +70,7 @@ public struct AnyCustomAnimation: Hashable, Sendable {
     }
 
     /// The default animation.
-    public static let `default`: Animation = .easeInOut
+    public static let `default`: Animation = .smooth
 
     /// Linear animation of given duration.
     public static func linear(duration: TimeInterval = 0.35) -> Animation {
@@ -157,6 +167,34 @@ public struct AnyCustomAnimation: Hashable, Sendable {
             let fraction = min(1.0, max(0.0, time / duration))
             return (from + (to - from) * unit.value(at: fraction), fraction >= 1.0)
 
+        case let .launchedSpring(spring, velocity):
+            return Animation(curve: .spring(spring), duration: duration).evaluate(
+                from: from, to: to, initialVelocity: initialVelocity + velocity * (to - from), time: time)
+
+        case let .delay(inner, delay):
+            guard time >= delay else { return (from, false) }
+            return inner.evaluate(from: from, to: to, initialVelocity: initialVelocity, time: time - delay)
+
+        case let .speed(inner, speed):
+            guard speed > 0 else { return (from, false) }
+            return inner.evaluate(from: from, to: to, initialVelocity: initialVelocity / speed, time: time * speed)
+
+        case let .repeated(inner, count, autoreverses):
+            guard inner.duration > 0, inner.duration.isFinite else {
+                return inner.evaluate(from: from, to: to, initialVelocity: initialVelocity, time: time)
+            }
+            let round = (max(0, time) / inner.duration).rounded(.down)
+            if let count, round >= Double(count) { return (to, true) }
+            let elapsed = max(0, time) - round * inner.duration
+            // Every other time it goes back.
+            let isBackwards = autoreverses && round.truncatingRemainder(dividingBy: 2) == 1
+            let reached = inner.evaluate(from: from, to: to, initialVelocity: round == 0 ? initialVelocity : 0,
+                                         time: isBackwards ? inner.duration - elapsed : elapsed)
+            return (reached.value, false)
+
+        case let .logicallyComplete(inner, _):
+            return inner.evaluate(from: from, to: to, initialVelocity: initialVelocity, time: time)
+
         case .custom(let custom):
             guard let reached = custom.animate(to - from, time: time) else { return (to, true) }
             return (from + reached, false)
@@ -185,13 +223,191 @@ public struct AnyCustomAnimation: Hashable, Sendable {
 }
 
 extension Animation {
-    /// Default spring animation.
-    public static var spring: Animation {
-        .spring(Spring())
+    /// A spring that does not bounce.
+    public static var spring: Animation { .spring(Spring()) }
+
+    /// A spring made from its response and how much it is held back.
+    @_disfavoredOverload
+    public static func spring(response: Double = 0.5, dampingFraction: Double = 1, blendDuration: TimeInterval = 0) -> Animation {
+        .spring(Spring(response: response, dampingRatio: dampingFraction))
     }
 
-    /// Spring animation with optional parameters.
-    public static func spring(response: Double = 0.55, dampingFraction: Double = 0.825, blendDuration: Double = 0) -> Animation {
+    /// A spring made from how long it seems to take and how much it bounces.
+    public static func spring(duration: TimeInterval = 0.5, bounce: Double = 0, blendDuration: Double = 0) -> Animation {
+        .spring(Spring(duration: duration, bounce: bounce))
+    }
+
+    /// Follows `spring`.
+    public static func spring(_ spring: Spring, blendDuration: TimeInterval) -> Animation { .spring(spring) }
+
+    /// A quick spring for what follows the hand.
+    public static var interactiveSpring: Animation { .interactiveSpring() }
+
+    /// A quick spring for what follows the hand.
+    @_disfavoredOverload
+    public static func interactiveSpring(
+        response: Double = 0.15, dampingFraction: Double = 0.86, blendDuration: TimeInterval = 0.25
+    ) -> Animation {
         .spring(Spring(response: response, dampingRatio: dampingFraction))
+    }
+
+    /// A quick spring for what follows the hand.
+    public static func interactiveSpring(
+        duration: TimeInterval = 0.15, extraBounce: Double = 0, blendDuration: TimeInterval = 0.25
+    ) -> Animation {
+        .spring(Spring(duration: duration, bounce: 0.15 + extraBounce))
+    }
+
+    /// A spring that does not bounce.
+    public static var smooth: Animation { .spring(.smooth) }
+
+    /// A spring that bounces only as much as `extraBounce`.
+    public static func smooth(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Animation {
+        .spring(.smooth(duration: duration, extraBounce: extraBounce))
+    }
+
+    /// A spring that bounces a little.
+    public static var snappy: Animation { .spring(.snappy) }
+
+    /// A spring that bounces a little, and `extraBounce` more.
+    public static func snappy(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Animation {
+        .spring(.snappy(duration: duration, extraBounce: extraBounce))
+    }
+
+    /// A spring that bounces.
+    public static var bouncy: Animation { .spring(.bouncy) }
+
+    /// A spring that bounces, and `extraBounce` more.
+    public static func bouncy(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Animation {
+        .spring(.bouncy(duration: duration, extraBounce: extraBounce))
+    }
+
+    /// A spring whose value adds to the ones under way.
+    public static var interpolatingSpring: Animation { .interpolatingSpring(Spring()) }
+
+    /// A spring that leaves with `initialVelocity`, in times the distance to go per second.
+    public static func interpolatingSpring(_ spring: Spring, initialVelocity: Double = 0) -> Animation {
+        Animation(curve: initialVelocity == 0 ? .spring(spring) : .launchedSpring(spring, velocity: initialVelocity),
+                  duration: spring.settlingDuration(fromValue: 0, toValue: 1, initialVelocity: initialVelocity))
+    }
+
+    /// A spring made from its physical properties.
+    public static func interpolatingSpring(
+        mass: Double = 1, stiffness: Double, damping: Double, initialVelocity: Double = 0
+    ) -> Animation {
+        .interpolatingSpring(Spring(mass: mass, stiffness: stiffness, damping: damping, allowOverDamping: true),
+                             initialVelocity: initialVelocity)
+    }
+
+    /// A spring made from how long it seems to take and how much it bounces.
+    public static func interpolatingSpring(
+        duration: TimeInterval = 0.5, bounce: Double = 0, initialVelocity: Double = 0
+    ) -> Animation {
+        .interpolatingSpring(Spring(duration: duration, bounce: bounce), initialVelocity: initialVelocity)
+    }
+
+    // MARK: Changing an animation
+
+    /// This animation after `delay` seconds.
+    public func delay(_ delay: TimeInterval) -> Animation {
+        Animation(curve: .delay(self, delay), duration: duration + delay)
+    }
+
+    /// This animation, `speed` times as fast.
+    public func speed(_ speed: Double) -> Animation {
+        Animation(curve: .speed(self, speed), duration: speed > 0 ? duration / speed : .infinity)
+    }
+
+    /// This animation `repeatCount` times, every other one backwards unless told otherwise.
+    public func repeatCount(_ repeatCount: Int, autoreverses: Bool = true) -> Animation {
+        Animation(curve: .repeated(self, count: max(0, repeatCount), autoreverses: autoreverses),
+                  duration: duration * Double(max(0, repeatCount)))
+    }
+
+    /// This animation over and over, every other time backwards unless told otherwise.
+    public func repeatForever(autoreverses: Bool = true) -> Animation {
+        Animation(curve: .repeated(self, count: nil, autoreverses: autoreverses), duration: duration > 0 ? .infinity : 0)
+    }
+
+    /// This animation, that counts as done after `duration` seconds.
+    public func logicallyComplete(after duration: TimeInterval) -> Animation {
+        Animation(curve: .logicallyComplete(self, after: duration), duration: self.duration)
+    }
+
+    /// When the animation counts as done, if before it stops.
+    var logicalDuration: TimeInterval {
+        switch curve {
+        case let .logicallyComplete(_, after): after
+        case let .spring(spring), let .launchedSpring(spring, _): min(spring.response, duration)
+        case let .delay(inner, delay): inner.logicalDuration + delay
+        case let .speed(inner, speed): speed > 0 ? inner.logicalDuration / speed : .infinity
+        default: duration
+        }
+    }
+}
+
+// MARK: - Asking an animation for its values
+
+extension Animation: CustomAnimation {
+    /// The custom animation this one is made from: itself, when it is one of the system.
+    public var base: any CustomAnimation {
+        if case .custom(let custom) = curve { return custom.base }
+        return self
+    }
+
+    /// The part of `value` reached at `time`, or `nil` once the animation is over.
+    public func animate<V: VectorArithmetic>(value: V, time: TimeInterval, context: inout AnimationContext<V>) -> V? {
+        if case .custom(let custom) = curve { return custom.base.animate(value: value, time: time, context: &context) }
+        let reached = evaluate(from: 0, to: 1, initialVelocity: 0, time: time)
+        if case let .logicallyComplete(_, after) = curve, time >= after { context.isLogicallyComplete = true }
+        return reached.isFinished ? nil : value.scaled(by: reached.value)
+    }
+
+    public func velocity<V: VectorArithmetic>(value: V, time: TimeInterval, context: AnimationContext<V>) -> V? {
+        if case .custom(let custom) = curve { return custom.base.velocity(value: value, time: time, context: context) }
+        guard !evaluate(from: 0, to: 1, initialVelocity: 0, time: time).isFinished else { return nil }
+        if case .spring(let spring) = curve {
+            return value.scaled(by: spring.velocity(fromValue: 0, toValue: 1, initialVelocity: 0, time: time))
+        }
+        let step = 1e-4, start = max(0, time - step)
+        let before = evaluate(from: 0, to: 1, initialVelocity: 0, time: start).value
+        let after = evaluate(from: 0, to: 1, initialVelocity: 0, time: start + 2 * step).value
+        return value.scaled(by: (after - before) / (2 * step))
+    }
+
+    public func shouldMerge<V: VectorArithmetic>(
+        previous: Animation, value: V, time: TimeInterval, context: inout AnimationContext<V>
+    ) -> Bool {
+        if case .custom(let custom) = curve {
+            return custom.base.shouldMerge(previous: previous, value: value, time: time, context: &context)
+        }
+        if case .spring = curve, case .spring = previous.curve { return true }
+        return false
+    }
+}
+
+extension Animation: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        switch curve {
+        case .linear, .easeIn, .easeOut, .easeInOut, .timingCurve, .unitCurve: "BezierAnimation(duration: \(duration), curve: \(curve))"
+        case .spring(let spring):
+            "FluidSpringAnimation(response: \(spring.response), dampingFraction: \(spring.dampingRatio))"
+        case let .launchedSpring(spring, velocity):
+            "SpringAnimation(mass: \(spring.mass), stiffness: \(spring.stiffness), damping: \(spring.damping), initialVelocity: \(velocity))"
+        case let .delay(inner, delay): "\(inner).delay(\(delay))"
+        case let .speed(inner, speed): "\(inner).speed(\(speed))"
+        case let .repeated(inner, count, autoreverses):
+            count.map { "\(inner).repeatCount(\($0), autoreverses: \(autoreverses))" }
+                ?? "\(inner).repeatForever(autoreverses: \(autoreverses))"
+        case let .logicallyComplete(inner, after): "\(inner).logicallyComplete(after: \(after))"
+        case .custom(let custom): "\(custom.base)"
+        }
+    }
+
+    public var debugDescription: String { "AnyAnimator(\(description))" }
+
+    public var customMirror: Mirror {
+        if case .custom(let custom) = curve { return Mirror(self, children: ["base": custom.base]) }
+        return Mirror(self, children: ["curve": curve, "duration": duration])
     }
 }

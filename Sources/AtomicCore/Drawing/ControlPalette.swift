@@ -5,11 +5,11 @@ public struct _ControlPalette: Sendable {
 
     public init(_ scheme: ColorScheme, tint: Color? = nil) {
         isDark = scheme == .dark
-        self.tint = tint
+        self.tint = tint?.resolved(isDark: scheme == .dark)
     }
 
     /// What marks a control that is on or chosen: the tint set with `tint(_:)`, or the system blue.
-    public var accent: Color { tint ?? .accentColor }
+    public var accent: Color { tint ?? Color.accentColor.resolved(isDark: isDark) }
 
     private func gray(_ light: Double, _ dark: Double) -> Color {
         Color(white: isDark ? dark : light)
@@ -54,6 +54,7 @@ public struct _ControlPalette: Sendable {
 public struct _WithControlPalette<Content: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\._tint) private var tint
+    @Environment(\._systemAccent) private var accent
     private let content: (_ControlPalette) -> Content
 
     public init(@ViewBuilder content: @escaping (_ControlPalette) -> Content) {
@@ -61,17 +62,30 @@ public struct _WithControlPalette<Content: View>: View {
     }
 
     public var body: some View {
-        content(_ControlPalette(scheme, tint: tint))
+        content(_ControlPalette(scheme, tint: tint ?? accent))
     }
 }
 
 private struct TintKey: EnvironmentKey {
-    static let defaultValue: Color? = nil
+    static let defaultValue: AnyShapeStyle? = nil
 }
 
 extension EnvironmentValues {
     /// The color set with `tint(_:)` for the controls inside, if any.
     public var _tint: Color? {
+        get {
+            guard let style = self[TintKey.self]?.resolved(in: self) else { return nil }
+            if let color = style.color { return color }
+            // A control drawn with one color takes the first one of a gradient.
+            var first: Color?
+            _ = style.gradient?.mappingStops { first = $0.first?.color; return $0 }
+            return first
+        }
+        set { self[TintKey.self] = newValue.map { AnyShapeStyle($0) } }
+    }
+
+    /// The style set with `tint(_:)`, as it was given.
+    var _tintStyle: AnyShapeStyle? {
         get { self[TintKey.self] }
         set { self[TintKey.self] = newValue }
     }
@@ -82,6 +96,12 @@ extension View {
     /// goes back to the system color (`SwiftUI.View.tint(_:)`).
     nonisolated public func tint(_ tint: Color?) -> some View {
         environment(\._tint, tint)
+    }
+
+    /// Sets the style that what stands out inside this view is drawn with.
+    @_disfavoredOverload
+    nonisolated public func tint<S: ShapeStyle>(_ tint: S?) -> some View {
+        environment(\._tintStyle, tint.map { AnyShapeStyle($0) })
     }
 
     /// Sets the accent color of the controls within; the older name of `tint(_:)`

@@ -53,7 +53,12 @@ public struct InsetShape<S: Shape>: InsettableShape, Sendable, Equatable where S
 
     public func path(in rect: LayoutRect) -> Path {
         let insetRect = rect.insetBy(dx: insetAmount, dy: insetAmount)
-        return shape.path(in: insetRect)
+        return ((shape as? any _RoundedByRadius)?._inset(by: insetAmount) as? S ?? shape).path(in: insetRect)
+    }
+
+    public var animatableData: AnimatablePair<S.AnimatableData, Double> {
+        get { AnimatablePair(first: shape.animatableData, second: insetAmount) }
+        set { (shape.animatableData, insetAmount) = (newValue.first, newValue.second) }
     }
 
     public func inset(by amount: CGFloat) -> InsetShape<S> {
@@ -70,8 +75,13 @@ extension InsettableShape {
     }
 
     /// Renders a bordered stroke of the given style along the inside edge.
-    public func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> StrokeBorderShapeView<Self, Color, EmptyView> {
-        StrokeBorderShapeView(shape: self, style: Color.black, strokeStyle: style)
+    public func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> StrokeBorderShapeView<Self, ForegroundStyle, EmptyView> {
+        StrokeBorderShapeView(shape: self, style: ForegroundStyle(), strokeStyle: style)
+    }
+
+    /// Renders a border of the foreground style along the inside edge.
+    public func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokeBorderShapeView<Self, ForegroundStyle, EmptyView> {
+        strokeBorder(style: StrokeStyle(lineWidth: Double(lineWidth)), antialiased: antialiased)
     }
 
     /// Renders a bordered stroke with a given line width and content along the inside edge.
@@ -82,6 +92,53 @@ extension InsettableShape {
 
 extension Rectangle: InsettableShape {
     public func inset(by amount: CGFloat) -> InsetShape<Rectangle> {
+        InsetShape(shape: self, amount: amount)
+    }
+}
+
+/// A shape with corners of a given radius, smaller the more it is inset.
+protocol _RoundedByRadius {
+    func _inset(by amount: Double) -> Self
+}
+
+extension RoundedRectangle: InsettableShape, _RoundedByRadius {
+    public func inset(by amount: CGFloat) -> InsetShape<RoundedRectangle> {
+        InsetShape(shape: self, amount: amount)
+    }
+
+    func _inset(by amount: Double) -> Self {
+        RoundedRectangle(cornerSize: LayoutSize(width: max(0, cornerSize.width - amount),
+                                                height: max(0, cornerSize.height - amount)), style: style)
+    }
+}
+
+extension UnevenRoundedRectangle: InsettableShape, _RoundedByRadius {
+    public func inset(by amount: CGFloat) -> InsetShape<UnevenRoundedRectangle> {
+        InsetShape(shape: self, amount: amount)
+    }
+
+    func _inset(by amount: Double) -> Self {
+        func smaller(_ radius: CGFloat) -> CGFloat { max(0, radius - CGFloat(amount)) }
+        return UnevenRoundedRectangle(
+            topLeadingRadius: smaller(topLeadingRadius), bottomLeadingRadius: smaller(bottomLeadingRadius),
+            bottomTrailingRadius: smaller(bottomTrailingRadius), topTrailingRadius: smaller(topTrailingRadius), style: style)
+    }
+}
+
+extension Capsule: InsettableShape {
+    public func inset(by amount: CGFloat) -> InsetShape<Capsule> {
+        InsetShape(shape: self, amount: amount)
+    }
+}
+
+extension Ellipse: InsettableShape {
+    public func inset(by amount: CGFloat) -> InsetShape<Ellipse> {
+        InsetShape(shape: self, amount: amount)
+    }
+}
+
+extension ContainerRelativeShape: InsettableShape {
+    public func inset(by amount: CGFloat) -> InsetShape<ContainerRelativeShape> {
         InsetShape(shape: self, amount: amount)
     }
 }
@@ -103,7 +160,7 @@ public protocol DynamicViewContent: View {
     var data: Self.Data { get }
 }
 
-extension ForEach: DynamicViewContent {
+extension ForEach: DynamicViewContent where Content: View {
     // ForEach inherently provides `data: Data`
 }
 

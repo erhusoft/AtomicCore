@@ -12,6 +12,23 @@
     /// entries would be refilled at every level and the cost would grow exponentially with the depth of the tree.
     private var measured: [ProposedLayoutSize: LayoutSize] = [:]
 
+    /// Where the space the node wants to its neighbours comes from.
+    var spacingSource = NodeSpacingSource.unset {
+        didSet { knownSpacing = nil }
+    }
+    private var knownSpacing: NodeSpacing?
+    /// The space the node wants to its neighbours.
+    var spacing: NodeSpacing {
+        if let knownSpacing { return knownSpacing }
+        let spacing: NodeSpacing = switch spacingSource {
+        case .unset, .standard: NodeSpacing()
+        case let .node(node, edges): edges == .all ? node.spacing : node.spacing.keeping(edges)
+        case let .made(make): make()
+        }
+        knownSpacing = spacing
+        return spacing
+    }
+
     /// The cells of a grid row, so that the grid can place them in its columns.
     var gridCells: [LayoutEngineBox]?
     /// Where the node is drawn among its siblings, set by `zIndex`; `nil` keeps what the node inside it set.
@@ -27,6 +44,8 @@
 
     /// The alignment guides the node sets, computed from its dimensions.
     var alignmentGuides: [GuideKey: (ViewDimensions) -> Double] = [:]
+    /// The guides that come from the children of a container, worked out when they are asked for.
+    var mergedGuides: ((GuideKey, LayoutSize) -> Double?)?
     /// When `true` (e.g. frames and scroll viewports), standard geometric guides (`.leading`, `.center`, `.trailing`,
     /// `.top`, `.bottom`) are resolved from this node's own bounds rather than inherited from its child.
     var blocksStandardGuides = false
@@ -34,12 +53,16 @@
     var layoutValues = LayoutValues()
     /// The layout container whose content this node arranges, if any.
     weak var arrangedBy: LayoutAdapter?
+    /// What a custom layout arranges, so that content in several parts, such as a `ForEach` among other views, gives it
+    /// all its views and not one for each part.
+    var arrangedChildren: [LayoutEngineBox]?
 
     /// Keeps the traits `inner` set that this node, built around it, does not set itself. Alignment guides are kept as
     /// they are: a padding or a frame around the view does not move them.
     func inheritTraits(from inner: LayoutEngineBox) {
         guard inner !== self else { return }
         if zIndex == nil { zIndex = inner.zIndex }
+        if case .unset = spacingSource { spacingSource = .node(inner, keeping: .all) }
         if gridColumns == nil { gridColumns = inner.gridColumns }
         if blocksStandardGuides {
             for (key, guide) in inner.alignmentGuides where !key.isStandardGeometric && alignmentGuides[key] == nil {
@@ -48,6 +71,7 @@
         } else {
             alignmentGuides.merge(inner.alignmentGuides) { own, _ in own }
         }
+        if mergedGuides == nil { mergedGuides = inner.mergedGuides }
         layoutValues.merge(inner.layoutValues)
     }
     /// The vertical alignment a grid row asked for.

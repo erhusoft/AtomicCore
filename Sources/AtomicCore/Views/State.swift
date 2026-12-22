@@ -3,7 +3,10 @@ import AtomicGraph
 /// A property wrapper type that can read and write a value managed by `SAGCore`.
 @propertyWrapper
 public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
-    private final class Storage {
+    private final class Storage: ComparedByContent {
+        /// A property tells itself apart once it is in the view tree.
+        var comparedContent: Any? { location }
+
         var location: StoredLocation<Value>?
     }
 
@@ -32,12 +35,21 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
 
     /// A binding to the state value.
     public var projectedValue: Binding<Value> {
-        let storage = self.storage
-        let fallback = self._value
-        return Binding(
-            get: { storage.location?.get() ?? fallback },
-            set: { storage.location?.set($0) }
-        )
+        Binding(StateBindingLocation(storage: storage, initialValue: _value))
+    }
+
+    private final class StateBindingLocation: BindingLocation<Value> {
+        let storage: Storage
+        let initialValue: Value
+
+        init(storage: Storage, initialValue: Value) {
+            self.storage = storage
+            self.initialValue = initialValue
+        }
+
+        override func get() -> Value { storage.location?.get() ?? initialValue }
+        override func set(_ value: Value) { storage.location?.set(value) }
+        override var comparedContent: Any? { storage }
     }
 
     private struct SignalRule: Rule {

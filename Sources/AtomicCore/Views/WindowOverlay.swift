@@ -41,7 +41,7 @@ extension Array where Element == DisplayListItem {
 }
 
 /// Takes its content out of the layout and draws it over the window.
-public struct _WindowOverlayModifier: ViewModifier {
+public struct _WindowOverlayModifier: ViewModifier, _AppliedOnce {
     public func body(content: Content) -> some View {
         content
     }
@@ -66,7 +66,7 @@ public struct _WindowOverlayModifier: ViewModifier {
 }
 
 /// Adds an overlay whose position depends on the source frame and the available window space.
-@_spi(Host) public struct _AnchoredWindowOverlay<Panel: View, Backdrop: View>: ViewModifier {
+@_spi(Host) public struct _AnchoredWindowOverlay<Panel: View, Backdrop: View>: ViewModifier, _AppliedOnce {
     let panel: Panel?
     let backdrop: Backdrop
     let position: (LayoutRect, LayoutSize, LayoutSize) -> LayoutPoint
@@ -163,7 +163,7 @@ public struct _AfterPressModifier: ViewModifier {
 }
 
 /// Gives the buttons inside a shortcut. The first one drawn is the one it presses.
-public struct _ShortcutModifier: ViewModifier {
+public struct _ShortcutModifier: ViewModifier, _AppliedOnce {
     public var shortcut: _KeyShortcut?
 
     public func body(content: Content) -> some View {

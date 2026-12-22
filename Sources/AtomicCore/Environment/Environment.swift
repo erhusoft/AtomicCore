@@ -3,7 +3,10 @@ import AtomicGraph
 /// A property wrapper that reads a value from a view's environment (`SwiftUI.Environment` [O, DISENO-FRONTERA §1.4,
 /// DISENO-C5 §3]).
 @propertyWrapper public struct Environment<Value>: DynamicProperty, _EnvironmentPropertyBox {
-    private final class Storage {
+    private final class Storage: ComparedByContent {
+        /// A property tells itself apart once it is in the view tree.
+        var comparedContent: Any? { valueAttr?.id }
+
         var environmentAttr: Attribute<EnvironmentValues>?
         var valueAttr: Attribute<Value>?
         var tracker = PropertyListTracker()

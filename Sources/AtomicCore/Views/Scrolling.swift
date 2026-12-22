@@ -57,6 +57,8 @@ public struct _ScrollModifier: ViewModifier {
     ) -> _ViewOutputs {
         var content = inputs
         content.isInScrollView = true
+        let extent = ContainerExtent(in: inputs.owner, host: inputs.base.host)
+        content.containerExtent = extent
         var outputs = body(_Graph(), content)
         let value = modifier.value
         let environment = inputs.base.environment
@@ -66,12 +68,15 @@ public struct _ScrollModifier: ViewModifier {
         wrapNode(&outputs, owner: inputs.owner) { child in
             _ = frameTick.value
             let values = environment.value
+            let settings = values._scrollSettings
             let request = values._scrollPositionRequest
             let observers = values._scrollGeometryObservers
             var scroll = value.value
             if let position = scroll.position { scroll.offset = position.wrappedValue }
             scroll.gutter = values._scrollerGutter
-            return scroll.node(around: child, identity: UInt64(value.id.rawValue), request: request,
+            return scroll.node(around: child.padded(by: settings.contentMargins), identity: UInt64(value.id.rawValue),
+                                    request: request, settings: settings, extent: extent,
+                                    report: { action in host?.asyncTransaction { _ in action() } },
                                     indicatorThickness: values._scrollIndicatorThickness, lazyScroll: lazyScroll,
                                     keepOffset: { point in
                                         host?.enqueueViewportUpdate { _ in scroll.onScroll(point) }
@@ -90,11 +95,18 @@ public struct _ScrollModifier: ViewModifier {
     }
 
     private func node(
-        around child: LayoutEngineBox, identity: UInt64, request: _ScrollPositionRequest?, indicatorThickness: Double,
+        around child: LayoutEngineBox, identity: UInt64, request: _ScrollPositionRequest?,
+        settings: _ScrollSettings, extent: ContainerExtent, report: @escaping (@escaping () -> Void) -> Void,
+        indicatorThickness: Double,
         lazyScroll: LazyScroll, keepOffset: @escaping (LayoutPoint) -> Void,
         updateGeometry: @escaping (ScrollGeometry) -> Void
     ) -> LayoutEngineBox {
-        let requested = request?.position.wrappedValue.type
+        let given = request?.position.wrappedValue.type
+        /// Where the content is asked to be; the view the user scrolled to is already there.
+        let requested: ScrollPosition.PositionType? = if case .id(let id)? = given, request?.idShown != nil, lazyScroll.shownID == id {
+            .user
+        } else { given }
+        let margins = settings.contentMargins
         let horizontal = axes.contains(.horizontal)
         let vertical = axes.contains(.vertical)
         /// The size of the content in a viewport of `width` by `height`: unbounded along the axes that scroll.
@@ -128,6 +140,8 @@ public struct _ScrollModifier: ViewModifier {
             },
             draw: { frame in
                 let (size, bar) = fitted(frame.width, frame.height)
+                extent.update(LayoutSize(width: max(0, frame.width - bar - margins.leading - margins.trailing),
+                                         height: max(0, frame.height - margins.top - margins.bottom)))
                 let maxX = horizontal ? max(0, size.width - frame.width) : 0
                 let maxY = vertical ? max(0, size.height - frame.height) : 0
                 func clamp(_ point: LayoutPoint) -> LayoutPoint {
@@ -135,22 +149,34 @@ public struct _ScrollModifier: ViewModifier {
                                 y: point.y.isFinite ? min(max(point.y, 0), maxY) : 0)
                 }
                 func contentFrame(at point: LayoutPoint) -> LayoutRect {
-                    LayoutRect(
-                        x: horizontal ? frame.origin.x - point.x : frame.origin.x + (frame.width - bar - size.width) / 2,
-                        y: vertical ? frame.origin.y - point.y : frame.origin.y + (frame.height - bar - size.height) / 2,
+                    let spareX = max(0, frame.width - size.width), spareY = max(0, frame.height - size.height)
+                    let anchor = settings.alignmentAnchor
+                    return LayoutRect(
+                        x: horizontal ? frame.origin.x - point.x + spareX * Double(anchor?.x ?? 0)
+                            : frame.origin.x + (frame.width - bar - size.width) / 2,
+                        y: vertical ? frame.origin.y - point.y + spareY * Double(anchor?.y ?? 0)
+                            : frame.origin.y + (frame.height - bar - size.height) / 2,
                         width: size.width, height: size.height)
                 }
                 var position = offset
                 switch requested {
-                case .point(let point): position = LayoutPoint(x: point.x, y: point.y)
+                case .point(let x, let y): position = LayoutPoint(x: x ?? position.x, y: y ?? position.y)
                 case .edge(.top): position.y = 0
                 case .edge(.bottom): position.y = maxY
                 case .edge(.leading): position.x = 0
                 case .edge(.trailing): position.x = maxX
                 default: break
                 }
+                let limits = LayoutPoint(x: maxX, y: maxY)
+                if requested == nil || requested == .user, LazyDrawing.current.record != nil,
+                   let anchored = lazyScroll.anchored(position, limit: limits, initial: settings.initialAnchor,
+                                                      sizeChanges: settings.sizeChangesAnchor) {
+                    position = anchored
+                    keepOffset(anchored)
+                }
                 position = clamp(position)
                 var drawing = LazyDrawing.current
+                drawing.scrollsVertically = vertical || !horizontal
                 drawing.visible = frame
                 // Settling on a view needs the ones further than what is shown.
                 drawing.margin = settle == nil ? LazyDrawing.nearby
@@ -175,7 +201,7 @@ public struct _ScrollModifier: ViewModifier {
                 }
                 if case .id(let id) = requested,
                    let target = contentItems.lazy.compactMap({ scrollTargetFrame(for: id, in: $0) }).first {
-                    let anchor = request?.anchor ?? .topLeading
+                    let anchor = request?.position.wrappedValue.anchor ?? request?.anchor ?? .topLeading
                     let next = clamp(LayoutPoint(
                         x: target.origin.x - place.origin.x + anchor.x * (target.width - frame.width),
                         y: target.origin.y - place.origin.y + anchor.y * (target.height - frame.height)))
@@ -193,7 +219,24 @@ public struct _ScrollModifier: ViewModifier {
                     graphicsContentOffset: .init(x: x, y: y),
                     graphicsContentSize: .init(width: size.width, height: size.height),
                     graphicsContainerSize: .init(width: frame.width, height: frame.height))
-                updateGeometry(geometry)
+                var shownGeometry = geometry
+                if margins != EdgeInsets() {
+                    shownGeometry.contentInsets = margins
+                    shownGeometry.graphicsContentOffset = .init(x: x - margins.leading, y: y - margins.top)
+                    shownGeometry.graphicsContentSize = .init(width: size.width - margins.leading - margins.trailing,
+                                                              height: size.height - margins.top - margins.bottom)
+                }
+                updateGeometry(shownGeometry)
+                if shown != nil {
+                    reportTargets(contentItems, in: frame, request: requested == .user ? request : nil,
+                                  settings: settings, lazyScroll: lazyScroll, report: report)
+                }
+                func enter(_ phase: ScrollPhase) {
+                    let old = lazyScroll.phase
+                    guard phase != old, !settings.phaseObservers.isEmpty else { return }
+                    lazyScroll.phase = phase
+                    report { settings.phaseObservers.forEach { $0(old, phase, shownGeometry) } }
+                }
                 let targets = settle == nil ? [] : contentItems.compactMap { item -> LayoutRect? in
                     guard case let .hitRegion(region)? = item.content, region.kind == .scrollTarget, region.virtualScrollTarget == nil else { return nil }
                     return LayoutRect(x: item.frame.x - place.origin.x, y: item.frame.y - place.origin.y,
@@ -201,6 +244,8 @@ public struct _ScrollModifier: ViewModifier {
                 }
                 func scroll(_ deltaX: Double, _ deltaY: Double, phase: _ScrollWheelPhase, fromWheel: Bool) -> Bool {
                     guard !isDisabled else { return false }
+                    if fromWheel { enter(phase == .active ? .interacting : phase == .discrete ? .animating : .idle) }
+                    defer { if fromWheel, phase == .discrete { enter(.idle) } }
                     let proposed = clamp(LayoutPoint(x: x - deltaX, y: y - deltaY))
                     let next: LayoutPoint
                     if fromWheel, phase != .active, let settle {
@@ -226,11 +271,18 @@ public struct _ScrollModifier: ViewModifier {
                         payload: 5, content: content)
                 }
                 var items = [hitItem(region, frame: frame, identity: small),
-                             item(frame, .beginClip(cornerRadius: 0, isEllipse: false))]
+                             item(frame, settings.isClipDisabled ? .beginOpacity(1)
+                                 : .beginClip(cornerRadius: 0, isEllipse: false))]
                 items += contentItems
                 items.append(item(frame, .endEffect))
+                let whole = frame
+                let around = settings.indicatorMargins
+                let frame = around == EdgeInsets() ? whole : LayoutRect(
+                    x: whole.minX + around.leading, y: whole.minY + around.top,
+                    width: max(0, whole.width - around.leading - around.trailing),
+                    height: max(0, whole.height - around.top - around.bottom))
                 if showsIndicators, indicatorAxes.contains(.vertical), maxY > 0 {
-                    let length = min(frame.height, max(20, frame.height * frame.height / size.height))
+                    let length = min(frame.height, max(20, frame.height * whole.height / size.height))
                     let thickness = min(indicatorThickness, max(0, frame.width - 2))
                     let travel = max(1, frame.height - length)
                     let top = frame.origin.y + (frame.height - length) * y / maxY
@@ -255,7 +307,7 @@ public struct _ScrollModifier: ViewModifier {
                         .capsule(colorRed: 0.5, colorGreen: 0.5, colorBlue: 0.5, colorAlpha: 0.5)))
                 }
                 if showsIndicators, indicatorAxes.contains(.horizontal), maxX > 0 {
-                    let length = min(frame.width, max(20, frame.width * frame.width / size.width))
+                    let length = min(frame.width, max(20, frame.width * whole.width / size.width))
                     let thickness = min(indicatorThickness, max(0, frame.height - 2))
                     let travel = max(1, frame.width - length)
                     let left = frame.origin.x + (frame.width - length) * x / maxX
@@ -283,6 +335,57 @@ public struct _ScrollModifier: ViewModifier {
             })
         node.blocksStandardGuides = true
         return node
+    }
+}
+
+extension LayoutEngineBox {
+    /// This node with `margins` around it.
+    func padded(by margins: EdgeInsets) -> LayoutEngineBox {
+        guard margins != EdgeInsets() else { return self }
+        let across = margins.leading + margins.trailing, down = margins.top + margins.bottom
+        return LayoutEngineBox(priority: priority, measure: { proposal in
+            let size = self.size(ProposedLayoutSize(width: proposal.width.map { max(0, $0 - across) },
+                                                    height: proposal.height.map { max(0, $0 - down) }))
+            return LayoutSize(width: size.width + across, height: size.height + down)
+        }, draw: { frame in
+            self.items(in: LayoutRect(x: frame.minX + margins.leading, y: frame.minY + margins.top,
+                                      width: max(0, frame.width - across), height: max(0, frame.height - down)))
+        })
+    }
+}
+
+/// Says which of the marked views in `items` are shown in `frame`, to those that asked.
+private func reportTargets(
+    _ items: [DisplayListItem], in frame: LayoutRect, request: _ScrollPositionRequest?, settings: _ScrollSettings,
+    lazyScroll: LazyScroll, report: (@escaping () -> Void) -> Void
+) {
+    guard request?.idShown != nil || !settings.visibilityObservers.isEmpty else { return }
+    let targets = items.compactMap { item -> (id: AnyHashable, frame: LayoutRect)? in
+        guard case let .hitRegion(region)? = item.content, region.kind == .scrollTarget, let id = region.tag else { return nil }
+        return (id, LayoutRect(origin: item.frame, size: item.size))
+    }
+    if let request, let idShown = request.idShown {
+        let anchor = request.anchor ?? .topLeading
+        let point = LayoutPoint(x: frame.minX + frame.width * anchor.x, y: frame.minY + frame.height * anchor.y)
+        // The view the anchor is over, or the nearest one.
+        func distance(_ rect: LayoutRect) -> Double {
+            max(rect.minX - point.x, point.x - rect.maxX, 0) + max(rect.minY - point.y, point.y - rect.maxY + 0.5, 0)
+        }
+        if let id = targets.min(by: { distance($0.frame) < distance($1.frame) })?.id, lazyScroll.shownID != id {
+            let isFirst = lazyScroll.shownID == nil
+            lazyScroll.shownID = id
+            if !isFirst || lazyScroll.hasBeenScrolled { report { idShown(id) } }
+        }
+    }
+    for observer in settings.visibilityObservers {
+        let shown = targets.filter {
+            let fraction = visibleFraction(of: $0.frame, in: frame)
+            return fraction > 0 && fraction >= observer.threshold
+        }.map(\.id)
+        if observer.last != shown {
+            observer.last = shown
+            report { observer.update(shown) }
+        }
     }
 }
 

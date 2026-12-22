@@ -307,6 +307,8 @@ import Foundation
     /// The animation that applies to each item: the transaction's, unless a scope around it says otherwise.
     private mutating func animations(of items: [DisplayListItem], transaction: Animation?) -> [Animation?] {
         var open: [Animation?] = [transaction]
+        // The animation around each scope that leaves the view inside as it is, and how deep it is.
+        var isolated: [(depth: Int, around: Animation?)] = []
         var seen: [ObjectIdentifier: AnimationScope] = [:]
         let result = items.map { item -> Animation? in
             let around = open[open.count - 1]
@@ -322,7 +324,12 @@ import Foundation
                     applies = false
                 }
                 seen[key] = scope
-                if let transform = scope.transform {
+                if scope.role == .effects { isolated.append((open.count, around)) }
+                if scope.role == .content, let outer = isolated.last {
+                    open.append(outer.around)
+                } else if scope.transform != nil, !applies {
+                    open.append(around)
+                } else if let transform = scope.transform {
                     var outside = Transaction(animation: around)
                     outside.values = transactionValues
                     open.append(transform(outside))
@@ -333,6 +340,7 @@ import Foundation
                 open.append(around)
             case .endEffect?:
                 if open.count > 1 { open.removeLast() }
+                if let last = isolated.last, last.depth >= open.count { isolated.removeLast() }
             default:
                 break
             }

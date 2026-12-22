@@ -82,7 +82,7 @@ extension LayoutEngineBox {
     /// A lazy stack around the line of its children: it takes the whole breadth it is offered, and aligns the line in it.
     /// With none on offer it is as broad as the line.
     func fillingAcross(vertical: Bool, factor: Double) -> LayoutEngineBox {
-        LayoutEngineBox(priority: priority, measure: { proposal in
+        let node = LayoutEngineBox(priority: priority, measure: { proposal in
             var size = self.size(proposal)
             if vertical, let width = proposal.width, width.isFinite { size.width = width }
             if !vertical, let height = proposal.height, height.isFinite { size.height = height }
@@ -98,6 +98,8 @@ extension LayoutEngineBox {
             drawing.isInLazyStack = true
             return drawing.draw { self.items(in: area) }
         })
+        node.spacingSource = .standard
+        return node
     }
 
     /// The size of the node proposed exactly `size`.

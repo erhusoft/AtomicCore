@@ -59,7 +59,7 @@ public struct _BackgroundPreferenceModifier<Key: PreferenceKey, BackgroundConten
 // MARK: - _BindingActionModifier
 
 /// An internal view modifier executing an action on binding state changes.
-public struct _BindingActionModifier: ViewModifier, Sendable {
+public struct _BindingActionModifier: ViewModifier, _AppliedOnce, Sendable {
     public var action: @Sendable () -> Void
 
     public init(action: @escaping @Sendable () -> Void) {

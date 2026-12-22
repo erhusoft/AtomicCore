@@ -301,7 +301,7 @@ public struct ZIndexTraitKey: Sendable {
 }
 
 /// How faint a disabled control is drawn.
-let disabledOpacity = 0.4
+let disabledOpacity = 0.5
 
 extension [DisplayListItem] {
     /// These items with their colors made fainter.

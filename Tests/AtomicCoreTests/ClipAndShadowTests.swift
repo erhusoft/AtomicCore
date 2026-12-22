@@ -57,7 +57,7 @@ private func contents<V: View>(_ view: V) -> [(DisplayListContent?, LayoutSize)]
         let list = displayList(square.cornerRadius(6, antialiased: false))
         let rect = RenderRect(x: 0, y: 0, width: 40, height: 20)
         #expect(try list.renderDisplayList().commands.contains(
-            .clipAliased(.roundedRect(rect, radius: 6))))
+            .clipAliased(.continuousRoundedRect(rect, radius: 6))))
     }
 
     @Test func defaultShadowIsBlackAndDoesNotChangeLayout() {

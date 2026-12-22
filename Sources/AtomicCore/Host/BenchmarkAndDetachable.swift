@@ -79,13 +79,6 @@ extension _Detachable {
 
 // MARK: - _FormatSpecifiable
 
-/// Protocol for types that provide standard format specifiers and CVarArg conversions (`SwiftUI._FormatSpecifiable`).
-public protocol _FormatSpecifiable: Equatable {
-    associatedtype _Arg: CVarArg
-    var _arg: Self._Arg { get }
-    var _specifier: String { get }
-}
-
 /// Custom concrete type conforming to `_FormatSpecifiable` for tests and internal string formatting.
 public struct _FormatSpecValue<T: CVarArg & Equatable>: _FormatSpecifiable {
     public var _arg: T

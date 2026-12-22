@@ -21,6 +21,8 @@ public struct ViewInputs {
 
     /// Whether there is a scroll view around, which says which rows of a lazy stack are needed.
     var isInScrollView = false
+    /// The size of what the container around shows, or `nil` when it is the window.
+    var containerExtent: ContainerExtent?
     /// Whether a `ForEach` arranged by the enclosing container makes only the rows that are needed.
     private(set) var isLazy = false
     /// Whether the next container is one with the lazy one around it, as a section of a lazy stack is.

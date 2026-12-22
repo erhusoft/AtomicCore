@@ -183,10 +183,10 @@ public struct _EditableLine: View {
                 return low
             }
             let height = size("Ag").height
-            let idealWidth = max(size(shown.isEmpty ? line.prompt : shown).width, cursorWidth) + cursorWidth
-            return LayoutEngineBox(
+            let idealWidth = max(size(shown.isEmpty ? line.prompt : shown).width, cursorWidth)
+            let node = LayoutEngineBox(
                 measure: { proposal in
-                    let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? idealWidth
+                    let width = proposal.width ?? idealWidth
                     return LayoutSize(width: max(cursorWidth, width), height: height)
                 },
                 draw: { frame in
@@ -199,7 +199,14 @@ public struct _EditableLine: View {
                     } else {
                         line.scroll.offset = 0
                     }
-                    let shift = line.scroll.offset
+                    // A text narrower than the field goes where the alignment says.
+                    let aligned: Double = switch values.multilineTextAlignment {
+                    case .leading: 0
+                    case .center: 0.5
+                    case .trailing: 1
+                    }
+                    let extent = characters.isEmpty ? size(line.prompt).width : total - cursorWidth
+                    let shift = line.scroll.offset - max(0, frame.width - max(extent, cursorWidth)) * aligned
                     let left = frame.origin.x - shift
                     let font = Font.resolve(styled(shown).resolvedFont)
                     let color = styled(shown).resolvedColor ?? Color(red: 0, green: 0, blue: 0)
@@ -209,11 +216,13 @@ public struct _EditableLine: View {
                             version: DisplayVersion(value: 1), identity: identity, payload: 4, content: content)
                     }
                     func words(_ string: String, opacity: Double) -> DisplayListItem {
-                        item(left, size(string).width, .text(
+                        var drawn = item(left, size(string).width, .text(
                             string: string, fontName: font.name, fontSize: font.size,
                             isBold: styled(string).isBold || font.isBold, isItalic: styled(string).isItalic,
                             colorRed: color.red, colorGreen: color.green, colorBlue: color.blue,
                             colorAlpha: color.opacity * opacity))
+                        drawn.textStyle = styled(string).textStyle
+                        return drawn
                     }
                     let region = HitRegion(id: UInt64(source.id.rawValue), kind: .caret, caret: { point, clicks in
                         let position = point.x + shift
@@ -256,6 +265,8 @@ public struct _EditableLine: View {
                     items.append(item(frame.origin.x, frame.width, .endEffect))
                     return items
                 })
+            node.setBaseline(top: 0, of: styled("Ag"), in: values)
+            return node
         }
     }
 

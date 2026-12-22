@@ -95,7 +95,7 @@ private final class Mounted {
         let view = Mounted(VStack { field("one", log) }.onSubmit { log.events.append("submitted") })
         view.send(.focusNext)
         view.send(.submit)
-        #expect(log.events == ["one focused", "submitted"])
+        #expect(log.events == ["one focused", "one submit", "submitted"])
     }
 
     @Test func disabledViewsDoNotAnswerAndControlsFade() {
@@ -110,7 +110,7 @@ private final class Mounted {
         view.click(50)
         view.send(.focusNext)
         #expect(log.events.isEmpty)
-        #expect(view.textAlphas == [1, 0.4, 0.4])
+        #expect(view.textAlphas == [1, 0.5, 0.5].map { $0 * 216 / 255 })
     }
 
     @Test func aChildCannotEnableWhatItsParentDisabled() {

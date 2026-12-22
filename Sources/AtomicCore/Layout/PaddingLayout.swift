@@ -27,6 +27,12 @@
             child.items(in: region(frame))
         })
         node.forwardGuides(of: child) { region(LayoutRect(size: $0)) }
+        var kept: Edge.Set = []
+        if insets.top == 0 { kept.insert(.top) }
+        if insets.bottom == 0 { kept.insert(.bottom) }
+        if insets.leading == 0 { kept.insert(.leading) }
+        if insets.trailing == 0 { kept.insert(.trailing) }
+        node.spacingSource = .node(child, keeping: kept)
         return node
     }
 }

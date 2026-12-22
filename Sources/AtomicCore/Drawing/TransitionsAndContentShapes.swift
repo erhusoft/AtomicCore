@@ -58,12 +58,12 @@ public struct ContentTransition: Hashable, Sendable {
     }
 }
 
-/// A shape that adapts to the nearest container's corner radius (`SwiftUI.ContainerRelativeShape`).
-public struct ContainerRelativeShape: Shape, Sendable {
+/// The shape of the container (`SwiftUI.ContainerRelativeShape`); a rectangle, as when no container has given its own.
+public struct ContainerRelativeShape: Shape, Equatable, Sendable {
     public init() {}
 
     public func path(in rect: LayoutRect) -> Path {
-        RoundedRectangle(cornerRadius: 8).path(in: rect)
+        ContainerShape.current?.path(in: rect) ?? Path(rect)
     }
 }
 

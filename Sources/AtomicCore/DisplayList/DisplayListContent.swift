@@ -25,7 +25,7 @@ public enum DisplayListContent: Equatable, Sendable {
     case strokeEllipse(colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, lineWidth: Double)
     
     /// The description is diagnostic only; elements carry the actual geometry in local coordinates.
-    case path(description: String, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, isStroke: Bool, lineWidth: Double, elements: [Path.Element] = [])
+    case path(description: String, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double, isStroke: Bool, lineWidth: Double, elements: [Path.Segment] = [])
     
     /// Formatted text string with font name, size, weight, alignment and RGBA color.
     case text(string: String, fontName: String, fontSize: Double, isBold: Bool, isItalic: Bool, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double)
@@ -50,13 +50,13 @@ public enum DisplayListContent: Equatable, Sendable {
                 mode: SymbolRenderingMode? = nil)
     
     /// Keeps what follows, up to the matching `endEffect`, inside the shape that fills this item's frame.
-    case beginClip(cornerRadius: Double, isEllipse: Bool, elements: [Path.Element]? = nil, isEOFilled: Bool = false, antialiased: Bool = true)
+    case beginClip(cornerRadius: Double, isEllipse: Bool, elements: [Path.Segment]? = nil, isEOFilled: Bool = false, antialiased: Bool = true)
     
     /// Masks what follows using a resolved visual list in the mask frame's local coordinates.
     case beginMask(RenderDisplayList)
 
     /// Composites what follows with its backdrop in the chosen mode.
-    case beginBlend(BlendMode)
+    case beginBlend(RenderBlendMode)
 
     /// Gives what follows, up to the matching `endEffect`, a shadow.
     case beginShadow(radius: Double, x: Double, y: Double, red: Double, green: Double, blue: Double, alpha: Double)

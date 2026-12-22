@@ -52,7 +52,7 @@ struct AccessibilityTypesTests {
     @Test
     func testLocalizedStringKey() {
         let key: LocalizedStringKey = "Hello \(123)"
-        #expect(key.key == "Hello 123")
+        #expect(key.key == "Hello %lld")
         let t = Text(key)
         if case .verbatim(let str) = t.storage {
             #expect(str == "Hello 123")

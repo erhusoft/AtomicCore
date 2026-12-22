@@ -46,6 +46,16 @@ public struct EllipticalGradient: ShapeStyle, Sendable {
     }
 
     public init(
+        stops: [Gradient.Stop],
+        center: UnitPoint = .center,
+        startRadiusFraction: Double = 0,
+        endRadiusFraction: Double = 0.5
+    ) {
+        self.init(gradient: Gradient(stops: stops), center: center,
+                  startRadiusFraction: startRadiusFraction, endRadiusFraction: endRadiusFraction)
+    }
+
+    public init(
         colors: [Color],
         center: UnitPoint = .center,
         startRadiusFraction: Double = 0,
@@ -109,4 +119,9 @@ public struct AnimationContext<Value: VectorArithmetic>: @unchecked Sendable {
     public func withState<T: VectorArithmetic>(_ state: AnimationState<T>) -> AnimationContext<T> {
         AnimationContext<T>(state: state, isLogicallyComplete: isLogicallyComplete, environment: environment)
     }
+}
+
+extension EllipticalGradient: View {
+    /// The gradient fills the space it is given.
+    public var body: some View { Rectangle().fill(self) }
 }

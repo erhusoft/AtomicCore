@@ -60,7 +60,6 @@ public struct ObjectBindings<ObjectType: AnyObject> {
     public var wrappedValue: ObjectType { object }
 
     public subscript<Subject>(dynamicMember keyPath: ReferenceWritableKeyPath<ObjectType, Subject>) -> Binding<Subject> {
-        let object = object
-        return Binding(get: { object[keyPath: keyPath] }, set: { object[keyPath: keyPath] = $0 })
+        Binding(ObjectLocation(object, keyPath))
     }
 }

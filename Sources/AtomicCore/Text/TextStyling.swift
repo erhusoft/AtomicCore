@@ -8,9 +8,20 @@ public struct _TextStyle: Equatable, Hashable, Sendable {
     public var design: Font.Design = .default
     public var isUnderlined = false
     public var isStrikethrough = false
+    public var underlineStyle: Text.LineStyle?
+    public var strikethroughStyle: Text.LineStyle?
+    /// How wide the letters are: 0 is the standard width of the font.
+    public var width: Double = 0
+    /// Whether the letters are smaller than the lines, as `Text.Scale.secondary` makes them.
+    public var isSecondaryScale = false
     public var kerning: Double = 0
     public var tracking: Double = 0
     public var monospacedDigit = false
+    public var lowercaseSmallCaps = false
+    public var uppercaseSmallCaps = false
+    /// The text style of the font, when it is one: its lines have a height of their own.
+    public var fontStyle: Font.TextStyle?
+    public var fontLeading = Font.Leading.standard
     public var lineSpacing: Double = 0
     public var lineLimit: Int?
     public var alignment: TextAlignment = .leading
@@ -31,6 +42,8 @@ public struct _TextStyle: Equatable, Hashable, Sendable {
 struct _TextParagraph: Equatable, Hashable, Sendable {
     var lineSpacing: Double = 0
     var lineLimit: Int?
+    /// The lines the text takes at least.
+    var reservedLines: Int?
     var alignment: TextAlignment = .leading
     var truncation: Text.TruncationMode = .tail
     var textCase: Text.Case?
@@ -41,7 +54,7 @@ struct _TextParagraph: Equatable, Hashable, Sendable {
 extension Text {
     /// This text with the weight, design, decorations, spacing and lines its surroundings set. Its own settings win.
     func styled(in values: EnvironmentValues) -> Text {
-        var copy = formattingDate(in: values)
+        var copy = resolvingColors(in: values)
         var surrounding = Modifier()
         // Bold text, asked for to read more easily, makes the regular weight bold.
         surrounding.boldOverride = values.textBold ?? (values.legibilityWeight == .bold ? true : nil)
@@ -49,15 +62,46 @@ extension Text {
         surrounding.weight = values._textWeight
         surrounding.design = values._fontDesign
         surrounding.underline = values._underline
+        surrounding.underlineStyle = values._underlineStyle
         surrounding.strikethrough = values._strikethrough
+        surrounding.strikethroughStyle = values._strikethroughStyle
+        surrounding.width = values._fontWidth
+        surrounding.baselineOffset = values._baselineOffset
+        surrounding.scale = values._textScale
         surrounding.kerning = values._kerning
         surrounding.tracking = values._tracking
         surrounding.monospacedDigit = values._monospacedDigit
         copy.modifiers.insert(surrounding, at: 0)
         copy.paragraph = _TextParagraph(
-            lineSpacing: values.lineSpacing, lineLimit: values.lineLimit, alignment: values.multilineTextAlignment,
+            lineSpacing: values.lineSpacing, lineLimit: values.lineLimit, reservedLines: values._reservedLines,
+            alignment: values.multilineTextAlignment,
             truncation: values.truncationMode, textCase: values.textCase,
             minimumScaleFactor: values.minimumScaleFactor, allowsTightening: values.allowsTightening)
+        return copy
+    }
+
+    /// The text with the colors `values` gives its parts.
+    private func resolvingColors(in values: EnvironmentValues) -> Text {
+        var copy = self
+        for index in copy.modifiers.indices {
+            if let color = copy.modifiers[index].foregroundColor {
+                copy.modifiers[index].foregroundColor = color.resolved(in: values)
+            } else if let style = copy.modifiers[index].foregroundStyle {
+                copy.modifiers[index].foregroundColor = style.resolved(in: values).color
+            }
+            if let color = copy.modifiers[index].underlineStyle?.color {
+                copy.modifiers[index].underlineStyle?.color = color.resolved(in: values)
+            }
+            if let color = copy.modifiers[index].strikethroughStyle?.color {
+                copy.modifiers[index].strikethroughStyle?.color = color.resolved(in: values)
+            }
+            if let color = copy.modifiers[index].backgroundColor {
+                copy.modifiers[index].backgroundColor = color.resolved(in: values)
+            }
+        }
+        if case let .combined(lhs, rhs) = copy.storage {
+            copy.storage = .combined(lhs.resolvingColors(in: values), rhs.resolvingColors(in: values))
+        }
         return copy
     }
 
@@ -73,16 +117,24 @@ extension Text {
         if let weight = last({ $0.weight }) {
             style.weight = weight.value
         } else if isBold {
-            style.weight = Font.Weight.bold.value
+            style.weight = font.emphasizedWeight.value
         } else if font.weight != .regular {
             style.weight = font.weight.value
         }
         style.design = last { $0.design } ?? font.design
         style.isUnderlined = last { $0.underline } ?? false
         style.isStrikethrough = last { $0.strikethrough } ?? false
+        style.underlineStyle = last { $0.underlineStyle }
+        style.strikethroughStyle = last { $0.strikethroughStyle }
+        style.width = Double((last { $0.width } ?? font.width)?.value ?? 0)
+        style.isSecondaryScale = last { $0.scale } == .secondary
         style.kerning = last { $0.kerning } ?? 0
         style.tracking = last { $0.tracking } ?? 0
-        style.monospacedDigit = last { $0.monospacedDigit } ?? false
+        style.monospacedDigit = last { $0.monospacedDigit } ?? font.monospacedDigit
+        style.lowercaseSmallCaps = font.smallCaps.contains(.lowercase)
+        style.uppercaseSmallCaps = font.smallCaps.contains(.uppercase)
+        style.fontStyle = font.textStyle
+        style.fontLeading = font.leading
         style.lineSpacing = paragraph.lineSpacing
         style.lineLimit = paragraph.lineLimit
         style.alignment = paragraph.alignment
@@ -109,6 +161,12 @@ private struct TextWeightKey: EnvironmentKey { static let defaultValue: Font.Wei
 private struct FontDesignKey: EnvironmentKey { static let defaultValue: Font.Design? = nil }
 private struct UnderlineKey: EnvironmentKey { static let defaultValue: Bool? = nil }
 private struct StrikethroughKey: EnvironmentKey { static let defaultValue: Bool? = nil }
+private struct UnderlineStyleKey: EnvironmentKey { static let defaultValue: Text.LineStyle? = nil }
+private struct StrikethroughStyleKey: EnvironmentKey { static let defaultValue: Text.LineStyle? = nil }
+private struct FontWidthKey: EnvironmentKey { static let defaultValue: Font.Width? = nil }
+private struct BaselineOffsetKey: EnvironmentKey { static let defaultValue: Double? = nil }
+private struct TextScaleKey: EnvironmentKey { static let defaultValue: Text.Scale? = nil }
+private struct ReservedLinesKey: EnvironmentKey { static let defaultValue: Int? = nil }
 private struct KerningKey: EnvironmentKey { static let defaultValue: Double? = nil }
 private struct TrackingKey: EnvironmentKey { static let defaultValue: Double? = nil }
 private struct MonospacedDigitKey: EnvironmentKey { static let defaultValue: Bool? = nil }
@@ -116,7 +174,7 @@ private struct LineSpacingKey: EnvironmentKey { static let defaultValue: Double 
 private struct TextCaseKey: EnvironmentKey { static let defaultValue: Text.Case? = nil }
 
 extension EnvironmentValues {
-    fileprivate var textBold: Bool? {
+    var textBold: Bool? {
         get { self[TextBoldKey.self] }
         set { self[TextBoldKey.self] = newValue }
     }
@@ -144,6 +202,37 @@ extension EnvironmentValues {
     public var _strikethrough: Bool? {
         get { self[StrikethroughKey.self] }
         set { self[StrikethroughKey.self] = newValue }
+    }
+
+    var _underlineStyle: Text.LineStyle? {
+        get { self[UnderlineStyleKey.self] }
+        set { self[UnderlineStyleKey.self] = newValue }
+    }
+
+    var _strikethroughStyle: Text.LineStyle? {
+        get { self[StrikethroughStyleKey.self] }
+        set { self[StrikethroughStyleKey.self] = newValue }
+    }
+
+    var _fontWidth: Font.Width? {
+        get { self[FontWidthKey.self] }
+        set { self[FontWidthKey.self] = newValue }
+    }
+
+    var _baselineOffset: Double? {
+        get { self[BaselineOffsetKey.self] }
+        set { self[BaselineOffsetKey.self] = newValue }
+    }
+
+    var _textScale: Text.Scale? {
+        get { self[TextScaleKey.self] }
+        set { self[TextScaleKey.self] = newValue }
+    }
+
+    /// The lines the texts within take at least, which text inputs of several lines follow too.
+    @_spi(Host) public var _reservedLines: Int? {
+        get { self[ReservedLinesKey.self] }
+        set { self[ReservedLinesKey.self] = newValue }
     }
 
     public var _kerning: Double? {
@@ -191,14 +280,37 @@ extension View {
     /// Sets the font design of the text in this view (`SwiftUI.View.fontDesign(_:)`).
     nonisolated public func fontDesign(_ design: Font.Design?) -> some View { environment(\._fontDesign, design) }
 
-    /// Underlines the text in this view (`SwiftUI.View.underline(_:pattern:color:)`; solid, in the text's color).
-    nonisolated public func underline(_ isActive: Bool = true, color: Color? = nil) -> some View {
+    /// Sets the width of the letters of the text in this view (`SwiftUI.View.fontWidth(_:)`).
+    nonisolated public func fontWidth(_ width: Font.Width?) -> some View { environment(\._fontWidth, width) }
+
+    /// Shows the text in this view in the fixed-width font of its family (`SwiftUI.View.monospaced(_:)`).
+    nonisolated public func monospaced(_ isActive: Bool = true) -> some View {
+        environment(\._fontDesign, isActive ? .monospaced : nil)
+    }
+
+    /// Raises the text in this view above its line (`SwiftUI.View.baselineOffset(_:)`).
+    nonisolated public func baselineOffset(_ baselineOffset: CGFloat) -> some View {
+        environment(\._baselineOffset, Double(baselineOffset))
+    }
+
+    /// Makes the letters of the text in this view smaller than its lines, for what goes with the main text
+    /// (`SwiftUI.View.textScale(_:isEnabled:)`).
+    nonisolated public func textScale(_ scale: Text.Scale, isEnabled: Bool = true) -> some View {
+        transformEnvironment(\._textScale) { if isEnabled { $0 = scale } }
+    }
+
+    /// Underlines the text in this view (`SwiftUI.View.underline(_:pattern:color:)`).
+    nonisolated public func underline(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid,
+                                      color: Color? = nil) -> some View {
         environment(\._underline, isActive)
+            .environment(\._underlineStyle, Text.LineStyle(pattern: pattern, color: color))
     }
 
     /// Strikes the text in this view through (`SwiftUI.View.strikethrough(_:pattern:color:)`).
-    nonisolated public func strikethrough(_ isActive: Bool = true, color: Color? = nil) -> some View {
+    nonisolated public func strikethrough(_ isActive: Bool = true, pattern: Text.LineStyle.Pattern = .solid,
+                                          color: Color? = nil) -> some View {
         environment(\._strikethrough, isActive)
+            .environment(\._strikethroughStyle, Text.LineStyle(pattern: pattern, color: color))
     }
 
     /// Adds `kerning` points after each character of the text in this view (`SwiftUI.View.kerning(_:)`).

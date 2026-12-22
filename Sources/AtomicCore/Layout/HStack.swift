@@ -31,7 +31,7 @@ public struct HStack<Content: View>: View {
         let environment = inputs.base.environment
         return inputs.asOneRow(Content._makeView(
             view: view[\.content],
-            inputs: inputs.arranged(.row(spacing: { spacing.value ?? 8.0 }, alignment: { alignment.value },
+            inputs: inputs.arranged(.row(spacing: { spacing.value }, alignment: { alignment.value },
                                          mirrored: { environment.value.layoutDirection == .rightToLeft }))
         ))
     }

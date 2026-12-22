@@ -24,6 +24,11 @@ public struct Transaction: Equatable, Sendable {
         completions.actions.append(completion)
     }
 
+    /// Whether the change comes from something that keeps changing, such as a drag (`SwiftUI.Transaction.isContinuous`).
+    public var isContinuous = false
+    /// Whether the velocity of the changes is kept for the animation that follows them.
+    public var tracksVelocity = false
+
     /// Duration in seconds of the animation, preserving backwards-compatibility.
     public var animationDuration: Double? {
         get { animation?.duration }

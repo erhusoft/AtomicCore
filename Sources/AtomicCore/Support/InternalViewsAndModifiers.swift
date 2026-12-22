@@ -22,7 +22,7 @@ public struct _AnimationView<Content: View>: View {
 // MARK: - _AppearanceActionModifier
 
 /// An internal modifier that triggers closures when a view appears or disappears.
-public struct _AppearanceActionModifier: ViewModifier, Sendable {
+public struct _AppearanceActionModifier: ViewModifier, _AppliedOnce, Sendable {
     public var appear: (@Sendable () -> Void)?
     public var disappear: (@Sendable () -> Void)?
 

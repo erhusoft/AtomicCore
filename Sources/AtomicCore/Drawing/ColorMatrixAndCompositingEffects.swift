@@ -24,6 +24,11 @@ public struct _ColorMatrix: Equatable, Hashable, Sendable {
         (m41, m42, m43, m44, m45) = (rows[3][0], rows[3][1], rows[3][2], rows[3][3], rows[3][4])
     }
 
+    /// The matrix `amount` of the way to `other`.
+    func interpolated(to other: Self, amount: Double) -> Self {
+        Self(rows: zip(rows, other.rows).map { zip($0, $1).map { $0 + ($1 - $0) * amount } })
+    }
+
     /// The red, green, blue and alpha rows: the output component is the dot product of the row's first four numbers
     /// with the input (red, green, blue, alpha), plus the fifth.
     var rows: [[Double]] {

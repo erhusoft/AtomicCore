@@ -24,7 +24,7 @@ extension _OverlayPreferenceModifier: @unchecked Sendable {}
 // MARK: - _PreferenceActionModifier
 
 /// An internal view modifier invoking an action whenever a preference value updates.
-public struct _PreferenceActionModifier<Key: PreferenceKey>: ViewModifier {
+public struct _PreferenceActionModifier<Key: PreferenceKey>: ViewModifier, _AppliedOnce {
     public var key: Key.Type
     public var action: (Key.Value) -> Void
 

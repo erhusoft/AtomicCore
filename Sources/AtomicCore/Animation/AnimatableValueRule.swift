@@ -84,9 +84,13 @@ import AtomicGraph
                 // Interrupted animation with existing velocity uses spring / velocity blending
                 if animating && abs(currentVelocity) > 1e-4 {
                     // Apple's velocity tracking: initialVelocity is absorbed via spring
-                    let bounce = 0.0
-                    let spring = Spring(duration: currentAnimation.duration, bounce: bounce)
-                    activeAnimation = .spring(spring)
+                    if case .spring = currentAnimation.curve {
+                        activeAnimation = currentAnimation
+                    } else if currentAnimation.duration.isFinite {
+                        activeAnimation = .spring(Spring(duration: currentAnimation.duration, bounce: 0))
+                    } else {
+                        activeAnimation = currentAnimation
+                    }
                 } else {
                     activeAnimation = currentAnimation
                     currentVelocity = 0

@@ -31,13 +31,13 @@ struct CurvesTimingAndModifiersTests {
         #expect(customBezier.value(at: 1.0) == 1.0)
     }
 
-    @Test("TimeDataSource intervals and ticks")
+    @Test("TimeDataSource gives the present in other forms")
     func timeDataSourceBasics() {
-        let source = TimeDataSource(interval: 0.1)
-        #expect(source.interval == 0.1)
-
-        let defaultSource = TimeDataSource.system
-        #expect(defaultSource.interval > 0)
+        let start = Date(timeIntervalSince1970: 1000)
+        #expect(TimeDataSource<Date>.currentDate.value(start) == start)
+        #expect(TimeDataSource<Duration>.durationOffset(to: start).value(start.addingTimeInterval(5)) == .seconds(5))
+        #expect(TimeDataSource<Range<Date>>.dateRange(startingAt: start).value(start.addingTimeInterval(5))
+            == start..<start.addingTimeInterval(5))
     }
 
     @Test("_AlignmentLayout behavior")

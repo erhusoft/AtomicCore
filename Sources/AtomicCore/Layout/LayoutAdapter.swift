@@ -25,7 +25,10 @@ final class LayoutAdapter {
         if let arrangement = Self.arrangement(of: layout(), mirrored: mirrored) {
             node = StackNode.engine(children: children, arrangement: arrangement)
         } else {
-            node = Self.custom(layout(), children: children.filter(StackNode.isPresent))
+            let all = children.flatMap { $0.arrangedBy === self ? $0.arrangedChildren ?? [$0] : [$0] }
+                .filter(StackNode.isPresent)
+            node = Self.custom(layout(), children: all)
+            node.arrangedChildren = all
         }
         node.arrangedBy = self
         return node
@@ -37,13 +40,13 @@ final class LayoutAdapter {
         switch layout {
         case let any as AnyLayout: return arrangement(of: any.base, mirrored: mirrored)
         case let stack as HStackLayout:
-            return .row(spacing: { stack.spacing ?? 8 }, alignment: { stack.alignment }, mirrored: mirrored)
+            return .row(spacing: { stack.spacing.map { Double($0) } }, alignment: { stack.alignment }, mirrored: mirrored)
         case let stack as _HStackLayout:
-            return .row(spacing: { stack.spacing ?? 8 }, alignment: { stack.alignment }, mirrored: mirrored)
+            return .row(spacing: { stack.spacing.map { Double($0) } }, alignment: { stack.alignment }, mirrored: mirrored)
         case let stack as VStackLayout:
-            return .column(spacing: { stack.spacing ?? 8 }, alignment: { stack.alignment })
+            return .column(spacing: { stack.spacing.map { Double($0) } }, alignment: { stack.alignment })
         case let stack as _VStackLayout:
-            return .column(spacing: { stack.spacing ?? 8 }, alignment: { stack.alignment })
+            return .column(spacing: { stack.spacing.map { Double($0) } }, alignment: { stack.alignment })
         case let stack as ZStackLayout: return .layers(alignment: { stack.alignment })
         case let stack as _ZStackLayout: return .layers(alignment: { stack.alignment })
         default: return nil
@@ -58,7 +61,7 @@ final class LayoutAdapter {
                 LayoutSubview(engine: $0.element, index: $0.offset, placements: placements)
             })
         }
-        return LayoutEngineBox(measure: { proposal in
+        let node = LayoutEngineBox(measure: { proposal in
             let measured = subviews(nil)
             var cache = layout.makeCache(subviews: measured)
             return layout.sizeThatFits(proposal: proposal, subviews: measured, cache: &cache)
@@ -77,5 +80,22 @@ final class LayoutAdapter {
                 return (child, child.items(in: rect))
             })
         })
+        node.mergedGuides = { key, size in
+            let bounds = LayoutRect(size: size), proposal = ProposedLayoutSize(width: size.width, height: size.height)
+            let placements = LayoutPlacements()
+            let placing = subviews(placements)
+            var cache = layout.makeCache(subviews: placing)
+            // The layout says where the guide is, or it is where the guides of what it places are.
+            let own = key.isHorizontal
+                ? layout.explicitAlignment(of: HorizontalAlignment(rawValue: key.rawValue), in: bounds,
+                                           proposal: proposal, subviews: placing, cache: &cache)
+                : layout.explicitAlignment(of: VerticalAlignment(rawValue: key.rawValue), in: bounds,
+                                           proposal: proposal, subviews: placing, cache: &cache)
+            if let own { return own }
+            layout.placeSubviews(in: bounds, proposal: proposal, subviews: placing, cache: &cache)
+            let placed = children.indices.filter { placements.rects[$0] != nil }
+            return LayoutEngineBox.merged(key, of: placed.map { children[$0] }, in: placed.map { placements.rects[$0]! })
+        }
+        return node
     }
 }

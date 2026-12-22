@@ -24,6 +24,8 @@ public struct VerticalAlignment: Equatable, Hashable, Sendable {
     public static let bottom = VerticalAlignment(rawValue: 2)
     public static let firstTextBaseline = VerticalAlignment(rawValue: 3)
     public static let lastTextBaseline = VerticalAlignment(rawValue: 4)
+    /// The middle of the capital letters of the first line, where the icon of a label is centered.
+    @_spi(Host) public static let _capitalCenter = VerticalAlignment(rawValue: 5)
 }
 
 /// An alignment in both axes (`SwiftUI.Alignment` [O, DISENO-FRONTERA §1.4]).

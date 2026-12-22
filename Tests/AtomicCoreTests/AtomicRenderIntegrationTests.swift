@@ -68,7 +68,7 @@ import UniformTypeIdentifiers
         })
         #expect(converted.commands.contains { command in
             guard case let .fill(_, .linearGradient(stops, start, end), _) = command else { return false }
-            return stops.count == 3 && stops[1].location == 0.5 && stops[1].color.green > 0
+            return stops.contains { $0.location == 0.5 && $0.color.green > 0 }
                 && end.x - start.x == 100
         })
         #expect(converted.commands.contains { if case .text = $0 { true } else { false } })

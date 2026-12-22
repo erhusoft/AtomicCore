@@ -2,8 +2,21 @@ import AtomicGraph
 
 /// The action that runs when text is submitted.
 final class SubmitHandler {
-    let action: () -> Void
-    init(_ action: @escaping () -> Void) { self.action = action }
+    /// The kinds of submission it hears, as bits, and the one around it, which hears too.
+    let triggers: Int
+    let outer: SubmitHandler?
+    private let own: () -> Void
+
+    init(triggers: Int = 1, outer: SubmitHandler? = nil, _ action: @escaping () -> Void) {
+        self.triggers = triggers
+        self.outer = outer
+        own = action
+    }
+
+    func run(_ trigger: Int) {
+        if triggers & trigger != 0 { own() }
+        outer?.run(trigger)
+    }
 }
 
 /// State that says whether a text input has to have the keyboard.
@@ -20,6 +33,15 @@ final class FocusRequest {
 extension EnvironmentValues {
     private struct IsEnabledKey: EnvironmentKey {
         static let defaultValue = true
+    }
+
+    private struct SubmitTriggerKey: EnvironmentKey {
+        static let defaultValue = 1
+    }
+
+    var _submitTrigger: Int {
+        get { self[SubmitTriggerKey.self] }
+        set { self[SubmitTriggerKey.self] = newValue }
     }
 
     private struct SubmitKey: EnvironmentKey {
@@ -61,8 +83,26 @@ extension View {
 
     /// Runs `action` when return is pressed in a text input inside this view.
     public func onSubmit(_ action: @escaping () -> Void) -> some View {
-        environment(\.submitHandler, SubmitHandler(action))
+        _onSubmit(triggers: 1, action)
     }
+
+    /// The same for the submissions of `triggers`: bit 0 is text, bit 1 a search.
+    public func _onSubmit(triggers: Int, _ action: @escaping () -> Void) -> some View {
+        transformEnvironment(\.submitHandler) { $0 = SubmitHandler(triggers: triggers, outer: $0, action) }
+    }
+
+    /// Keeps the submissions in this view from the ones that hear them around it (`SwiftUI.View.submitScope(_:)`).
+    public func submitScope(_ isBlocking: Bool = true) -> some View {
+        transformEnvironment(\.submitHandler) { if isBlocking { $0 = nil } }
+    }
+
+    /// Lets the submissions of a view drawn elsewhere, such as in a toolbar, be heard where `values` come from.
+    public func _copyingSubmit(from values: EnvironmentValues) -> some View {
+        environment(\.submitHandler, values.submitHandler)
+    }
+
+    /// Makes the text inputs inside submit a search.
+    public func _submitsSearch() -> some View { environment(\._submitTrigger, 2) }
 
     /// Ties the keyboard of the text inputs inside to some state, both ways. Focus modifiers are built on it.
     public func _focusRequest(get: @escaping () -> Bool, set: @escaping (Bool) -> Void) -> some View {

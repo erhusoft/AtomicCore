@@ -12,7 +12,10 @@ public struct StateObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPrope
         var watch: ObjectWatch?
     }
 
-    private final class Storage: @unchecked Sendable {
+    private final class Storage: ComparedByContent, @unchecked Sendable {
+        /// A property tells itself apart once it is in the view tree. Before, `thunk` would make another object.
+        var comparedContent: Any? { held.watch == nil ? nil : held }
+
         var held = Held()
         let thunk: () -> ObjectType
 

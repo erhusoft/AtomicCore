@@ -90,6 +90,10 @@ public struct PlaceholderContentView<V>: View {
         content = AnyView(view)
     }
 
+    init<Inner: View>(_ view: Inner, as type: V.Type) {
+        content = AnyView(view)
+    }
+
     public var body: some View {
         if let content { content }
     }
