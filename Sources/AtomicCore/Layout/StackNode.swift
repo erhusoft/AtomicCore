@@ -111,9 +111,12 @@ enum StackNode {
                 : LayoutSize(width: across, height: along)
         }
 
+        let placed = LastValue<LayoutSize, (sizes: [LayoutSize], insets: [Double])>()
         let node = LayoutEngineBox(measure: { total(sizes($0)) }, draw: { frame in
-            let sizes = sizes(ProposedLayoutSize(width: frame.width, height: frame.height))
-            let crossInsets = insets(sizes).insets
+            let (sizes, crossInsets) = placed.value(for: frame.size) {
+                let sizes = sizes(ProposedLayoutSize(width: frame.width, height: frame.height))
+                return (sizes, insets(sizes).insets)
+            }
             var offset = 0.0
             var parts: [(LayoutEngineBox, [DisplayListItem])] = []
             let drawing = LazyDrawing.current
@@ -291,12 +294,15 @@ enum StackNode {
             return (origins, LayoutSize(width: x.extent, height: y.extent))
         }
 
+        let placed = LastValue<LayoutSize, (sizes: [LayoutSize], origins: [LayoutPoint])>()
         return LayoutEngineBox(measure: { proposal in
             arrange(children.map { $0.size(proposal) }).extent
         }, draw: { frame in
             // Each child is proposed the size of the stack, so that shapes grow to the largest of them.
-            let sizes = children.map { $0.size(proposing: frame.size) }
-            let (origins, _) = arrange(sizes)
+            let (sizes, origins) = placed.value(for: frame.size) {
+                let sizes = children.map { $0.size(proposing: frame.size) }
+                return (sizes, arrange(sizes).origins)
+            }
             return inDrawingOrder(zip(zip(children, sizes), origins).map { pair, origin in
                 let (child, size) = pair
                 return (child, child.items(in: LayoutRect(x: frame.origin.x + origin.x, y: frame.origin.y + origin.y,

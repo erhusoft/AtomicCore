@@ -13,9 +13,14 @@ private struct DisplayListOutputRule: StatefulRule {
     mutating func updateValue() {
         var next = items()
         if hasValue {
-            let previous = Dictionary(value.items.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
+            let items = value.items
+            // Most changes leave the items in the same order.
+            lazy var previous = Dictionary(items.map { ($0.identity, $0) }, uniquingKeysWith: { first, _ in first })
             for index in next.indices {
-                if let old = previous[next[index].identity], old.drawsTheSame(as: next[index]) {
+                let identity = next[index].identity
+                let old = items.indices.contains(index) && items[index].identity == identity
+                    ? items[index] : previous[identity]
+                if let old, old.drawsTheSame(as: next[index]) {
                     next[index].version = old.version
                 } else {
                     lastVersion += 1
@@ -29,7 +34,7 @@ private struct DisplayListOutputRule: StatefulRule {
 
 private extension DisplayListItem {
     func drawsTheSame(as other: DisplayListItem) -> Bool {
-        frame == other.frame && size == other.size && payload == other.payload && content == other.content
+        frame == other.frame && size == other.size && payload == other.payload && hasSameContent(as: other)
     }
 }
 

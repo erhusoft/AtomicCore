@@ -308,8 +308,9 @@ func addHitRegion<Value>(
             }
             return child.redrawing { child.items(in: $0).faded(by: disabledOpacity) }
         }
+        let unplaced = hitItem(hit, frame: LayoutRect(size: .zero), identity: displayIdentity(identity))
         return child.redrawing { frame in
-            var item = hitItem(hit, frame: frame, identity: displayIdentity(identity))
+            var item = unplaced.placed(in: frame)
             if hit.gestureFactory != nil { item.gestureCoordinateSpaces = DrawingCoordinateSpaces.current }
             for shape in child.contentHitShapes {
                 item.contentHitShapes.append(ContentHitShape(modifier: shape, frame: frame, relativeTo: item.frame))

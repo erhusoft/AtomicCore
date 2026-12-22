@@ -14,9 +14,10 @@ extension EnvironmentValues {
 
 /// The node `child`, marked as the place to scroll to for `id`.
 func markScrollTarget(_ child: LayoutEngineBox, id: AnyHashable, identity: UInt64) -> LayoutEngineBox {
-    let region = HitRegion(id: identity, kind: .scrollTarget, tag: id)
+    let mark = hitItem(HitRegion(id: identity, kind: .scrollTarget, tag: id), frame: LayoutRect(size: .zero),
+                       identity: displayIdentity(identity))
     let node = child.redrawing { frame in
-        [hitItem(region, frame: frame, identity: displayIdentity(identity))] + child.items(in: frame)
+        [mark.placed(in: frame)] + child.items(in: frame)
     }
     node.gridCells = child.gridCells
     node.gridRows = child.gridRows

@@ -130,35 +130,42 @@ public struct Text: View, Equatable, Sendable {
             } else {
                 selecting = nil
             }
+            // The same wherever it is drawn, so that drawing it again only changes its place.
+            var drawn = DisplayListItem(
+                frame: LayoutPoint(x: 0, y: 0),
+                size: .zero,
+                version: DisplayVersion(value: 1),
+                identity: identity,
+                payload: 1,
+                content: .text(
+                    string: text.displayString,
+                    fontName: font.name,
+                    fontSize: font.size,
+                    isBold: text.isBold || font.isBold,
+                    isItalic: text.isItalic,
+                    colorRed: color.red,
+                    colorGreen: color.green,
+                    colorBlue: color.blue,
+                    colorAlpha: color.opacity
+                )
+            )
+            if !redacted {
+                drawn.textStyle = style
+                drawn.foregroundGradient = styleInEnvironment.gradient
+            }
+            let template = drawn
+            let sizes = LastValue<Double, LayoutSize>()
             let node = LayoutEngineBox(
                 measure: { proposal in text.sizeThatFits(proposal: proposal, measurer: measurer, scale: scale) },
                 draw: { frame in
-                    let size = text.sizeThatFits(
-                        proposal: ProposedLayoutSize(width: frame.width, height: nil), measurer: measurer, scale: scale)
-                    var item = DisplayListItem(
-                        frame: frame.origin,
-                        size: size,
-                        version: DisplayVersion(value: 1),
-                        identity: identity,
-                        payload: 1,
-                        content: .text(
-                            string: text.displayString,
-                            fontName: font.name,
-                            fontSize: font.size,
-                            isBold: text.isBold || font.isBold,
-                            isItalic: text.isItalic,
-                            colorRed: color.red,
-                            colorGreen: color.green,
-                            colorBlue: color.blue,
-                            colorAlpha: color.opacity
-                        )
-                    )
-                    if redacted {
-                        item.content = .redactionPlaceholder(size: size, color: color)
-                    } else {
-                        item.textStyle = style
-                        item.foregroundGradient = styleInEnvironment.gradient
+                    let size = sizes.value(for: frame.width) {
+                        text.sizeThatFits(proposal: ProposedLayoutSize(width: frame.width, height: nil),
+                                          measurer: measurer, scale: scale)
                     }
+                    var item = template
+                    item.frame = frame.origin
+                    item.size = size
+                    if redacted { item.content = .redactionPlaceholder(size: size, color: color) }
                     let selectionFrame = LayoutRect(origin: frame.origin, size: size)
                     return (selecting?.items(in: selectionFrame) ?? []) + [item]
                 })

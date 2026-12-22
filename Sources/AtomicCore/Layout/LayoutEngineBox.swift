@@ -107,3 +107,16 @@
         measured.removeAll()
     }
 }
+
+/// What a node worked out the last time it was drawn. It is drawn again and again in the same size, somewhere else or
+/// next to something that changed.
+final class LastValue<Key: Equatable, Value> {
+    private var last: (key: Key, value: Value)?
+
+    func value(for key: Key, _ make: () -> Value) -> Value {
+        if let last, last.key == key { return last.value }
+        let value = make()
+        last = (key, value)
+        return value
+    }
+}

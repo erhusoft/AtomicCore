@@ -17,6 +17,7 @@ public final class WindowOverlay: Equatable, @unchecked Sendable {
 extension Array where Element == DisplayListItem {
     /// The items with every overlay drawn at the end, filling `area`. An overlay inside another goes over it.
     func drawingOverlays(in area: LayoutSize) -> [DisplayListItem] {
+        guard contains(where: { if case .overlay? = $0.content { true } else { false } }) else { return self }
         var drawn: [DisplayListItem] = []
         var overlays: [(WindowOverlay, LayoutRect)] = []
         func take(_ items: [DisplayListItem]) {

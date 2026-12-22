@@ -14,26 +14,103 @@ import AtomicGraph
     @_spi(Host) public var identity: UInt32
     /// Stand-in for the item's drawing content.
     @_spi(Host) public var payload: Int
+    /// All but where the item is, shared by its copies until one of them changes it: a list is put together from those of
+    /// the views inside, so each item is copied at every level.
+    private var details: Details
+
+    private struct Values {
+        var content: DisplayListContent?
+        var accessibilityName: _AccessibilityName?
+        var isHiddenFromAccessibility: Bool = false
+        var accessibilityDetails: _AccessibilityDetails?
+        var matchedGeometry: MatchedGeometryScope?
+        var contentTransition: ContentTransition?
+        var animatableShape: AnimatableShapeSource?
+        var foregroundGradient: DisplayListContent?
+        var strokeStyle: StrokeStyle?
+        var isEOFilled: Bool = false
+        var allowsHitTesting: Bool = true
+        var contentHitShapes: [ContentHitShape] = []
+        var gestureCoordinateSpaces: DrawingCoordinateSpaces?
+        var textStyle: _TextStyle = .plain
+    }
+
+    private final class Details {
+        var values: Values
+
+        init(_ values: Values) { self.values = values }
+    }
+
+    private var values: Values {
+        get { details.values }
+        _modify {
+            if !isKnownUniquelyReferenced(&details) { details = Details(details.values) }
+            yield &details.values
+        }
+    }
+
     /// Optional structured graphics primitive for direct backend rasterization.
-    @_spi(Host) public var content: DisplayListContent?
-    @_spi(Host) public internal(set) var accessibilityName: _AccessibilityName?
-    @_spi(Host) public internal(set) var isHiddenFromAccessibility = false
+    @_spi(Host) public var content: DisplayListContent? {
+        get { details.values.content }
+        set { values.content = newValue }
+    }
+    @_spi(Host) public internal(set) var accessibilityName: _AccessibilityName? {
+        get { details.values.accessibilityName }
+        set { values.accessibilityName = newValue }
+    }
+    @_spi(Host) public internal(set) var isHiddenFromAccessibility: Bool {
+        get { details.values.isHiddenFromAccessibility }
+        set { values.isHiddenFromAccessibility = newValue }
+    }
     /// What assistive technologies are told of the item besides its name.
-    @_spi(Host) public internal(set) var accessibilityDetails: _AccessibilityDetails?
-    var matchedGeometry: MatchedGeometryScope?
-    var contentTransition: ContentTransition?
+    @_spi(Host) public internal(set) var accessibilityDetails: _AccessibilityDetails? {
+        get { details.values.accessibilityDetails }
+        set { values.accessibilityDetails = newValue }
+    }
+    var matchedGeometry: MatchedGeometryScope? {
+        get { details.values.matchedGeometry }
+        set { values.matchedGeometry = newValue }
+    }
+    var contentTransition: ContentTransition? {
+        get { details.values.contentTransition }
+        set { values.contentTransition = newValue }
+    }
     /// The shape a path was drawn from, when its data can be animated.
-    var animatableShape: AnimatableShapeSource?
-    var foregroundGradient: DisplayListContent?
+    var animatableShape: AnimatableShapeSource? {
+        get { details.values.animatableShape }
+        set { values.animatableShape = newValue }
+    }
+    var foregroundGradient: DisplayListContent? {
+        get { details.values.foregroundGradient }
+        set { values.foregroundGradient = newValue }
+    }
     /// The whole style of a stroke, when it has more than a line width.
-    var strokeStyle: StrokeStyle?
+    var strokeStyle: StrokeStyle? {
+        get { details.values.strokeStyle }
+        set { values.strokeStyle = newValue }
+    }
     /// Whether a filled path keeps out the parts it encloses an even number of times.
-    var isEOFilled = false
-    var allowsHitTesting = true
-    var contentHitShapes: [ContentHitShape] = []
-    var gestureCoordinateSpaces: DrawingCoordinateSpaces?
+    var isEOFilled: Bool {
+        get { details.values.isEOFilled }
+        set { values.isEOFilled = newValue }
+    }
+    var allowsHitTesting: Bool {
+        get { details.values.allowsHitTesting }
+        set { values.allowsHitTesting = newValue }
+    }
+    var contentHitShapes: [ContentHitShape] {
+        get { details.values.contentHitShapes }
+        set { values.contentHitShapes = newValue }
+    }
+    var gestureCoordinateSpaces: DrawingCoordinateSpaces? {
+        get { details.values.gestureCoordinateSpaces }
+        set { values.gestureCoordinateSpaces = newValue }
+    }
     /// How a text item is set: weight, decorations, spacing and lines. Plain for any other item.
-    @_spi(Host) public var textStyle: _TextStyle = .plain
+    @_spi(Host) public var textStyle: _TextStyle {
+        get { details.values.textStyle }
+        set { values.textStyle = newValue }
+    }
 
     /// Creates an item.
     @_spi(Host) public init(
@@ -49,7 +126,20 @@ import AtomicGraph
         self.version = version
         self.identity = identity
         self.payload = payload
-        self.content = content
+        details = Details(Values(content: content))
+    }
+
+    /// The item somewhere else, still sharing the rest.
+    func placed(in rect: LayoutRect) -> DisplayListItem {
+        var item = self
+        item.frame = rect.origin
+        item.size = rect.size
+        return item
+    }
+
+    /// Whether it is drawn with the same content, wherever each is.
+    func hasSameContent(as other: DisplayListItem) -> Bool {
+        details === other.details || content == other.content
     }
 
     /// Equal when identity and version are equal.

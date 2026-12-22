@@ -50,10 +50,16 @@ extension DisplayList {
     @_spi(Host) public func renderDisplayList(pixelScale: Double? = nil) throws -> RenderDisplayList {
         var commands: [RenderCommand] = []
         var endings: [RenderCommand] = []
+        var visible = VisibleArea()
         for item in items {
             guard let content = item.content else { continue }
+            if visible.isSkipping {
+                visible.skip(content)
+                continue
+            }
             let rect = RenderRect(x: item.frame.x, y: item.frame.y, width: item.size.width, height: item.size.height)
                 .snapped(to: pixelScale)
+            guard visible.takes(content, in: rect) else { continue }
             func color(_ r: Double, _ g: Double, _ b: Double, _ a: Double) -> RenderColor {
                 .init(red: r, green: g, blue: b, alpha: a)
             }
@@ -205,8 +211,77 @@ extension DisplayList {
             case .hitRegion, .lifecycle, .overlay: break
             }
         }
-        guard endings.isEmpty else { throw DisplayListConversionError.unbalancedEffects }
+        guard endings.isEmpty, !visible.isSkipping else { throw DisplayListConversionError.unbalancedEffects }
         return RenderDisplayList(commands: commands)
+    }
+}
+
+/// What the clips in force let through, to leave out what cannot be seen, such as most of the rows of a long scroll view.
+private struct VisibleArea {
+    /// The area at each effect that is open, or `nil` where what is drawn may end up anywhere.
+    private var areas: [RenderRect?] = [nil]
+    /// How many effects are open since a clip that lets nothing through.
+    private var skipped = 0
+
+    /// What is drawn may go somewhat past its frame, as the strokes and some letters do.
+    private static let reach = 64.0
+
+    var isSkipping: Bool { skipped > 0 }
+
+    /// Goes past an item inside a clip that lets nothing through.
+    mutating func skip(_ content: DisplayListContent) {
+        if case .endEffect = content { skipped -= 1 } else if content.opensEffect { skipped += 1 }
+    }
+
+    /// Whether `content` has to be drawn in `rect`.
+    mutating func takes(_ content: DisplayListContent, in rect: RenderRect) -> Bool {
+        let area = areas[areas.count - 1]
+        func isOutside(_ reach: Double) -> Bool {
+            guard let area else { return false }
+            return rect.x + rect.width < area.x - reach || rect.x > area.x + area.width + reach
+                || rect.y + rect.height < area.y - reach || rect.y > area.y + area.height + reach
+        }
+        switch content {
+        case .fillRect, .roundedRect, .ellipse, .capsule, .text, .image, .symbol, .control, .encodedImage,
+             .linearGradient, .radialGradient, .conicGradient:
+            return !isOutside(Self.reach)
+        case .strokeRect(_, _, _, _, let width), .strokeRoundedRect(_, _, _, _, _, let width),
+             .strokeEllipse(_, _, _, _, let width):
+            return !isOutside(Self.reach + width * 10)
+        case .beginClip(_, _, nil, _, _):
+            if isOutside(1) {
+                skipped = 1
+                return false
+            }
+            areas.append(area.map(rect.intersection) ?? rect)
+        case .beginClip, .beginOpacity, .beginBlend, .beginAnimation, .beginTransition:
+            areas.append(area)
+        case .endEffect:
+            if areas.count > 1 { areas.removeLast() }
+        default:
+            // A shadow, a blur or a transform draws elsewhere than in the frames of what is inside.
+            if content.opensEffect { areas.append(nil) }
+        }
+        return true
+    }
+}
+
+private extension DisplayListContent {
+    /// Whether an `endEffect` closes it.
+    var opensEffect: Bool {
+        switch self {
+        case .beginClip, .beginMask, .beginBlend, .beginShadow, .beginBlur, .beginColorMatrix, .beginOpacity, .beginScale,
+             .beginTransform, .beginAnimation, .beginTransition: true
+        default: false
+        }
+    }
+}
+
+private extension RenderRect {
+    func intersection(_ other: RenderRect) -> RenderRect {
+        let left = max(x, other.x), top = max(y, other.y)
+        return RenderRect(x: left, y: top, width: max(0, min(x + width, other.x + other.width) - left),
+                          height: max(0, min(y + height, other.y + other.height) - top))
     }
 }
 
