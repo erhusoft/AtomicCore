@@ -108,6 +108,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let menu: () -> [_MenuEntry]
     /// Where the pointer is over the region, or `nil` when it has left, and whether it just came or went.
     let hover: (LayoutPoint?, _ changed: Bool) -> Void
+    var hoverSpace = CoordinateSpace.local
     /// Whether the state tied to a text input asks for the keyboard, or `nil` when there is none.
     let wantsFocus: Bool?
     /// Hears a key, and returns whether it took it.
@@ -154,6 +155,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         takesReturn: Bool = false,
         menu: @escaping () -> [_MenuEntry] = { [] },
         hover: @escaping (LayoutPoint?, Bool) -> Void = { _, _ in },
+        hoverSpace: CoordinateSpace = .local,
         keyInput: @escaping (_KeyInput) -> Bool = { _ in false },
         dragPayload: @escaping () -> _DragPayload? = { nil },
         dropTarget: _DropTarget? = nil,
@@ -166,6 +168,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.keyInput = keyInput
         self.priority = priority
         self.hover = hover
+        self.hoverSpace = hoverSpace
         self.menu = menu
         self.shortcut = shortcut
         self.isCancel = isCancel
@@ -311,7 +314,7 @@ func addHitRegion<Value>(
         let unplaced = hitItem(hit, frame: LayoutRect(size: .zero), identity: displayIdentity(identity))
         return child.redrawing { frame in
             var item = unplaced.placed(in: frame)
-            if hit.gestureFactory != nil { item.gestureCoordinateSpaces = DrawingCoordinateSpaces.current }
+            if hit.gestureFactory != nil || hit.hoverSpace != .local { item.gestureCoordinateSpaces = DrawingCoordinateSpaces.current }
             for shape in child.contentHitShapes {
                 item.contentHitShapes.append(ContentHitShape(modifier: shape, frame: frame, relativeTo: item.frame))
             }
@@ -376,6 +379,8 @@ public struct _ContextMenuModifier: ViewModifier {
 /// The modifier with which a view hears of the pointer being over it.
 public struct _HoverModifier: ViewModifier {
     public var action: (LayoutPoint?, _ changed: Bool) -> Void
+    /// What the places are measured from.
+    public var coordinateSpace = CoordinateSpace.local
 
     public func body(content: Content) -> some View {
         content
@@ -388,7 +393,7 @@ public struct _HoverModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
-            HitRegion(id: $1, kind: .hover, hover: $0.action)
+            HitRegion(id: $1, kind: .hover, hover: $0.action, hoverSpace: $0.coordinateSpace)
         }
         return outputs
     }
@@ -560,9 +565,10 @@ extension View {
     }
 
     /// Tells `action` where the pointer is while it is over this view, and `nil` once when it leaves.
-    nonisolated public func _onHover(perform action: @escaping (LayoutPoint?, _ changed: Bool) -> Void)
+    nonisolated public func _onHover(in coordinateSpace: CoordinateSpace = .local,
+                                     perform action: @escaping (LayoutPoint?, _ changed: Bool) -> Void)
         -> ModifiedContent<Self, _HoverModifier> {
-        modifier(_HoverModifier(action: action))
+        modifier(_HoverModifier(action: action, coordinateSpace: coordinateSpace))
     }
 
     /// Opens the items of `source` on a secondary click on this view. `_menuSource` fills it.

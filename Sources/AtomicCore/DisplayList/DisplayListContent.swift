@@ -93,6 +93,9 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Visual modifier layer applied to items (clip, opacity, or transform).
     case layer(opacity: Double, clipCornerRadius: Double?)
 
+    /// A view of the platform, which the host puts in the item's frame.
+    case platformView(PlatformViewHandle)
+
     /// The bezel of a native control, which the platform draws in the item's frame.
     case control(RenderControl)
 }

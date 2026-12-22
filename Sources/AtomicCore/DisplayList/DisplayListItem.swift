@@ -94,7 +94,7 @@ import AtomicGraph
         get { details.values.isEOFilled }
         set { values.isEOFilled = newValue }
     }
-    var allowsHitTesting: Bool {
+    @_spi(Host) public internal(set) var allowsHitTesting: Bool {
         get { details.values.allowsHitTesting }
         set { values.allowsHitTesting = newValue }
     }

@@ -505,7 +505,7 @@ extension GraphHost {
         for placed in inside {
             let entered = !pointerState.hovered.contains { $0.id == placed.region.id }
             guard entered || moved, let point = pointerState.hoverPoint else { continue }
-            let place = placed.relative(point)
+            let place = placed.gestureLocation(point, in: placed.region.hoverSpace)
             calls.append { placed.region.hover(place, entered) }
         }
         // A view that moves away from under the pointer because it is over it, and back, would do so for ever. After
@@ -883,33 +883,61 @@ extension GraphHost {
 
     private func placeRegions(of items: [DisplayListItem]) -> [PlacedRegion] {
         var regions: [PlacedRegion] = []
-        var open = [PointerSpace()]
-        for item in items {
-            var space = open[open.count - 1]
-            switch item.content {
-            case .hitRegion(let region)?:
-                if region.kind == .barrier && item.allowsHitTesting { regions.removeAll() }
-                // What cannot be seen at all cannot be pressed.
-                if !space.isHidden { regions.append(PlacedRegion(item: item, region: region, space: space)) }
-                continue
-            case .beginClip?:
-                space.clips.append((LayoutRect(origin: item.frame, size: item.size), space.fromDrawing))
-            case .beginOpacity(let opacity)?:
-                space.isHidden = space.isHidden || opacity <= 0
-            case .beginTransform(let transform)?:
-                let matrix = transform.matrix(origin: item.frame, size: item.size)
-                space.fromDrawing = space.fromDrawing.concatenating(matrix.inverted())
-            case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginScale?, .beginAnimation?, .beginTransition?:
-                break
-            case .endEffect?:
-                if open.count > 1 { open.removeLast() }
-                continue
-            default:
-                continue
-            }
-            open.append(space)
+        walk(items) { _, item, space in
+            guard case .hitRegion(let region)? = item.content else { return }
+            if region.kind == .barrier && item.allowsHitTesting { regions.removeAll() }
+            // What cannot be seen at all cannot be pressed.
+            if !space.isHidden { regions.append(PlacedRegion(item: item, region: region, space: space)) }
         }
         return regions
+    }
+
+    /// The platform's view that the pointer finds at `point`: the last one drawn there, unless something drawn after it
+    /// takes the pointer.
+    @_spi(Host) public func platformView(at point: LayoutPoint) -> PlatformViewHandle? {
+        var found: PlatformViewHandle?
+        walk(readRootOutput(for: DisplayListOutputKey.self)?.items ?? []) { _, item, space in
+            guard !space.isHidden else { return }
+            switch item.content {
+            case .platformView(let handle)?:
+                let region = PlacedRegion(item: item, region: HitRegion(id: 0, kind: .press), space: space)
+                if region.visible(point) { found = handle }
+            case .hitRegion(let region)?:
+                let placed = PlacedRegion(item: item, region: region, space: space)
+                if found != nil, placed.takesPresses, placed.visible(point) { found = nil }
+            default: break
+            }
+        }
+        return found
+    }
+}
+
+/// Goes over the items back to front with what the effects around each one do to it.
+func walk(_ items: [DisplayListItem], _ visit: (_ index: Int, DisplayListItem, PointerSpace) -> Void) {
+    var open = [PointerSpace()]
+    for (index, item) in items.enumerated() {
+        var space = open[open.count - 1]
+        switch item.content {
+        case .hitRegion?, .platformView?:
+            visit(index, item, space)
+            continue
+        case .beginClip(let radius, _, _, _, _)?:
+            space.clips.append((LayoutRect(origin: item.frame, size: item.size), space.fromDrawing, radius))
+        case .beginOpacity(let opacity)?:
+            space.isHidden = space.isHidden || opacity <= 0
+            space.opacity *= opacity
+        case .beginTransform(let transform)?:
+            let matrix = transform.matrix(origin: item.frame, size: item.size)
+            space.fromDrawing = space.fromDrawing.concatenating(matrix.inverted())
+        case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginScale?, .beginAnimation?, .beginTransition?:
+            break
+        case .endEffect?:
+            if open.count > 1 { open.removeLast() }
+            continue
+        default:
+            continue
+        }
+        open.append(space)
     }
 }
 
@@ -918,8 +946,9 @@ struct PointerSpace {
     /// Takes a point of the drawing to the coordinates in which the content was laid out.
     var fromDrawing = ProjectionTransform()
     /// What clips let through, each in the coordinates it was laid out in.
-    var clips: [(rect: LayoutRect, fromDrawing: ProjectionTransform)] = []
+    var clips: [(rect: LayoutRect, fromDrawing: ProjectionTransform, cornerRadius: Double)] = []
     var isHidden = false
+    var opacity = 1.0
 }
 
 /// A hit region where it is drawn.
@@ -948,7 +977,9 @@ struct PlacedRegion {
 
     func gestureLocation(_ point: LayoutPoint, in coordinateSpace: CoordinateSpace) -> LayoutPoint {
         switch coordinateSpace {
-        case .global: return point
+        case .global:
+            let root = item.gestureCoordinateSpaces?.root ?? .zero
+            return LayoutPoint(x: point.x + root.x, y: point.y + root.y)
         case .local: return relative(point)
         case let .named(name):
             guard let frame = item.gestureCoordinateSpaces?.frames[name] else { return relative(point) }

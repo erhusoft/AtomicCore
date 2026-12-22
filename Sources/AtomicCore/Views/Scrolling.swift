@@ -14,6 +14,18 @@ extension EnvironmentValues {
     }
 }
 
+private struct ScrollerGutterKey: EnvironmentKey {
+    static let defaultValue = 0.0
+}
+
+extension EnvironmentValues {
+    /// The room a scroll bar takes beside what it scrolls, or 0 where it floats over it.
+    @_spi(Host) public var _scrollerGutter: Double {
+        get { self[ScrollerGutterKey.self] }
+        set { self[ScrollerGutterKey.self] = newValue }
+    }
+}
+
 /// Shows the part of its content that fits, moved by what has been scrolled. `ScrollView` is built on it and owns the
 /// position.
 public struct _ScrollModifier: ViewModifier {
@@ -29,6 +41,10 @@ public struct _ScrollModifier: ViewModifier {
     var settle: _ScrollTargetResolver? = nil
     /// Where `offset` is kept, if it is. Read as the view is laid out, so that scrolling does not make the content again.
     var position: Binding<LayoutPoint>? = nil
+    /// Whether a scroll bar may take room beside the content. One that is only hidden still takes it [O].
+    var hasBar = true
+    /// The room a scroll bar takes beside the content.
+    var gutter = 0.0
 
     public func body(content: Content) -> some View {
         content
@@ -54,6 +70,7 @@ public struct _ScrollModifier: ViewModifier {
             let observers = values._scrollGeometryObservers
             var scroll = value.value
             if let position = scroll.position { scroll.offset = position.wrappedValue }
+            scroll.gutter = values._scrollerGutter
             return scroll.node(around: child, identity: UInt64(value.id.rawValue), request: request,
                                     indicatorThickness: values._scrollIndicatorThickness, lazyScroll: lazyScroll,
                                     keepOffset: { point in
@@ -84,20 +101,33 @@ public struct _ScrollModifier: ViewModifier {
         func content(_ width: Double?, _ height: Double?) -> LayoutSize {
             child.size(ProposedLayoutSize(width: horizontal ? nil : width, height: vertical ? nil : height))
         }
+        // A scroll view of one axis with a bar beside its content offers the content less room once it has something to
+        // scroll, and is that much larger than it [O]. One of both axes offers no size at all, and is not changed.
+        let bar = showsIndicators && hasBar && horizontal != vertical ? gutter : 0
+        /// The size of the content in a viewport of `width` by `height`, and the room the bar takes beside it.
+        func fitted(_ width: Double?, _ height: Double?) -> (size: LayoutSize, bar: Double) {
+            guard bar > 0, let length = vertical ? height : width, length.isFinite else { return (content(width, height), 0) }
+            func overflows(_ size: LayoutSize) -> Bool { (vertical ? size.height : size.width) > length }
+            let narrow = vertical ? content(width.map { max(0, $0 - bar) }, height) : content(width, height.map { max(0, $0 - bar) })
+            // Content that has more to show by far with less room has it with the whole of it too.
+            if overflows(narrow), (vertical ? narrow.height : narrow.width) > length * 3 { return (narrow, bar) }
+            let whole = content(width, height)
+            return overflows(whole) ? (narrow, bar) : (whole, 0)
+        }
         let node = LayoutEngineBox(
             priority: child.priority,
             measure: { proposal in
-                let size = content(proposal.width, proposal.height)
+                let (size, bar) = fitted(proposal.width, proposal.height)
                 func side(_ scrolls: Bool, _ proposed: Double?, _ ideal: Double) -> Double {
                     guard scrolls, let proposed, proposed.isFinite else { return ideal }
                     return proposed
                 }
                 return LayoutSize(
-                    width: side(horizontal, proposal.width, size.width),
-                    height: side(vertical, proposal.height, size.height))
+                    width: side(horizontal, proposal.width, size.width + (vertical ? bar : 0)),
+                    height: side(vertical, proposal.height, size.height + (horizontal ? bar : 0)))
             },
             draw: { frame in
-                let size = content(frame.width, frame.height)
+                let (size, bar) = fitted(frame.width, frame.height)
                 let maxX = horizontal ? max(0, size.width - frame.width) : 0
                 let maxY = vertical ? max(0, size.height - frame.height) : 0
                 func clamp(_ point: LayoutPoint) -> LayoutPoint {
@@ -106,8 +136,8 @@ public struct _ScrollModifier: ViewModifier {
                 }
                 func contentFrame(at point: LayoutPoint) -> LayoutRect {
                     LayoutRect(
-                        x: horizontal ? frame.origin.x - point.x : frame.origin.x + (frame.width - size.width) / 2,
-                        y: vertical ? frame.origin.y - point.y : frame.origin.y + (frame.height - size.height) / 2,
+                        x: horizontal ? frame.origin.x - point.x : frame.origin.x + (frame.width - bar - size.width) / 2,
+                        y: vertical ? frame.origin.y - point.y : frame.origin.y + (frame.height - bar - size.height) / 2,
                         width: size.width, height: size.height)
                 }
                 var position = offset
@@ -298,11 +328,11 @@ extension View {
 
     @_spi(Host) nonisolated public func _scrollable(
         _ axes: Axis.Set, showsIndicators: Bool, position: Binding<LayoutPoint>, isDisabled: Bool,
-        indicatorAxes: Axis.Set, settle: _ScrollTargetResolver?
+        indicatorAxes: Axis.Set, hasBar: Bool = true, settle: _ScrollTargetResolver?
     ) -> ModifiedContent<Self, _ScrollModifier> {
         modifier(_ScrollModifier(axes: axes, showsIndicators: showsIndicators, offset: .zero,
                                  onScroll: { position.wrappedValue = $0 }, isDisabled: isDisabled,
-                                 indicatorAxes: indicatorAxes, settle: settle, position: position))
+                                 indicatorAxes: indicatorAxes, settle: settle, position: position, hasBar: hasBar))
     }
 
     nonisolated public func _page(isActive: Bool) -> ModifiedContent<Self, _PageModifier> {

@@ -208,7 +208,7 @@ extension DisplayList {
             case let .layer(alpha, radius):
                 commands.append(.opacity(alpha))
                 if let radius { commands.append(.clip(.roundedRect(rect, radius: radius))) }
-            case .hitRegion, .lifecycle, .overlay: break
+            case .hitRegion, .lifecycle, .overlay, .platformView: break
             }
         }
         guard endings.isEmpty, !visible.isSkipping else { throw DisplayListConversionError.unbalancedEffects }
@@ -266,7 +266,7 @@ private struct VisibleArea {
     }
 }
 
-private extension DisplayListContent {
+extension DisplayListContent {
     /// Whether an `endEffect` closes it.
     var opensEffect: Bool {
         switch self {

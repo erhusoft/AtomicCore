@@ -25,6 +25,7 @@ func makeViewportDisplayList(
     in owner: Subgraph,
     layout: Attribute<LayoutComputer>,
     viewport: Attribute<LayoutSize?>,
+    origin: Attribute<LayoutPoint>,
     drawsHidden: Attribute<Bool>,
     record: LazyDrawing.Record
 ) -> Attribute<DisplayList> {
@@ -32,20 +33,27 @@ func makeViewportDisplayList(
         let engine = layout.value.engine
         record.hasHidden = false
         let drawing = LazyDrawing(drawsHidden: drawsHidden.value, record: record)
-        guard let area = viewport.value else {
-            let size = engine.size(ProposedLayoutSize.unspecified)
-            return drawing.draw { engine.items(in: LayoutRect(size: size)) }.drawingOverlays(in: size).resolvingMatchedGeometry()
+        let area = viewport.value
+        return DrawingCoordinateSpaces.$current.withValue(DrawingCoordinateSpaces(root: origin.value)) {
+            drawRoot(engine, in: area, drawing)
         }
-        let size = engine.size(proposing: area)
-        return drawing.draw {
-            engine.items(in: LayoutRect(
-                x: max(0, area.width - size.width) / 2,
-                y: max(0, area.height - size.height) / 2,
-                width: size.width,
-                height: size.height))
-        }
-            .drawingOverlays(in: area).resolvingMatchedGeometry()
     }
+}
+
+private func drawRoot(_ engine: LayoutEngineBox, in viewport: LayoutSize?, _ drawing: LazyDrawing) -> [DisplayListItem] {
+    guard let area = viewport else {
+        let size = engine.size(ProposedLayoutSize.unspecified)
+        return drawing.draw { engine.items(in: LayoutRect(size: size)) }.drawingOverlays(in: size).resolvingMatchedGeometry()
+    }
+    let size = engine.size(proposing: area)
+    return drawing.draw {
+        engine.items(in: LayoutRect(
+            x: max(0, area.width - size.width) / 2,
+            y: max(0, area.height - size.height) / 2,
+            width: size.width,
+            height: size.height))
+    }
+        .drawingOverlays(in: area).resolvingMatchedGeometry()
 }
 
 /// Replaces the node of `outputs` with one built around it, as a modifier does.

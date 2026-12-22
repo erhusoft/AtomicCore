@@ -90,10 +90,15 @@ public struct GeometryProxy: Sendable {
         let reference: LayoutPoint
         switch coordinateSpace {
         case .local: reference = origin
-        case .global: reference = .zero
+        case .global: reference = LayoutPoint(x: -spaces.root.x, y: -spaces.root.y)
         case .named(let name): reference = spaces.frames[name]?.origin ?? .zero
         }
         return LayoutRect(x: origin.x - reference.x, y: origin.y - reference.y, width: size.width, height: size.height)
+    }
+
+    /// The frame in the coordinates of the root view, whatever its place in the window.
+    @_spi(Host) public var frameInRoot: LayoutRect {
+        LayoutRect(x: origin.x, y: origin.y, width: size.width, height: size.height)
     }
 
     /// The named ancestor's bounds expressed in the reader's own coordinates.

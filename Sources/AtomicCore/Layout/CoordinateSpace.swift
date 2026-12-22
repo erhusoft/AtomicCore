@@ -62,9 +62,11 @@ extension CoordinateSpaceProtocol where Self == GlobalCoordinateSpace {
     }
 }
 
-/// Named frames established while a subtree draws, in window coordinates.
+/// Named frames established while a subtree draws, in the coordinates of the root view.
 struct DrawingCoordinateSpaces: Equatable, @unchecked Sendable {
     var frames: [AnyHashable: LayoutRect] = [:]
+    /// Where the root view is in its window, which the global space is measured from.
+    var root = LayoutPoint.zero
     @TaskLocal static var current = DrawingCoordinateSpaces()
 }
 

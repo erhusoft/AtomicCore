@@ -9,6 +9,20 @@ struct LifecycleState {
 }
 
 extension GraphHost {
+    /// Tells every view that it went away, and cancels the tasks, as when the root view leaves its window or is let go.
+    /// Drawing them again makes them appear again.
+    @_spi(Host) public func endLifecycle() {
+        guard !lifecycle.isEmpty else { return }
+        let ended = lifecycle.values
+        lifecycle = [:]
+        Update.begin()
+        for state in ended {
+            state.task?.cancel()
+            if case .disappear(let action) = state.marker.event { action() }
+        }
+        Update.end()
+    }
+
     /// Tells the views in the drawing what happened to them since the last call: that they appeared or went away, that
     /// a value changed, and starts and cancels their tasks. Call it after rendering.
     ///

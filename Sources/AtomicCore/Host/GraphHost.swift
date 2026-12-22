@@ -264,6 +264,7 @@ import AtomicGraph
     /// 6. `Update.end()`
     @_spi(Host) public func invalidate() {
         guard !isInvalidated else { return }
+        endLifecycle()
         isInvalidated = true
         isInstantiated = false
         rootOutputs = ViewOutputs.Weak()
@@ -490,6 +491,17 @@ import AtomicGraph
         viewportInput?.value = size
     }
 
+    private var rootOrigin = LayoutPoint.zero
+    private var rootOriginInput: Attribute<LayoutPoint>?
+
+    /// Says where the root view is, from the top left corner of its window with the title bar: the global coordinate
+    /// space starts there [O: 28 points down in a titled window whose content is under the bar].
+    @_spi(Host) public func setRootOrigin(_ origin: LayoutPoint) {
+        guard origin != rootOrigin else { return }
+        rootOrigin = origin
+        rootOriginInput?.value = origin
+    }
+
     private let lazyRecord = LazyDrawing.Record()
     private var drawsHiddenInput: Attribute<Bool>?
 
@@ -571,10 +583,13 @@ import AtomicGraph
             if let layout = outputs[LayoutOutputKey.self] {
                 let viewport = Attribute(value: viewportSize)
                 viewportInput = viewport
+                let origin = Attribute(value: rootOrigin)
+                rootOriginInput = origin
                 let drawsHidden = Attribute(value: drawsHiddenViews)
                 drawsHiddenInput = drawsHidden
                 outputs[DisplayListOutputKey.self] = makeViewportDisplayList(
-                    in: rootSubgraph, layout: layout, viewport: viewport, drawsHidden: drawsHidden, record: lazyRecord)
+                    in: rootSubgraph, layout: layout, viewport: viewport, origin: origin, drawsHidden: drawsHidden,
+                    record: lazyRecord)
             }
             for attribute in outputs.all {
                 attribute.flags = GraphHost.updateOutputsFlag
