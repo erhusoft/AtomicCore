@@ -97,8 +97,10 @@ public struct Image: View, Equatable, Sendable {
             let values = environment.value
             let identity = displayIdentity(source.id)
             let scale = img.scale == .small ? 0.8 : img.scale == .large ? 1.25 : 1
-            // A window's toolbar draws its symbols at 16 points, as SwiftUI's does.
-            let pointSize = (values._isInToolbar ? max(16, Font.resolve(values.font).size) : Font.resolve(values.font).size) * scale
+            // A window's toolbar draws its symbols at 16 points, as SwiftUI's does; the ones given a smaller font,
+            // such as a menu's arrow, keep it.
+            let fontSize = Font.resolve(values.font).size
+            let pointSize = (values._isInToolbar && fontSize >= 12 ? 16 : fontSize) * scale
             let color = values.foregroundStyle.color ?? Color(red: 0, green: 0, blue: 0)
             // The variants of the environment pick the symbol drawn.
             var storage = img.storage
