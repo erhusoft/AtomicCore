@@ -3,6 +3,17 @@ import Foundation
 import struct AtomicGraphics.CGPoint
 import struct AtomicGraphics.CGSize
 
+private struct ScrollIndicatorThicknessKey: EnvironmentKey {
+    static let defaultValue = 4.0
+}
+
+extension EnvironmentValues {
+    @_spi(Host) public var _scrollIndicatorThickness: Double {
+        get { self[ScrollIndicatorThicknessKey.self] }
+        set { self[ScrollIndicatorThicknessKey.self] = newValue }
+    }
+}
+
 /// Shows the part of its content that fits, moved by what has been scrolled. `ScrollView` is built on it and owns the
 /// position.
 public struct _ScrollModifier: ViewModifier {
@@ -44,7 +55,7 @@ public struct _ScrollModifier: ViewModifier {
             var scroll = value.value
             if let position = scroll.position { scroll.offset = position.wrappedValue }
             return scroll.node(around: child, identity: UInt64(value.id.rawValue), request: request,
-                                    lazyScroll: lazyScroll,
+                                    indicatorThickness: values._scrollIndicatorThickness, lazyScroll: lazyScroll,
                                     keepOffset: { point in
                                         host?.enqueueViewportUpdate { _ in scroll.onScroll(point) }
                                     }) { geometry in
@@ -62,7 +73,7 @@ public struct _ScrollModifier: ViewModifier {
     }
 
     private func node(
-        around child: LayoutEngineBox, identity: UInt64, request: _ScrollPositionRequest?,
+        around child: LayoutEngineBox, identity: UInt64, request: _ScrollPositionRequest?, indicatorThickness: Double,
         lazyScroll: LazyScroll, keepOffset: @escaping (LayoutPoint) -> Void,
         updateGeometry: @escaping (ScrollGeometry) -> Void
     ) -> LayoutEngineBox {
@@ -189,7 +200,8 @@ public struct _ScrollModifier: ViewModifier {
                 items += contentItems
                 items.append(item(frame, .endEffect))
                 if showsIndicators, indicatorAxes.contains(.vertical), maxY > 0 {
-                    let length = max(20, frame.height * frame.height / size.height)
+                    let length = min(frame.height, max(20, frame.height * frame.height / size.height))
+                    let thickness = min(indicatorThickness, max(0, frame.width - 2))
                     let travel = max(1, frame.height - length)
                     let top = frame.origin.y + (frame.height - length) * y / maxY
                     let trackWidth = min(10, frame.width)
@@ -209,11 +221,12 @@ public struct _ScrollModifier: ViewModifier {
                         items.append(hitItem(dragRegion, frame: trackRect, identity: displayIdentity(thumbId)))
                     }
                     items.append(item(
-                        LayoutRect(x: frame.origin.x + frame.width - 6, y: top, width: 4, height: length),
+                        LayoutRect(x: frame.origin.x + frame.width - thickness - 2, y: top, width: thickness, height: length),
                         .capsule(colorRed: 0.5, colorGreen: 0.5, colorBlue: 0.5, colorAlpha: 0.5)))
                 }
                 if showsIndicators, indicatorAxes.contains(.horizontal), maxX > 0 {
-                    let length = max(20, frame.width * frame.width / size.width)
+                    let length = min(frame.width, max(20, frame.width * frame.width / size.width))
+                    let thickness = min(indicatorThickness, max(0, frame.height - 2))
                     let travel = max(1, frame.width - length)
                     let left = frame.origin.x + (frame.width - length) * x / maxX
                     let trackHeight = min(10, frame.height)
@@ -233,7 +246,7 @@ public struct _ScrollModifier: ViewModifier {
                         items.append(hitItem(dragRegion, frame: trackRect, identity: displayIdentity(thumbId)))
                     }
                     items.append(item(
-                        LayoutRect(x: left, y: frame.origin.y + frame.height - 6, width: length, height: 4),
+                        LayoutRect(x: left, y: frame.origin.y + frame.height - thickness - 2, width: length, height: thickness),
                         .capsule(colorRed: 0.5, colorGreen: 0.5, colorBlue: 0.5, colorAlpha: 0.5)))
                 }
                 return items
