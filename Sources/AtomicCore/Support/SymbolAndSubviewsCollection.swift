@@ -25,7 +25,17 @@ private struct SymbolRenderingModeKey: EnvironmentKey {
     static let defaultValue: SymbolRenderingMode? = nil
 }
 
+private struct IsInToolbarKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 extension EnvironmentValues {
+    /// True inside the items of a window's toolbar, where SwiftUI draws symbols larger than in the content.
+    public var _isInToolbar: Bool {
+        get { self[IsInToolbarKey.self] }
+        set { self[IsInToolbarKey.self] = newValue }
+    }
+
     /// How the symbols inside color their layers; `nil` leaves it to each symbol
     /// (`SwiftUI.EnvironmentValues.symbolRenderingMode`).
     public var symbolRenderingMode: SymbolRenderingMode? {
