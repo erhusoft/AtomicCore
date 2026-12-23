@@ -45,6 +45,9 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Turns around a center in unit coordinates of the frame, clockwise on screen, from `angle` radians.
     case conicGradient(centerX: Double, centerY: Double, angle: Double, stops: [Gradient.Stop])
     
+    /// What a canvas drew, which is one drawing for all that is around it. Its item has the frame of the canvas.
+    case picture(DrawnPicture)
+
     /// An area that answers to the pointer. It is not drawn.
     case hitRegion(HitRegion)
     

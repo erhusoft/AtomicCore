@@ -12,7 +12,7 @@ private func draw<V: View>(_ view: V) -> [DisplayListItem] {
     }
     host.instantiateIfNeeded()
     host.render(at: Time(seconds: 0)) { _ in }
-    return withExtendedLifetime(host) { outputs?[DisplayListOutputKey.self]?.value.items ?? [] }
+    return withExtendedLifetime(host) { (outputs?[DisplayListOutputKey.self]?.value.items ?? []).withPicturesOpened }
 }
 
 /// The colors of the filled paths and rectangles drawn, in order.

@@ -150,6 +150,11 @@ import Foundation
                         let from: DisplayListContent? = transition == .identity ? item.content : now.content
                         var isSymbol = false
                         if case .symbolEffect? = transition { isSymbol = true }
+                        // What a canvas draws changes at once, however it moves.
+                        if case .picture? = item.content {
+                            return Motion(fromRect: now.rect, fromContent: item.content, fromOpacity: now.opacity,
+                                          animation: animation, start: time)
+                        }
                         let crossfades = (transition == .opacity || isSymbol || numericDirection(from, item) != nil)
                             && from != item.content
                         let fromShape = now.shape
@@ -561,10 +566,14 @@ import Foundation
     }
 
     private func draw(_ item: DisplayListItem, as frame: Frame) -> [DisplayListItem] {
+        let size = item.size
         var item = item
         item.frame = frame.rect.origin
         item.size = frame.rect.size
         item.content = frame.content
+        if case .picture(let picture)? = frame.content, size != item.size {
+            item.content = .picture(picture.drawn(in: item.size))
+        }
         guard isVisible(item) else { return [item] }
         var result: [DisplayListItem] = []
         if let replaced = frame.replaced {
@@ -612,6 +621,7 @@ import Foundation
         if old.frame != new.frame || old.size != new.size || old.textStyle != new.textStyle { return true }
         // Markers and regions are made anew on every render, and are not seen. How much an effect does is.
         switch new.content {
+        case .picture?: if case .picture? = old.content { return false } else { return true }
         case .beginOpacity?, .beginTransform?, .beginBlur?, .beginColorMatrix?: return old.content != new.content
         default: return isVisible(new) ? old.content != new.content : false
         }

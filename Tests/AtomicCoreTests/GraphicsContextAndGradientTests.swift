@@ -14,10 +14,7 @@ private func draw<V: View>(_ view: V) -> [DisplayListItem] {
     }
     host.instantiateIfNeeded()
     host.render(at: Time(seconds: 0)) { _ in }
-    let items = withExtendedLifetime(host) { outputs?[DisplayListOutputKey.self]?.value.items ?? [] }
-    // What a canvas draws, without the group it is.
-    if case .beginGroup? = items.first?.content { return Array(items.dropFirst().dropLast()) }
-    return items
+    return withExtendedLifetime(host) { (outputs?[DisplayListOutputKey.self]?.value.items ?? []).withPicturesOpened }
 }
 
 private func commands<V: View>(_ view: V) throws -> [RenderCommand] {

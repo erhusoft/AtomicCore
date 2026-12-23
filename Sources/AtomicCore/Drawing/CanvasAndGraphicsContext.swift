@@ -343,8 +343,7 @@ public struct GraphicsContext: @unchecked Sendable {
     ///
     /// The origin goes to a whole pixel, and what is drawn stays where it is from there.
     func finish(at origin: LayoutPoint, identity: UInt32) -> [DisplayListItem] {
-        let pixel = environment.pixelLength
-        let origin = LayoutPoint(x: (origin.x / pixel).rounded() * pixel, y: (origin.y / pixel).rounded() * pixel)
+        let origin = environment.onPixels(origin)
         return recorder.items.map { item in
             var item = item
             if !item.isPlacedExactly { item.isPlacedExactly = true }
@@ -912,6 +911,13 @@ public struct GraphicsContext: @unchecked Sendable {
     }
 }
 
+private extension EnvironmentValues {
+    /// The whole pixel that is nearest to `point`.
+    func onPixels(_ point: LayoutPoint) -> LayoutPoint {
+        LayoutPoint(x: (point.x / pixelLength).rounded() * pixelLength, y: (point.y / pixelLength).rounded() * pixelLength)
+    }
+}
+
 private extension DisplayListContent {
     /// Whether the frame of its item has to hold all it is applied to.
     var needsBounds: Bool {
@@ -935,6 +941,13 @@ private extension Collection where Element == DisplayListItem {
                 open.append(open.last.flatMap { $0 }.map { own.concatenating($0) } ?? own)
             case .endEffect?:
                 _ = open.popLast()
+            case .picture(let picture)?:
+                // A canvas may draw outside of its frame.
+                guard let area = (try? picture.area()).flatMap({ $0 }), area.width > 0 || area.height > 0 else { continue }
+                let frame = LayoutRect(x: item.frame.x + area.x, y: item.frame.y + area.y, width: area.width, height: area.height)
+                    .insetBy(dx: -4, dy: -4)
+                let place = open.last.flatMap { $0 }.map { frame.bounds(through: $0) } ?? frame
+                all = all?.union(place) ?? place
             case let content? where content.opensEffect:
                 open.append(open.last ?? nil)
             case let content?:
@@ -969,21 +982,21 @@ private final class CanvasDrawing {
     final class Version {}
 
     private struct Drawn: Rule {
-        let draw: () -> GraphicsContext
+        let draw: () -> DrawnPicture
         let observation: BodyObservation
-        var value: GraphicsContext { observation.track(draw) }
+        var value: DrawnPicture { observation.track(draw) }
     }
 
     private let owner: Subgraph
     private weak var host: GraphHost?
-    private var last: (version: Version, size: LayoutSize, subgraph: Subgraph, drawn: Attribute<GraphicsContext>)?
+    private var last: (version: Version, size: LayoutSize, subgraph: Subgraph, drawn: Attribute<DrawnPicture>)?
 
     init(owner: Subgraph, host: GraphHost?) {
         self.owner = owner
         self.host = host
     }
 
-    func context(of version: Version, in size: LayoutSize, draw: @escaping () -> GraphicsContext) -> GraphicsContext {
+    func picture(of version: Version, in size: LayoutSize, draw: @escaping () -> DrawnPicture) -> DrawnPicture {
         if let last, last.version === version, last.size == size, last.subgraph.isValid { return last.drawn.value }
         let old = last?.subgraph
         let subgraph = Subgraph(graph: owner.graph)
@@ -1051,25 +1064,19 @@ public struct Canvas<Symbols: View>: View {
                 },
                 draw: { frame in
                     let size = frame.size
-                    let context = drawing.context(of: version, in: size) {
+                    func draw(in size: LayoutSize) -> [DisplayListItem] {
                         var context = GraphicsContext(environment: values)
                         context.symbols = symbols
                         if canvas.isOpaque {
                             context.fill(Path(LayoutRect(origin: .zero, size: size)), with: .color(.black))
                         }
                         canvas.draws(&context, size)
-                        return context
+                        return context.finish()
                     }
-                    let items = context.finish(at: frame.origin, identity: identity)
-                    guard items.count > 1 else { return items }
-                    // The effects around a canvas apply to the whole of it.
-                    func marker(_ content: DisplayListContent) -> DisplayListItem {
-                        var marker = DisplayListItem(frame: frame.origin, size: size, version: DisplayVersion(value: 1),
-                                                     identity: identity, payload: 6, content: content)
-                        marker.allowsHitTesting = false
-                        return marker
-                    }
-                    return [marker(.beginGroup)] + items + [marker(.endEffect)]
+                    let picture = drawing.picture(of: version, in: size) { DrawnPicture(items: draw(in: size), redraw: draw) }
+                    // Its corner goes to a whole pixel, and what is drawn stays where it is from there.
+                    return [DisplayListItem(frame: values.onPixels(frame.origin), size: size, version: DisplayVersion(value: 1),
+                                            identity: identity, payload: 6, content: .picture(picture), isPlacedExactly: true)]
                 })
         }
         guard Symbols.self != EmptyView.self else { return makeNodeOutputs(in: inputs.owner) { node([:]) } }

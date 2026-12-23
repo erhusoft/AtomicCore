@@ -59,7 +59,7 @@ extension DisplayList {
 /// The opacity, the blend mode, the shadow and the blur around several views apply to each of them by itself, as in
 /// SwiftUI: what is behind another view shows through it, and its shadow falls on it. Only a group, as a canvas or a
 /// `compositingGroup()` is, takes them as a whole.
-private struct RenderListBuilder {
+struct RenderListBuilder {
     /// What the effects around an item do to it.
     struct State {
         var opacity = 1.0
@@ -87,17 +87,51 @@ private struct RenderListBuilder {
 
     let items: [DisplayListItem]
     let pixelScale: Double?
-    var commands: [RenderCommand] = []
+    /// Where the corner of a picture is, when the items are what it is made of. They go exactly where they say from there.
+    private let corner: LayoutPoint?
+    private(set) var commands: [RenderCommand] = []
 
-    init(items: [DisplayListItem], pixelScale: Double?) {
+    init(items: [DisplayListItem], pixelScale: Double?, corner: LayoutPoint? = nil) {
         self.items = items
         self.pixelScale = pixelScale
-        commands.reserveCapacity(items.count)
+        self.corner = corner
+        commands.reserveCapacity(items.count + 2)
     }
 
+    /// What is drawn for the items of a picture with its corner at `origin`, as a group.
+    static func commands(of picture: [DisplayListItem], from origin: LayoutPoint) throws -> [RenderCommand] {
+        guard !picture.isEmpty else { return [] }
+        var begin = picture[0], end = picture[0]
+        begin.content = .beginGroup
+        end.content = .endEffect
+        var builder = RenderListBuilder(items: [begin] + picture + [end], pixelScale: nil, corner: origin)
+        try builder.add(builder.items.indices, in: .init())
+        return builder.commands
+    }
+
+    /// Where the items of a picture draw, from its corner; `nil` when that is not known.
+    static func area(of picture: [DisplayListItem]) throws -> RenderRect? {
+        let builder = RenderListBuilder(items: picture, pixelScale: nil, corner: .zero)
+        var units: [Unit] = []
+        try builder.find(&units, in: picture.indices, path: [], opacity: 1, transform: RenderTransform(), reach: 0)
+        guard var all = units.first?.area else { return units.isEmpty ? RenderRect(x: 0, y: 0, width: 0, height: 0) : nil }
+        for unit in units.dropFirst() {
+            guard let area = unit.area else { return nil }
+            all = all.union(area)
+        }
+        return all
+    }
+
+    private func origin(of item: DisplayListItem) -> LayoutPoint {
+        corner.map { LayoutPoint(x: item.frame.x + $0.x, y: item.frame.y + $0.y) } ?? item.frame
+    }
+
+    private func isPlacedExactly(_ item: DisplayListItem) -> Bool { corner != nil || item.isPlacedExactly }
+
     private func rect(of item: DisplayListItem) -> RenderRect {
-        RenderRect(x: item.frame.x, y: item.frame.y, width: item.size.width, height: item.size.height)
-            .snapped(to: item.isPlacedExactly ? nil : pixelScale, in: item.insetsInView)
+        let origin = origin(of: item)
+        return RenderRect(x: origin.x, y: origin.y, width: item.size.width, height: item.size.height)
+            .snapped(to: isPlacedExactly(item) ? nil : pixelScale, in: item.insetsInView)
     }
 
     /// Adds the items at `range`, whose effects end there too.
@@ -181,6 +215,15 @@ private struct RenderListBuilder {
                 let bounds = isApart && !content.isMask ? try area(of: index + 1..<end(of: index), over: rect) : rect
                 ending.first = open(content, of: item, rect, bounds: bounds)
                 if isApart, state.opacity < 1 { commands.append(.opacity(state.opacity)) }
+            case .picture(let picture):
+                let first = commands.count
+                commands += try picture.commands(at: LayoutPoint(x: rect.x, y: rect.y))
+                // What is around a picture applies to the whole of it.
+                if state.needsGroup, commands.count > first {
+                    commands[first] = .beginLayer(opacity: state.opacity)
+                    commands[commands.count - 1] = .endLayer
+                }
+                continue
             case .endEffect:
                 guard let ending = endings.popLast() else { throw DisplayListConversionError.unbalancedEffects }
                 states.removeLast()
@@ -302,7 +345,7 @@ private struct RenderListBuilder {
         switch content {
         case let .beginTransform(transform):
             if let matrix = transform.projective, !matrix.isAffine { return nil }
-            let matrix = transform.matrix(origin: item.frame, size: item.size)
+            let matrix = transform.matrix(origin: origin(of: item), size: item.size)
             return .init(a: matrix.m11, b: matrix.m12, c: matrix.m21, d: matrix.m22, tx: matrix.m31, ty: matrix.m32)
         case let .beginScale(scale):
             let scale = max(scale, 0.001)
@@ -407,6 +450,14 @@ private struct RenderListBuilder {
             guard content.opensEffect else {
                 guard item.isDrawing, !item.isDrawnApart else { continue }
                 if case .hitRegion = content { continue }
+                if case .picture(let picture) = content {
+                    let area = try picture.area()
+                    guard area.map({ $0.width > 0 || $0.height > 0 }) ?? true else { continue }
+                    units.append(Unit(path: path, range: index...index, opacity: opacity, area: area.flatMap { area in
+                        transform.map { area.movedBy(rect.x, rect.y).applying($0).insetBy(-reach) }
+                    }))
+                    continue
+                }
                 units.append(Unit(path: path, range: index...index, opacity: opacity,
                                   area: transform.map { rect.insetBy(-content.overflow).applying($0).insetBy(-reach) }))
                 continue
@@ -468,7 +519,7 @@ private struct RenderListBuilder {
         }
         // The gradient of a symbol goes over what it draws, without the space around it.
         var painted = rect
-        if !item.isPlacedExactly, let ink = item.imageStyle?.symbolInk {
+        if !isPlacedExactly(item), let ink = item.imageStyle?.symbolInk {
             painted = RenderRect(x: rect.x + ink.minX * rect.width, y: rect.y + ink.minY * rect.height,
                                  width: ink.width * rect.width, height: ink.height * rect.height)
         }
@@ -592,12 +643,17 @@ private struct VisibleArea {
     /// Whether `content` has to be drawn in `rect`.
     mutating func takes(_ content: DisplayListContent, in rect: RenderRect) -> Bool {
         let area = areas[areas.count - 1]
-        func isOutside(_ reach: Double) -> Bool {
+        func isOutside(_ reach: Double) -> Bool { isOutside(rect, reach) }
+        func isOutside(_ rect: RenderRect, _ reach: Double) -> Bool {
             guard let area else { return false }
             return rect.x + rect.width < area.x - reach || rect.x > area.x + area.width + reach
                 || rect.y + rect.height < area.y - reach || rect.y > area.y + area.height + reach
         }
         switch content {
+        case .picture(let picture):
+            // It is seldom known without looking at all that is in it, and most are seen.
+            guard isOutside(0), let area = (try? picture.area()).flatMap({ $0 }) else { return true }
+            return !isOutside(area.movedBy(rect.x, rect.y), Self.reach)
         case .fillRect, .roundedRect, .ellipse, .capsule, .text, .image, .symbol, .control, .encodedImage,
              .linearGradient, .radialGradient, .conicGradient:
             return !isOutside(Self.reach)
@@ -678,6 +734,10 @@ private extension RenderRect {
     /// This rectangle with each side `distance` further in, or out when it is negative.
     func insetBy(_ distance: Double) -> RenderRect {
         RenderRect(x: x + distance, y: y + distance, width: width - distance * 2, height: height - distance * 2)
+    }
+
+    func movedBy(_ x: Double, _ y: Double) -> RenderRect {
+        RenderRect(x: self.x + x, y: self.y + y, width: width, height: height)
     }
 
     func meets(_ other: RenderRect) -> Bool {
