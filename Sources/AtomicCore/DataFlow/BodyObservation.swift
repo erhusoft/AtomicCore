@@ -8,6 +8,7 @@ import Observation
 /// Changes have to be made on the thread that renders. Observation needs macOS 14; before it nothing is followed.
 final class BodyObservation: @unchecked Sendable {
     private weak var host: GraphHost?
+    private let thread: HostThread?
     private var invalidate: (() -> Void)?
     /// Whether an `@Observable` object changed since the body was computed.
     private(set) var hasChanged = false
@@ -16,6 +17,7 @@ final class BodyObservation: @unchecked Sendable {
 
     init(host: GraphHost?) {
         self.host = host
+        thread = host?.thread
     }
 
     /// Names the attribute that holds the body, once it exists.
@@ -48,8 +50,11 @@ final class BodyObservation: @unchecked Sendable {
 
     /// Called just before the change is made, so the body is only invalidated at the next render.
     private func changed() {
-        hasChanged = true
-        guard let invalidate, let host else { return }
-        host.enqueueWrite(ClosureGraphMutation { _ in invalidate() }, isAboutToHappen: true)
+        thread?.run { [weak self] in
+            guard let self else { return }
+            hasChanged = true
+            guard let invalidate, let host else { return }
+            host.enqueueWrite(ClosureGraphMutation { _ in invalidate() }, isAboutToHappen: true)
+        }
     }
 }

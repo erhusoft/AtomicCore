@@ -250,6 +250,7 @@ import Foundation
     /// weak reference to `self`) and the opaque context pointer (`AGGraphSetContext`) (`GraphHost.init(data:)`,
     /// `0x1e7679888` [O, FASE2 §1.3]).
     @_spi(Host) public init(data: Data) {
+        thread = .current
         self.data = data
         data.context.context = UnsafeRawPointer(Unmanaged.passUnretained(self).toOpaque())
         data.context.setUpdateCallback { [weak self] in
@@ -268,6 +269,9 @@ import Foundation
     deinit {
         invalidate()
     }
+
+    /// The one that the host is used from.
+    let thread: HostThread
 
     // MARK: - Destruction and Uninstantiation (FASE2 §1.4, FASE4 §4)
 

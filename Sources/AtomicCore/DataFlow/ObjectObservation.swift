@@ -8,6 +8,7 @@ import AtomicGraph
 /// Changes have to be published on the thread that renders, as in SwiftUI. Without Combine nothing is followed.
 final class ObjectWatch {
     private let revision: StoredLocation<Int>
+    private let thread: HostThread
     private weak var followed: AnyObject?
     private var subscription: Any?
     private var changes = 0
@@ -16,6 +17,7 @@ final class ObjectWatch {
         let (signal, version): (Attribute<Void>, Attribute<UInt64>) = GraphHost.inScope(of: subgraph, in: host.data.graph) {
             (Attribute(SignalRule()), Attribute(value: 0 as UInt64))
         }
+        thread = host.thread
         revision = StoredLocation(initialValue: 0, host: host, signal: WeakAttribute(signal), versionAttr: version)
     }
 
@@ -53,8 +55,10 @@ final class ObjectWatch {
     private func subscribe<Object: ObservableObject>(to object: Object) -> AnyCancellable {
         object.objectWillChange.sink { [weak self] _ in
             guard let self else { return }
-            self.changes += 1
-            self.revision.set(self.changes, isAboutToHappen: true)
+            self.thread.run {
+                self.changes += 1
+                self.revision.set(self.changes, isAboutToHappen: true)
+            }
         }
     }
     #endif

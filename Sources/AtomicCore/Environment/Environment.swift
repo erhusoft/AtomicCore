@@ -12,6 +12,7 @@ import AtomicGraph
         var tracker = PropertyListTracker()
         var cachedValue: Value?
         var hasCached = false
+        var thread: HostThread?
     }
 
     private let keyPath: KeyPath<EnvironmentValues, Value>
@@ -28,6 +29,8 @@ import AtomicGraph
         guard let valueAttr = storage.valueAttr else {
             return EnvironmentValues()[keyPath: keyPath]
         }
+        // The graph is used from one thread. An action of the program may run in another.
+        if storage.thread?.isElsewhere == true, let value = storage.cachedValue { return value }
         return valueAttr.value
     }
 
@@ -88,6 +91,7 @@ import AtomicGraph
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
         let envAttr = storage.environmentAttr ?? host.data.environment
         storage.environmentAttr = envAttr
+        storage.thread = host.thread
         guard storage.valueAttr == nil else { return }
 
         let keyPath = self.keyPath
@@ -116,11 +120,12 @@ import AtomicGraph
             storage.tracker = cachedEnv.storage.tracker
             storage.cachedValue = cachedEnv.storage.cachedValue
             storage.hasCached = cachedEnv.storage.hasCached
+            storage.thread = cachedEnv.storage.thread
             // Key-path EnvironmentBox<Value> updates eagerly before View.body runs
             // (matching _DynamicPropertyBuffer.update -> EnvironmentBox.update in SwiftUICore 15.8.3),
             // whereas @Environment(\.self) (FullEnvironmentBox) preserves its tracked snapshot lazily.
             if Value.self != EnvironmentValues.self, let valueAttr = storage.valueAttr {
-                _ = valueAttr.value
+                storage.cachedValue = valueAttr.value
             }
         }
     }
