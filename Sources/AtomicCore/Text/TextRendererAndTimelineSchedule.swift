@@ -28,8 +28,9 @@ extension TimelineSchedule where Self == EveryMinuteTimelineSchedule {
 
 extension TimelineSchedule {
     /// An explicit timeline schedule from an arbitrary sequence of dates.
-    public static func explicit<S: Sequence>(_ dates: S) -> ExplicitTimelineSchedule<[Date]> where S.Element == Date {
-        ExplicitTimelineSchedule(Array(dates))
+    public static func explicit<S: Sequence>(_ dates: S) -> ExplicitTimelineSchedule<S>
+    where Self == ExplicitTimelineSchedule<S>, S.Element == Date {
+        ExplicitTimelineSchedule(dates)
     }
 }
 

@@ -18,10 +18,10 @@ struct CanvasAndGraphicsContextTests {
         let everyMinute = EveryMinuteTimelineSchedule()
         let now = Date()
         let entries = everyMinute.entries(from: now)
-        #expect(entries.count == 5)
+        #expect(Array(entries.prefix(5)).count == 5)
 
         let explicit = ExplicitTimelineSchedule([now, now.addingTimeInterval(60)])
-        #expect(explicit.entries.count == 2)
+        #expect(explicit.entries(from: now).count == 2)
     }
 
     @Test

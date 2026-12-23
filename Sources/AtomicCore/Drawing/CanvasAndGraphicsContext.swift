@@ -35,28 +35,35 @@ extension ShapeStyle where Self == HierarchicalShapeStyle {
     public static var quinary: HierarchicalShapeStyle { .quinary }
 }
 
-/// A schedule that updates now and then at the start of each minute (`SwiftUI.EveryMinuteTimelineSchedule`).
+/// A schedule that updates at the start of each minute (`SwiftUI.EveryMinuteTimelineSchedule`).
 public struct EveryMinuteTimelineSchedule: TimelineSchedule, Sendable {
     public init() {}
 
-    public func entries(from startDate: Date, mode: TimelineScheduleMode = .normal) -> [Date] {
-        let calendar = Calendar.current
-        guard let minute = calendar.dateInterval(of: .minute, for: startDate) else { return [startDate] }
-        return [startDate] + (1...4).compactMap { calendar.date(byAdding: .minute, value: $0, to: minute.start) }
+    public func entries(from startDate: Date, mode: TimelineScheduleMode = .normal) -> Entries {
+        Entries(upcoming: Calendar.current.dateInterval(of: .minute, for: startDate)?.start ?? startDate)
+    }
+
+    /// The start of each minute from the one that a date is in.
+    public struct Entries: Sequence, IteratorProtocol, Sendable {
+        var upcoming: Date
+
+        public mutating func next() -> Date? {
+            defer { upcoming = upcoming.addingTimeInterval(60) }
+            return upcoming
+        }
     }
 }
 
 /// A schedule that updates at explicitly specified points in time (`SwiftUI.ExplicitTimelineSchedule`).
-public struct ExplicitTimelineSchedule<Entries: Sequence>: TimelineSchedule, Sendable where Entries.Element == Date, Entries: Sendable {
-    public let entries: Entries
+public struct ExplicitTimelineSchedule<Entries: Sequence>: TimelineSchedule, @unchecked Sendable
+where Entries.Element == Date {
+    let dates: Entries
 
-    public init(_ entries: Entries) {
-        self.entries = entries
+    public init(_ dates: Entries) {
+        self.dates = dates
     }
 
-    public func entries(from startDate: Date, mode: TimelineScheduleMode = .normal) -> [Date] {
-        entries.filter { $0 >= startDate }
-    }
+    public func entries(from startDate: Date, mode: TimelineScheduleMode = .normal) -> Entries { dates }
 }
 
 /// An immediate-mode drawing context for 2D graphics (`SwiftUI.GraphicsContext`).

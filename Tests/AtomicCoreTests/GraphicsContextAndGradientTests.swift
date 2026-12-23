@@ -276,11 +276,9 @@ private let blue = Color(red: 0, green: 0, blue: 1)
         #expect(items.contains { if case .capsule(1, 0, 0, 1)? = $0.content { true } else { false } })
     }
 
-    @Test func everyMinuteStartsNowAndThenAtTheStartOfEachMinute() {
-        let start = Date(timeIntervalSinceReferenceDate: 600 + 25)
-        let entries = EveryMinuteTimelineSchedule().entries(from: start)
-        #expect(entries.first == start)
-        #expect(entries.dropFirst().first == Date(timeIntervalSinceReferenceDate: 660))
-        #expect(entries.dropFirst(2).first == Date(timeIntervalSinceReferenceDate: 720))
+    @Test func everyMinuteStartsAtTheStartOfTheMinuteThereIs() {
+        let start = Date(timeIntervalSinceReferenceDate: 600 + 25.5)
+        let entries = EveryMinuteTimelineSchedule().entries(from: start).prefix(3)
+        #expect(entries.map(\.timeIntervalSinceReferenceDate) == [600, 660, 720])
     }
 }
