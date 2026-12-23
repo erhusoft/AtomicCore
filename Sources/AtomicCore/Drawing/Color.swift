@@ -30,6 +30,9 @@ public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
     /// What the color stands for, when the environment has a say in it.
     var role: Role?
 
+    /// Whether it is another color in the dark appearance, or one the environment has a say in.
+    @_spi(Host) public var _changesWithAppearance: Bool { dark != nil || role != nil }
+
     struct Components: Hashable, Sendable {
         var red: Double, green: Double, blue: Double, opacity: Double
     }

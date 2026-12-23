@@ -117,9 +117,12 @@ public struct _LayoutTraits: Equatable, Sendable {
 /// An internal view modifier writing tag values to layout trait storage.
 public struct _TagTraitWritingModifier<V: Hashable & Sendable>: ViewModifier, Equatable, Sendable {
     public var tag: V
+    /// Whether the tag stands for the optional of its type too.
+    public var includeOptional: Bool
 
-    public init(tag: V) {
+    public init(tag: V, includeOptional: Bool = true) {
         self.tag = tag
+        self.includeOptional = includeOptional
     }
 
     public func body(content: Content) -> some View {

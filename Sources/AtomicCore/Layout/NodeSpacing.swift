@@ -33,6 +33,8 @@ struct NodeSpacing {
     enum Edge {
         /// Any view.
         case standard
+        /// Nothing said yet: the standard distance, or that of what it is put together with.
+        case unset
         /// No space, such as a spacer or an empty text.
         case none
         /// Text, `isAlone` when no other kind of view is beside it.
@@ -42,6 +44,7 @@ struct NodeSpacing {
         func distance(to below: Edge) -> Double {
             switch (self, below) {
             case (.none, _), (_, .none): 0
+            case (.unset, _), (_, .unset): NodeSpacing.standard
             case (.standard, .standard): NodeSpacing.standard
             case let (.text(top, true), .text(bottom, true)): top.isSymbol ? 0 : bottom.leading
             case let (.text(_, false), .text(bottom, true)): bottom.above
@@ -55,9 +58,12 @@ struct NodeSpacing {
             var text: TextSpacing?
             var isAlone = true
             var isEmpty = true
+            var isUnset = !edges.isEmpty
             for edge in edges {
+                if case .unset = edge { continue }
+                isUnset = false
                 switch edge {
-                case .none: continue
+                case .none, .unset: continue
                 case .standard: isAlone = false
                 case let .text(own, alone):
                     text = text?.union(own) ?? own
@@ -65,6 +71,7 @@ struct NodeSpacing {
                 }
                 isEmpty = false
             }
+            if isUnset { return .unset }
             if let text { return .text(text, isAlone: isAlone) }
             return isEmpty && !edges.isEmpty ? .none : .standard
         }

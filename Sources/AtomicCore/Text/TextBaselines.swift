@@ -14,7 +14,7 @@ enum TextBaselines {
     /// The baselines of `text` in a box of that size, from the measurer when it knows them.
     static func of(_ text: Text, size: LayoutSize, measurer: any PlatformTextMeasurer) -> (first: Double, last: Double) {
         if let known = measurer.baselines(of: text, width: size.width) { return known }
-        let fontSize = Font.resolve(text.resolvedFont).size
+        let fontSize = text.fullFont.size
         return (first(fontSize: fontSize, height: size.height), last(fontSize: fontSize, height: size.height))
     }
 }

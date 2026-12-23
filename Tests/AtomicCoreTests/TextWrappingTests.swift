@@ -48,7 +48,7 @@ private func text(_ string: String) -> Text {
     Text(string).font(.system(size: 16))
 }
 
-private func measure(_ string: String, width: Double?) -> LayoutSize {
+private func measure(_ string: String, width: CGFloat?) -> LayoutSize {
     text(string).sizeThatFits(proposal: ProposedLayoutSize(width: width, height: nil))
 }
 

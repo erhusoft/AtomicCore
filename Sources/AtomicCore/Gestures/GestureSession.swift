@@ -36,11 +36,17 @@ struct GesturePointerSequence {
     }
 }
 
+/// Where a trackpad gesture began in the view that hears it.
+struct TrackpadStart {
+    let location: LayoutPoint
+    let anchor: UnitPoint
+}
+
 struct GestureSession {
     let id: UInt64
     let runner: GestureRunner
     var pointer: GesturePointerSequence?
-    var trackpad: Set<_TrackpadGestureKind> = []
+    var trackpad: [_TrackpadGestureKind: TrackpadStart] = [:]
 
     mutating func cancelPointer() -> [() -> Void] {
         guard let pointer else { return [] }

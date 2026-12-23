@@ -1,19 +1,33 @@
 import AtomicGraph
 
-/// A collection of layout subviews (`SwiftUI.LayoutSubviews`).
-public struct LayoutSubviews: RandomAccessCollection {
+/// The views a layout measures and places (`SwiftUI.LayoutSubviews`).
+public struct LayoutSubviews: RandomAccessCollection, Equatable, @unchecked Sendable {
     public typealias Element = LayoutSubview
     public typealias Index = Int
+    public typealias SubSequence = LayoutSubviews
 
+    /// The direction of the container. Layouts work from left to right: the container turns around what they place.
+    public var layoutDirection: LayoutDirection
     private let subviews: [LayoutSubview]
 
-    @_spi(Host) public init(subviews: [LayoutSubview]) {
+    @_spi(Host) public init(subviews: [LayoutSubview], layoutDirection: LayoutDirection = .leftToRight) {
         self.subviews = subviews
+        self.layoutDirection = layoutDirection
     }
 
-    public var startIndex: Int { subviews.startIndex }
-    public var endIndex: Int { subviews.endIndex }
+    public var startIndex: Int { 0 }
+    public var endIndex: Int { subviews.count }
     public subscript(position: Int) -> LayoutSubview { subviews[position] }
+
+    /// Some of the subviews. Their positions start from zero again.
+    public subscript(bounds: Range<Int>) -> LayoutSubviews {
+        LayoutSubviews(subviews: Array(subviews[bounds]), layoutDirection: layoutDirection)
+    }
+
+    /// The subviews at some positions, in that order.
+    public subscript<S: Sequence>(indices: S) -> LayoutSubviews where S.Element == Int {
+        LayoutSubviews(subviews: indices.map { subviews[$0] }, layoutDirection: layoutDirection)
+    }
 }
 
 /// Where a custom layout placed its subviews while it was placing them.
@@ -22,7 +36,7 @@ final class LayoutPlacements {
 }
 
 /// A subview proxy provided to a custom layout container (`SwiftUI.LayoutSubview`).
-public struct LayoutSubview {
+public struct LayoutSubview: @unchecked Sendable {
     let engine: LayoutEngineBox
     private let index: Int
     private let placements: LayoutPlacements?
@@ -53,6 +67,9 @@ public struct LayoutSubview {
     /// The space the subview wants around it.
     public var spacing: ViewSpacing { ViewSpacing(engine.spacing) }
 
+    /// The values the subview sets with `containerValue(_:_:)`.
+    public var containerValues: ContainerValues { engine.containerValues ?? ContainerValues() }
+
     /// The value the subview sets for `key` with `layoutValue(key:value:)`.
     public subscript<K: LayoutValueKey>(key: K.Type) -> K.Value {
         engine.layoutValues[key]
@@ -75,9 +92,13 @@ extension LayoutSubview: Equatable {
 }
 
 /// A type that defines the geometry of a collection of views (`SwiftUI.Layout`).
-public protocol Layout: Sendable {
+public protocol Layout: Animatable, Sendable {
     /// Cache storage used by the layout algorithm.
     associatedtype Cache = Void
+    typealias Subviews = LayoutSubviews
+
+    /// What the layout is like for the views in it, such as the way a divider goes.
+    static var layoutProperties: LayoutProperties { get }
 
     /// Creates and initializes a cache for a layout instance.
     func makeCache(subviews: LayoutSubviews) -> Self.Cache
@@ -105,40 +126,39 @@ public protocol Layout: Sendable {
 
     /// Where the container's horizontal guide is.
     func explicitAlignment(of guide: HorizontalAlignment, in bounds: LayoutRect, proposal: ProposedLayoutSize,
-                           subviews: LayoutSubviews, cache: inout Self.Cache) -> Double?
+                           subviews: LayoutSubviews, cache: inout Self.Cache) -> CGFloat?
 
     /// Where the container's vertical guide is.
     func explicitAlignment(of guide: VerticalAlignment, in bounds: LayoutRect, proposal: ProposedLayoutSize,
-                           subviews: LayoutSubviews, cache: inout Self.Cache) -> Double?
+                           subviews: LayoutSubviews, cache: inout Self.Cache) -> CGFloat?
 }
 
 extension Layout {
+    public static var layoutProperties: LayoutProperties { LayoutProperties() }
+
+    /// The subviews changed: the cache is made again.
+    public func updateCache(_ cache: inout Self.Cache, subviews: LayoutSubviews) { cache = makeCache(subviews: subviews) }
+
     /// The space the container wants around it: what its subviews want, together.
     public func spacing(subviews: LayoutSubviews, cache: inout Self.Cache) -> ViewSpacing {
-        subviews.reduce(ViewSpacing.zero) { $0.union($1.spacing) }
+        subviews.reduce(ViewSpacing()) { $0.union($1.spacing) }
     }
 
     /// Where the container's guide is; `nil` leaves it where the guides of its subviews are.
     public func explicitAlignment(of guide: HorizontalAlignment, in bounds: LayoutRect, proposal: ProposedLayoutSize,
-                                  subviews: LayoutSubviews, cache: inout Self.Cache) -> Double? {
+                                  subviews: LayoutSubviews, cache: inout Self.Cache) -> CGFloat? {
         nil
     }
 
     /// Where the container's guide is; `nil` leaves it where the guides of its subviews are.
     public func explicitAlignment(of guide: VerticalAlignment, in bounds: LayoutRect, proposal: ProposedLayoutSize,
-                                  subviews: LayoutSubviews, cache: inout Self.Cache) -> Double? {
+                                  subviews: LayoutSubviews, cache: inout Self.Cache) -> CGFloat? {
         nil
     }
 }
 
 extension Layout where Cache == Void {
-    public func makeCache(subviews: LayoutSubviews) -> Void {
-        ()
-    }
-
-    public func updateCache(_ cache: inout Void, subviews: LayoutSubviews) {
-        // Default no-op
-    }
+    public func makeCache(subviews: LayoutSubviews) -> Void { () }
 }
 
 extension Layout {
@@ -170,8 +190,10 @@ public struct LayoutContainer<L: Layout, Content: View>: View {
     ) -> _ViewOutputs {
         let container = view.value
         let environment = inputs.base.environment
+        let layout = L.AnimatableData.self == EmptyAnimatableData.self ? nil
+            : animated(view[\.layout].value, inputs: inputs)
         let adapter = LayoutAdapter(mirrored: { environment.value.layoutDirection == .rightToLeft }) {
-            container.value.layout
+            layout?.value ?? container.value.layout
         }
         let contentOutputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LayoutContainerContentRule(container: view.value)) }),

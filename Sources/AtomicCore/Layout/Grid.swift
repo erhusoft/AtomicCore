@@ -1,3 +1,4 @@
+import Foundation
 import AtomicGraph
 
 /// A container view that arranges other views in a two-dimensional grid (`SwiftUI.Grid`).
@@ -5,14 +6,14 @@ public struct Grid<Content: View>: View {
     public typealias Body = Never
 
     public let alignment: Alignment
-    public let horizontalSpacing: Double?
-    public let verticalSpacing: Double?
+    public let horizontalSpacing: CGFloat?
+    public let verticalSpacing: CGFloat?
     public let content: Content
 
     public init(
         alignment: Alignment = .center,
-        horizontalSpacing: Double? = nil,
-        verticalSpacing: Double? = nil,
+        horizontalSpacing: CGFloat? = nil,
+        verticalSpacing: CGFloat? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.alignment = alignment

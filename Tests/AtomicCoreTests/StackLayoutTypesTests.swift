@@ -7,12 +7,12 @@ struct StackLayoutTypesTests {
     @Test
     func testHStackLayoutCalculations() {
         let hLayout = HStackLayout(alignment: .center, spacing: 10)
-        var cache = hLayout.makeCache(subviews: LayoutSubviews(subviews: []))
 
         let subview1 = LayoutSubview(engine: LayoutEngineBox { _ in LayoutSize(width: 40, height: 20) })
         let subview2 = LayoutSubview(engine: LayoutEngineBox { _ in LayoutSize(width: 60, height: 30) })
         let subviews = LayoutSubviews(subviews: [subview1, subview2])
 
+        var cache = hLayout.makeCache(subviews: subviews)
         let size = hLayout.sizeThatFits(proposal: ProposedLayoutSize.unspecified, subviews: subviews, cache: &cache)
         #expect(size.width == 110) // 40 + 10 + 60
         #expect(size.height == 30)
@@ -21,12 +21,12 @@ struct StackLayoutTypesTests {
     @Test
     func testVStackLayoutCalculations() {
         let vLayout = VStackLayout(alignment: .leading, spacing: 5)
-        var cache = vLayout.makeCache(subviews: LayoutSubviews(subviews: []))
 
         let subview1 = LayoutSubview(engine: LayoutEngineBox { _ in LayoutSize(width: 50, height: 25) })
         let subview2 = LayoutSubview(engine: LayoutEngineBox { _ in LayoutSize(width: 70, height: 15) })
         let subviews = LayoutSubviews(subviews: [subview1, subview2])
 
+        var cache = vLayout.makeCache(subviews: subviews)
         let size = vLayout.sizeThatFits(proposal: ProposedLayoutSize.unspecified, subviews: subviews, cache: &cache)
         #expect(size.width == 70)
         #expect(size.height == 45) // 25 + 5 + 15
@@ -35,12 +35,12 @@ struct StackLayoutTypesTests {
     @Test
     func testZStackLayoutCalculations() {
         let zLayout = ZStackLayout(alignment: .center)
-        var cache: Void = ()
 
         let subview1 = LayoutSubview(engine: LayoutEngineBox { _ in LayoutSize(width: 100, height: 50) })
         let subview2 = LayoutSubview(engine: LayoutEngineBox { _ in LayoutSize(width: 40, height: 80) })
         let subviews = LayoutSubviews(subviews: [subview1, subview2])
 
+        var cache = zLayout.makeCache(subviews: subviews)
         let size = zLayout.sizeThatFits(proposal: ProposedLayoutSize.unspecified, subviews: subviews, cache: &cache)
         #expect(size.width == 100)
         #expect(size.height == 80)

@@ -26,7 +26,7 @@ private func box(_ width: Double, _ height: Double) -> some View {
 }
 
 private enum MiddleOfTop: AlignmentID {
-    static func defaultValue(in context: ViewDimensions) -> Double { context.height / 4 }
+    static func defaultValue(in context: ViewDimensions) -> CGFloat { context.height / 4 }
 }
 
 private struct Diagonal: Layout {
@@ -223,6 +223,8 @@ private struct Stretch: Layout {
         #expect(subview.dimensions(in: .unspecified)[.trailing] == 30)
         #expect(subview.spacing.distance(to: subview.spacing, along: .horizontal) == 8)
         var cache: Void = ()
-        #expect(Diagonal().spacing(subviews: LayoutSubviews(subviews: [subview]), cache: &cache).leading == 8)
+        // A layout that says nothing takes the spacing of what it holds.
+        let spacing = Diagonal().spacing(subviews: LayoutSubviews(subviews: [subview]), cache: &cache)
+        #expect(spacing.distance(to: subview.spacing, along: .horizontal) == 8)
     }
 }

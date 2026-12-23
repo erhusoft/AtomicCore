@@ -12,6 +12,10 @@ open class PlatformViewHandle: Equatable, @unchecked Sendable {
     /// The size the platform's view takes when it is offered `proposal`.
     open func size(for proposal: ProposedLayoutSize) -> LayoutSize { .zero }
 
+    /// How far from its top the first and the last baseline of the platform's view are when it takes `size`. A view
+    /// without text has them at its edges.
+    open func baselines(in size: LayoutSize) -> (first: Double, last: Double) { (0, size.height) }
+
     public static func == (lhs: PlatformViewHandle, rhs: PlatformViewHandle) -> Bool { lhs === rhs }
 }
 
@@ -49,10 +53,19 @@ open class PlatformViewHandle: Equatable, @unchecked Sendable {
             place.handle = handle
             handle.update(primitive.value, environment: values)
             let identity = displayIdentity(source.id)
-            return LayoutEngineBox(measure: { handle.size(for: $0) }, draw: { frame in
+            let node = LayoutEngineBox(measure: { handle.size(for: $0) }, draw: { frame in
                 [DisplayListItem(frame: frame.origin, size: frame.size, version: DisplayVersion(value: 1),
                                  identity: identity, payload: 6, content: .platformView(handle))]
             })
+            node.alignmentGuides = [
+                VerticalAlignment.firstTextBaseline.guide: {
+                    CGFloat(handle.baselines(in: LayoutSize(width: $0.width, height: $0.height)).first)
+                },
+                VerticalAlignment.lastTextBaseline.guide: {
+                    CGFloat(handle.baselines(in: LayoutSize(width: $0.width, height: $0.height)).last)
+                },
+            ]
+            return node
         }
     }
 

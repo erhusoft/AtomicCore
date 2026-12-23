@@ -17,6 +17,9 @@
         self.trailing = trailing
     }
 
+    /// No room at any edge.
+    @_spi(Host) public static let zero = LayoutInsets(top: 0, leading: 0, bottom: 0, trailing: 0)
+
     /// Total horizontal inset (`leading + trailing`).
     @_spi(Host) public var horizontal: Double { leading + trailing }
 

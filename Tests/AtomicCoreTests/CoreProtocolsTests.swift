@@ -64,7 +64,7 @@ struct CoreProtocolsTests {
     }
 
     @Test
-    func insetShapesKeepFractionalAmountsAndClampCollapsedDimensions() {
+    func insetShapesKeepFractionalAmountsAndVanishWhenNothingIsLeft() {
         let bounds = LayoutRect(x: -5, y: 10, width: 12, height: 20)
         var shape = Rectangle().inset(by: 2)
         shape.amount = -1.5
@@ -72,7 +72,7 @@ struct CoreProtocolsTests {
 
         let collapsed = shape.inset(by: 9)
         #expect(collapsed.amount == 7.5)
-        #expect(collapsed.path(in: bounds).boundingRect == LayoutRect(x: 2.5, y: 17.5, width: 0, height: 5))
+        #expect(collapsed.path(in: bounds).isEmpty)
     }
 
     // MARK: - DynamicViewContent Test

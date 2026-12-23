@@ -1,3 +1,4 @@
+import Foundation
 import AtomicGraph
 
 /// A container view that arranges its child views in a grid that grows vertically, creating items only as needed (`SwiftUI.LazyVGrid`).
@@ -6,14 +7,14 @@ public struct LazyVGrid<Content: View>: View {
 
     public let columns: [GridItem]
     public let alignment: HorizontalAlignment
-    public let spacing: Double?
+    public let spacing: CGFloat?
     public let pinnedViews: PinnedScrollableViews
     public let content: Content
 
     public init(
         columns: [GridItem],
         alignment: HorizontalAlignment = .center,
-        spacing: Double? = nil,
+        spacing: CGFloat? = nil,
         pinnedViews: PinnedScrollableViews = .init(),
         @ViewBuilder content: () -> Content
     ) {
@@ -68,14 +69,14 @@ public struct LazyHGrid<Content: View>: View {
 
     public let rows: [GridItem]
     public let alignment: VerticalAlignment
-    public let spacing: Double?
+    public let spacing: CGFloat?
     public let pinnedViews: PinnedScrollableViews
     public let content: Content
 
     public init(
         rows: [GridItem],
         alignment: VerticalAlignment = .center,
-        spacing: Double? = nil,
+        spacing: CGFloat? = nil,
         pinnedViews: PinnedScrollableViews = .init(),
         @ViewBuilder content: () -> Content
     ) {

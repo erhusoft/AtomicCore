@@ -62,6 +62,9 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
         self.init(view)
     }
 
+    /// The view it stands for.
+    @_spi(Host) public var _content: Any { storage.content }
+
     public typealias Body = Never
 
     public var body: Never {

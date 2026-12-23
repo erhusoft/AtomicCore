@@ -31,10 +31,12 @@ private extension Alignment {
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
 
+        let alignment = modifier[\.alignment].value
         // Evaluate background view
         let bgOutputs = Background._makeView(
             view: modifier[\.background],
-            inputs: inputs.arranged(nil)
+            // Several views go one on top of another, on their middle. The alignment is for all of them together.
+            inputs: inputs.arranged(.layers(alignment: { .center }))
         )
         contentOutputs[PreferenceOutputKey.self] = combinePreferences([bgOutputs, contentOutputs], in: inputs.owner)
 
@@ -89,10 +91,12 @@ private extension Alignment {
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
 
+        let alignment = modifier[\.alignment].value
         // Evaluate overlay view
         let overlayOutputs = Overlay._makeView(
             view: modifier[\.overlay],
-            inputs: inputs.arranged(nil)
+            // Several views go one on top of another, on their middle. The alignment is for all of them together.
+            inputs: inputs.arranged(.layers(alignment: { .center }))
         )
         contentOutputs[PreferenceOutputKey.self] = combinePreferences([contentOutputs, overlayOutputs], in: inputs.owner)
 
@@ -124,7 +128,7 @@ private extension Alignment {
     }
 
     public func body(content: Content) -> some View {
-        content.background(shape.fill(style, style: fillStyle))
+        content.modifier(_BackgroundMaterialModifier(style: style)).background(shape.fill(style, style: fillStyle))
     }
 }
 
@@ -201,7 +205,16 @@ private extension Alignment {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        let mask = Mask._makeView(view: modifier[\.mask], inputs: inputs.arranged(nil))[LayoutOutputKey.self]
+        // What has no color of its own in a mask is opaque, and not the color of the text around.
+        let parent = inputs.base.environment
+        var maskInputs = inputs.arranged(nil)
+        maskInputs.base = GraphInputs(
+            time: inputs.base.time,
+            environment: inputs.owner.apply {
+                Attribute(ChildEnvironment(parent: parent) { $0._foregroundStyle = AnyShapeStyle(Color.black) })
+            },
+            transaction: inputs.base.transaction, host: inputs.base.host)
+        let mask = Mask._makeView(view: modifier[\.mask], inputs: maskInputs)[LayoutOutputKey.self]
         let value = modifier.value
         wrapNode(&outputs, owner: inputs.owner) { child in
             let stencil = childEngine(mask)
@@ -300,39 +313,88 @@ public struct ZIndexTraitKey: Sendable {
     public static var defaultValue: Double { 0.0 }
 }
 
-/// How faint a disabled control is drawn.
+/// How faint a disabled control that is drawn with shapes is.
 let disabledOpacity = 0.5
+
+/// How much of black or white the text of a disabled control of the Mac has.
+let disabledInk = 0.25
+
+extension EnvironmentValues {
+    /// Gives what is in a disabled control the ink that AppKit gives it. What has its own color keeps it.
+    @_spi(Host) public mutating func _dimControlLabel() {
+        guard !isEnabled else { return }
+        foregroundStyle = AnyShapeStyle(Color(white: colorScheme == .dark ? 1 : 0, opacity: disabledInk))
+    }
+
+    /// Gives the text of a disabled field its ink: a color of its own shows by half.
+    @_spi(Host) public mutating func _dimFieldText() {
+        guard !isEnabled else { return }
+        if let own = explicitForegroundStyle?.color {
+            foregroundStyle = AnyShapeStyle(own.opacity(0.5) as Color)
+        } else {
+            _dimControlLabel()
+        }
+    }
+
+    /// Whether a color was given around the control to what is in it.
+    @_spi(Host) public var _hasForegroundStyle: Bool { explicitForegroundStyle != nil }
+}
+
+extension View {
+    /// The label of a control, which is fainter when the control is disabled.
+    @_spi(Host) nonisolated public func _controlLabel() -> some View {
+        transformEnvironment(\.self) { $0._dimControlLabel() }
+    }
+}
 
 extension [DisplayListItem] {
     /// These items with their colors made fainter.
     func faded(by opacity: Double) -> [DisplayListItem] {
         guard opacity < 1.0 else { return self }
-            var updatedItems: [DisplayListItem] = []
-            for var item in self {
-                if let content = item.content {
-                    switch content {
-                    case .fillRect(let r, let g, let b, let a):
-                        item.content = .fillRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
-                    case .ellipse(let r, let g, let b, let a):
-                        item.content = .ellipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
-                    case .capsule(let r, let g, let b, let a):
-                        item.content = .capsule(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
-                    case .roundedRect(let cr, let r, let g, let b, let a):
-                        item.content = .roundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
-                    case .strokeRect(let r, let g, let b, let a, let width):
-                        item.content = .strokeRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity, lineWidth: width)
-                    case .strokeRoundedRect(let cr, let r, let g, let b, let a, let width):
-                        item.content = .strokeRoundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity, lineWidth: width)
-                    case .strokeEllipse(let r, let g, let b, let a, let width):
-                        item.content = .strokeEllipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity, lineWidth: width)
-                    case .text(let str, let fn, let fs, let bold, let italic, let r, let g, let b, let a):
-                        item.content = .text(string: str, fontName: fn, fontSize: fs, isBold: bold, isItalic: italic, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
-                    default:
-                        break
-                    }
+        var faded: [DisplayListItem] = []
+        faded.reserveCapacity(count)
+        for var item in self {
+            switch item.content {
+            case .fillRect(let r, let g, let b, let a)?:
+                item.content = .fillRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
+            case .ellipse(let r, let g, let b, let a)?:
+                item.content = .ellipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
+            case .capsule(let r, let g, let b, let a)?:
+                item.content = .capsule(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
+            case .roundedRect(let cr, let r, let g, let b, let a)?:
+                item.content = .roundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
+            case .strokeRect(let r, let g, let b, let a, let width)?:
+                item.content = .strokeRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity, lineWidth: width)
+            case .strokeRoundedRect(let cr, let r, let g, let b, let a, let width)?:
+                item.content = .strokeRoundedRect(cornerRadius: cr, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity, lineWidth: width)
+            case .strokeEllipse(let r, let g, let b, let a, let width)?:
+                item.content = .strokeEllipse(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity, lineWidth: width)
+            case .path(let name, let r, let g, let b, let a, let isStroke, let width, let elements)?:
+                item.content = .path(description: name, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity,
+                                     isStroke: isStroke, lineWidth: width, elements: elements)
+            case .text(let str, let fn, let fs, let bold, let italic, let r, let g, let b, let a)?:
+                item.content = .text(string: str, fontName: fn, fontSize: fs, isBold: bold, isItalic: italic, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a * opacity)
+            case .glyphs(var glyphs)?:
+                glyphs.opacity *= opacity
+                item.content = .glyphs(glyphs)
+            case .symbol(let name, let size, let r, let g, let b, let a, let mode)? where mode != .multicolor:
+                item.content = .symbol(name: name, pointSize: size, red: r, green: g, blue: b, alpha: a * opacity, mode: mode)
+                if let palette = item.imageStyle?.palette { item.imageStyle?.palette = palette.map { $0.opacity(opacity) } }
+            case .symbol?, .image?, .encodedImage?, .linearGradient?, .radialGradient?, .conicGradient?:
+                // What brings its own colors goes fainter as a whole.
+                func marker(_ content: DisplayListContent) -> DisplayListItem {
+                    var marker = DisplayListItem(frame: item.frame, size: item.size, version: item.version, identity: item.identity,
+                                                 payload: 6, content: content)
+                    marker.allowsHitTesting = false
+                    return marker
                 }
-                updatedItems.append(item)
+                faded += [marker(.beginOpacity(opacity)), item, marker(.endEffect)]
+                continue
+            default:
+                break
             }
-        return updatedItems
+            faded.append(item)
+        }
+        return faded
     }
 }

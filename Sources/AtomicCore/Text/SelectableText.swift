@@ -52,7 +52,7 @@ struct SelectableTextDrawing {
         let lineHeight = sample.sizeThatFits(proposal: .unspecified, measurer: measurer).height
         let stride = max(1, lineHeight + style.lineSpacing)
         let lines = Array(_wrappedLines(characters, width: frame.width, measure: measure)
-            .prefix(max(1, style.lineLimit ?? Int.max)))
+            .prefix(max(1, min(style.lineLimit ?? Int.max, Int(min(1e9, (frame.height + style.lineSpacing + 1) / stride))))))
         func start(of line: _TextLine) -> Double {
             let width = measure(characters[line.range])
             switch style.alignment {

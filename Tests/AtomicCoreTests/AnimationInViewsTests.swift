@@ -228,7 +228,7 @@ private final class MountedClock<S: Shape> {
 
         let blur = Mounted(AnyTransition(BlurReplaceTransition(radius: 10)))
         _ = blur.toggle(at: 0)
-        #expect(blur.box(at: 0.5) == Box(x: 0, y: 10, opacity: 0.5, blur: 5))
+        #expect(blur.box(at: 0.5) == Box(x: 0, y: 10, opacity: 0.5, scale: 0.95, blur: 5))
 
         let asymmetric = Mounted(AnyTransition(AsymmetricTransition(insertion: .opacity, removal: .slide)))
         _ = asymmetric.toggle(at: 0)

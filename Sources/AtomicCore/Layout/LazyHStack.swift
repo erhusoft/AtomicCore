@@ -1,3 +1,4 @@
+import Foundation
 import AtomicGraph
 
 /// A view that arranges its children in a line that grows horizontally, creating items only as needed (`SwiftUI.LazyHStack`).
@@ -5,13 +6,13 @@ public struct LazyHStack<Content: View>: View {
     public typealias Body = Never
 
     public let alignment: VerticalAlignment
-    public let spacing: Double?
+    public let spacing: CGFloat?
     public let pinnedViews: PinnedScrollableViews
     public let content: Content
 
     public init(
         alignment: VerticalAlignment = .center,
-        spacing: Double? = nil,
+        spacing: CGFloat? = nil,
         pinnedViews: PinnedScrollableViews = .init(),
         @ViewBuilder content: () -> Content
     ) {

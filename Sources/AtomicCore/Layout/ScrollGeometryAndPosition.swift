@@ -1,10 +1,17 @@
 import AtomicGraphics
+#if canImport(CoreGraphics)
+import struct CoreGraphics.CGFloat
+#endif
 
 /// Geometric information describing a scrollable view (`SwiftUI.ScrollGeometry`).
 public struct ScrollGeometry: Equatable, Sendable {
     @_spi(Host) public var graphicsContentOffset: AtomicGraphics.CGPoint
     @_spi(Host) public var graphicsContentSize: AtomicGraphics.CGSize
-    @_spi(Host) public var graphicsContainerSize: AtomicGraphics.CGSize
+    @_spi(Host) public var graphicsContainerSize: AtomicGraphics.CGSize {
+        didSet { visibleSize = nil }
+    }
+    /// What shows of the content with what is behind its insets, when the scroll view told it.
+    var visibleSize: AtomicGraphics.CGSize?
     public var contentInsets: EdgeInsets
 
     public var contentOffset: AtomicGraphics.CGPoint.PlatformValue {
@@ -47,11 +54,11 @@ public struct ScrollGeometry: Equatable, Sendable {
     }
 
     public var visibleRect: AtomicGraphics.CGRect.PlatformValue {
-        AtomicGraphics.CGRect(origin: graphicsContentOffset, size: graphicsContainerSize).platformValue
+        AtomicGraphics.CGRect(origin: graphicsContentOffset, size: visibleSize ?? graphicsContainerSize).platformValue
     }
 
     public var bounds: AtomicGraphics.CGRect.PlatformValue {
-        AtomicGraphics.CGRect(origin: .zero, size: graphicsContentSize).platformValue
+        AtomicGraphics.CGRect(origin: graphicsContentOffset, size: graphicsContainerSize).platformValue
     }
 }
 
@@ -60,7 +67,7 @@ public struct ScrollPosition: Equatable, Hashable, @unchecked Sendable {
     enum PositionType: Hashable {
         case user
         /// Where to go along each axis; the one that says nothing stays where it is.
-        case point(x: Double?, y: Double?)
+        case point(x: CGFloat?, y: CGFloat?)
         case edge(Edge)
         case id(AnyHashable)
     }
@@ -92,13 +99,13 @@ public struct ScrollPosition: Equatable, Hashable, @unchecked Sendable {
     }
 
     /// Where it is along the horizontal axis, when it was sent there.
-    public var x: Double? {
+    public var x: CGFloat? {
         if case .point(let x, _) = type { return x }
         return nil
     }
 
     /// Where it is along the vertical axis, when it was sent there.
-    public var y: Double? {
+    public var y: CGFloat? {
         if case .point(_, let y) = type { return y }
         return nil
     }
@@ -233,7 +240,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Calls the action when the transformed geometry value changes.
+    /// Calls the action with the value `transform` makes of the geometry of the scroll view, twice the same one at first,
+    /// and each time the value changes (`SwiftUI.View.onScrollGeometryChange(for:of:action:)`).
     public func onScrollGeometryChange<T: Equatable>(
         for type: T.Type,
         of transform: @escaping (ScrollGeometry) -> T,
@@ -244,7 +252,7 @@ extension View {
 
     /// Reports the first viewport and each later change together with its content offset.
     @_spi(Host) public func _observeScrollViewport(_ action: @escaping (ScrollGeometry) -> Void) -> some View {
-        modifier(_ScrollGeometryModifier(transform: { $0 }, action: { _, geometry in action(geometry) }, includeInitial: true))
+        modifier(_ScrollGeometryModifier(transform: { $0 }, action: { _, geometry in action(geometry) }, affectsLayout: true))
     }
 
     /// Controls the programmatically driven scroll position of a scroll view.
@@ -261,7 +269,7 @@ private final class PreviousScrollGeometry<Value> {
 private struct _ScrollGeometryModifier<Value: Equatable>: ViewModifier {
     let transform: (ScrollGeometry) -> Value
     let action: (Value, Value) -> Void
-    var includeInitial = false
+    var affectsLayout = false
     @State private var previous = PreviousScrollGeometry<Value>()
 
     func body(content: Content) -> some View {
@@ -269,9 +277,10 @@ private struct _ScrollGeometryModifier<Value: Equatable>: ViewModifier {
         let observer = _ScrollGeometryObserver(update: { geometry in
             let value = transform(geometry)
             defer { previous.value = value }
-            guard let old = previous.value ?? (includeInitial ? value : nil), previous.value != value else { return nil }
+            guard previous.value != value else { return nil }
+            let old = previous.value ?? value
             return { action(old, value) }
-        }, affectsLayout: includeInitial)
+        }, affectsLayout: affectsLayout)
         return content.transformEnvironment(\._scrollGeometryObservers) { $0.append(observer) }
     }
 }

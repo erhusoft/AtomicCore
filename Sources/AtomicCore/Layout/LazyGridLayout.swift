@@ -9,10 +9,9 @@ enum LazyGridLayout {
         var alignment: Alignment
     }
 
-    /// The tracks of `items` in `available` points. With no length on offer, they take what the widest cell asks for.
-    /// An item with no alignment of its own uses `alignment`.
+    /// The tracks of `items` in `available` points. An item with no alignment of its own uses `alignment`.
     private static func tracks(
-        _ items: [GridItem], alignment inherited: Alignment, available: Double?, ideal: () -> Double
+        _ items: [GridItem], alignment inherited: Alignment, available: Double
     ) -> [Track] {
         func gap(_ item: GridItem) -> Double { item.spacing ?? 8 }
         var taken = items.dropLast().reduce(0) { $0 + gap($1) }
@@ -20,16 +19,12 @@ enum LazyGridLayout {
         for item in items {
             if case .fixed(let length) = item.size { taken += length } else { unsized += 1 }
         }
-        var free = available.map { max(0, $0 - taken) }
-        let preferred = free == nil && unsized > 0 ? ideal() : 0
+        var free = max(0, available - taken)
 
         /// An equal part of what is left.
-        func share() -> Double {
-            guard let left = free else { return preferred }
-            return left / Double(unsized)
-        }
+        func share() -> Double { free / Double(unsized) }
         func use(_ length: Double) {
-            free = free.map { max(0, $0 - length) }
+            free = max(0, free - length)
             unsized -= 1
         }
 
@@ -46,9 +41,10 @@ enum LazyGridLayout {
             case .adaptive(let minimum, let maximum):
                 let room = share()
                 let step = max(1, minimum + gap(item))
-                let count = free == nil ? 1 : max(1, Int((room + gap(item)) / step))
+                let count = max(1, Int((room + gap(item)) / step))
                 let each = (room - gap(item) * Double(count - 1)) / Double(count)
-                let length = min(max(each, minimum), maximum)
+                // Only a single one may be left with less than its minimum: it takes what there is.
+                let length = min(each, maximum)
                 use(length * Double(count) + gap(item) * Double(count - 1))
                 tracks += repeatElement(Track(length: length, gap: gap(item), alignment: alignment), count: count)
             }
@@ -75,7 +71,7 @@ enum LazyGridLayout {
     ///   - spacing: The gap between one line of cells and the next.
     ///   - alignment: Where the tracks go in the spare room across the grid, and the cells in their tracks.
     static func engine(
-        cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing given: Double?, alignment: Alignment,
+        cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing given: CGFloat?, alignment: Alignment,
         priority: Double
     ) -> LayoutEngineBox {
         let present = cells.filter(StackNode.isPresent)
@@ -87,7 +83,7 @@ enum LazyGridLayout {
             for offset in span.positions.indices { slots.append((cell, span[offset - span.positions.lowerBound], first)) }
         }
         // Without a spacing the lines are as far apart as their cells want, the same distance for all of them.
-        let spacing = given ?? gap(in: present, items: items, vertical: vertical)
+        let spacing = given.map { Double($0) } ?? gap(in: present, items: items, vertical: vertical)
         let factor = vertical ? alignment.horizontal.factor : alignment.vertical.factor
 
         func across(_ size: LayoutSize) -> Double { vertical ? size.width : size.height }
@@ -103,10 +99,14 @@ enum LazyGridLayout {
             var across: Double
             var along: Double
         }
-        func solve(_ available: Double?) -> Solution {
-            let tracks = tracks(items, alignment: alignment, available: available) {
-                present.reduce(0) { max($0, across($1.size(ProposedLayoutSize.unspecified))) }
-            }
+        /// Without a breadth on offer, the one of the first line of cells at their ideal sizes.
+        func breadth(_ offered: CGFloat?) -> Double {
+            if let offered, offered.isFinite { return offered }
+            return present.prefix(items.count).reduce(0) { $0 + across($1.size(.unspecified)) }
+                + items.dropLast().reduce(0) { $0 + ($1.spacing ?? 8) }
+        }
+        func solve(_ available: Double) -> Solution {
+            let tracks = tracks(items, alignment: alignment, available: available)
             var lines: [Double] = []
             if !tracks.isEmpty {
                 // A line with no cell made is as long as the others are on average.
@@ -129,17 +129,16 @@ enum LazyGridLayout {
                     for line in unmade { lines[line] = average }
                 }
             }
-            let breadth = tracks.reduce(0) { $0 + $1.length } + tracks.dropLast().reduce(0) { $0 + $1.gap }
-            return Solution(
-                tracks: tracks, lines: lines, across: breadth,
-                along: lines.reduce(0, +) + spacing * Double(max(0, lines.count - 1)))
+            let across = tracks.reduce(0) { $0 + $1.length } + tracks.dropLast().reduce(0) { $0 + $1.gap }
+            let along = CGFloat(lines.reduce(0, +) + spacing * Double(max(0, lines.count - 1))).wholePoints
+            return Solution(tracks: tracks, lines: lines, across: across, along: along)
         }
 
-        return LayoutEngineBox(priority: priority, measure: { proposed in
-            let offered = vertical ? proposed.width : proposed.height
-            let solution = solve(offered.flatMap { $0.isFinite ? $0 : nil })
+        let node = LayoutEngineBox(priority: priority, measure: { proposed in
+            let offered = breadth(vertical ? proposed.width : proposed.height)
+            let solution = solve(offered)
             // The grid takes the whole breadth it is offered, and places its tracks inside it.
-            let breadth = offered.flatMap { $0.isFinite ? max($0, solution.across) : nil } ?? solution.across
+            let breadth = max(offered, solution.across)
             return vertical
                 ? LayoutSize(width: breadth, height: solution.along)
                 : LayoutSize(width: solution.along, height: breadth)
@@ -180,7 +179,8 @@ enum LazyGridLayout {
                         continue
                     }
                 }
-                let size = cell.size(proposal(track.length))
+                // As long as its line, so that what grows fills it.
+                let size = cell.size(proposing: slot)
                 let region = LayoutRect(
                     x: corner.x + (slot.width - size.width) * track.alignment.horizontal.factor,
                     y: corner.y + (slot.height - size.height) * track.alignment.vertical.factor,
@@ -194,5 +194,7 @@ enum LazyGridLayout {
             }
             return drawn + drawing.standing(for: hidden, at: frame.origin)
         })
+        node.spacingSource = .standard
+        return node
     }
 }

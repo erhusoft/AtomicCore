@@ -68,17 +68,18 @@ extension SimultaneousGesture: _GestureRecognitionProviding {
                     b.failIfIdle()
                 }
                 let actions = (left?.actions ?? []) + (right?.actions ?? [])
-                let value = Value(first: a.status.value, second: b.status.value)
+                let value = Value(first: a.status.currentValue, second: b.status.currentValue)
                 let changed = left?.status.changedValue != nil || right?.status.changedValue != nil
                 if a.status.isTerminal && b.status.isTerminal {
                     if case .cancel = input { return GestureUpdate(status: .failed, actions: actions) }
-                    let status: GestureStatus<Value> = value.first == nil && value.second == nil
+                    let status: GestureStatus<Value> = a.status.value == nil && b.status.value == nil
                         ? .failed : .ended(value, changed: changed)
                     return GestureUpdate(status: status, actions: actions)
                 }
                 guard left != nil || right != nil else { return nil }
-                let status: GestureStatus<Value> = value.first != nil || value.second != nil
-                    ? .active(value, changed: changed) : .waiting()
+                let status: GestureStatus<Value> = a.status.value != nil || b.status.value != nil
+                    ? .active(value, changed: changed)
+                    : .waiting(value: value.first != nil || value.second != nil ? value : nil)
                 return GestureUpdate(status: status, actions: actions, deadline: earliest(a.deadline, b.deadline))
             }
         }
@@ -133,7 +134,7 @@ extension ExclusiveGesture: _GestureRecognitionProviding {
     }
 }
 
-private func earliest(_ a: Double?, _ b: Double?) -> Double? {
+func earliest(_ a: Double?, _ b: Double?) -> Double? {
     if let a, let b { return min(a, b) }
     return a ?? b
 }

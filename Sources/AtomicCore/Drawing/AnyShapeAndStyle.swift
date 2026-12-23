@@ -30,23 +30,23 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
     }
 
     var color: Color?
-    var gradient: DisplayListContent?
+    @Boxed var gradient: DisplayListContent?
     /// How the colors between the stops of the gradient are found.
     var gradientSpace: Gradient.ColorSpace = .perceptual
     var emphasis: HierarchicalShapeStyle.Level?
-    var semantic: Semantic?
+    @Boxed var semantic: Semantic?
     /// What multiplies the opacity of the style.
     var alpha = 1.0
     /// The styles of the secondary and the next levels, when they are not this one made fainter.
     var variants: [AnyShapeStyle] = []
-    /// The radii of an elliptical gradient as fractions of the smaller side of what it fills.
+    /// The radii of an elliptical gradient as fractions of the sides of what it fills.
     var radiusFractions: (start: Double, end: Double)?
     /// The shadow drawn under what the style fills.
-    var shadow: ShadowStyle?
+    @Boxed var shadow: ShadowStyle?
     /// The image an image paint tiles over what the style fills.
-    var imagePaint: ImagePaint?
+    @Boxed var imagePaint: ImagePaint?
     /// The mesh drawn over what the style fills.
-    var mesh: MeshGradient?
+    @Boxed var mesh: MeshGradient?
 
     public static func == (lhs: AnyShapeStyle, rhs: AnyShapeStyle) -> Bool {
         lhs.color == rhs.color && lhs.gradient == rhs.gradient && lhs.emphasis == rhs.emphasis
@@ -82,11 +82,14 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
             gradient = .linearGradient(startX: linear.startPoint.x, startY: linear.startPoint.y,
                 endX: linear.endPoint.x, endY: linear.endPoint.y, stopCount: linear.gradient.stops.count,
                 stops: linear.gradient.stops)
+            gradientSpace = linear.gradient.space
         case let radial as RadialGradient:
             gradient = .radialGradient(centerX: radial.center.x, centerY: radial.center.y, startRadius: radial.startRadius,
                 endRadius: radial.endRadius, stops: radial.gradient.stops)
+            gradientSpace = radial.gradient.space
         case let angular as AngularGradient:
             gradient = angular.displayListContent
+            gradientSpace = angular.gradient.space
         case let any as AnyGradient:
             gradient = .linearGradient(startX: 0.5, startY: 0, endX: 0.5, endY: 1,
                                        stopCount: any.stops.count, stops: any.stops)
@@ -218,14 +221,22 @@ extension HierarchicalShapeStyle.Level {
 }
 
 extension DisplayListContent {
+    /// The colors of a gradient; `nil` when this is none.
+    var gradientStops: [Gradient.Stop]? {
+        switch self {
+        case let .linearGradient(_, _, _, _, _, stops), let .radialGradient(_, _, _, _, _, stops), let .conicGradient(_, _, _, stops): stops
+        default: nil
+        }
+    }
+
     /// A gradient with other stops.
     func mappingStops(_ transform: ([Gradient.Stop]) -> [Gradient.Stop]) -> DisplayListContent {
         switch self {
         case let .linearGradient(startX, startY, endX, endY, _, stops):
             let stops = transform(stops)
             return .linearGradient(startX: startX, startY: startY, endX: endX, endY: endY, stopCount: stops.count, stops: stops)
-        case let .radialGradient(x, y, start, end, stops):
-            return .radialGradient(centerX: x, centerY: y, startRadius: start, endRadius: end, stops: transform(stops))
+        case let .radialGradient(x, y, start, end, tall, stops):
+            return .radialGradient(centerX: x, centerY: y, startRadius: start, endRadius: end, heightScale: tall, stops: transform(stops))
         case let .conicGradient(x, y, angle, stops):
             return .conicGradient(centerX: x, centerY: y, angle: angle, stops: transform(stops))
         default:
@@ -349,17 +360,21 @@ extension Color {
     public var gradient: AnyGradient {
         // The colors at the top, at 0.3, at 0.7 and at the bottom.
         func colors(_ color: Color) -> [Color] {
-            if color.lightness > 0.8 {
-                let end = color.darkened(by: 0.075)
-                return [color, color, color.blended(with: end, by: 4.0 / 7, in: .perceptual), end]
-            }
-            func raised(_ value: Double) -> Double { min(1, 0.2 + 0.88 * value) }
-            let start = Color(red: raised(color.red), green: raised(color.green), blue: raised(color.blue), opacity: color.opacity)
-            return [start, start.blended(with: color, by: 3.0 / 7, in: .perceptual), color, color]
+            func luma(_ r: Double, _ g: Double, _ b: Double) -> Double { 0.2126 * r + 0.7152 * g + 0.0722 * b }
+            let level = luma(color.red, color.green, color.blue)
+            let isLight = level > 0.75
+            let white = level > 0.5 ? 0.3 : level > 0.25 ? 0.25 : 0.2
+            func moved(_ value: Double) -> Double { isLight ? value * 0.9 : value + (1 - value) * white }
+            let (r, g, b) = (moved(color.red), moved(color.green), moved(color.blue)), gray = luma(r, g, b)
+            /// Without going paler for it.
+            func vivid(_ value: Double) -> Double { min(1, max(0, gray + 1.2 * (value - gray))) }
+            let other = Color(red: vivid(r), green: vivid(g), blue: vivid(b), opacity: color.opacity)
+            return isLight ? [color, color, color.blended(with: other, by: 4.0 / 7, in: .device), other]
+                : [other, other.blended(with: color, by: 3.0 / 7, in: .device), color, color]
         }
         let light = colors(resolved(isDark: false)), dark = colors(resolved(isDark: true))
         return AnyGradient(stops: zip(zip(light, dark), [0, 0.3, 0.7, 1]).map {
             Gradient.Stop(color: Color(_light: $0.0.0, dark: $0.0.1), location: $0.1)
-        })
+        }, colorSpace: .device)
     }
 }

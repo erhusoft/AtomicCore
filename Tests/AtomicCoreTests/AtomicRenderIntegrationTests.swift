@@ -128,19 +128,24 @@ import UniformTypeIdentifiers
         #expect(try pixel(bitmap, x: 20, y: 20) == [0, 0, 0, 255])
     }
 
-    @MainActor @Test func foregroundStylePaintsShapesAndMasksTextWithTheGradient() throws {
+    @MainActor @Test func foregroundStylePaintsShapesAndTextWithTheGradient() throws {
         let gradient = LinearGradient(colors: [Color(red: 1, green: 0, blue: 0), Color(red: 0, green: 0, blue: 1)],
                                       startPoint: .leading, endPoint: .trailing)
         let shape = try list(Rectangle().frame(width: 60, height: 30).foregroundStyle(gradient))
         let bitmap = try NativeMacRenderer().image(shape.renderDisplayList(), width: 60, height: 30)
         let left = try pixel(bitmap, x: 2, y: 15)
         let right = try pixel(bitmap, x: 57, y: 15)
-        #expect(left[0] > 220 && left[2] < 35)
-        #expect(right[0] < 35 && right[2] > 220)
+        // The colors mix as they look, not by their numbers.
+        #expect(left[0] > 220 && left[2] < 70)
+        #expect(right[0] < 100 && right[2] > 220)
         let text = try list(Text("Gradient").foregroundStyle(gradient))
         let textCommands = try text.renderDisplayList().commands
-        #expect(textCommands.contains { if case .beginMask = $0 { true } else { false } })
-        #expect(textCommands.contains { if case .fill(_, .linearGradient, _) = $0 { true } else { false } })
+        // The text has the gradient, which goes over its letters.
+        let drawn = textCommands.compactMap { if case let .text(text, _) = $0 { text } else { nil } }.first
+        guard case .linearGradient(_, RenderPoint(x: 0, y: 0.5), RenderPoint(x: 1, y: 0.5))? = drawn?.gradient?.paint else {
+            Issue.record("expected a gradient from side to side, got \(String(describing: drawn?.gradient))")
+            return
+        }
     }
 
     @MainActor @Test func rotation3DEffectRotatesAroundZAndProjectsDepthAroundY() throws {

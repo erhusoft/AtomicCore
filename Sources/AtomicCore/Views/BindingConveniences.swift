@@ -62,9 +62,6 @@ private final class UnwrappedLocation<Value>: BindingLocation<Value> {
 }
 
 extension Binding {
-    /// The same binding (`SwiftUI.Binding.init(projectedValue:)`).
-    public init(projectedValue: Binding<Value>) { self = projectedValue }
-
     /// A binding to an optional from one to a value that always is; writing `nil` does nothing
     /// (`SwiftUI.Binding.init(_:)`).
     public init<V>(_ base: Binding<V>) where Value == V? {

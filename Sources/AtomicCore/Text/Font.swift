@@ -72,6 +72,8 @@ public struct Font: Equatable, Hashable, Sendable {
     struct Traits: Equatable, Hashable, Sendable {
         var weight: Weight?
         var isBold = false
+        /// Whether bold comes after the weight.
+        var isBoldInside = false
         var width: Width?
         var design: Design?
         var isItalic = false
@@ -136,13 +138,13 @@ public struct Font: Equatable, Hashable, Sendable {
     }
 
     /// This font in bold (`SwiftUI.Font.bold()`).
-    public func bold() -> Font { with { $0.isBold = true; $0.weight = nil } }
+    public func bold() -> Font { with { ($0.isBold, $0.isBoldInside) = (true, true) } }
 
     /// This font in italics (`SwiftUI.Font.italic()`).
     public func italic() -> Font { with { $0.isItalic = true } }
 
     /// This font with another weight (`SwiftUI.Font.weight(_:)`).
-    public func weight(_ weight: Weight) -> Font { with { $0.weight = weight; $0.isBold = false } }
+    public func weight(_ weight: Weight) -> Font { with { ($0.weight, $0.isBoldInside) = (weight, false) } }
 
     /// This font with letters of another width (`SwiftUI.Font.width(_:)`).
     public func width(_ width: Width) -> Font { with { $0.width = width } }
@@ -196,10 +198,24 @@ extension Font {
         var monospacedDigit = false
         var smallCaps: SmallCaps = []
         var leading = Leading.standard
+        /// Whether it is a font of the system, whose weights are known.
+        var isSystem = true
         /// The text style the font is, whose lines are set further apart than those of the same size.
         var textStyle: TextStyle?
 
         var isBold: Bool { weight.value >= Weight.semibold.value }
+
+        /// Whether a weight set on the font in bold is the one it has. Only the system font of a size in another design
+        /// stays in bold.
+        var takesWeightInBold: Bool { !isSystem || textStyle != nil || design == .default }
+
+        /// The weight of this font set in bold, given `weight`, or both, bold being the last or not.
+        func weight(isBold: Bool, isLast: Bool, _ weight: Weight?) -> Weight {
+            guard isBold, isLast || !takesWeightInBold || weight == nil else { return weight ?? self.weight }
+            var font = self
+            if isLast, let weight { font.weight = weight }
+            return font.emphasizedWeight
+        }
 
         /// The weight of this font in bold: that of its text style, or bold.
         var emphasizedWeight: Weight {
@@ -210,7 +226,11 @@ extension Font {
             case .headline: return .heavy
             case .title3, .body, .callout, .subheadline, .footnote, .caption2: return .semibold
             case .caption: return .medium
-            case nil, .largeTitle, .title, .title2: return .bold
+            case .largeTitle, .title, .title2: return .bold
+            // A font of a size goes to bold from regular; the other designs only have a semibold to go to.
+            case nil where !isSystem: return weight.value < Weight.bold.value ? .bold : weight
+            case nil where design == .default: return weight == .regular ? .bold : weight
+            case nil: return weight.value < Weight.semibold.value ? .semibold : weight
             }
             #endif
         }
@@ -224,15 +244,35 @@ extension Font {
     static let defaultSize = 13.0
     #endif
 
-    static func resolve(_ font: Font?) -> Resolved {
+    /// The font with letters of `design`, when what surrounds it sets one. A named font becomes the system's of that
+    /// design, or Menlo when it `isFixedPitch`, the one of a fixed width that goes with it.
+    static func resolve(_ font: Font?, design: Design? = nil, isFixedPitch: Bool = false) -> Resolved {
         var resolved = resolveStorage(font?.storage)
-        guard let traits = font?.traits, traits != Traits() else { return resolved }
-        if traits.isBold { resolved.weight = resolved.emphasizedWeight }
-        if let weight = traits.weight { resolved.weight = weight }
-        if let design = traits.design {
+        if !resolved.isSystem, isFixedPitch || (design == nil && font?.traits.design == .monospaced) {
+            resolved.name = "Menlo"
+        } else if let design = design ?? font?.traits.design {
             resolved.design = design
             resolved.name = name(of: design)
+            resolved.isSystem = true
         }
+        #if !os(Windows)
+        // In another design a style keeps its size, but not a weight of its own in between.
+        if design != nil, resolved.textStyle == .caption2, resolved.weight == .medium { resolved.weight = .regular }
+        #endif
+        guard let traits = font?.traits, traits != Traits() else { return resolved }
+        // The weight comes from the font by itself, before it goes to another design.
+        var plain = resolved
+        plain.design = font.flatMap { $0.traits.design ?? resolveStorage($0.storage).design } ?? .default
+        resolved.weight = plain.weight(isBold: traits.isBold, isLast: traits.isBoldInside, traits.weight)
+        #if !os(Windows)
+        if traits.isBold, design != nil {
+            switch resolved.textStyle {
+            case .title3?, .headline?: resolved.weight = .bold
+            case .caption?: resolved.weight = .semibold
+            default: break
+            }
+        }
+        #endif
         resolved.width = traits.width
         resolved.isItalic = traits.isItalic
         resolved.monospacedDigit = traits.monospacedDigit
@@ -255,7 +295,7 @@ extension Font {
                 design: design,
                 textStyle: style)
         case let .custom(name, size):
-            return Resolved(name: name, size: size, weight: .regular)
+            return Resolved(name: name, size: size, weight: .regular, isSystem: false)
         }
     }
 
@@ -329,4 +369,26 @@ extension EnvironmentValues {
 extension Font {
     /// The size of the font, in points.
     @_spi(Host) public var _pointSize: Double { Font.resolve(self).size }
+}
+
+// MARK: - Font.Context
+
+extension Font {
+    /// What decides how a font looks in a place: the size and the weight of the letters the user wants
+    /// (`SwiftUI.Font.Context`).
+    public struct Context: Hashable, Sendable, CustomDebugStringConvertible {
+        let sizeCategory: DynamicTypeSize
+        let legibilityWeight: LegibilityWeight?
+
+        public var debugDescription: String {
+            "Font.Context(legibilityWeight: \(legibilityWeight.map { "\($0)" } ?? "nil"), sizeCategory: \(sizeCategory))"
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// What fonts are resolved with here (`SwiftUI.EnvironmentValues.fontResolutionContext`).
+    public var fontResolutionContext: Font.Context {
+        Font.Context(sizeCategory: dynamicTypeSize, legibilityWeight: legibilityWeight)
+    }
 }

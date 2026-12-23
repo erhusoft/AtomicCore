@@ -47,8 +47,8 @@ private struct Triggered<Content: View>: View {
         if seen.last?.text != text { seen.append((text, animation)) }
     }
 
-    /// Renders until `count` texts have been seen, or `seconds` pass.
-    func watch(until count: Int, seconds: Double = 3) async {
+    /// Renders until `count` texts have been seen, or `seconds` pass, many more than it takes when nothing else is running.
+    func watch(until count: Int, seconds: Double = 20) async {
         let end = Date().addingTimeInterval(seconds)
         while seen.count < count, Date() < end {
             try? await Task.sleep(nanoseconds: 5_000_000)

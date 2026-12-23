@@ -15,6 +15,14 @@ public struct ViewInputs {
     /// For each custom modifier whose body is being built, how to build the content it modifies.
     var modifierContent: [ObjectIdentifier: (ViewInputs) -> ViewOutputs] = [:]
 
+    /// The modifiers around that say how the changes inside are animated.
+    var animations: AnimationSurroundings?
+
+    /// Who draws the texts inside, when it is not the system.
+    var textRenderer: TextRendererSource?
+    /// Whether a view around asks for the layouts of the texts inside.
+    var wantsTextLayouts = false
+
     /// How the enclosing container places the views that a tuple or a `ForEach` produces, or `nil` to leave them on
     /// top of one another. Views in between, such as groups and composite views, pass it on.
     var arrangement: StackArrangement?

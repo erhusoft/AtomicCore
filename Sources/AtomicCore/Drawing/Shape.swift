@@ -5,11 +5,6 @@ import AtomicGraph
 /// A 2D shape that can be used to draw paths and views (`SwiftUI.Shape` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
 public protocol Shape: Animatable, View {
     /// Describes this shape as a path within a rectangular frame of reference.
-    ///
-    /// A shape implements this method or the one that takes a `LayoutRect`; each one calls the other by default.
-    func path(in rect: AtomicGraphics.CGRect.PlatformValue) -> Path
-
-    /// Describes this shape as a path within a rectangular frame of reference.
     func path(in rect: LayoutRect) -> Path
 
     /// Proposes a size for this shape.
@@ -27,10 +22,6 @@ public protocol Shape: Animatable, View {
 
 extension Shape {
     public static var role: ShapeRole { .fill }
-
-    public func path(in rect: AtomicGraphics.CGRect.PlatformValue) -> Path { path(in: LayoutRect(rect)) }
-
-    public func path(in rect: LayoutRect) -> Path { path(in: rect.platformRect) }
 
     public var _hasContinuousCorners: Bool { false }
 

@@ -26,7 +26,7 @@ struct CurvesTimingAndModifiersTests {
         #expect(easeOut.value(at: 0.0) == 0.0)
         #expect(easeOut.value(at: 1.0) == 1.0)
 
-        let customBezier = UnitCurve.bezier(startControlPoint: LayoutPoint(x: 0.25, y: 0.1), endControlPoint: LayoutPoint(x: 0.25, y: 1.0))
+        let customBezier = UnitCurve.bezier(startControlPoint: UnitPoint(x: 0.25, y: 0.1), endControlPoint: UnitPoint(x: 0.25, y: 1.0))
         #expect(customBezier.value(at: 0.0) == 0.0)
         #expect(customBezier.value(at: 1.0) == 1.0)
     }

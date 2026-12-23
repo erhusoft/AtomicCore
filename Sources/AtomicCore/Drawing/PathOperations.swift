@@ -1,27 +1,15 @@
 import AtomicGraphics
+#if canImport(CoreGraphics)
+import struct CoreGraphics.CGFloat
+#endif
 import Foundation
 
 
 extension LayoutPoint {
-    init(_ point: AtomicGraphics.CGPoint.PlatformValue) { self.init(x: Double(point.x), y: Double(point.y)) }
-
-    var platformPoint: AtomicGraphics.CGPoint.PlatformValue { .init(x: x, y: y) }
-
     func distance(to other: LayoutPoint) -> Double { hypot(x - other.x, y - other.y) }
 
     func mixed(with other: LayoutPoint, by amount: Double) -> LayoutPoint {
         LayoutPoint(x: x + (other.x - x) * amount, y: y + (other.y - y) * amount)
-    }
-}
-
-extension LayoutRect {
-    init(_ rect: AtomicGraphics.CGRect.PlatformValue) {
-        self.init(x: Double(rect.origin.x), y: Double(rect.origin.y),
-                  width: Double(rect.size.width), height: Double(rect.size.height))
-    }
-
-    var platformRect: AtomicGraphics.CGRect.PlatformValue {
-        .init(x: origin.x, y: origin.y, width: size.width, height: size.height)
     }
 }
 
@@ -38,19 +26,19 @@ extension Path {
     public init(roundedRect rect: AtomicGraphics.CGRect.PlatformValue, cornerSize: AtomicGraphics.CGSize.PlatformValue,
                 style: RoundedCornerStyle = .continuous) {
         self = RoundedRectangle(cornerSize: LayoutSize(width: Double(cornerSize.width), height: Double(cornerSize.height)),
-                                style: style).path(in: LayoutRect(rect))
+                                style: style).path(in: rect)
     }
 
     /// Creates a rectangle with round corners.
     public init(roundedRect rect: AtomicGraphics.CGRect.PlatformValue, cornerRadius: Double,
                 style: RoundedCornerStyle = .continuous) {
-        self = RoundedRectangle(cornerRadius: Double(cornerRadius), style: style).path(in: LayoutRect(rect))
+        self = RoundedRectangle(cornerRadius: Double(cornerRadius), style: style).path(in: rect)
     }
 
     /// Creates a rectangle whose corners have a radius each.
     public init(roundedRect rect: AtomicGraphics.CGRect.PlatformValue, cornerRadii: RectangleCornerRadii,
                 style: RoundedCornerStyle = .continuous) {
-        self = UnevenRoundedRectangle(cornerRadii: cornerRadii, style: style).path(in: LayoutRect(rect))
+        self = UnevenRoundedRectangle(cornerRadii: cornerRadii, style: style).path(in: rect)
     }
 
     private mutating func add(_ other: Path, _ transform: AtomicGraphics.CGAffineTransform.PlatformValue) {
@@ -60,7 +48,7 @@ extension Path {
     /// Adds a rectangle.
     public mutating func addRect(_ rect: AtomicGraphics.CGRect.PlatformValue,
                                  transform: AtomicGraphics.CGAffineTransform.PlatformValue = .identity) {
-        add(Path(LayoutRect(rect)), transform)
+        add(Path(rect), transform)
     }
 
     /// Adds a rectangle with elliptical corners.
@@ -81,7 +69,7 @@ extension Path {
     /// Adds the ellipse that fits in a rectangle.
     public mutating func addEllipse(in rect: AtomicGraphics.CGRect.PlatformValue,
                                     transform: AtomicGraphics.CGAffineTransform.PlatformValue = .identity) {
-        add(Path(ellipseIn: LayoutRect(rect)), transform)
+        add(Path(ellipseIn: rect), transform)
     }
 
     /// Adds several rectangles.
@@ -93,8 +81,8 @@ extension Path {
     /// Adds the lines that join some points.
     public mutating func addLines(_ lines: [AtomicGraphics.CGPoint.PlatformValue]) {
         guard let first = lines.first else { return }
-        move(to: LayoutPoint(first))
-        for point in lines.dropFirst() { addLine(to: LayoutPoint(point)) }
+        move(to: first)
+        for point in lines.dropFirst() { addLine(to: point) }
     }
 
     /// Adds another path mapped by a transform.
@@ -149,8 +137,8 @@ extension Path {
     public mutating func addArc(tangent1End: AtomicGraphics.CGPoint.PlatformValue,
                                 tangent2End: AtomicGraphics.CGPoint.PlatformValue, radius: Double,
                                 transform: AtomicGraphics.CGAffineTransform.PlatformValue = .identity) {
-        let corner = LayoutPoint(tangent1End), end = LayoutPoint(tangent2End)
-        let start = currentPoint.map(LayoutPoint.init) ?? .zero
+        let corner = tangent1End, end = tangent2End
+        let start = currentPoint ?? .zero
         let (a, b) = (corner.distance(to: start), corner.distance(to: end))
         let toStart = LayoutPoint(x: (start.x - corner.x) / a, y: (start.y - corner.y) / a)
         let toEnd = LayoutPoint(x: (end.x - corner.x) / b, y: (end.y - corner.y) / b)
@@ -160,14 +148,15 @@ extension Path {
             line.addLine(to: corner)
             return add(line, transform)
         }
-        let half = acos(max(-1, min(1, toStart.x * toEnd.x + toStart.y * toEnd.y))) / 2
+        let cosine: Double = toStart.x * toEnd.x + toStart.y * toEnd.y
+        let half = acos(max(-1, min(1, cosine))) / 2
         let reach = radius / tan(half), toCenter = radius / sin(half)
         let middle = LayoutPoint(x: toStart.x + toEnd.x, y: toStart.y + toEnd.y)
         let length = hypot(middle.x, middle.y)
         let center = LayoutPoint(x: corner.x + middle.x / length * toCenter, y: corner.y + middle.y / length * toCenter)
         let first = LayoutPoint(x: corner.x + toStart.x * reach, y: corner.y + toStart.y * reach)
         let turn = (.pi - 2 * half) * (cross > 0 ? -1 : 1)
-        addRelativeArc(center: center.platformPoint, radius: radius,
+        addRelativeArc(center: center, radius: radius,
                        startAngle: .radians(atan2(first.y - center.y, first.x - center.x)), delta: .radians(turn),
                        transform: transform)
     }
@@ -190,11 +179,11 @@ extension Path {
     public func forEach(_ body: (Path.Element) -> Void) {
         for element in elements {
             switch element {
-            case let .move(to: p): body(.move(to: p.platformPoint))
-            case let .line(to: p): body(.line(to: p.platformPoint))
-            case let .quadCurve(to: p, control: c): body(.quadCurve(to: p.platformPoint, control: c.platformPoint))
+            case let .move(to: p): body(.move(to: p))
+            case let .line(to: p): body(.line(to: p))
+            case let .quadCurve(to: p, control: c): body(.quadCurve(to: p, control: c))
             case let .curve(to: p, control1: a, control2: b):
-                body(.curve(to: p.platformPoint, control1: a.platformPoint, control2: b.platformPoint))
+                body(.curve(to: p, control1: a, control2: b))
             case .closeSubpath: body(.closeSubpath)
             }
         }
@@ -211,7 +200,7 @@ extension Path {
             case .closeSubpath: current = start
             }
         }
-        return current?.platformPoint
+        return current
     }
 
     /// Whether a point is inside of the path.
@@ -352,7 +341,7 @@ extension Path: LosslessStringConvertible {
     /// Creates a path from its description.
     public init?(_ string: String) {
         self.init()
-        var points: [LayoutPoint] = [], x: Double?
+        var points: [LayoutPoint] = [], x: CGFloat?
         for word in string.split(whereSeparator: \.isWhitespace) {
             if let number = Double(word) {
                 if let first = x { points.append(LayoutPoint(x: first, y: number)); x = nil } else { x = number }
@@ -388,13 +377,13 @@ extension Path {
         path.applyWithBlock { pointer in
             let points = pointer.pointee.points
             switch pointer.pointee.type {
-            case .moveToPoint: elements.append(.move(to: LayoutPoint(points[0])))
-            case .addLineToPoint: elements.append(.line(to: LayoutPoint(points[0])))
+            case .moveToPoint: elements.append(.move(to: points[0]))
+            case .addLineToPoint: elements.append(.line(to: points[0]))
             case .addQuadCurveToPoint:
-                elements.append(.quadCurve(to: LayoutPoint(points[1]), control: LayoutPoint(points[0])))
+                elements.append(.quadCurve(to: points[1], control: points[0]))
             case .addCurveToPoint:
-                elements.append(.curve(to: LayoutPoint(points[2]), control1: LayoutPoint(points[0]),
-                                       control2: LayoutPoint(points[1])))
+                elements.append(.curve(to: points[2], control1: points[0],
+                                       control2: points[1]))
             case .closeSubpath: elements.append(.closeSubpath)
             @unknown default: break
             }
@@ -411,17 +400,17 @@ extension Path {
                 switch element {
                 case .move: break
                 case let .line(to: p), let .quadCurve(to: p, control: _), let .curve(to: p, control1: _, control2: _):
-                    path.move(to: p.platformPoint)
+                    path.move(to: p)
                     continue
                 case .closeSubpath: continue
                 }
             }
             switch element {
-            case let .move(to: p): path.move(to: p.platformPoint)
-            case let .line(to: p): path.addLine(to: p.platformPoint)
-            case let .quadCurve(to: p, control: c): path.addQuadCurve(to: p.platformPoint, control: c.platformPoint)
+            case let .move(to: p): path.move(to: p)
+            case let .line(to: p): path.addLine(to: p)
+            case let .quadCurve(to: p, control: c): path.addQuadCurve(to: p, control: c)
             case let .curve(to: p, control1: a, control2: b):
-                path.addCurve(to: p.platformPoint, control1: a.platformPoint, control2: b.platformPoint)
+                path.addCurve(to: p, control1: a, control2: b)
             case .closeSubpath: path.closeSubpath()
             }
         }

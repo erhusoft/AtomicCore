@@ -156,7 +156,7 @@ private func drawings<V: View>(of scene: V) -> (GraphHost, () -> [DisplayListIte
             let next = draw()
             _ = animator.items(for: next, animation: second, at: 1)
             let middle = animator.items(for: next, animation: nil, at: 1.5).compactMap { item -> (String, Double)? in
-                if case let .text(text, _, _, _, _, _, _, _, _)? = item.content { return (text, item.frame.y) }
+                if case let .text(text, _, _, _, _, _, _, _, _)? = item.content { return (text, Double(item.frame.y)) }
                 return nil
             }
             if transition == .identity {

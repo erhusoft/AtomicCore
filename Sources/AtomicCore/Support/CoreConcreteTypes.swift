@@ -68,11 +68,11 @@ public enum Chirality: Int, Sendable, Equatable, Hashable {
     case right = 2
 }
 
-/// Internal layout properties descriptor (`SwiftUI.LayoutProperties`).
+/// What a layout is like for the views in it (`SwiftUI.LayoutProperties`).
 public struct LayoutProperties: Sendable, Equatable {
-    public var isDefault: Bool
+    /// The axis the layout lines its views up along, which says how a `Spacer` grows and a `Divider` goes. `nil` for
+    /// one that does not line them up.
+    public var stackOrientation: Axis?
 
-    public init(isDefault: Bool = true) {
-        self.isDefault = isDefault
-    }
+    public init() {}
 }

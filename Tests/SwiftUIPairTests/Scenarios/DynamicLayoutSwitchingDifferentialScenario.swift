@@ -87,7 +87,7 @@ public struct DynamicLayoutSwitchingDifferentialScenario: DifferentialScenario, 
         for i in 0..<inputs.switchCount {
             let isHorizontal = (i % 2 == 0)
             let layout: AtomicCore.AnyLayout = isHorizontal ? AtomicCore.AnyLayout(CustomTestHStackLayout()) : AtomicCore.AnyLayout(CustomTestVStackLayout())
-            var cache: Void = ()
+            var cache = layout.makeCache(subviews: subviews)
             let size = layout.sizeThatFits(
                 proposal: ProposedLayoutSize(width: 500, height: 500),
                 subviews: subviews,

@@ -1,3 +1,4 @@
+import Foundation
 import AtomicGraph
 import enum AtomicGraphics.CGLineCap
 import enum AtomicGraphics.CGLineJoin
@@ -24,7 +25,7 @@ public struct StrokeStyle: Equatable, Sendable {
     /// How the corners of the line are drawn.
     public var graphicsLineJoin: AtomicGraphics.CGLineJoin
     public var miterLimit: Double
-    public var dash: [Double]
+    public var dash: [CGFloat]
     public var dashPhase: Double
 
     public init(
@@ -32,7 +33,7 @@ public struct StrokeStyle: Equatable, Sendable {
         graphicsLineCap: AtomicGraphics.CGLineCap,
         graphicsLineJoin: AtomicGraphics.CGLineJoin = .miter,
         miterLimit: Double = 10,
-        dash: [Double] = [],
+        dash: [CGFloat] = [],
         dashPhase: Double = 0
     ) {
         self.lineWidth = lineWidth
@@ -103,27 +104,35 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
                                                environment: environment.value)
                     }
                     if let mesh = style.mesh {
-                        return clippedItems(mesh.resolved(in: environment.value).items(in: frame, identity: identity), to: item,
+                        return clippedItems(mesh.resolved(in: environment.value).items(
+                            in: frame, identity: identity, scale: environment.value.displayScale), to: item,
                                        path: shapeView.shape.path(in: frame))
                     }
-                    return shadowed([item], by: style.shadow)
+                    let items = shapeView.fillStyle.isAntialiased ? [item]
+                        : aliasedItems(item, path: shapeView.shape.path(in: frame), isEOFilled: item.isEOFilled)
+                    return shadowed(items, by: style.shadow)
                 })
         }
     }
 }
 
 /// A view that displays a stroked shape (`SwiftUI.StrokeShapeView`).
-public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Placeholder: View>: View {
+public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: View>: View {
     public typealias Body = Never
 
     public var shape: Content
     public var style: Style
     public var strokeStyle: StrokeStyle
+    public var isAntialiased: Bool
+    /// What is behind the line, such as the same shape filled.
+    public var background: Background
 
-    public init(shape: Content, style: Style, strokeStyle: StrokeStyle) {
+    public init(shape: Content, style: Style, strokeStyle: StrokeStyle, isAntialiased: Bool, background: Background) {
         self.shape = shape
         self.style = style
         self.strokeStyle = strokeStyle
+        self.isAntialiased = isAntialiased
+        self.background = background
     }
 
     public var body: Never {
@@ -134,36 +143,44 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Placeholder: Vi
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let source = view.value
-        let environment = inputs.base.environment
-        return makeNodeOutputs(in: inputs.owner) {
-            let shapeView = source.value
-            let style = resolvedShapeStyle(shapeView.style, environment: environment.value)
-            let identity = displayIdentity(source.id)
-            return LayoutEngineBox(
-                measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
-                draw: { frame in
-                    var item = outline(shapeItem(shapeView.shape, style: style, frame: frame, identity: identity),
-                                       lineWidth: shapeView.strokeStyle.lineWidth)
-                    item.strokeStyle = shapeView.strokeStyle
-                    return [item]
-                })
+        makeShapeOutputs(over: view[\.background], inputs: inputs) { inputs in
+            let source = view.value
+            let environment = inputs.base.environment
+            return makeNodeOutputs(in: inputs.owner) {
+                let shapeView = source.value
+                let style = resolvedShapeStyle(shapeView.style, environment: environment.value)
+                let identity = displayIdentity(source.id)
+                return LayoutEngineBox(
+                    measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
+                    draw: { frame in
+                        var item = outline(shapeItem(shapeView.shape, style: style, frame: frame, identity: identity),
+                                           lineWidth: shapeView.strokeStyle.lineWidth)
+                        item.strokeStyle = shapeView.strokeStyle
+                        return shapeView.isAntialiased ? [item]
+                            : aliasedItems(item, path: shapeView.shape.path(in: frame).strokedPath(shapeView.strokeStyle))
+                    })
+            }
         }
     }
 }
 
 /// A view that displays a shape stroked inside its border (`SwiftUI.StrokeBorderShapeView`).
-public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placeholder: View>: View {
+public struct StrokeBorderShapeView<Content: InsettableShape, Style: ShapeStyle, Background: View>: View {
     public typealias Body = Never
 
     public var shape: Content
     public var style: Style
     public var strokeStyle: StrokeStyle
+    public var isAntialiased: Bool
+    /// What is behind the line, such as the same shape filled.
+    public var background: Background
 
-    public init(shape: Content, style: Style, strokeStyle: StrokeStyle) {
+    public init(shape: Content, style: Style, strokeStyle: StrokeStyle, isAntialiased: Bool, background: Background) {
         self.shape = shape
         self.style = style
         self.strokeStyle = strokeStyle
+        self.isAntialiased = isAntialiased
+        self.background = background
     }
 
     public var body: Never {
@@ -174,29 +191,32 @@ public struct StrokeBorderShapeView<Content: Shape, Style: ShapeStyle, Placehold
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let source = view.value
-        let environment = inputs.base.environment
-        return makeNodeOutputs(in: inputs.owner) {
-            let shapeView = source.value
-            let style = resolvedShapeStyle(shapeView.style, environment: environment.value)
-            let identity = displayIdentity(source.id)
-            return LayoutEngineBox(
-                measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
-                draw: { frame in
-                    // The whole line stays inside the shape's region.
-                    let width = shapeView.strokeStyle.lineWidth
-                    let inner = LayoutRect(
-                        x: frame.origin.x + width / 2,
-                        y: frame.origin.y + width / 2,
-                        width: max(0, frame.width - width),
-                        height: max(0, frame.height - width))
-                    let shape = (shapeView.shape as? any _RoundedByRadius)?._inset(by: width / 2) as? Content
-                        ?? shapeView.shape
-                    var item = outline(shapeItem(shape, style: style, frame: inner, identity: identity),
-                                       lineWidth: width)
-                    item.strokeStyle = shapeView.strokeStyle
-                    return [item]
-                })
+        makeShapeOutputs(over: view[\.background], inputs: inputs) { inputs in
+            let source = view.value
+            let environment = inputs.base.environment
+            return makeNodeOutputs(in: inputs.owner) {
+                let shapeView = source.value
+                let style = resolvedShapeStyle(shapeView.style, environment: environment.value)
+                let identity = displayIdentity(source.id)
+                return LayoutEngineBox(
+                    measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
+                    draw: { frame in
+                        // The whole line stays inside the shape's region.
+                        let width = shapeView.strokeStyle.lineWidth
+                        let inner = LayoutRect(
+                            x: frame.origin.x + width / 2,
+                            y: frame.origin.y + width / 2,
+                            width: max(0, frame.width - width),
+                            height: max(0, frame.height - width))
+                        let shape = (shapeView.shape as? any _RoundedByRadius)?._inset(by: width / 2) as? Content
+                            ?? shapeView.shape
+                        var item = outline(shapeItem(shape, style: style, frame: inner, in: frame, identity: identity),
+                                           lineWidth: width)
+                        item.strokeStyle = shapeView.strokeStyle
+                        return shapeView.isAntialiased ? [item]
+                            : aliasedItems(item, path: shape.path(in: inner).strokedPath(shapeView.strokeStyle))
+                    })
+            }
         }
     }
 }
@@ -237,13 +257,15 @@ extension Shape {
     }
 
     /// Strokes the outline of this shape with a color and stroke style.
-    public func stroke<S: ShapeStyle>(_ style: S, style strokeStyle: StrokeStyle) -> StrokeShapeView<Self, S, EmptyView> {
-        StrokeShapeView(shape: self, style: style, strokeStyle: strokeStyle)
+    public func stroke<S: ShapeStyle>(_ style: S, style strokeStyle: StrokeStyle, antialiased: Bool = true)
+        -> StrokeShapeView<Self, S, EmptyView> {
+        StrokeShapeView(shape: self, style: style, strokeStyle: strokeStyle, isAntialiased: antialiased, background: EmptyView())
     }
 
     /// Strokes the outline of this shape with a color and line width.
-    public func stroke<S: ShapeStyle>(_ style: S, lineWidth: Double = 1) -> StrokeShapeView<Self, S, EmptyView> {
-        stroke(style, style: StrokeStyle(lineWidth: lineWidth))
+    public func stroke<S: ShapeStyle>(_ style: S, lineWidth: Double = 1, antialiased: Bool = true)
+        -> StrokeShapeView<Self, S, EmptyView> {
+        stroke(style, style: StrokeStyle(lineWidth: lineWidth), antialiased: antialiased)
     }
 
     /// Trims this shape to a fraction of its total path.
@@ -252,6 +274,43 @@ extension Shape {
     }
 }
 
+/// A shape drawn over another view, with the region of the shape.
+private func makeShapeOutputs<Background: View>(
+    over background: _GraphValue<Background>, inputs: _ViewInputs, shape: @escaping (_ViewInputs) -> _ViewOutputs
+) -> _ViewOutputs {
+    guard Background.self != EmptyView.self else { return shape(inputs) }
+    return _BackgroundModifier<Background>._makeView(modifier: background[\._asBackground], inputs: inputs) { shape($1) }
+}
+
+private extension View {
+    var _asBackground: _BackgroundModifier<Self> { _BackgroundModifier(background: self) }
+}
+
+/// The item of a filled shape or of an outline without smooth edges: its color through the pixels of `path`.
+private func aliasedItems(_ item: DisplayListItem, path: Path, isEOFilled: Bool = false) -> [DisplayListItem] {
+    guard let (r, g, b, a) = item.content?.plainColor else { return [item] }
+    let bounds = path.boundingRect.insetBy(dx: -1, dy: -1)
+    let fill = DisplayListItem(frame: bounds.origin, size: bounds.size, version: item.version, identity: item.identity,
+                               payload: item.payload, content: .fillRect(colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a))
+    func marker(_ content: DisplayListContent) -> DisplayListItem {
+        DisplayListItem(frame: .zero, size: .zero, version: DisplayVersion(value: 1), identity: item.identity,
+                        payload: 6, content: content)
+    }
+    return [marker(.beginClip(cornerRadius: 0, isEllipse: false, elements: path.elements, isEOFilled: isEOFilled,
+                              antialiased: false)), fill, marker(.endEffect)]
+}
+
+private extension DisplayListContent {
+    /// The color of a shape painted in one.
+    var plainColor: (Double, Double, Double, Double)? {
+        switch self {
+        case let .fillRect(r, g, b, a), let .strokeRect(r, g, b, a, _), let .roundedRect(_, r, g, b, a),
+             let .ellipse(r, g, b, a), let .capsule(r, g, b, a), let .strokeRoundedRect(_, r, g, b, a, _),
+             let .strokeEllipse(r, g, b, a, _), let .path(_, r, g, b, a, _, _, _): (r, g, b, a)
+        default: nil
+        }
+    }
+}
 
 /// Turns the item of a filled shape into its outline.
 private func outline(_ item: DisplayListItem, lineWidth: Double) -> DisplayListItem {
@@ -363,9 +422,11 @@ func shapeItem<S: Shape>(
     _ shape: S,
     style: AnyShapeStyle,
     frame: LayoutRect,
+    in view: LayoutRect? = nil,
     identity: UInt32,
     fillStyle: FillStyle = FillStyle()
 ) -> DisplayListItem {
+    let view = view ?? frame
     var frame = frame
     if shape is Circle {
         let side = min(frame.width, frame.height)
@@ -411,15 +472,13 @@ func shapeItem<S: Shape>(
         payload: 4,
         content: content
     )
-    item.foregroundGradient = style.gradient
-    if let fractions = style.radiusFractions,
-       case let .radialGradient(cx, cy, _, _, stops)? = style.gradient {
-        let side = min(frame.width, frame.height)
-        item.foregroundGradient = .radialGradient(centerX: cx, centerY: cy, startRadius: fractions.start * side,
-                                                  endRadius: fractions.end * side, stops: stops)
-    }
+    item.foregroundGradient = style.gradient(over: frame.size)
     item.isEOFilled = fillStyle.isEOFilled
     if shape._hasContinuousCorners { item.hasContinuousCorners = true }
     item.animatableShape = animatableShape
+    if frame != view {
+        item.insetsInView = EdgeInsets(top: frame.minY - view.minY, leading: frame.minX - view.minX,
+                                       bottom: view.maxY - frame.maxY, trailing: view.maxX - frame.maxX)
+    }
     return item
 }

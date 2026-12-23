@@ -47,7 +47,7 @@ private final class Mounted {
         let list = outputs?[DisplayListOutputKey.self]?.value.items ?? []
         return animator.items(for: list, animation: host.takeChangeAnimation(), at: time)
             .filter { if case .fillRect? = $0.content { true } else { false } }
-            .map(\.frame.x)
+            .map { Double($0.frame.x) }
     }
 }
 

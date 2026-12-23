@@ -38,7 +38,8 @@ extension GeometryEffect {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        let value = modifier.value
+        // What the known effects draw is animated from one drawing to the next.
+        let value = Self.self is any _DrawnEffect.Type ? modifier.value : animated(modifier.value, inputs: inputs)
         wrapNode(&outputs, owner: inputs.owner) { child in
             let effect = value.value
             return surrounding(child.drawingEverything(), identity: displayIdentity(value.id)) { frame in
@@ -48,6 +49,14 @@ extension GeometryEffect {
         return outputs
     }
 }
+
+/// An effect whose drawings part of the way are known from its first and its last ones.
+protocol _DrawnEffect {}
+extension _RotationEffect: _DrawnEffect {}
+extension _ScaleEffect: _DrawnEffect {}
+extension _TransformEffect: _DrawnEffect {}
+extension _Rotation3DEffect: _DrawnEffect {}
+extension _ProjectionEffect: _DrawnEffect {}
 
 /// The turns and sizes of the effects that are known keep their parts; any other gives its matrix.
 private func _viewTransform(of effect: some GeometryEffect, size: CGSize) -> _ViewTransform {
@@ -84,9 +93,9 @@ extension _CompositingGroupEffect {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        // A layer at full opacity: what is inside is drawn together first, and the effects outside apply to it.
+        // What is inside is drawn together first, and the effects outside apply to it.
         wrapNode(&outputs, owner: inputs.owner) { child in
-            surrounding(child, identity: displayIdentity(value.id)) { _ in .beginOpacity(1) }
+            surrounding(child, identity: displayIdentity(value.id)) { _ in .beginGroup }
         }
         return outputs
     }
@@ -102,7 +111,7 @@ extension _DrawingGroupEffect {
         let value = modifier.value
         // Drawn as one layer like a compositing group; the renderer already draws every layer offscreen.
         wrapNode(&outputs, owner: inputs.owner) { child in
-            surrounding(child, identity: displayIdentity(value.id)) { _ in .beginOpacity(1) }
+            surrounding(child, identity: displayIdentity(value.id)) { _ in .beginGroup }
         }
         return outputs
     }

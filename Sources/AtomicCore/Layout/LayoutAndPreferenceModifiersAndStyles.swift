@@ -77,7 +77,7 @@ public struct _PositionLayout: ViewModifier, Equatable, Sendable {
                 let size = child.size(proposal)
                 return LayoutSize(width: proposal.width ?? size.width, height: proposal.height ?? size.height)
             }, draw: { frame in
-                let size = child.size(ProposedLayoutSize(width: frame.width, height: frame.height))
+                let size = child.size(proposing: frame.size)
                 return child.items(in: LayoutRect(
                     x: frame.origin.x + Double(center.x) - size.width / 2,
                     y: frame.origin.y + Double(center.y) - size.height / 2,

@@ -65,8 +65,8 @@ private struct _BlendModeModifier: ViewModifier {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
         wrapNode(&outputs, owner: inputs.owner) { child in
+            // Also the normal one, that keeps its content from the one further out.
             let mode = value.value.blendMode
-            guard mode != .normal else { return child }
             return child.surrounded(identity: displayIdentity(value.id)) { (.beginBlend(mode.rendered), $0) }
         }
         return outputs

@@ -8,10 +8,19 @@ public protocol Gesture<Value> {
 
     /// The content and behavior of the gesture.
     var body: Self.Body { get }
+
+    /// The value of a gesture made of others is that of its body. Its `Value` is inferred from here.
+    static func _value(ofBody value: Body.Value) -> Value
 }
 
 extension Never: Gesture {
     public typealias Value = Never
+
+    public static func _value(ofBody value: Never) -> Never {}
+}
+
+extension Gesture where Value == Body.Value {
+    public static func _value(ofBody value: Body.Value) -> Value { value }
 }
 
 extension Gesture where Body == Never {
@@ -19,6 +28,8 @@ extension Gesture where Body == Never {
     public var body: Never {
         fatalError("Gesture with Never Body cannot evaluate body directly")
     }
+
+    public static func _value(ofBody value: Never) -> Value {}
 }
 
 extension Gesture {
@@ -104,6 +115,8 @@ public struct _MapGesture<Wrapped: Gesture, Value>: Gesture {
         self.gesture = gesture
         self.transform = transform
     }
+
+    public static func _value(ofBody value: Never) -> Value {}
 }
 
 /// A gesture that invokes a closure when its value changes.
@@ -155,12 +168,12 @@ public struct AnyGesture<Value>: Gesture {
     let makeRecognition: (Bool) -> _GestureRecognition<Value>?
     let taps: (_ ending: @escaping (Value) -> Void) -> [_TapAlternative]?
     let longPress: _LongPressSettings?
-    let trackpad: (@escaping (Value) -> Void, @escaping (Value) -> Void) -> _TrackpadSettings?
 
     public init<G: Gesture>(_ gesture: G) where G.Value == Value {
         self.makeRecognition = { gestureRecognition(for: gesture, includeLegacy: $0) }
-        self.trackpad = { changed, ended in trackpadSettings(for: gesture, changed: changed, ended: ended) }
         self.taps = { ending in tapAlternatives(of: gesture, ending: ending) }
         self.longPress = (gesture as? _LongPressProviding)?._longPress
     }
+
+    public static func _value(ofBody value: Never) -> Value {}
 }

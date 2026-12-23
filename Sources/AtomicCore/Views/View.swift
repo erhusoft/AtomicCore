@@ -36,10 +36,11 @@ extension View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let observation = BodyObservation(host: inputs.base.host)
+        let view = animated(view.value, inputs: inputs)
         let bodyAttribute = inputs.owner.apply {
             Attribute(
                 ViewBodyRule(
-                    view: view.value,
+                    view: view,
                     host: inputs.base.host,
                     subgraph: inputs.owner,
                     environment: inputs.base.environment,

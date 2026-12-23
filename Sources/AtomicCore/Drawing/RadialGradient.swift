@@ -47,7 +47,7 @@ public struct RadialGradient: View, ShapeStyle, Equatable, Sendable {
                         identity: displayIdentity(source.id), payload: 5,
                         content: .radialGradient(centerX: gradient.center.x, centerY: gradient.center.y,
                             startRadius: gradient.startRadius, endRadius: gradient.endRadius, stops: gradient.gradient.stops)
-                            .mappingStops { Gradient.resolved($0, in: values) })]
+                            .mappingStops { Gradient.resolved($0, in: values, colorSpace: gradient.gradient.space) })]
                 })
         }
     }
@@ -105,11 +105,16 @@ public struct AngularGradient: View, ShapeStyle, Equatable, Sendable {
     }
 
     /// The gradient as a turn that starts at `startAngle`. The colors span the part of the turn up to `endAngle`;
-    /// the rest of the turn keeps the last color.
+    /// half of what is left has the last color, and the other half the first one.
     var displayListContent: DisplayListContent {
         let span = Swift.min(Swift.max((endAngle.radians - startAngle.radians) / (2 * .pi), 0), 1)
         var stops = gradient.stops.map { Gradient.Stop(color: $0.color, location: $0.location * span) }
-        if span < 1, let last = stops.last { stops.append(Gradient.Stop(color: last.color, location: 1)) }
+        if span < 1, let first = stops.first, let last = stops.last {
+            let middle = (span + 1) / 2
+            stops.append(Gradient.Stop(color: last.color, location: middle))
+            stops.append(Gradient.Stop(color: first.color, location: middle))
+            stops.append(Gradient.Stop(color: first.color, location: 1))
+        }
         return .conicGradient(centerX: center.x, centerY: center.y, angle: startAngle.radians, stops: stops)
     }
 
@@ -127,7 +132,7 @@ public struct AngularGradient: View, ShapeStyle, Equatable, Sendable {
                 draw: { frame in
                     [DisplayListItem(frame: frame.origin, size: frame.size, version: DisplayVersion(value: 1),
                                      identity: displayIdentity(source.id), payload: 5,
-                                     content: gradient.displayListContent.mappingStops { Gradient.resolved($0, in: values) })]
+                                     content: gradient.displayListContent.mappingStops { Gradient.resolved($0, in: values, colorSpace: gradient.gradient.space) })]
                 })
         }
     }

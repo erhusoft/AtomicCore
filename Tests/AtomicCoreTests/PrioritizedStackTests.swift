@@ -31,7 +31,7 @@ struct PrioritizedStackTests {
                 children: [PrioritizedChild(engine: low, priority: 0), PrioritizedChild(engine: high, priority: 1)],
                 spacing: 0
             )
-            #expect(stack.size(ProposedLayoutSize(width: width, height: nil)).width == width)
+            #expect(stack.size(ProposedLayoutSize(width: width, height: nil)).width == CGFloat(width))
             #expect(high.size(ProposedLayoutSize(width: nil, height: nil)).width == 60)
         }
     }
@@ -81,7 +81,7 @@ struct EqualPriorityTests {
                 spacing: 0, proposal: ProposedLayoutSize(width: width, height: nil)
             )
             #expect(resolved.widths == [share, share])
-            #expect(stack.size(ProposedLayoutSize(width: width, height: nil)).width == width)
+            #expect(stack.size(ProposedLayoutSize(width: width, height: nil)).width == CGFloat(width))
         }
     }
 }

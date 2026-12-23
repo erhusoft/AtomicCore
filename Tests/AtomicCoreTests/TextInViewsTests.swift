@@ -66,7 +66,13 @@ private struct LanguageProbe: View {
         #expect(found.item.textStyle.runs == [
             run(0, 1) { $0.weight = 700 },
             run(1, 2) { $0.color = red; $0.isUnderlined = true },
-            run(3, 1) { $0.fontName = Font.resolve(.system(size: 30)).name; $0.fontSize = 30; $0.design = .default; $0.baselineOffset = 4 },
+            run(3, 1) {
+                $0.fontName = Font.resolve(.system(size: 30)).name
+                $0.fontSize = 30
+                $0.weight = 400
+                $0.design = .default
+                $0.baselineOffset = 4
+            },
         ])
         // The renderer gets them, and measures the text with them.
         let commands = try DisplayList(items: [found.item]).renderDisplayList().commands
@@ -145,7 +151,7 @@ private struct LanguageProbe: View {
     }
 
     @Test func sizesAndLanguagesOfTheEnvironmentReachTheViews() {
-        func width<V: View>(_ view: V) -> Double? {
+        func width<V: View>(_ view: V) -> CGFloat? {
             draw(view).first { if case .fillRect? = $0.content { true } else { false } }?.size.width
         }
         #expect(width(Metric()) == 10)

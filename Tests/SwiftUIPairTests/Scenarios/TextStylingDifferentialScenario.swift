@@ -68,8 +68,8 @@ public struct TextStylingDifferentialScenario: DifferentialScenario, Sendable {
             let activeMods = inheritedMods + currentText.modifiers
             switch currentText.storage {
             case let .verbatim(content):
-                let isBold = activeMods.contains { $0.bold }
-                let isItalic = activeMods.contains { $0.italic }
+                let isBold = activeMods.contains { $0.bold == true }
+                let isItalic = activeMods.contains { $0.italic == true }
                 collectedRuns.append(TextStylingResult.Run(content: content, isBold: isBold, isItalic: isItalic))
             case let .combined(left, right):
                 // Push right then left so left is processed first

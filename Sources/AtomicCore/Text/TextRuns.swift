@@ -27,7 +27,11 @@ extension Text {
     var runs: [RenderTextRun] {
         var location = 0
         var result: [RenderTextRun] = []
-        let surrounding = Font.resolve(resolvedFont)
+        // The parts are raised by themselves: a line is as tall as they need.
+        let raised = self.modifiers.last { $0.baselineOffset != nil }?.baselineOffset ?? 0
+        if case .verbatim = storage, raised != 0 {
+            return [RenderTextRun(location: 0, length: (displayString as NSString).length, baselineOffset: raised)]
+        }
         for (string, modifiers) in segments {
             let shown: String = switch paragraph.textCase {
             case .uppercase?: string.uppercased()
@@ -35,7 +39,7 @@ extension Text {
             case nil: string
             }
             let length = (shown as NSString).length
-            if let run = Self.run(location: location, length: length, modifiers: modifiers, surrounding: surrounding) {
+            if let run = Self.run(location: location, length: length, modifiers: modifiers, surrounding: self.modifiers, raised: raised) {
                 result.append(run)
             }
             location += length
@@ -44,55 +48,53 @@ extension Text {
     }
 
     /// The run of a part with `modifiers`, or `nil` when they change nothing.
-    private static func run(location: Int, length: Int, modifiers: [Modifier], surrounding: Font.Resolved) -> RenderTextRun? {
+    private static func run(location: Int, length: Int, modifiers: [Modifier], surrounding: [Modifier],
+                            raised: Double) -> RenderTextRun? {
         func last<V>(_ value: (Modifier) -> V?) -> V? { modifiers.reversed().lazy.compactMap(value).first }
         var run = RenderTextRun(location: location, length: length)
         var changed = false
-        var whole = surrounding
-        if let font = last({ $0.font }) {
-            let resolved = Font.resolve(font)
-            whole = resolved
-            run.fontName = resolved.name
-            run.fontSize = resolved.size
-            run.design = resolved.design.rendered
-            run.style = resolved.textStyle?.rendered
-            if resolved.monospacedDigit { run.monospacedDigit = true }
-            if resolved.weight != .regular { run.weight = resolved.weight.value }
-            if resolved.isItalic { run.isItalic = true }
+        let setsFont = modifiers.contains { $0.font != nil }
+        let setsDesign = modifiers.contains { $0.design != nil }, setsWeight = modifiers.contains { $0.bold != nil || $0.weight != nil }
+        var size: Double?
+        if setsFont || setsDesign || setsWeight {
+            let font = (surrounding + modifiers).fullFont
+            size = font.size
+            if setsFont || setsDesign {
+                run.fontName = font.name
+                run.fontSize = font.size
+                run.design = font.design.rendered
+                run.style = font.textStyle?.rendered
+                if font.monospacedDigit { run.monospacedDigit = true }
+                if font.isItalic { run.isItalic = true }
+            }
+            run.weight = font.weight.value
             changed = true
         }
         if let image = last({ $0.image }) {
-            run.image = image.inText(pointSize: run.fontSize ?? whole.size)
-            changed = true
-        }
-        if let weight = last({ $0.weight }) {
-            run.weight = weight.value
-            changed = true
-        } else if let bold = last({ $0.boldOverride ?? ($0.bold ? true : nil) }) {
-            run.weight = bold ? whole.emphasizedWeight.value : Font.Weight.regular.value
-            changed = true
-        }
-        if let design = last({ $0.design }) {
-            run.design = design.rendered
+            run.image = image.inText(pointSize: size ?? surrounding.fullFont.size)
             changed = true
         }
         if let digits = last({ $0.monospacedDigit }) {
             run.monospacedDigit = digits
             changed = true
         }
-        if let italic = last({ $0.italicOverride ?? ($0.italic ? true : nil) }) {
+        if let italic = last({ $0.italic }) {
             run.isItalic = italic
             changed = true
         }
-        if let width = last({ $0.width }) ?? (last { $0.font } == nil ? nil : whole.width) {
+        if let width = (last { $0.width } ?? nil) ?? (setsFont ? (surrounding + modifiers).last { $0.font != nil }?.font?.traits.width : nil) {
             run.width = Double(width.value)
             changed = true
         }
+        var spacing = 0.0
         if last({ $0.scale }) == .secondary {
-            run.fontSize = Text.secondarySize(of: whole.size)
+            let font = (surrounding + modifiers).fullFont
+            let secondary = Text.secondary(size: font.size, weight: font.weight.value)
+            (run.fontSize, run.weight, run.lineFontSize, spacing) = (secondary.size, secondary.weight, font.size, secondary.spacing)
             changed = true
         }
         if let color = last({ $0.foregroundColor }) {
+            run.gradient = modifiers.last { $0.foregroundColor != nil }?.foregroundGradient
             run.color = RenderColor(red: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
             changed = true
         }
@@ -110,14 +112,19 @@ extension Text {
             run.strikethroughStyle = last { $0.strikethroughStyle }?.rendered
             changed = true
         }
-        let kerning = last { $0.kerning }
-        let tracking = last { $0.tracking }
-        if kerning != nil || tracking != nil {
-            run.kerning = (kerning ?? 0) + (tracking ?? 0)
+        if last({ $0.kerning }) != nil || last({ $0.tracking }) != nil {
+            let all = surrounding + modifiers
+            run.kerning = all.last { $0.tracking != nil }?.tracking ?? all.last { $0.kerning != nil }?.kerning
             changed = true
         }
-        if let offset = last({ $0.baselineOffset }) {
+        if spacing != 0 { run.kerning = (run.kerning ?? surrounding.last { $0.tracking ?? $0.kerning != nil }.map { $0.tracking ?? $0.kerning! } ?? 0) + spacing }
+        let offset = last { $0.baselineOffset } ?? raised
+        if offset != 0 {
             run.baselineOffset = offset
+            changed = true
+        }
+        if let attributes = modifiers.customAttributes {
+            run.tag = .init(AnyHashable(attributes))
             changed = true
         }
         return changed ? run : nil
@@ -127,7 +134,7 @@ extension Text {
     public func baselineOffset(_ offset: CGFloat) -> Text {
         var copy = self
         var modifier = copy.modifiers.popLast() ?? Modifier()
-        modifier.baselineOffset = Double(offset)
+        if modifier.baselineOffset == nil { modifier.baselineOffset = Double(offset) }
         copy.modifiers.append(modifier)
         return copy
     }
@@ -155,7 +162,10 @@ extension Image {
             case .multicolor?: .multicolor
             default: .monochrome
             }
-            return .init(source: .systemSymbol(name, pointSize: pointSize * scale, tint: nil, mode: mode))
+            var image = RenderTextRun.Image(source: .systemSymbol(name, pointSize: pointSize * scale, tint: nil, mode: mode))
+            image.scale = surroundings.scale
+            image.isDark = surroundings.isDark
+            return image
         case let .named(name, bundle):
             return .init(source: .named(name, bundlePath: bundle.flatMap {
                 Bundle(identifier: $0)?.bundlePath ?? Bundle(path: $0)?.bundlePath
@@ -168,13 +178,15 @@ extension Image {
 }
 
 extension Text {
-    /// The size of the letters of a secondary text whose font has `size`, as measured in the system's.
-    static func secondarySize(of size: Double) -> Double {
-        let steps: [(Double, Double)] = [(9, 8), (10, 8.8), (13, 11.3), (17, 14.7), (20, 16.9), (26, 20.7), (34, 24.75),
-                                         (40, 27.5), (60, 33.5)]
-        guard let upper = steps.first(where: { $0.0 >= size }) else { return size * 33.5 / 60 }
-        guard let lower = steps.last(where: { $0.0 < size }) else { return size * 8 / 9 }
-        return lower.1 + (upper.1 - lower.1) * (size - lower.0) / (upper.0 - lower.0)
+    /// The size and the weight of letters of secondary scale, and the space between them: smaller, and heavier so that
+    /// they look as strong as those they go with.
+    static func secondary(size: Double, weight: Double) -> (size: Double, weight: Double, spacing: Double) {
+        let steps: [(Double, Double)] = [(9, 7.25), (10, 8.05), (12, 9.6), (13, 10.35), (15, 11.75), (17, 13.3), (20, 15.7),
+                                         (22, 16.9), (26, 19.3), (34, 23.35), (40, 25.95), (60, 31.55)]
+        let heavier = min(900, weight + (size < 19 ? 200 : 100)), spacing = size * (size < 19 ? 0.0135 : 0.008)
+        guard let upper = steps.first(where: { $0.0 >= size }) else { return (size * 31.55 / 60, heavier, spacing) }
+        guard let lower = steps.last(where: { $0.0 < size }) else { return (size * 7.25 / 9, heavier, spacing) }
+        return (lower.1 + (upper.1 - lower.1) * (size - lower.0) / (upper.0 - lower.0), heavier, spacing)
     }
 }
 
@@ -322,8 +334,8 @@ extension Text {
             .map { Double($0) }
         #if canImport(Darwin)
         if let intent = swiftUI.inlinePresentationIntent {
-            if intent.contains(.stronglyEmphasized) { modifier.boldOverride = true }
-            if intent.contains(.emphasized) { modifier.italicOverride = true }
+            if intent.contains(.stronglyEmphasized) { modifier.bold = true }
+            if intent.contains(.emphasized) { modifier.italic = true }
             if intent.contains(.strikethrough) { modifier.strikethrough = true }
             if intent.contains(.code) { modifier.design = .monospaced }
         }

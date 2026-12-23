@@ -14,6 +14,9 @@ public struct RedactionReasons: OptionSet, Sendable {
     /// Redacts content to protect sensitive user information.
     public static let privacy = RedactionReasons(rawValue: 1 << 1)
 
+    /// Shows content that is no longer true as such (`SwiftUI.RedactionReasons.invalidated`).
+    public static let invalidated = RedactionReasons(rawValue: 1 << 2)
+
 }
 
 /// A shape that applies a rotation to another shape (`SwiftUI.RotatedShape`).
@@ -84,6 +87,34 @@ public struct ScrollContentOffsetAdjustmentBehavior: Equatable, Hashable, Sendab
 
     public static let automatic = ScrollContentOffsetAdjustmentBehavior(kind: .automatic)
     public static let disabled = ScrollContentOffsetAdjustmentBehavior(kind: .disabled)
+}
+
+private struct ScrollTargetAnchorKey: TransactionKey { static let defaultValue: UnitPoint? = nil }
+private struct ScrollPreservesVelocityKey: TransactionKey { static let defaultValue = false }
+private struct ScrollOffsetAdjustmentKey: TransactionKey {
+    static let defaultValue = ScrollContentOffsetAdjustmentBehavior.automatic
+}
+
+extension Transaction {
+    /// Where the view a scroll position names ends up in the scroll view (`SwiftUI.Transaction.scrollTargetAnchor`).
+    public var scrollTargetAnchor: UnitPoint? {
+        get { self[ScrollTargetAnchorKey.self] }
+        set { self[ScrollTargetAnchorKey.self] = newValue }
+    }
+
+    /// Whether a change of the scroll position goes on with the movement there was
+    /// (`SwiftUI.Transaction.scrollPositionUpdatePreservesVelocity`).
+    public var scrollPositionUpdatePreservesVelocity: Bool {
+        get { self[ScrollPreservesVelocityKey.self] }
+        set { self[ScrollPreservesVelocityKey.self] = newValue }
+    }
+
+    /// How a scroll view keeps its place when its content changes
+    /// (`SwiftUI.Transaction.scrollContentOffsetAdjustmentBehavior`).
+    public var scrollContentOffsetAdjustmentBehavior: ScrollContentOffsetAdjustmentBehavior {
+        get { self[ScrollOffsetAdjustmentKey.self] }
+        set { self[ScrollOffsetAdjustmentKey.self] = newValue }
+    }
 }
 
 extension EnvironmentValues {

@@ -20,12 +20,14 @@ func setNode(_ layout: Attribute<LayoutComputer>, in outputs: inout ViewOutputs,
     }
 }
 
-/// The display list of the root node: drawn at its ideal size, or proposed the viewport and centred in it.
+/// The display list of the root node: drawn at its ideal size, or proposed the viewport, less what is not safe of it, and
+/// centred there.
 func makeViewportDisplayList(
     in owner: Subgraph,
     layout: Attribute<LayoutComputer>,
     viewport: Attribute<LayoutSize?>,
     origin: Attribute<LayoutPoint>,
+    safeArea: Attribute<LayoutInsets>,
     drawsHidden: Attribute<Bool>,
     record: LazyDrawing.Record
 ) -> Attribute<DisplayList> {
@@ -33,25 +35,25 @@ func makeViewportDisplayList(
         let engine = layout.value.engine
         record.hasHidden = false
         let drawing = LazyDrawing(drawsHidden: drawsHidden.value, record: record)
-        let area = viewport.value
+        let area = viewport.value, insets = safeArea.value
         return DrawingCoordinateSpaces.$current.withValue(DrawingCoordinateSpaces(root: origin.value)) {
-            drawRoot(engine, in: area, drawing)
+            drawRoot(engine, in: area, insets, drawing)
         }
     }
 }
 
-private func drawRoot(_ engine: LayoutEngineBox, in viewport: LayoutSize?, _ drawing: LazyDrawing) -> [DisplayListItem] {
+private func drawRoot(_ engine: LayoutEngineBox, in viewport: LayoutSize?, _ insets: LayoutInsets,
+                      _ drawing: LazyDrawing) -> [DisplayListItem] {
     guard let area = viewport else {
         let size = engine.size(ProposedLayoutSize.unspecified)
         return drawing.draw { engine.items(in: LayoutRect(size: size)) }.drawingOverlays(in: size).resolvingMatchedGeometry()
     }
-    let size = engine.size(proposing: area)
+    let room = LayoutSize(width: max(0, area.width - insets.horizontal), height: max(0, area.height - insets.vertical))
+    let size = engine.size(proposing: room)
+    let place = LayoutRect(x: insets.leading + (room.width - size.width) / 2, y: insets.top + (room.height - size.height) / 2,
+                           width: size.width, height: size.height)
     return drawing.draw {
-        engine.items(in: LayoutRect(
-            x: max(0, area.width - size.width) / 2,
-            y: max(0, area.height - size.height) / 2,
-            width: size.width,
-            height: size.height))
+        insets == .zero ? engine.items(in: place) : SafeArea.draw(engine, in: LayoutRect(size: area), insets: insets, at: place)
     }
         .drawingOverlays(in: area).resolvingMatchedGeometry()
 }
@@ -71,6 +73,11 @@ func wrapNode(
     }, in: &outputs, owner: owner)
 }
 
+extension CGFloat {
+    /// The next whole number of points, but for what is lost in adding.
+    var wholePoints: CGFloat { Swift.max(0, (self - 0.0001).rounded(.up)) }
+}
+
 extension LayoutEngineBox {
     /// A node that keeps the measure of `child` and changes what it draws.
     func redrawing(_ draw: @escaping (LayoutRect) -> [DisplayListItem]) -> LayoutEngineBox {
@@ -79,16 +86,25 @@ extension LayoutEngineBox {
         return node
     }
 
-    /// A lazy stack around the line of its children: it takes the whole breadth it is offered, and aligns the line in it.
-    /// With none on offer it is as broad as the line.
+    /// A lazy stack around the line of its children, as SwiftUI sizes it: they are as long as they like, it takes the
+    /// whole breadth it is offered or, with none on offer, the one of its first view, and it is whole points long.
     func fillingAcross(vertical: Bool, factor: Double) -> LayoutEngineBox {
+        func breadth(_ proposal: ProposedLayoutSize) -> CGFloat {
+            if let offered = vertical ? proposal.width : proposal.height { return offered }
+            let first = (firstInLine ?? self).size(.unspecified)
+            return vertical ? first.width : first.height
+        }
+        func inside(_ proposal: ProposedLayoutSize) -> ProposedLayoutSize {
+            vertical ? ProposedLayoutSize(width: breadth(proposal), height: nil)
+                : ProposedLayoutSize(width: nil, height: breadth(proposal))
+        }
         let node = LayoutEngineBox(priority: priority, measure: { proposal in
-            var size = self.size(proposal)
-            if vertical, let width = proposal.width, width.isFinite { size.width = width }
-            if !vertical, let height = proposal.height, height.isFinite { size.height = height }
-            return size
-        }, draw: { frame in
-            let size = self.size(proposing: frame.size)
+            let size = self.size(inside(proposal)), across = breadth(proposal)
+            return vertical
+                ? LayoutSize(width: across.isFinite ? across : size.width, height: size.height.wholePoints)
+                : LayoutSize(width: size.width.wholePoints, height: across.isFinite ? across : size.height)
+        }, place: { frame, proposal in
+            let size = self.size(inside(proposal))
             let area = LayoutRect(
                 x: frame.origin.x + (vertical ? (frame.width - size.width) * factor : 0),
                 y: frame.origin.y + (vertical ? 0 : (frame.height - size.height) * factor),

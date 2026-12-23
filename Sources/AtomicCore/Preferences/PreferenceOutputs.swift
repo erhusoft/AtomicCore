@@ -109,6 +109,33 @@ private struct PreferenceActionRule<Key: PreferenceKey>: StatefulRule {
     }
 }
 
+/// Adds to the preferences of a view what `update` makes of where it is, once it is known.
+private func exportFrame(
+    of outputs: inout ViewOutputs, inputs: ViewInputs, update: @escaping (inout PreferenceValues, LayoutRect) -> Void
+) {
+    let child = outputs[PreferenceOutputKey.self]
+    let frame = inputs.owner.apply { Attribute(value: Optional<LayoutRect>.none) }
+    let weakFrame = WeakAttribute(frame)
+    let last = LastAnchorFrame()
+    weak let host = inputs.base.host
+    outputs[PreferenceOutputKey.self] = inputs.owner.apply {
+        Attribute(PreferenceUpdateRule(child: child) { values in
+            if let frame = frame.value { update(&values, frame) }
+        })
+    }
+    wrapNode(&outputs, owner: inputs.owner) { child in
+        child.redrawing { bounds in
+            if last.value != bounds, let host {
+                last.value = bounds
+                host.asyncTransaction { _ in
+                    weakFrame.attribute?.value = bounds
+                }
+            }
+            return child.items(in: bounds)
+        }
+    }
+}
+
 extension _AnchorWritingModifier {
     nonisolated public static func _makeView(
         modifier: _GraphValue<Self>,
@@ -117,28 +144,27 @@ extension _AnchorWritingModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        let child = outputs[PreferenceOutputKey.self]
-        let frame = inputs.owner.apply { Attribute(value: Optional<LayoutRect>.none) }
-        let weakFrame = WeakAttribute(frame)
-        let last = LastAnchorFrame()
-        weak let host = inputs.base.host
-        outputs[PreferenceOutputKey.self] = inputs.owner.apply {
-            Attribute(PreferenceUpdateRule(child: child) { values in
-                guard let frame = frame.value else { return }
-                let modifier = value.value
-                values[Key.self] = modifier.transform(modifier.anchor.anchor(in: frame))
-            })
+        exportFrame(of: &outputs, inputs: inputs) { values, frame in
+            let modifier = value.value
+            values[Key.self] = modifier.transform(modifier.anchor.anchor(in: frame))
         }
-        wrapNode(&outputs, owner: inputs.owner) { child in
-            child.redrawing { bounds in
-                if last.value != bounds, let host {
-                    last.value = bounds
-                    host.asyncTransaction { _ in
-                        weakFrame.attribute?.value = bounds
-                    }
-                }
-                return child.items(in: bounds)
-            }
+        return outputs
+    }
+}
+
+extension _AnchorTransformModifier {
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let transform = modifier.value
+        exportFrame(of: &outputs, inputs: inputs) { values, frame in
+            var value = values[Key.self] ?? Key.defaultValue
+            let modifier = transform.value
+            modifier.transform(&value, modifier.anchor.anchor(in: frame))
+            values[Key.self] = value
         }
         return outputs
     }
@@ -146,6 +172,47 @@ extension _AnchorWritingModifier {
 
 private final class LastAnchorFrame {
     var value: LayoutRect?
+}
+
+/// The layout of a text and where it is, for the views around that ask for it.
+final class ShownTextLayout {
+    private let source: Attribute<Text.LayoutKey.AnchoredLayout?>
+    private let owner: Subgraph
+    private weak var host: GraphHost?
+    private var last: Text.LayoutKey.AnchoredLayout?
+
+    init(_ inputs: ViewInputs) {
+        owner = inputs.owner
+        host = inputs.base.host
+        source = owner.apply { Attribute(value: Optional<Text.LayoutKey.AnchoredLayout>.none) }
+    }
+
+    func show(_ layout: Text.Layout, at origin: LayoutPoint) {
+        let shown = Text.LayoutKey.AnchoredLayout(origin: Anchor(value: origin, needsConversion: true), layout: layout)
+        guard shown != last, let host else { return }
+        last = shown
+        let weak = WeakAttribute(source)
+        host.asyncTransaction { _ in weak.attribute?.value = shown }
+    }
+
+    func export(to outputs: inout ViewOutputs) {
+        let source = source, child = outputs[PreferenceOutputKey.self]
+        outputs[PreferenceOutputKey.self] = owner.apply {
+            Attribute(PreferenceUpdateRule(child: child) { values in
+                if let shown = source.value { values[Text.LayoutKey.self] = [shown] }
+            })
+        }
+    }
+}
+
+extension ViewInputs {
+    /// These inputs for the content of a view that reads the preference `key`.
+    func reading<K: PreferenceKey>(_ key: K.Type) -> ViewInputs {
+        guard K.self == Text.LayoutKey.self else { return self }
+        var inputs = self
+        inputs.wantsTextLayouts = true
+        return inputs
+    }
 }
 
 extension _PreferenceWritingModifier {
@@ -170,7 +237,7 @@ extension _PreferenceTransformModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
+        var outputs = body(_Graph(), inputs.reading(Key.self))
         let child = outputs[PreferenceOutputKey.self]
         let transform = modifier.value
         outputs[PreferenceOutputKey.self] = inputs.owner.apply {
@@ -190,7 +257,7 @@ extension _PreferenceActionModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        let outputs = body(_Graph(), inputs)
+        let outputs = body(_Graph(), inputs.reading(Key.self))
         let preferences = outputs[PreferenceOutputKey.self]
         let value = modifier.value
         inputs.owner.apply {

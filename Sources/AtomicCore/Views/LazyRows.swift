@@ -155,7 +155,7 @@ func makeLazyRowOutputs<ID: Hashable>(
 private final class RowEstimate {
     private let rows: [LayoutEngineBox]
     private let vertical: Bool
-    private var known: [Double?: Double] = [:]
+    private var known: [CGFloat?: Double] = [:]
 
     init(_ rows: [LayoutEngineBox], vertical: Bool) {
         self.rows = rows
@@ -163,7 +163,7 @@ private final class RowEstimate {
     }
 
     /// The length for `breadth` across the line.
-    func length(_ breadth: Double?) -> Double {
+    func length(_ breadth: CGFloat?) -> Double {
         if let length = known[breadth] { return length }
         let proposal = vertical ? ProposedLayoutSize(width: breadth, height: nil)
             : ProposedLayoutSize(width: nil, height: breadth)

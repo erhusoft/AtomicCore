@@ -1,3 +1,4 @@
+import AtomicGraph
 import Foundation
 
 // MARK: - Taking content apart
@@ -86,7 +87,7 @@ func sections(of view: any View) -> [SectionConfiguration] {
         guard let first = loose.first else { return }
         result.append(SectionConfiguration(id: first.id, containerValues: ContainerValues(),
                                            header: SubviewsCollection([]), content: SubviewsCollection(loose),
-                                           footer: SubviewsCollection([])))
+                                           footer: SubviewsCollection([]), isLoose: true))
         loose = []
     }
     for entry in subviewEntries(of: view) {
@@ -115,7 +116,18 @@ extension ForEach: _SubviewsProducing where Content: View {
     func _subviewEntries(path: [AnyHashable], values: ContainerValues) -> [SubviewEntry] {
         data.enumerated().flatMap { offset, element -> [SubviewEntry] in
             let id: AnyHashable = idGenerator.map { AnyHashable(element[keyPath: $0]) } ?? AnyHashable(offset)
-            return subviewEntries(of: content(element), path: path + [id], values: values)
+            // The identifiers are the tags of the views that have none.
+            var tagged = values
+            tagged.setTag(id)
+            var entries = subviewEntries(of: content(element), path: path + [id], values: tagged)
+            guard !(Content.self is any _HasExplicitTag.Type) else { return entries }
+            for index in entries.indices {
+                _ = entries[index].apply(once: false) { view in
+                    func tagging<V: View>(_ view: V) -> AnyView { AnyView(view.modifier(_ImplicitTagModifier(tag: id))) }
+                    return tagging(view)
+                }
+            }
+            return entries
         }
     }
 }
@@ -253,6 +265,8 @@ public struct SectionConfiguration: Identifiable {
     public let header: SubviewsCollection
     public let content: SubviewsCollection
     public let footer: SubviewsCollection
+    /// Whether it only gathers views that are in no section.
+    var isLoose = false
 }
 
 /// The sections of some content, in order (`SwiftUI.SectionCollection`).
@@ -359,6 +373,20 @@ public struct _ContainerValueModifier<Value>: ViewModifier {
     public func body(content: Content) -> some View {
         content
     }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>, inputs: _ViewInputs, body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let source = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let node = child.redrawing { child.items(in: $0) }
+            node.containerValues = child.containerValues ?? ContainerValues()
+            source.value.write(into: &node.containerValues!)
+            return node
+        }
+        return outputs
+    }
 }
 
 /// A modified view whose modifier writes a container value.
@@ -372,8 +400,29 @@ extension _ContainerValueModifier: _ContainerValueWriting {
     }
 }
 
+/// A modifier that gives a view its tag.
+private protocol _TagWriting {
+    func writeTag(into values: inout ContainerValues)
+}
+
+extension _TagTraitWritingModifier: _TagWriting {
+    fileprivate func writeTag(into values: inout ContainerValues) {
+        values.setTag(tag, includeOptional: includeOptional)
+    }
+}
+
+private extension ContainerValues {
+    mutating func setTag(_ tag: AnyHashable) {
+        func open<V: Hashable>(_ value: V) { setTag(value, includeOptional: false) }
+        guard let value = tag.base as? any Hashable else { return }
+        open(value)
+    }
+}
+
 extension ModifiedContent: _SubviewsProducing where Content: View, Modifier: ViewModifier {
     func _subviewEntries(path: [AnyHashable], values: ContainerValues) -> [SubviewEntry] {
+        var values = values
+        (modifier as? any _TagWriting)?.writeTag(into: &values)
         // A modifier on content that splits applies to each of its subviews; any other modified view is one subview.
         guard let writing = modifier as? any _ContainerValueWriting else {
             if let content = _splitContent {

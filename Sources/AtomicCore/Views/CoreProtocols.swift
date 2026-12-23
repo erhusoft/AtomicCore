@@ -52,6 +52,8 @@ public struct InsetShape<S: Shape>: InsettableShape, Sendable, Equatable where S
     }
 
     public func path(in rect: LayoutRect) -> Path {
+        // Nothing is left of a shape inset by more than half of its size.
+        guard rect.width >= 2 * insetAmount, rect.height >= 2 * insetAmount else { return Path() }
         let insetRect = rect.insetBy(dx: insetAmount, dy: insetAmount)
         return ((shape as? any _RoundedByRadius)?._inset(by: insetAmount) as? S ?? shape).path(in: insetRect)
     }
@@ -69,23 +71,15 @@ public struct InsetShape<S: Shape>: InsettableShape, Sendable, Equatable where S
 }
 
 extension InsettableShape {
-    /// Renders a bordered stroke along the inside edge of this insettable shape.
-    public func strokeBorder<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true) -> StrokeBorderShapeView<Self, S, EmptyView> {
-        StrokeBorderShapeView(shape: self, style: content, strokeStyle: style)
+    /// Draws a line of that style inside the edge of the shape.
+    public func strokeBorder<S: ShapeStyle>(_ content: S = .foreground, style: StrokeStyle, antialiased: Bool = true)
+        -> StrokeBorderShapeView<Self, S, EmptyView> {
+        StrokeBorderShapeView(shape: self, style: content, strokeStyle: style, isAntialiased: antialiased, background: EmptyView())
     }
 
-    /// Renders a bordered stroke of the given style along the inside edge.
-    public func strokeBorder(style: StrokeStyle, antialiased: Bool = true) -> StrokeBorderShapeView<Self, ForegroundStyle, EmptyView> {
-        StrokeBorderShapeView(shape: self, style: ForegroundStyle(), strokeStyle: style)
-    }
-
-    /// Renders a border of the foreground style along the inside edge.
-    public func strokeBorder(lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokeBorderShapeView<Self, ForegroundStyle, EmptyView> {
-        strokeBorder(style: StrokeStyle(lineWidth: Double(lineWidth)), antialiased: antialiased)
-    }
-
-    /// Renders a bordered stroke with a given line width and content along the inside edge.
-    public func strokeBorder<S: ShapeStyle>(_ content: S, lineWidth: CGFloat = 1, antialiased: Bool = true) -> StrokeBorderShapeView<Self, S, EmptyView> {
+    /// Draws a line of that width inside the edge of the shape.
+    public func strokeBorder<S: ShapeStyle>(_ content: S = .foreground, lineWidth: CGFloat = 1, antialiased: Bool = true)
+        -> StrokeBorderShapeView<Self, S, EmptyView> {
         strokeBorder(content, style: StrokeStyle(lineWidth: Double(lineWidth)), antialiased: antialiased)
     }
 }
@@ -120,8 +114,9 @@ extension UnevenRoundedRectangle: InsettableShape, _RoundedByRadius {
     func _inset(by amount: Double) -> Self {
         func smaller(_ radius: CGFloat) -> CGFloat { max(0, radius - CGFloat(amount)) }
         return UnevenRoundedRectangle(
-            topLeadingRadius: smaller(topLeadingRadius), bottomLeadingRadius: smaller(bottomLeadingRadius),
-            bottomTrailingRadius: smaller(bottomTrailingRadius), topTrailingRadius: smaller(topTrailingRadius), style: style)
+            topLeadingRadius: smaller(cornerRadii.topLeading), bottomLeadingRadius: smaller(cornerRadii.bottomLeading),
+            bottomTrailingRadius: smaller(cornerRadii.bottomTrailing), topTrailingRadius: smaller(cornerRadii.topTrailing),
+            style: style)
     }
 }
 

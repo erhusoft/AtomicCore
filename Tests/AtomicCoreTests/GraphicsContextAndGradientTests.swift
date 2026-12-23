@@ -14,7 +14,10 @@ private func draw<V: View>(_ view: V) -> [DisplayListItem] {
     }
     host.instantiateIfNeeded()
     host.render(at: Time(seconds: 0)) { _ in }
-    return withExtendedLifetime(host) { outputs?[DisplayListOutputKey.self]?.value.items ?? [] }
+    let items = withExtendedLifetime(host) { outputs?[DisplayListOutputKey.self]?.value.items ?? [] }
+    // What a canvas draws, without the group it is.
+    if case .beginGroup? = items.first?.content { return Array(items.dropFirst().dropLast()) }
+    return items
 }
 
 private func commands<V: View>(_ view: V) throws -> [RenderCommand] {
@@ -84,10 +87,11 @@ private let blue = Color(red: 0, green: 0, blue: 1)
         }
         #expect(center == RenderPoint(x: 20, y: 10))
         #expect(abs(angle - .pi / 2) < 1e-9)
-        // Half a turn holds the colors; the rest of the turn keeps the last one.
-        // Between the two colors there is the one that looks halfway.
-        #expect(stops.map(\.location) == [0, 0.25, 0.5, 1])
-        #expect(stops.last?.color == RenderColor(red: 0, green: 0, blue: 1, alpha: 1))
+        // Half a turn holds the colors; what is left has the last one up to its middle and then the first one.
+        let end = RenderColor(red: 0, green: 0, blue: 1, alpha: 1), start = RenderColor(red: 1, green: 0, blue: 0, alpha: 1)
+        #expect(stops.first?.color == start && stops.last == RenderGradientStop(color: start, location: 1))
+        #expect(stops.filter { $0.color == end }.map(\.location) == [0.5, 0.75])
+        #expect(stops.filter { $0.color == start }.map(\.location) == [0, 0.75, 1])
     }
 
     @Test func aShapeFilledWithAnAngularGradientIsPaintedWithIt() throws {
@@ -136,7 +140,7 @@ private let blue = Color(red: 0, green: 0, blue: 1)
             context.fill(square, with: .conicGradient(Gradient(colors: [red, blue]), center: LayoutPoint(x: 20, y: 20),
                                                       angle: .zero))
         }).compactMap { if case let .fill(_, paint, _) = $0 { paint } else { nil } }
-        #expect(paints.contains { if case let .radialGradient(_, c, _, end) = $0 { c == RenderPoint(x: 20, y: 20) && end == 10 } else { false } })
+        #expect(paints.contains { if case let .radialGradient(_, c, _, end, _) = $0 { c == RenderPoint(x: 20, y: 20) && end == 10 } else { false } })
         #expect(paints.contains { if case let .conicGradient(_, c, _) = $0 { c == RenderPoint(x: 20, y: 20) } else { false } })
     }
 
@@ -241,19 +245,34 @@ private let blue = Color(red: 0, green: 0, blue: 1)
                                 points: [[0, 0], [1, 0], [0, 1], [1, 1]],
                                 colors: [red, blue, red, blue])
         let items = draw(mesh.frame(width: 100, height: 40))
-        let fills = items.compactMap { item -> (Double, Double, Double)? in
-            if case let .path(_, r, _, b, _, false, _, _)? = item.content { (item.frame.x + item.size.width / 2, r, b) } else { nil }
+        #expect(items.contains { if case .encodedImage(let image)? = $0.content { image.width == 100 && image.height == 40 } else { false } })
+        let patch = MeshGradient.Surface(mesh)!.patch(0, 0)
+        let left = patch.tints.at(0.1, 0.5), right = patch.tints.at(0.9, 0.5)
+        #expect(left.x > left.z)
+        #expect(right.z > right.x)
+        #expect(patch.point(0, 0) == [0, 0] && patch.point(1, 1) == [1, 1])
+    }
+
+    /// Measured in the system's: the edge goes smoothly through its points, and its colors do not go past them.
+    @Test func aMeshGradientGoesThroughItsPointsSmoothly() {
+        let points: [SIMD2<Float>] = [[0, 0.5], [0.5, 0], [1, 0.5], [0, 1], [0.5, 1], [1, 1]]
+        let grays = [0, 0.02, 1, 0, 0.02, 1].map { Color(red: $0, green: $0, blue: $0) }
+        let surface = MeshGradient.Surface(MeshGradient(width: 3, height: 2, points: points, colors: grays))!
+        func height(at x: Float) -> Float {
+            let points = (0...1000).map { surface.patch(0, 0).point(Float($0) / 1000, 0) }
+            return points.min { abs($0.x - x) < abs($1.x - x) }!.y
         }
-        #expect(fills.count > 4)
-        let left = fills.min { $0.0 < $1.0 }!, right = fills.max { $0.0 < $1.0 }!
-        #expect(left.1 > left.2)
-        #expect(right.2 > right.1)
-        let covered = items.reduce(0.0) { $0 + $1.size.width * $1.size.height }
-        #expect(covered >= 100 * 40 * 0.99)
+        #expect(abs(height(at: 0.0805) - 0.402) < 0.002)
+        #expect(abs(height(at: 0.2005) - 0.222) < 0.002)
+        #expect(abs(height(at: 0.3205) - 0.076) < 0.002)
+        for (u, value) in [(Float(0.2), Float(33)), (0.5, 132), (0.8, 230)] {
+            #expect(abs(surface.patch(1, 0).tints.at(u, 0).x * 255 - value) < 3)
+        }
+        #expect((0...20).allSatisfy { surface.patch(0, 0).tints.at(Float($0) / 20, 0).x >= 0 })
     }
 
     @Test func aFillShapeViewDrawsItsShape() {
-        let items = draw(FillShapeView(shape: Capsule(), style: red).frame(width: 40, height: 20))
+        let items = draw(FillShapeView(shape: Capsule(), style: red, fillStyle: FillStyle(), background: EmptyView()).frame(width: 40, height: 20))
         #expect(items.contains { if case .capsule(1, 0, 0, 1)? = $0.content { true } else { false } })
     }
 

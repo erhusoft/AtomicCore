@@ -131,7 +131,9 @@ import Foundation
                         let now = frame(of: previous, at: time)
                         let transition = item.contentTransition?.kind
                         let from: DisplayListContent? = transition == .identity ? item.content : now.content
-                        let crossfades = (transition == .opacity || numericDirection(from, item) != nil)
+                        var isSymbol = false
+                        if case .symbolEffect? = transition { isSymbol = true }
+                        let crossfades = (transition == .opacity || isSymbol || numericDirection(from, item) != nil)
                             && from != item.content
                         let fromShape = now.shape
                         let shapeBlends = fromShape.flatMap { from in
@@ -248,7 +250,7 @@ import Foundation
             switch item.content {
             case .beginTransition(let scope)?:
                 open.append((ObjectIdentifier(scope.identity), index))
-            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?:
+            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?:
                 open.append((nil, index))
             case .endEffect?:
                 if let (identity, start) = open.popLast(), let identity {
@@ -336,7 +338,7 @@ import Foundation
                 } else {
                     open.append(applies ? scope.animation : around)
                 }
-            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginTransition?:
+            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginOpacity?, .beginScale?, .beginTransform?, .beginTransition?:
                 open.append(around)
             case .endEffect?:
                 if open.count > 1 { open.removeLast() }
@@ -471,7 +473,7 @@ import Foundation
             case .beginTransform(let transform)? where transform.isGeometryGroup:
                 let drawnAt = drawn[index].first?.frame ?? item.frame
                 displacement.append((drawnAt.x - item.frame.x, drawnAt.y - item.frame.y))
-            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?,
+            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginOpacity?, .beginScale?,
                  .beginTransform?, .beginAnimation?, .beginTransition?:
                 displacement.append(current)
             case .endEffect?:
@@ -583,7 +585,7 @@ import Foundation
     /// Whether the content is part of the picture, either something seen or an effect on it.
     private func isDrawn(_ content: DisplayListContent) -> Bool {
         switch content {
-        case .lifecycle, .hitRegion: false
+        case .lifecycle, .hitRegion, .accessibility, .accessibilityEnd: false
         default: true
         }
     }
@@ -597,7 +599,7 @@ import Foundation
 
     private func isBegin(_ item: DisplayListItem) -> Bool {
         switch item.content {
-        case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?: true
+        case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?: true
         default: false
         }
     }

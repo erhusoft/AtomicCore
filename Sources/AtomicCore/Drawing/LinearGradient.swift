@@ -18,6 +18,8 @@ public struct Gradient: Equatable, Hashable, Sendable {
     }
 
     public var stops: [Stop]
+    /// How the colors between the stops are found, when the gradient was made for another space.
+    var space = ColorSpace.perceptual
 
     public init(stops: [Stop]) {
         self.stops = stops
@@ -84,7 +86,7 @@ public struct LinearGradient: View, ShapeStyle, Equatable, Sendable {
                         content: .linearGradient(startX: gradient.startPoint.x, startY: gradient.startPoint.y,
                             endX: gradient.endPoint.x, endY: gradient.endPoint.y,
                             stopCount: gradient.gradient.stops.count, stops: gradient.gradient.stops)
-                            .mappingStops { Gradient.resolved($0, in: values) })]
+                            .mappingStops { Gradient.resolved($0, in: values, colorSpace: gradient.gradient.space) })]
                 })
         }
     }

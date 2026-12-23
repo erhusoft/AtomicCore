@@ -52,10 +52,10 @@ struct StylingAndSpacingTypesTests {
             style: .circular
         )
 
-        #expect(shape.topLeadingRadius == 10)
-        #expect(shape.bottomLeadingRadius == 5)
-        #expect(shape.bottomTrailingRadius == 15)
-        #expect(shape.topTrailingRadius == 20)
+        #expect(shape.cornerRadii.topLeading == 10)
+        #expect(shape.cornerRadii.bottomLeading == 5)
+        #expect(shape.cornerRadii.bottomTrailing == 15)
+        #expect(shape.cornerRadii.topTrailing == 20)
         #expect(shape.style == .circular)
 
         let path = shape.path(in: LayoutRect(origin: .zero, size: LayoutSize(width: 100, height: 100)))
@@ -68,18 +68,22 @@ struct StylingAndSpacingTypesTests {
         #expect(zero.distance(to: zero, along: .horizontal) == 0)
         #expect(zero.distance(to: zero, along: .vertical) == 0)
 
-        let customSpacing = ViewSpacing(top: 8, leading: 12, bottom: 16, trailing: 20)
-        #expect(customSpacing.top == 8)
-        #expect(customSpacing.leading == 12)
-        #expect(customSpacing.bottom == 16)
-        #expect(customSpacing.trailing == 20)
+        // As measured in SwiftUI.
+        let standard = ViewSpacing()
+        #expect(standard.distance(to: standard, along: .horizontal) == 8)
+        #expect(standard.distance(to: standard, along: .vertical) == 8)
+        #expect(standard.distance(to: zero, along: .horizontal) == 0)
+        #expect(zero.distance(to: standard, along: .vertical) == 0)
+        #expect(zero.union(standard).distance(to: standard, along: .vertical) == 0)
 
-        var combined = customSpacing
-        let other = ViewSpacing(top: 10, leading: 5, bottom: 20, trailing: 15)
-        combined.formUnion(other)
-        #expect(combined.top == 10)
-        #expect(combined.leading == 12)
-        #expect(combined.bottom == 20)
-        #expect(combined.trailing == 20)
+        let text = ViewSpacing(.text(TextSpacing(above: 7, below: 9, leading: 1)))
+        #expect(text.distance(to: text, along: .vertical) == 1)
+        #expect(text.distance(to: ViewSpacing(NodeSpacing()), along: .vertical) == 9)
+        #expect(text.distance(to: standard, along: .vertical) == 8)
+        #expect(text.distance(to: standard.union(text), along: .vertical) == 1)
+        var onTop = standard
+        onTop.formUnion(text, edges: .top)
+        #expect(text.distance(to: onTop, along: .vertical) == 1)
+        #expect(onTop.distance(to: text, along: .vertical) == 8)
     }
 }

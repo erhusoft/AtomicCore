@@ -6,9 +6,15 @@ import Foundation
 @_spi(Host) public struct _ScrollSettings {
     /// The room left around the content, inside what scrolls.
     public var contentMargins = EdgeInsets()
+    /// Whether the content leaves room for the bar in its own margins, as a form does.
+    public var barIsInMargins = false
     /// The room left around the scroll indicators.
     public var indicatorMargins = EdgeInsets()
     public var isClipDisabled = false
+    /// Whether what scrolls does not show behind the safe area around it.
+    public var staysInSafeArea = false
+    /// Whether the bars show only their knob, without the strip behind it, as in a sidebar.
+    public var hidesBarStrip = false
     /// What is shown at first, and what stays in place when the content or the scroll view change size.
     public var initialAnchor: UnitPoint?
     public var sizeChangesAnchor: UnitPoint?

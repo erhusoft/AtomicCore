@@ -117,12 +117,16 @@ public struct _EditableText: View {
     var onScroll: () -> Void
     /// Takes the height of its lines, within the limits of the environment, instead of the one it is offered.
     var growsWithText = false
+    /// What it likes to be as broad as, and how much broader. Without it, a common breadth.
+    var ideal: (text: String, margin: Double)?
+    /// Whether it is in the bezel of a field, where its first line is as high as one that fits its letters.
+    var isInBezel = false
     /// The same text with the look of its characters, when they have one.
     var attributed: AttributedString?
 
     public init(text: String, selection: _TextSelection, isFocused: Bool, box: _TextBox, revision: Int,
                 onSelect: @escaping (_TextSelection, _ isDragging: Bool) -> Void, onScroll: @escaping () -> Void, growsWithText: Bool = false,
-                attributed: AttributedString? = nil) {
+                ideal: (text: String, margin: Double)? = nil, isInBezel: Bool = false, attributed: AttributedString? = nil) {
         self.text = text
         self.selection = selection
         self.isFocused = isFocused
@@ -131,6 +135,8 @@ public struct _EditableText: View {
         self.onSelect = onSelect
         self.onScroll = onScroll
         self.growsWithText = growsWithText
+        self.ideal = ideal
+        self.isInBezel = isInBezel
         self.attributed = attributed
     }
 
@@ -150,7 +156,7 @@ public struct _EditableText: View {
             let measurer = values.textMeasurer
             let identity = displayIdentity(source.id)
             func styled(_ string: String) -> Text {
-                Text(verbatim: string).inheriting(font: values.font, color: values.foregroundStyle.color)
+                Text(verbatim: string).inheriting(font: values._textFont, color: values.foregroundStyle.color)
             }
             func size(_ string: String) -> LayoutSize {
                 styled(string).sizeThatFits(proposal: .unspecified, measurer: measurer)
@@ -167,7 +173,7 @@ public struct _EditableText: View {
                     let attributes = run.attributes
                     return (start..<(start + count), {
                         Text.part($0, attributes)
-                            .inheriting(font: values.font, color: values.foregroundStyle.color)
+                            .inheriting(font: values._textFont, color: values.foregroundStyle.color)
                     })
                 }
             }()
@@ -187,10 +193,13 @@ public struct _EditableText: View {
             func room(_ range: Range<Int>) -> Double {
                 parts(range).reduce(0) { $0 + $1.styled.sizeThatFits(proposal: .unspecified, measurer: measurer).width }
             }
-            let height = pieces.reduce(size("Ag").height) {
+            let letters = input.isInBezel ? measurer.fieldLineHeight(of: values._textFont, isIdeal: true) : nil
+            let height = pieces.reduce(letters ?? size("Ag").height) {
                 max($0, $1.style("Ag").sizeThatFits(proposal: .unspecified, measurer: measurer).height)
             }
-            let font = Font.resolve(styled("Ag").resolvedFont)
+            // From a line to the next one. The text styles have a space between them.
+            let pitch = max(height, input.growsWithText ? measurer.fieldLineHeight(of: values._textFont, isIdeal: false) ?? 0 : 0)
+            let font = styled("Ag").fullFont
             // Without a color of its own it is plain black or white, not the softer color of the labels.
             let plain = values.colorScheme == .dark ? 1.0 : 0.001
             let color = styled("Ag").resolvedColor ?? Color(red: plain, green: plain, blue: plain)
@@ -226,7 +235,8 @@ public struct _EditableText: View {
 
             return LayoutEngineBox(
                 measure: { proposal in
-                    let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 200
+                    let width = proposal.width.flatMap { $0.isFinite ? Double($0) : nil }
+                        ?? input.ideal.map { Double(styled($0.text).sizeThatFits(proposal: .unspecified, measurer: measurer).width) + $0.margin } ?? 200
                     if !input.growsWithText, let height = proposal.height, height.isFinite {
                         return LayoutSize(width: width, height: height)
                     }
@@ -235,23 +245,23 @@ public struct _EditableText: View {
                     if input.growsWithText {
                         lines = min(max(lines, values._reservedLines ?? 1), max(1, values.lineLimit ?? Int.max))
                     }
-                    return LayoutSize(width: width, height: height * Double(lines))
+                    return LayoutSize(width: width, height: height + pitch * Double(lines - 1))
                 },
                 draw: { frame in
                     layOut(width: frame.width)
                     let lines = box.lines
-                    let total = height * Double(lines.count)
+                    let total = height + pitch * Double(lines.count - 1)
                     let limit = max(0, total - frame.height)
                     let head = selection.head
                     if input.isFocused, box.followed?.head != head || box.followed?.count != characters.count {
-                        let top = height * Double(box.line(of: head))
+                        let top = pitch * Double(box.line(of: head))
                         box.scroll = max(min(box.scroll, top), top + height - frame.height)
                         box.followed = (head, characters.count)
                     }
                     box.scroll = max(0, min(box.scroll, limit))
                     let scroll = box.scroll
                     func line(at y: Double) -> Int {
-                        max(0, min(lines.count - 1, Int(((y + scroll) / max(height, 1)).rounded(.down))))
+                        max(0, min(lines.count - 1, Int(((y + scroll) / max(pitch, 1)).rounded(.down))))
                     }
                     func item(_ x: Double, _ y: Double, _ width: Double, _ height: Double,
                               _ content: DisplayListContent) -> DisplayListItem {
@@ -299,7 +309,7 @@ public struct _EditableText: View {
                     // Only what can be seen is drawn.
                     for row in line(at: 0)...line(at: frame.height) {
                         let range = lines[row].range
-                        let top = frame.origin.y + height * Double(row) - scroll
+                        let top = frame.origin.y + pitch * Double(row) - scroll
                         if input.isFocused && !selection.isEmpty {
                             let from = max(range.lowerBound, selection.range.lowerBound)
                             let to = min(range.upperBound, selection.range.upperBound)
@@ -316,12 +326,12 @@ public struct _EditableText: View {
                             var left = frame.origin.x
                             for part in parts(range) {
                                 let taken = part.styled.sizeThatFits(proposal: .unspecified, measurer: measurer)
-                                let font = pieces.isEmpty ? font : Font.resolve(part.styled.resolvedFont)
+                                let font = pieces.isEmpty ? font : part.styled.fullFont
                                 let color = pieces.isEmpty ? color : part.styled.resolvedColor ?? color
                                 // Larger letters share the bottom of the line with the smaller ones.
                                 var drawn = item(left, top + height - taken.height, taken.width, taken.height, .text(
                                     string: part.text, fontName: font.name, fontSize: font.size,
-                                    isBold: part.styled.isBold || font.isBold, isItalic: part.styled.isItalic,
+                                    isBold: part.styled.fullFont.isBold, isItalic: part.styled.isItalic,
                                     colorRed: color.red, colorGreen: color.green, colorBlue: color.blue,
                                     colorAlpha: color.opacity))
                                 drawn.textStyle = part.styled.textStyle
@@ -333,7 +343,7 @@ public struct _EditableText: View {
                     if input.isFocused && selection.isEmpty {
                         let row = box.line(of: head)
                         items.append(item(frame.origin.x + min(box.x(head, row), frame.width - cursorWidth),
-                                          frame.origin.y + height * Double(row) - scroll, cursorWidth, height,
+                                          frame.origin.y + pitch * Double(row) - scroll, cursorWidth, height,
                                           .fillRect(colorRed: 0, colorGreen: 0.48, colorBlue: 1, colorAlpha: 1)))
                     }
                     items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .endEffect))

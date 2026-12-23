@@ -11,13 +11,13 @@ struct PlatformTextAndImageMeasurementTests {
         let measurer = DefaultTextMeasurer()
 
         let unconstrained = text.sizeThatFits(proposal: ProposedLayoutSize.unspecified, measurer: measurer)
-        #expect(unconstrained.width == wholePixels(11 * bodyCharacterWidth))
-        #expect(unconstrained.height == wholePixels(bodyLineHeight))
+        #expect(unconstrained.width == CGFloat(wholePixels(11 * bodyCharacterWidth)))
+        #expect(unconstrained.height == CGFloat(wholePixels(bodyLineHeight)))
 
         let constrained = text.sizeThatFits(proposal: ProposedLayoutSize(width: 6 * bodyCharacterWidth, height: 100.0), measurer: measurer)
         // Wraps into "Hello" and "World", as wide as the longer line.
-        #expect(constrained.width == wholePixels(5 * bodyCharacterWidth))
-        #expect(constrained.height == wholePixels(2 * bodyLineHeight))
+        #expect(constrained.width == CGFloat(wholePixels(5 * bodyCharacterWidth)))
+        #expect(constrained.height == CGFloat(wholePixels(2 * bodyLineHeight)))
     }
 
     @Test func combinedTextMeasurement() {
@@ -27,8 +27,8 @@ struct PlatformTextAndImageMeasurementTests {
         let measurer = DefaultTextMeasurer()
 
         let size = combined.sizeThatFits(proposal: ProposedLayoutSize.unspecified, measurer: measurer)
-        #expect(size.width == wholePixels(11 * bodyCharacterWidth))
-        #expect(size.height == wholePixels(bodyLineHeight))
+        #expect(size.width == CGFloat(wholePixels(11 * bodyCharacterWidth)))
+        #expect(size.height == CGFloat(wholePixels(bodyLineHeight)))
     }
 
     @Test func imageSizingResizableVsFixed() {

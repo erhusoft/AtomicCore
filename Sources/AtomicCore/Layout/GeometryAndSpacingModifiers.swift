@@ -54,7 +54,7 @@ public struct _HSpacer: View, Equatable, Sendable {
     }
 
     public var body: some View {
-        Spacer(minLength: minLength.map { Double($0) })
+        Spacer(minLength: minLength)
     }
 }
 
@@ -69,7 +69,7 @@ public struct _VSpacer: View, Equatable, Sendable {
     }
 
     public var body: some View {
-        Spacer(minLength: minLength.map { Double($0) })
+        Spacer(minLength: minLength)
     }
 }
 

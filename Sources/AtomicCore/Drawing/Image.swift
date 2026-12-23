@@ -36,6 +36,13 @@ public final class _ImageData: Equatable, Sendable {
 
 /// A view that displays an image (`SwiftUI.Image`).
 public struct Image: View, Equatable, Sendable {
+    /// What an image set among letters takes from around them.
+    struct Surroundings: Equatable, Sendable {
+        var scale = 1.0
+        var isDark = false
+    }
+    var surroundings = Surroundings()
+
     public enum Storage: Equatable, Sendable {
         case named(String, bundle: String?)
         case system(String)
@@ -184,20 +191,27 @@ public struct Image: View, Equatable, Sendable {
             let values = environment.value
             let identity = displayIdentity(source.id)
             let imageScale = img.givenScale ?? values.imageScale
-            let scale = imageScale == .small ? 0.8 : imageScale == .large ? 1.25 : 1
-            // A window's toolbar draws its symbols at 16 points, as SwiftUI's does; the ones given a smaller font,
-            // such as a menu's arrow, keep it.
-            let font = Font.resolve(values.font)
-            let fontSize = font.size
-            let weight = symbolWeight(font, in: values)
-            let pointSize = (values._isInToolbar && fontSize >= 12 ? 16 : fontSize) * scale
+            let font = Font.resolve(values._textFont)
+            // In a control of a toolbar all are alike, a little heavier in the large ones.
+            let weight = values._toolbarSymbolSize == nil ? symbolWeight(font, in: values) : values.controlSize == .large ? 500 : nil
+            var pointSize = values._toolbarSymbolSize ?? font.size
             let color = values.foregroundStyle.color ?? Color(red: 0, green: 0, blue: 0)
             // The variants of the environment pick the symbol drawn.
             var storage = img.storage
             if case .system(let name) = storage { storage = .system(values.symbolVariants.applied(to: name)) }
+            var symbol: SymbolMetrics?
+            if case .system(let name) = storage {
+                symbol = values.imageProvider.symbol(named: name, pointSize: pointSize, weight: weight ?? 400, imageScale: imageScale,
+                                                     scale: values.displayScale)
+                // Without the symbol's own drawing for the scale, the usual one is made smaller or larger.
+                if symbol == nil { pointSize *= imageScale.factor }
+            }
             let intrinsic: LayoutSize
             if let drawing = img.drawing {
                 intrinsic = drawing.size
+            } else if let symbol {
+                // One that changes its size has no space around: its outline fills the frame.
+                intrinsic = img.isResizable ? symbol.box : symbol.size
             } else if case .loaded(let image) = storage {
                 intrinsic = LayoutSize(width: image.width, height: image.height)
             } else {
@@ -205,6 +219,9 @@ public struct Image: View, Equatable, Sendable {
                     ?? LayoutSize(width: 24, height: 24)
             }
             let redacted = values.obscuresContent
+            // A symbol is read as the platform calls it, unless it was given a label.
+            let label = if case .system(let name) = img.storage, img.label?.rawString == name { String?.none }
+                else { img.label?.rawString ?? "" }
             let content: DisplayListContent
             switch storage {
             case .named(let name, let bundle):
@@ -217,7 +234,10 @@ public struct Image: View, Equatable, Sendable {
                     red: color.red, green: color.green, blue: color.blue, alpha: color.opacity,
                     mode: img.givenSymbolMode ?? values.symbolRenderingMode)
             }
-            let style = img.style(in: values, intrinsic: intrinsic)
+            var style = img.style(in: values, intrinsic: intrinsic)
+            if let symbol {
+                style = values.symbolStyle(style, ink: symbol.ink(filling: img.isResizable, isInView: true), scale: imageScale, mode: img.givenSymbolMode)
+            }
             let node = LayoutEngineBox(
                 measure: { proposal in img.sizeThatFits(proposal: proposal, intrinsicSize: intrinsic) },
                 draw: { frame in
@@ -236,6 +256,7 @@ public struct Image: View, Equatable, Sendable {
                         payload: 2,
                         content: redacted ? .redactionPlaceholder(size: size, color: color) : content)
                     if !redacted { item.imageStyle = style }
+                    item.accessibilityLabel = redacted ? "" : label
                     if !redacted, style?.tint != nil { item.foregroundGradient = values.foregroundStyle.gradient }
                     if !redacted, case .system = storage {
                         item.textStyle.weight = weight
@@ -251,14 +272,12 @@ public struct Image: View, Equatable, Sendable {
                 node.spacingSource = .made { .text(spacing) }
             }
             if case .system = storage, !img.isResizable {
-                let provider = values.imageProvider, measurer = values.textMeasurer
-                func baseline(_ dimensions: ViewDimensions) -> Double {
-                    provider.symbolBaseline(of: storage, pointSize: pointSize, weight: weight) ?? dimensions.height
-                }
+                let measurer = values.textMeasurer
+                func baseline(_ dimensions: ViewDimensions) -> CGFloat { symbol?.baseline ?? dimensions.height }
                 node.alignmentGuides[VerticalAlignment.firstTextBaseline.guide] = baseline
                 node.alignmentGuides[VerticalAlignment.lastTextBaseline.guide] = baseline
                 node.alignmentGuides[VerticalAlignment._capitalCenter.guide] = { dimensions in
-                    guard let height = measurer.capHeight(of: values.font) else { return dimensions.height / 2 }
+                    guard let height = measurer.capHeight(of: values._textFont) else { return dimensions.height / 2 }
                     return baseline(dimensions) - height.rounded() / 2
                 }
             }
@@ -379,7 +398,6 @@ extension Image {
 
     /// An image that `renderer` draws in a context of that size
     /// (`SwiftUI.Image.init(size:label:opaque:colorMode:renderer:)`).
-    @_disfavoredOverload
     public init(size: LayoutSize, label: Text? = nil, opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear,
                 renderer: @escaping @Sendable (inout GraphicsContext) -> Void) {
         self.init(_loaded: _ImageData(Data(), width: size.width, height: size.height))
@@ -388,13 +406,6 @@ extension Image {
     }
 
     #if canImport(CoreGraphics)
-    public init(size: CoreGraphics.CGSize, label: Text? = nil, opaque: Bool = false,
-                colorMode: ColorRenderingMode = .nonLinear,
-                renderer: @escaping @Sendable (inout GraphicsContext) -> Void) {
-        self.init(size: LayoutSize(width: Double(size.width), height: Double(size.height)), label: label, opaque: opaque,
-                  colorMode: colorMode, renderer: renderer)
-    }
-
     /// An image made from the pixels of another (`SwiftUI.Image.init(_:scale:orientation:label:)`).
     public init(_ cgImage: CoreGraphics.CGImage, scale: CoreGraphics.CGFloat, orientation: Orientation = .up, label: Text) {
         self.init(decorative: cgImage, scale: scale, orientation: orientation)
@@ -448,6 +459,8 @@ extension Image.Drawing {
             var item = item
             item.frame = LayoutPoint(x: item.frame.x + frame.origin.x, y: item.frame.y + frame.origin.y)
             item.identity = identity
+            // The image goes where its frame does, on whole pixels.
+            item.isPlacedExactly = false
             return item
         }
         return [marker(.beginClip(cornerRadius: 0, isEllipse: false))] + drawn + [marker(.endEffect)]
@@ -456,12 +469,19 @@ extension Image.Drawing {
 
 /// How an image item is drawn when that is more than its pixels stretched over its frame.
 struct _ImageStyle: Equatable {
+    /// Where the outline of a symbol goes, as parts of the frame.
+    var symbolInk: LayoutRect?
+    /// Whether a symbol is the one for dark views.
+    var isDark = false
+    /// The colors of the layers of a symbol drawn in more than one.
+    var palette: [Color]?
     var interpolation: Image.Interpolation?
     var isAntialiased = true
     var slices: RenderImage.Slices?
     /// The color it is a stencil for.
     var tint: Color?
     var variableValue: Double?
+    var symbolScale = RenderSymbolScale.medium
 
     func apply(to image: inout RenderImage) {
         switch interpolation {
@@ -473,8 +493,41 @@ struct _ImageStyle: Equatable {
         image.isAntialiased = isAntialiased
         image.slices = slices
         image.symbolVariableValue = variableValue
+        image.symbolScale = symbolScale
+        image.symbolInk = symbolInk.map { RenderRect(x: $0.minX, y: $0.minY, width: $0.width, height: $0.height) }
+        image.isDark = isDark
+        if let palette, case let .systemSymbol(name, pointSize, tint, _) = image.source {
+            image.source = .systemSymbol(name, pointSize: pointSize, tint: tint, mode: .palette(palette.map {
+                RenderColor(red: $0.red, green: $0.green, blue: $0.blue, alpha: $0.opacity)
+            }))
+        }
         image.tint = tint.map { RenderColor(red: $0.red, green: $0.green, blue: $0.blue, alpha: $0.opacity) }
     }
+}
+
+extension EnvironmentValues {
+    /// How a symbol with its outline in `ink` is drawn, when that is more than in one color.
+    func symbolStyle(_ base: _ImageStyle?, ink: LayoutRect, scale: Image.Scale, mode: SymbolRenderingMode?) -> _ImageStyle {
+        var style = base ?? _ImageStyle()
+        style.symbolInk = ink
+        style.symbolScale = scale.drawn
+        style.isDark = colorScheme == .dark
+        // Several styles color the layers, unless the symbol is told to be drawn in another way.
+        let mode = mode ?? symbolRenderingMode
+        let foreground = foregroundStyle
+        if mode == .palette || mode == nil && !foreground.variants.isEmpty {
+            // One style is for all the layers.
+            style.palette = (0..<(foreground.variants.isEmpty ? 1 : 3)).compactMap { foreground.level($0).resolved(in: self).color }
+        }
+        return style
+    }
+}
+
+extension Image.Scale {
+    /// How much larger a symbol is about, when its drawing for the scale is not known.
+    var factor: Double { self == .small ? 0.79 : self == .large ? 1.28 : 1 }
+
+    @_spi(Host) public var drawn: RenderSymbolScale { self == .small ? .small : self == .large ? .large : .medium }
 }
 
 private struct ImageScaleKey: EnvironmentKey {
@@ -502,8 +555,40 @@ public protocol PlatformImageProvider: Sendable {
     func size(of image: Image.Storage, pointSize: Double, weight: Double?) -> LayoutSize?
     /// The space a symbol of that size wants around it in a stack that sets none, or `nil` for the standard one.
     func spacing(pointSize: Double) -> TextSpacing?
-    /// How far below its top the baseline of a symbol is, or `nil` when it is not known.
-    func symbolBaseline(of image: Image.Storage, pointSize: Double, weight: Double?) -> Double?
+    /// How a symbol of that weight, from 100 to 900, is on a screen of `scale` pixels per point, or `nil` when it is not known.
+    func symbol(named name: String, pointSize: Double, weight: Double, imageScale: Image.Scale, scale: Double) -> SymbolMetrics?
+}
+
+/// The sizes of a symbol, and where in it something is drawn.
+public struct SymbolMetrics: Sendable {
+    /// The size of the symbol, with the space it keeps around.
+    public var size: LayoutSize
+    /// How far below its top its baseline is.
+    public var baseline: Double
+    /// Where the outline is in it.
+    public var ink: LayoutRect
+    /// The room the outline takes by itself, and how far below its top the baseline is.
+    public var box: LayoutSize
+    public var boxBaseline: Double
+
+    public init(size: LayoutSize, baseline: Double, ink: LayoutRect, box: LayoutSize, boxBaseline: Double) {
+        self.size = size
+        self.baseline = baseline
+        self.ink = ink
+        self.box = box
+        self.boxBaseline = boxBaseline
+    }
+
+    /// Where the outline is in a symbol drawn with the space around it, or in one that fills its frame, as parts of it.
+    ///
+    /// The outline ends somewhere in the last of the whole pixels it takes: what is left of them is under it in texts and
+    /// canvases, and over it in image views [O].
+    func ink(filling: Bool, isInView: Bool) -> LayoutRect {
+        let whole = filling ? box : size
+        var origin = filling ? LayoutPoint.zero : ink.origin
+        if isInView { origin.y += box.height - ink.height }
+        return LayoutRect(x: origin.x / whole.width, y: origin.y / whole.height, width: ink.width / whole.width, height: ink.height / whole.height)
+    }
 }
 
 extension PlatformImageProvider {
@@ -513,12 +598,14 @@ extension PlatformImageProvider {
 
     public func spacing(pointSize: Double) -> TextSpacing? { nil }
 
-    public func symbolBaseline(of image: Image.Storage, pointSize: Double, weight: Double?) -> Double? { nil }
+    public func symbol(named name: String, pointSize: Double, weight: Double, imageScale: Image.Scale, scale: Double) -> SymbolMetrics? { nil }
 }
 
 /// The weight of a symbol next to text in `font`, or `nil` when it is the regular one.
 func symbolWeight(_ font: Font.Resolved, in values: EnvironmentValues) -> Double? {
-    let weight = values._textWeight ?? (values.textBold == true ? font.emphasizedWeight : font.weight)
+    var modifier = Text.Modifier()
+    (modifier.bold, modifier.weight, modifier.isBoldInside) = (values.textBold, values._textWeight.map { $0 }, values._isBoldInside)
+    let weight = [modifier].weight(of: font)
     return weight == .regular ? nil : weight.value
 }
 

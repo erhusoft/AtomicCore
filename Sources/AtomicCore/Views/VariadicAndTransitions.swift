@@ -90,11 +90,11 @@ public protocol Transition {
 }
 
 extension Transition {
-    @MainActor public static var properties: TransitionProperties {
+    @MainActor @preconcurrency public static var properties: TransitionProperties {
         TransitionProperties()
     }
 
-    @MainActor public func _makeContentTransition(transition: inout _Transition_ContentTransition) {}
+    @MainActor @preconcurrency public func _makeContentTransition(transition: inout _Transition_ContentTransition) {}
 }
 
 // MARK: - VisualEffect Protocol
@@ -256,7 +256,7 @@ struct _VisualEffectModifier<Effect: VisualEffect>: ViewModifier {
             let identity = displayIdentity(value.id)
             let make = value.value.effect
             return child.redrawing { frame in
-                let proxy = GeometryProxy(placement: GeometryPlacement(frame: frame, spaces: DrawingCoordinateSpaces.current))
+                let proxy = GeometryProxy(placement: GeometryPlacement(drawing: frame))
                 let steps = (make(EmptyVisualEffect(), proxy) as? any _VisualEffectSteps)?._steps ?? []
                 return Self.apply(steps, to: child.drawingEverything(), in: frame, identity: identity)
             }
@@ -397,7 +397,7 @@ extension _VariadicView_ViewRoot {
 }
 
 extension _VariadicView_ViewRoot where Self.Body == Never {
-    @MainActor
+    @MainActor @preconcurrency
     public func body(children: _VariadicView.Children) -> Never {
         fatalError("Primitive _VariadicView_ViewRoot cannot evaluate body directly")
     }

@@ -45,6 +45,7 @@ public struct _ScrollModifier: ViewModifier {
     var hasBar = true
     /// The room a scroll bar takes beside the content.
     var gutter = 0.0
+    var isDark = false
 
     public func body(content: Content) -> some View {
         content
@@ -74,6 +75,7 @@ public struct _ScrollModifier: ViewModifier {
             var scroll = value.value
             if let position = scroll.position { scroll.offset = position.wrappedValue }
             scroll.gutter = values._scrollerGutter
+            scroll.isDark = values.colorScheme == .dark
             return scroll.node(around: child.padded(by: settings.contentMargins), identity: UInt64(value.id.rawValue),
                                     request: request, settings: settings, extent: extent,
                                     report: { action in host?.asyncTransaction { _ in action() } },
@@ -110,14 +112,23 @@ public struct _ScrollModifier: ViewModifier {
         let horizontal = axes.contains(.horizontal)
         let vertical = axes.contains(.vertical)
         /// The size of the content in a viewport of `width` by `height`: unbounded along the axes that scroll.
-        func content(_ width: Double?, _ height: Double?) -> LayoutSize {
+        func content(_ width: CGFloat?, _ height: CGFloat?) -> LayoutSize {
             child.size(ProposedLayoutSize(width: horizontal ? nil : width, height: vertical ? nil : height))
         }
-        // A scroll view of one axis with a bar beside its content offers the content less room once it has something to
-        // scroll, and is that much larger than it [O]. One of both axes offers no size at all, and is not changed.
-        let bar = showsIndicators && hasBar && horizontal != vertical ? gutter : 0
+        /// How far the bars are from the edges: as far as asked for them, or as the content when nothing was.
+        func barMargins(within safe: LayoutInsets) -> EdgeInsets {
+            settings.indicatorMargins == EdgeInsets() && safe == .zero ? margins : settings.indicatorMargins
+        }
+        /// A scroll view of one axis with a bar beside its content offers the content less room once it has something to
+        /// scroll, and is that much larger than it [O]. One of both axes offers no size at all, and is not changed.
+        func barRoom(within safe: LayoutInsets) -> Double {
+            guard showsIndicators, hasBar, !settings.barIsInMargins, horizontal != vertical, gutter > 0 else { return 0 }
+            let edges = barMargins(within: safe)
+            return gutter + (vertical ? edges.trailing : edges.bottom)
+        }
         /// The size of the content in a viewport of `width` by `height`, and the room the bar takes beside it.
-        func fitted(_ width: Double?, _ height: Double?) -> (size: LayoutSize, bar: Double) {
+        func fitted(_ width: CGFloat?, _ height: CGFloat?, within safe: LayoutInsets = .zero) -> (size: LayoutSize, bar: Double) {
+            let bar = barRoom(within: safe)
             guard bar > 0, let length = vertical ? height : width, length.isFinite else { return (content(width, height), 0) }
             func overflows(_ size: LayoutSize) -> Bool { (vertical ? size.height : size.width) > length }
             let narrow = vertical ? content(width.map { max(0, $0 - bar) }, height) : content(width, height.map { max(0, $0 - bar) })
@@ -126,20 +137,40 @@ public struct _ScrollModifier: ViewModifier {
             let whole = content(width, height)
             return overflows(whole) ? (narrow, bar) : (whole, 0)
         }
+        /// The room the bars of both axes take in a scroll view of size `room` that shows content of size `size`.
+        func barRooms(for size: LayoutSize, in room: LayoutSize) -> LayoutSize {
+            guard showsIndicators, hasBar, gutter > 0 else { return .zero }
+            var isTall = size.height > room.height
+            let isWide = size.width > room.width - (isTall ? gutter : 0)
+            if isWide { isTall = size.height > room.height - gutter }
+            return LayoutSize(width: isTall ? gutter : 0, height: isWide ? gutter : 0)
+        }
         let node = LayoutEngineBox(
             priority: child.priority,
             measure: { proposal in
                 let (size, bar) = fitted(proposal.width, proposal.height)
-                func side(_ scrolls: Bool, _ proposed: Double?, _ ideal: Double) -> Double {
-                    guard scrolls, let proposed, proposed.isFinite else { return ideal }
+                func side(_ scrolls: Bool, _ proposed: CGFloat?, _ ideal: CGFloat) -> CGFloat {
+                    guard scrolls, let proposed else { return ideal }
                     return proposed
                 }
                 return LayoutSize(
                     width: side(horizontal, proposal.width, size.width + (vertical ? bar : 0)),
                     height: side(vertical, proposal.height, size.height + (horizontal ? bar : 0)))
             },
-            draw: { frame in
-                let (size, bar) = fitted(frame.width, frame.height)
+            draw: { whole in
+                // What scrolls shows behind the safe area at the edges of the scroll view, though it stops before it.
+                let region = settings.staysInSafeArea ? nil : SafeArea.region
+                let safe = region?.insets(of: whole) ?? .zero
+                let along = LayoutInsets(top: vertical ? safe.top : 0, leading: horizontal ? safe.leading : 0,
+                                         bottom: vertical ? safe.bottom : 0, trailing: horizontal ? safe.trailing : 0)
+                let reached = region?.reaching(from: whole, edges: .all) ?? whole
+                let (size, bar) = fitted(whole.width, whole.height, within: along)
+                // The bars of both axes take their room from what shows, not from the content.
+                let taken = horizontal && vertical ? barRooms(for: size, in: whole.size) : .zero
+                func shrunk(_ rect: LayoutRect) -> LayoutRect {
+                    LayoutRect(x: rect.minX, y: rect.minY, width: max(0, rect.width - taken.width), height: max(0, rect.height - taken.height))
+                }
+                let frame = shrunk(whole), visible = shrunk(reached)
                 extent.update(LayoutSize(width: max(0, frame.width - bar - margins.leading - margins.trailing),
                                          height: max(0, frame.height - margins.top - margins.bottom)))
                 let maxX = horizontal ? max(0, size.width - frame.width) : 0
@@ -150,7 +181,8 @@ public struct _ScrollModifier: ViewModifier {
                 }
                 func contentFrame(at point: LayoutPoint) -> LayoutRect {
                     let spareX = max(0, frame.width - size.width), spareY = max(0, frame.height - size.height)
-                    let anchor = settings.alignmentAnchor
+                    // Smaller content is in the middle of what scrolls both ways, and at the beginning of what scrolls one.
+                    let anchor = settings.alignmentAnchor ?? (horizontal && vertical ? .center : nil)
                     return LayoutRect(
                         x: horizontal ? frame.origin.x - point.x + spareX * Double(anchor?.x ?? 0)
                             : frame.origin.x + (frame.width - bar - size.width) / 2,
@@ -177,7 +209,7 @@ public struct _ScrollModifier: ViewModifier {
                 position = clamp(position)
                 var drawing = LazyDrawing.current
                 drawing.scrollsVertically = vertical || !horizontal
-                drawing.visible = frame
+                drawing.visible = visible
                 // Settling on a view needs the ones further than what is shown.
                 drawing.margin = settle == nil ? LazyDrawing.nearby
                     : max(LazyDrawing.nearby, horizontal ? frame.width : 0, vertical ? frame.height : 0)
@@ -185,8 +217,19 @@ public struct _ScrollModifier: ViewModifier {
                 let shown = drawing.record == nil ? nil : lazyScroll
                 drawing.scroll = shown
                 func draw(at place: LayoutRect) -> [DisplayListItem] {
-                    shown?.begin(at: place.origin, visible: frame)
-                    return drawing.draw { child.items(in: place) }
+                    shown?.begin(at: place.origin, visible: visible)
+                    var spaces = DrawingCoordinateSpaces.current
+                    let container = LayoutRect(x: frame.minX + margins.leading, y: frame.minY + margins.top,
+                                               width: max(0, frame.width - margins.leading - margins.trailing),
+                                               height: max(0, frame.height - margins.top - margins.bottom))
+                    spaces.frames[ScrollCoordinateSpace.any] = container
+                    if horizontal { spaces.frames[ScrollCoordinateSpace.horizontal] = container }
+                    if vertical { spaces.frames[ScrollCoordinateSpace.vertical] = container }
+                    return DrawingCoordinateSpaces.$current.withValue(spaces) {
+                        guard let around = SafeArea.region else { return drawing.draw { child.items(in: place) } }
+                        let within = around.moving(horizontally: horizontal, vertically: vertical)
+                        return SafeArea.$region.withValue(within) { drawing.draw { child.items(in: place) } }
+                    }
                 }
                 let limit = LayoutPoint(x: maxX, y: maxY)
                 if case .id? = requested {} else { position = shown?.position(movingTo: position) ?? position }
@@ -220,13 +263,24 @@ public struct _ScrollModifier: ViewModifier {
                     graphicsContentSize: .init(width: size.width, height: size.height),
                     graphicsContainerSize: .init(width: frame.width, height: frame.height))
                 var shownGeometry = geometry
-                if margins != EdgeInsets() {
-                    shownGeometry.contentInsets = margins
-                    shownGeometry.graphicsContentOffset = .init(x: x - margins.leading, y: y - margins.top)
-                    shownGeometry.graphicsContentSize = .init(width: size.width - margins.leading - margins.trailing,
-                                                              height: size.height - margins.top - margins.bottom)
+                if margins != EdgeInsets() || region != nil {
+                    let insets = EdgeInsets(top: margins.top + along.top, leading: margins.leading + along.leading,
+                                            bottom: margins.bottom + along.bottom, trailing: margins.trailing + along.trailing)
+                    let across = margins.leading + margins.trailing, down = margins.top + margins.bottom
+                    let container = CGSize(width: max(0, frame.width - across), height: max(0, frame.height - down))
+                    shownGeometry.contentInsets = insets
+                    shownGeometry.graphicsContentOffset = .init(x: x - insets.leading, y: y - insets.top)
+                    shownGeometry.graphicsContentSize = .init(width: size.width - across, height: size.height - down)
+                    shownGeometry.graphicsContainerSize = container
+                    shownGeometry.visibleSize = CGSize(width: container.width + insets.leading + insets.trailing,
+                                                       height: container.height + insets.top + insets.bottom)
                 }
                 updateGeometry(shownGeometry)
+                if shown != nil, !lazyScroll.hasToldPhase, !settings.phaseObservers.isEmpty {
+                    lazyScroll.hasToldPhase = true
+                    let phase = lazyScroll.phase
+                    report { settings.phaseObservers.forEach { $0(phase, phase, shownGeometry) } }
+                }
                 if shown != nil {
                     reportTargets(contentItems, in: frame, request: requested == .user ? request : nil,
                                   settings: settings, lazyScroll: lazyScroll, report: report)
@@ -260,79 +314,80 @@ public struct _ScrollModifier: ViewModifier {
                     }
                     return true
                 }
-                let region = HitRegion(id: identity, kind: .scroll,
+                let wheel = HitRegion(id: identity, kind: .scroll,
                     scroll: { scroll($0, $1, phase: .discrete, fromWheel: false) },
                     wheel: { scroll($0, $1, phase: $2, fromWheel: true) })
-                region.isMoving = { [weak lazyScroll] in lazyScroll?.isMoving == true }
+                wheel.covered = LayoutInsets(top: safe.top, leading: safe.leading, bottom: safe.bottom + taken.height,
+                                             trailing: safe.trailing + taken.width)
+                wheel.isMoving = { [weak lazyScroll] in lazyScroll?.isMoving == true }
                 let small = displayIdentity(identity)
                 func item(_ rect: LayoutRect, _ content: DisplayListContent) -> DisplayListItem {
                     DisplayListItem(
                         frame: rect.origin, size: rect.size, version: DisplayVersion(value: 1), identity: small,
                         payload: 5, content: content)
                 }
-                var items = [hitItem(region, frame: frame, identity: small),
-                             item(frame, settings.isClipDisabled ? .beginOpacity(1)
+                var items = [hitItem(wheel, frame: reached, identity: small),
+                             item(visible, settings.isClipDisabled ? .beginOpacity(1)
                                  : .beginClip(cornerRadius: 0, isEllipse: false))]
                 items += contentItems
-                items.append(item(frame, .endEffect))
-                let whole = frame
-                let around = settings.indicatorMargins
-                let frame = around == EdgeInsets() ? whole : LayoutRect(
-                    x: whole.minX + around.leading, y: whole.minY + around.top,
-                    width: max(0, whole.width - around.leading - around.trailing),
-                    height: max(0, whole.height - around.top - around.bottom))
-                if showsIndicators, indicatorAxes.contains(.vertical), maxY > 0 {
-                    let length = min(frame.height, max(20, frame.height * whole.height / size.height))
-                    let thickness = min(indicatorThickness, max(0, frame.width - 2))
-                    let travel = max(1, frame.height - length)
-                    let top = frame.origin.y + (frame.height - length) * y / maxY
-                    let trackWidth = min(10, frame.width)
-                    let trackRect = LayoutRect(x: frame.origin.x + frame.width - trackWidth, y: frame.origin.y,
-                                               width: trackWidth, height: frame.height)
+                items.append(item(visible, .endEffect))
+                let showsAcross = showsIndicators && indicatorAxes.contains(.vertical) && maxY > 0
+                let showsAlong = showsIndicators && indicatorAxes.contains(.horizontal) && maxX > 0
+                let edges = barMargins(within: along)
+                let breadth = gutter > 0 ? gutter : min(indicatorThickness, max(0, (showsAcross ? frame.width : frame.height) - 2))
+                // It is at the edge of what shows, but as long as what is not covered.
+                func add(_ bar: ScrollBar, _ number: UInt64, move: @escaping (Double) -> LayoutPoint) {
                     if !isDisabled {
-                        let thumbId = identity &* 1_140_071_481_932_319_8485 &+ 1
-                        let dragRegion = HitRegion(id: thumbId, kind: .drag, drag: { point, _ in
-                            let fraction = min(max((point.y - length / 2) / travel, 0), 1)
-                            let next = clamp(LayoutPoint(x: x, y: fraction * maxY))
+                        let thumbId = identity &* 1_140_071_481_932_319_8485 &+ number
+                        let grab = bar.hasTrack ? bar.track : LayoutRect(
+                            x: bar.isVertical ? bar.track.maxX + 2 - min(10, frame.width) : bar.track.minX,
+                            y: bar.isVertical ? bar.track.minY : bar.track.maxY + 2 - min(10, frame.height),
+                            width: bar.isVertical ? min(10, frame.width) : bar.track.width,
+                            height: bar.isVertical ? bar.track.height : min(10, frame.height))
+                        let region = HitRegion(id: thumbId, kind: .drag, drag: { point, _ in
+                            let next = clamp(move(bar.position(at: bar.isVertical ? point.y : point.x)))
                             guard next != current else { return }
                             onScroll(next)
                             if let binding = request?.position, !binding.wrappedValue.isPositionedByUser {
                                 binding.wrappedValue = .positionedByUser
                             }
                         })
-                        items.append(hitItem(dragRegion, frame: trackRect, identity: displayIdentity(thumbId)))
+                        items.append(hitItem(region, frame: grab, identity: displayIdentity(thumbId)))
                     }
-                    items.append(item(
-                        LayoutRect(x: frame.origin.x + frame.width - thickness - 2, y: top, width: thickness, height: length),
-                        .capsule(colorRed: 0.5, colorGreen: 0.5, colorBlue: 0.5, colorAlpha: 0.5)))
+                    items += bar.items(item)
                 }
-                if showsIndicators, indicatorAxes.contains(.horizontal), maxX > 0 {
-                    let length = min(frame.width, max(20, frame.width * whole.width / size.width))
-                    let thickness = min(indicatorThickness, max(0, frame.height - 2))
-                    let travel = max(1, frame.width - length)
-                    let left = frame.origin.x + (frame.width - length) * x / maxX
-                    let trackHeight = min(10, frame.height)
-                    let trackRect = LayoutRect(x: frame.origin.x, y: frame.origin.y + frame.height - trackHeight,
-                                               width: frame.width, height: trackHeight)
-                    if !isDisabled {
-                        let thumbId = identity &* 1_140_071_481_932_319_8485 &+ 2
-                        let dragRegion = HitRegion(id: thumbId, kind: .drag, drag: { point, _ in
-                            let fraction = min(max((point.x - length / 2) / travel, 0), 1)
-                            let next = clamp(LayoutPoint(x: fraction * maxX, y: y))
-                            guard next != current else { return }
-                            onScroll(next)
-                            if let binding = request?.position, !binding.wrappedValue.isPositionedByUser {
-                                binding.wrappedValue = .positionedByUser
-                            }
-                        })
-                        items.append(hitItem(dragRegion, frame: trackRect, identity: displayIdentity(thumbId)))
+                let gap = gutter > 0 ? 0 : 2.0
+                if showsAcross {
+                    let track = LayoutRect(x: reached.maxX - edges.trailing - gap - breadth, y: frame.minY + edges.top, width: breadth,
+                                           height: max(0, frame.height - edges.top - edges.bottom))
+                    add(ScrollBar(isVertical: true, track: track, proportion: (frame.height + along.vertical) / (size.height + along.vertical), position: y / maxY,
+                                  hasTrack: gutter > 0, showsTrack: !settings.hidesBarStrip, isDark: isDark), 1) { LayoutPoint(x: x, y: $0 * maxY) }
+                }
+                if showsAcross && showsAlong && gutter > 0 && !settings.hidesBarStrip {
+                    items.append(item(LayoutRect(x: reached.maxX - edges.trailing - gutter, y: reached.maxY - edges.bottom - gutter,
+                                                 width: gutter, height: gutter), ScrollBar.corner(isDark: isDark)))
+                }
+                if showsAlong {
+                    let track = LayoutRect(x: frame.minX + edges.leading, y: reached.maxY - edges.bottom - gap - breadth,
+                                           width: max(0, frame.width - edges.leading - edges.trailing), height: breadth)
+                    add(ScrollBar(isVertical: false, track: track, proportion: (frame.width + along.horizontal) / (size.width + along.horizontal), position: x / maxX,
+                                  hasTrack: gutter > 0, showsTrack: !settings.hidesBarStrip, isDark: isDark), 2) { LayoutPoint(x: $0 * maxX, y: y) }
+                }
+                var details = _AccessibilityDetails()
+                details.role = .scrollArea
+                details.scroll = { edge in
+                    let (across, down): (Double, Double) = switch edge {
+                    case .top: (0, 1)
+                    case .bottom: (0, -1)
+                    case .leading: (1, 0)
+                    case .trailing: (-1, 0)
                     }
-                    items.append(item(
-                        LayoutRect(x: left, y: frame.origin.y + frame.height - thickness - 2, width: length, height: thickness),
-                        .capsule(colorRed: 0.5, colorGreen: 0.5, colorBlue: 0.5, colorAlpha: 0.5)))
+                    _ = scroll(across * frame.width, down * frame.height, phase: .discrete, fromWheel: false)
                 }
-                return items
+                return items.described(by: _AccessibilityScope(identity: small, details: details, children: .contained), in: whole)
             })
+        // The room around it does not depend on what it holds.
+        node.spacingSource = .standard
         node.blocksStandardGuides = true
         return node
     }

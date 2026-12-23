@@ -94,6 +94,7 @@ public struct GraphicsContext: @unchecked Sendable {
 
         let kind: Kind
         var options = GradientOptions()
+        var isForeground: Bool { if case .foreground = kind { true } else { false } }
 
         /// What is behind, which paints nothing over it.
         public static var backdrop: Shading { Shading(kind: .color(.clear)) }
@@ -278,6 +279,8 @@ public struct GraphicsContext: @unchecked Sendable {
         let text: Text
         let measurer: any PlatformTextMeasurer
         public var shading: Shading
+        /// The gradient around the canvas, for a text without a color of its own.
+        var gradient: RenderTextGradient?
 
         /// The size the text takes inside `size`.
         public func measure(in size: LayoutSize) -> LayoutSize {
@@ -291,7 +294,7 @@ public struct GraphicsContext: @unchecked Sendable {
 
         /// The distance from the top of the text to its last baseline.
         public func lastBaseline(in size: LayoutSize) -> Double {
-            TextBaselines.of(text, size: measure(in: size), measurer: measurer).last
+            TextRuler(text, measurer: measurer, scale: 1).baselines(in: measure(in: size)).last
         }
     }
 
@@ -303,6 +306,8 @@ public struct GraphicsContext: @unchecked Sendable {
         public let baseline: Double
         /// The shading of a template image, such as a symbol; `nil` keeps the colors of the image.
         public var shading: Shading?
+        /// Where the outline of a symbol goes, as parts of the rectangle it is drawn in.
+        let symbolInk: LayoutRect?
     }
 
     public var opacity: Double = 1.0
@@ -311,7 +316,7 @@ public struct GraphicsContext: @unchecked Sendable {
     var symbols: [AnyHashable: LayoutEngineBox] = [:]
     /// The rectangle that later drawing is limited to, in the coordinates of the canvas.
     private var clipped: LayoutRect?
-    public var environment: EnvironmentValues
+    public internal(set) var environment: EnvironmentValues
 
     /// The affine transform applied to later drawing: x' = a·x + c·y + tx, y' = b·x + d·y + ty.
     public var graphicsTransform: AtomicGraphics.CGAffineTransform = .identity
@@ -326,6 +331,21 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// The items drawn through this context and its copies.
     func finish() -> [DisplayListItem] { recorder.items }
+
+    /// The items drawn through this context and its copies, with its origin at `origin`, as those of a view.
+    ///
+    /// The origin goes to a whole pixel, and what is drawn stays where it is from there.
+    func finish(at origin: LayoutPoint, identity: UInt32) -> [DisplayListItem] {
+        let pixel = environment.pixelLength
+        let origin = LayoutPoint(x: (origin.x / pixel).rounded() * pixel, y: (origin.y / pixel).rounded() * pixel)
+        return recorder.items.map { item in
+            var item = item
+            if !item.isPlacedExactly { item.isPlacedExactly = true }
+            item.frame = LayoutPoint(x: item.frame.x + origin.x, y: item.frame.y + origin.y)
+            item.identity = identity
+            return item
+        }
+    }
 
     // MARK: Transform
 
@@ -381,7 +401,7 @@ public struct GraphicsContext: @unchecked Sendable {
         }
         if !options.contains(.inverse) {
             let bounds = placed.boundingRect
-            clipped = clipped.map { $0.intersection(bounds) } ?? bounds
+            clipped = clipped.map { $0.overlap(with: bounds) } ?? bounds
         }
         effects.append(.beginClip(cornerRadius: 0, isEllipse: false, elements: placed.elements, isEOFilled: evenOdd,
                                   antialiased: style.isAntialiased))
@@ -428,9 +448,9 @@ public struct GraphicsContext: @unchecked Sendable {
         layer.effects = []
         layer.opacity = 1
         layer.blendMode = .normal
-        let wrappers = self.wrappers(opacityLayer: opacity < 1)
-        begin(wrappers)
-        defer { end(wrappers) }
+        let wrappers = self.wrappers(opacityLayer: opacity < 1) + [.beginGroup]
+        let first = begin(wrappers)
+        defer { end(wrappers, from: first) }
         try content(&layer)
     }
 
@@ -443,26 +463,48 @@ public struct GraphicsContext: @unchecked Sendable {
         return result
     }
 
-    private func begin(_ wrappers: [DisplayListContent]) {
+    private func begin(_ wrappers: [DisplayListContent]) -> Int {
         for effect in wrappers { recorder.items.append(item(.zero, .zero, payload: 6, effect)) }
+        return recorder.items.count
     }
 
-    private func end(_ wrappers: [DisplayListContent]) {
+    /// Closes `wrappers`, opened around the items from `first` on.
+    private func end(_ wrappers: [DisplayListContent], from first: Int) {
+        if wrappers.contains(where: \.needsBounds) {
+            // These are drawn apart, in as much room as what is inside takes.
+            let bounds = recorder.items[first...].drawnBounds
+            for (index, effect) in zip(first - wrappers.count..<first, wrappers) where effect.needsBounds {
+                recorder.items[index].frame = bounds.origin
+                recorder.items[index].size = bounds.size
+            }
+        }
         for _ in wrappers { recorder.items.append(item(.zero, .zero, payload: 6, .endEffect)) }
     }
 
     /// Records `items` inside this context's blend mode, clips and filters; with `opacityLayer`, inside its opacity
     /// too, for what cannot take the opacity in its own colors.
-    private func record(_ items: [DisplayListItem], opacityLayer: Bool = false) {
+    func record(_ items: [DisplayListItem], opacityLayer: Bool = false) {
         let wrappers = self.wrappers(opacityLayer: opacityLayer && opacity < 1)
-        begin(wrappers)
+        let first = begin(wrappers)
         recorder.items += items
-        end(wrappers)
+        end(wrappers, from: first)
+    }
+
+    /// `items`, laid out as if this context had no transform, through the one it has.
+    func placed(_ items: [DisplayListItem]) -> [DisplayListItem] {
+        let t = graphicsTransform
+        guard t != .identity else { return items }
+        var transform = _ViewTransform()
+        (transform.a, transform.b, transform.c, transform.d) = (t.a, t.b, t.c, t.d)
+        (transform.tx, transform.ty) = (t.tx, t.ty)
+        // The transform is the one of the canvas, whose origin is zero.
+        return [item(.zero, .zero, payload: 6, .beginTransform(transform))] + items
+            + [item(.zero, .zero, payload: 6, .endEffect)]
     }
 
     private func item(_ origin: LayoutPoint, _ size: LayoutSize, payload: Int, _ content: DisplayListContent) -> DisplayListItem {
         DisplayListItem(frame: origin, size: size, version: DisplayVersion(value: 1), identity: 0, payload: payload,
-                        content: content)
+                        content: content, isPlacedExactly: true)
     }
 
     // MARK: Paths
@@ -528,21 +570,21 @@ public struct GraphicsContext: @unchecked Sendable {
     }
 
     /// The color of `shading`, with this context's opacity, and its gradient, in unit coordinates of `bounds`.
-    private func paint(_ shading: Shading, in bounds: LayoutRect) -> ((Double, Double, Double, Double), DisplayListContent?) {
+    private func paint(_ given: Shading, in bounds: LayoutRect, blending: Gradient.ColorSpace = .device) -> ((Double, Double, Double, Double), DisplayListContent?) {
         func unit(_ p: LayoutPoint) -> (Double, Double) {
             let q = apply(p)
             return (bounds.width > 0 ? (q.x - bounds.origin.x) / bounds.width : 0,
                     bounds.height > 0 ? (q.y - bounds.origin.y) / bounds.height : 0)
         }
+        var shading = given
+        while case let .palette(all) = shading.kind { shading = all.first ?? .backdrop }
         func faded(_ gradient: Gradient) -> [Gradient.Stop] {
-            Gradient.resolved(gradient.stops, in: environment, colorSpace: .device).map {
+            Gradient.resolved(gradient.stops, in: environment, colorSpace: shading.options.contains(.linearColor) ? .linear : blending).map {
                 Gradient.Stop(color: $0.color.opacity(opacity), location: $0.location)
             }
         }
         var color = environment.foregroundStyle.color ?? Color(red: 0, green: 0, blue: 0)
         var gradient: DisplayListContent?
-        var shading = shading
-        while case let .palette(all) = shading.kind { shading = all.first ?? .backdrop }
         switch shading.kind {
         case .palette, .image:
             color = .clear
@@ -551,9 +593,9 @@ public struct GraphicsContext: @unchecked Sendable {
         case let .style(style):
             let style = style.resolved(in: environment)
             if let value = style.color { color = value }
-            gradient = style.gradient?.mappingStops { faded(Gradient(stops: $0)) }
+            gradient = style.gradient(over: bounds.size)?.mappingStops { faded(Gradient(stops: $0)) }
         case .foreground:
-            gradient = environment.foregroundStyle.gradient
+            gradient = environment.foregroundStyle.gradient(over: bounds.size)
         case let .linear(value, start, end):
             let (sx, sy) = unit(start), (ex, ey) = unit(end)
             var stops = faded(value)
@@ -563,7 +605,9 @@ public struct GraphicsContext: @unchecked Sendable {
                 let (dx, dy) = ((ex - sx) * bounds.width, (ey - sy) * bounds.height)
                 let length = dx * dx + dy * dy
                 if length > 1e-6 {
-                    let along = corners.map { (($0.0 - sx) * bounds.width * dx + ($0.1 - sy) * bounds.height * dy) / length }
+                    let along = corners.map { (x, y) -> Double in
+                        ((x - sx) * bounds.width * dx + (y - sy) * bounds.height * dy) / length
+                    }
                     let first = max(-200, along.min()!.rounded(.down)), last = min(200, max(along.max()!.rounded(.up), first + 1))
                     stops = Self.repeated(stops, from: Int(first), to: Int(last), mirrored: shading.options.contains(.mirror))
                     return ((color.red, color.green, color.blue, color.opacity * opacity), .linearGradient(
@@ -574,8 +618,27 @@ public struct GraphicsContext: @unchecked Sendable {
             gradient = .linearGradient(startX: sx, startY: sy, endX: ex, endY: ey, stopCount: stops.count, stops: stops)
         case let .radial(value, center, startRadius, endRadius):
             let (cx, cy) = unit(center)
-            gradient = .radialGradient(centerX: cx, centerY: cy, startRadius: startRadius * lengthScale,
-                                       endRadius: endRadius * lengthScale, stops: faded(value))
+            var stops = faded(value), first = startRadius * lengthScale, last = endRadius * lengthScale
+            let step = last - first
+            if !shading.options.isDisjoint(with: [.repeat, .mirror]), step > 0.01 {
+                // The circles go on inwards to the center and outwards to the farthest corner.
+                let far = [(0.0, 0.0), (1, 0), (0, 1), (1, 1)].map { hypot(($0.0 - cx) * bounds.width, ($0.1 - cy) * bounds.height) }.max()!
+                let from = max(-200, Int((-first / step).rounded(.down))), to = min(200, max(1, Int(((far - first) / step).rounded(.up))))
+                stops = Self.repeated(stops, from: from, to: to, mirrored: shading.options.contains(.mirror))
+                (first, last) = (first + Double(from) * step, first + Double(to) * step)
+                if first < 0 {
+                    // There is nothing under the center.
+                    let center = -first / (last - first)
+                    let inside = stops.lastIndex { $0.location <= center } ?? 0, next = min(inside + 1, stops.count - 1)
+                    let gap = stops[next].location - stops[inside].location
+                    let color = stops[inside].color.blended(with: stops[next].color,
+                                                            by: gap > 0 ? (center - stops[inside].location) / gap : 0, in: .device)
+                    stops = [Gradient.Stop(color: color, location: center)] + stops[next...]
+                    stops = stops.map { Gradient.Stop(color: $0.color, location: max(0, ($0.location - center) / (1 - center))) }
+                    first = 0
+                }
+            }
+            gradient = .radialGradient(centerX: cx, centerY: cy, startRadius: first, endRadius: last, stops: stops)
         case let .conic(value, center, angle):
             let (cx, cy) = unit(center)
             gradient = .conicGradient(centerX: cx, centerY: cy, angle: angle.radians + Foundation.atan2(graphicsTransform.b, graphicsTransform.a),
@@ -627,7 +690,8 @@ public struct GraphicsContext: @unchecked Sendable {
             let style = style.resolved(in: environment)
             if let mesh = style.mesh {
                 layer.clip(to: path)
-                layer.record(mesh.resolved(in: environment).items(in: transformed(path).boundingRect, identity: 0),
+                layer.record(mesh.resolved(in: environment).items(in: transformed(path).boundingRect, identity: 0,
+                                                                  scale: environment.displayScale),
                              opacityLayer: true)
                 return true
             }
@@ -662,15 +726,7 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// Draws a view of the canvas laid out in `rect`.
     public mutating func draw(_ symbol: ResolvedSymbol, in rect: LayoutRect) {
-        let items = symbol.node.items(in: rect).filter { $0.isDrawing || $0.isEffect }
-        var transform = _ViewTransform()
-        let t = graphicsTransform
-        (transform.a, transform.b, transform.c, transform.d) = (t.a, t.b, t.c, t.d)
-        (transform.tx, transform.ty) = (t.tx, t.ty)
-        guard t != .identity else { return record(items, opacityLayer: true) }
-        // The transform is the one of the canvas, whose origin is zero.
-        record([item(.zero, .zero, payload: 6, .beginTransform(transform))] + items
-            + [item(.zero, .zero, payload: 6, .endEffect)], opacityLayer: true)
+        record(placed(symbol.node.items(in: rect).filter { $0.isDrawing || $0.isEffect }), opacityLayer: true)
     }
 
     /// Draws the items of `context` with these options: the context as one image.
@@ -683,86 +739,106 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// Text with this context's font and colors, measured with its environment.
     public func resolve(_ text: Text) -> ResolvedText {
-        ResolvedText(text: text.inheriting(font: environment.font, color: environment.foregroundStyle.color),
-                     measurer: environment.textMeasurer, shading: .foreground)
+        ResolvedText(text: text.inheriting(font: environment._textFont, color: environment.foregroundStyle.firstColor).styled(in: environment),
+                     measurer: environment.textMeasurer, shading: .foreground,
+                     gradient: text.modifiers.contains { $0.foregroundColor != nil || $0.foregroundStyle != nil } ? nil
+                         : environment.foregroundStyle.textGradient)
     }
 
     /// Draws text so that its `anchor` point sits on `point`.
-    @_disfavoredOverload
     public mutating func draw(_ text: Text, at point: LayoutPoint, anchor: UnitPoint = .center) {
         draw(resolve(text), at: point, anchor: anchor)
     }
 
     /// Draws text inside a rectangle, starting at its top leading corner.
-    @_disfavoredOverload
     public mutating func draw(_ text: Text, in rect: LayoutRect) {
         draw(resolve(text), in: rect)
     }
 
     /// Draws resolved text so that its `anchor` point sits on `point`.
     public mutating func draw(_ text: ResolvedText, at point: LayoutPoint, anchor: UnitPoint = .center) {
-        let size = text.measure(in: LayoutSize(width: .infinity, height: .infinity))
-        let at = apply(point)
-        record(text, in: LayoutRect(x: at.x - size.width * anchor.x, y: at.y - size.height * anchor.y,
-                                     width: size.width, height: size.height))
+        let size = text.measure(in: LayoutSize(width: Double.infinity, height: Double.infinity))
+        record(text, in: LayoutRect(x: point.x - size.width * anchor.x, y: point.y - size.height * anchor.y,
+                                    width: size.width, height: size.height))
     }
 
     /// Draws resolved text inside a rectangle, starting at its top leading corner.
     public mutating func draw(_ text: ResolvedText, in rect: LayoutRect) {
-        let origin = apply(rect.origin)
-        let size = text.measure(in: LayoutSize(width: rect.width, height: .infinity))
-        record(text, in: LayoutRect(x: origin.x, y: origin.y, width: size.width, height: size.height))
+        let size = text.measure(in: rect.size)
+        record(text, in: LayoutRect(x: rect.origin.x, y: rect.origin.y, width: size.width, height: size.height), covering: rect.size)
     }
 
-    private mutating func record(_ resolved: ResolvedText, in rect: LayoutRect) {
+    /// A gradient goes over a rectangle of size `whole`, when the text is drawn in one.
+    private func record(_ resolved: ResolvedText, in rect: LayoutRect, covering whole: LayoutSize? = nil) {
         let text = resolved.text
-        let font = Font.resolve(text.resolvedFont)
+        let font = text.fullFont
         var color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
         var gradient: DisplayListContent?
+        // The text is set as it is and goes through the transform whole, unless this only moves it.
+        let (context, frame) = drawing(in: rect)
         if case .foreground = resolved.shading.kind {} else {
-            let painted = paint(resolved.shading, in: rect)
+            let painted = context.paint(resolved.shading, in: frame, blending: .perceptual)
             color = Color(red: painted.0.0, green: painted.0.1, blue: painted.0.2, opacity: painted.0.3 / Swift.max(opacity, 1e-9))
             gradient = painted.1
         }
-        var drawn = item(rect.origin, rect.size, payload: 1, .text(
-            string: text.displayString, fontName: font.name, fontSize: font.size * lengthScale,
-            isBold: text.isBold || font.isBold, isItalic: text.isItalic,
+        var drawn = item(frame.origin, frame.size, payload: 1, .text(
+            string: text.displayString, fontName: font.name, fontSize: font.size,
+            isBold: font.isBold, isItalic: text.isItalic,
             colorRed: color.red, colorGreen: color.green, colorBlue: color.blue, colorAlpha: color.opacity * opacity))
-        var style = text.textStyle
-        if lengthScale != 1 {
-            style.kerning *= lengthScale
-            style.tracking *= lengthScale
-            style.lineSpacing *= lengthScale
-            // The lines of a text style have the height of its own size only.
-            style.fontStyle = nil
-            for index in style.runs.indices {
-                style.runs[index].fontSize? *= lengthScale
-                style.runs[index].kerning? *= lengthScale
-                style.runs[index].baselineOffset? *= lengthScale
-            }
+        drawn.textStyle = text.textStyle
+        // Only the gradient around the canvas is drawn: that of a part is its first color.
+        for index in drawn.textStyle.runs.indices { drawn.textStyle.runs[index].gradient = nil }
+        if case .foreground = resolved.shading.kind { drawn.textStyle.gradient = resolved.gradient }
+        let covered = whole.flatMap { $0.width.isFinite && $0.height.isFinite ? $0 : nil } ?? rect.size
+        drawn.textStyle.gradient?.bounds = .init(x: 0, y: 0, width: covered.width, height: covered.height)
+        // With less room than they take, only the lines that have it are shown.
+        if resolved.measure(in: LayoutSize(width: rect.width, height: .infinity)).height > rect.height + 0.01 {
+            drawn.textStyle.maxHeight = rect.height
         }
-        drawn.textStyle = style
         drawn.foregroundGradient = gradient
-        record([drawn])
+        record(isMovedOnly ? [drawn] : placed([drawn]))
+    }
+
+    /// Whether the transform turns, resizes or slants nothing.
+    private var isMovedOnly: Bool {
+        let t = graphicsTransform
+        return t.a == 1 && t.b == 0 && t.c == 0 && t.d == 1
+    }
+
+    /// The context to work out the colors of what is drawn in `rect`, and where it is drawn: in place, or where it is
+    /// before the transform it goes through whole.
+    private func drawing(in rect: LayoutRect) -> (GraphicsContext, LayoutRect) {
+        guard !isMovedOnly else { return (self, LayoutRect(origin: apply(rect.origin), size: rect.size)) }
+        var context = self
+        context.graphicsTransform = .identity
+        return (context, rect)
     }
 
     // MARK: Images
 
     /// An image with its size in this context's environment.
     public func resolve(_ image: Image) -> ResolvedImage {
-        let scale = image.scale == .small ? 0.8 : image.scale == .large ? 1.25 : 1
-        let font = Font.resolve(environment.font)
-        let pointSize = font.size * scale
+        let imageScale = image.givenScale ?? environment.imageScale
+        let font = Font.resolve(environment._textFont)
+        var pointSize = font.size
         let size: LayoutSize
+        let provider = environment.imageProvider, weight = symbolWeight(font, in: environment)
+        // Of a symbol only what is drawn counts, without the space around it.
+        if case let .system(name) = image.storage,
+           let symbol = provider.symbol(named: name, pointSize: pointSize, weight: weight ?? 400, imageScale: imageScale,
+                                         scale: environment.displayScale) {
+            return ResolvedImage(image: image, pointSize: pointSize, size: symbol.box, baseline: symbol.boxBaseline,
+                                 shading: .foreground, symbolInk: symbol.ink(filling: true, isInView: false))
+        }
+        pointSize *= imageScale.factor
         if case let .loaded(data) = image.storage {
             size = LayoutSize(width: data.width, height: data.height)
         } else {
-            size = environment.imageProvider.size(
-                of: image.storage, pointSize: pointSize, weight: symbolWeight(font, in: environment)) ?? LayoutSize(width: 24, height: 24)
+            size = provider.size(of: image.storage, pointSize: pointSize, weight: weight) ?? LayoutSize(width: 24, height: 24)
         }
         let isTemplate = if case .system = image.storage { true } else { false }
         return ResolvedImage(image: image, pointSize: pointSize, size: size, baseline: size.height,
-                             shading: isTemplate ? .foreground : nil)
+                             shading: isTemplate ? .foreground : nil, symbolInk: nil)
     }
 
     /// Draws an image so that it fills `rect`.
@@ -781,10 +857,16 @@ public struct GraphicsContext: @unchecked Sendable {
                                    width: image.size.width, height: image.size.height))
     }
 
-    /// Draws a resolved image so that it fills `rect`. A turned context draws it upright in the rectangle that
-    /// holds the turned one.
+    /// Draws a resolved image so that it fills `rect`.
     public mutating func draw(_ image: ResolvedImage, in rect: LayoutRect, style: FillStyle = FillStyle()) {
-        let placed = transformed(rect)
+        // Upright, it is drawn at the size it ends up with; otherwise it goes through the transform whole.
+        let t = graphicsTransform, isUpright = t.b == 0 && t.c == 0 && t.a > 0 && t.d > 0
+        let placed = isUpright ? transformed(rect) : rect
+        var context = self
+        if !isUpright { context.graphicsTransform = .identity }
+        func record(_ items: [DisplayListItem], opacityLayer: Bool) {
+            self.record(isUpright ? items : self.placed(items), opacityLayer: opacityLayer)
+        }
         let content: DisplayListContent
         var gradient: DisplayListContent?
         if let drawing = image.image.drawing {
@@ -800,7 +882,7 @@ public struct GraphicsContext: @unchecked Sendable {
         case let .system(name):
             var color = environment.foregroundStyle.color ?? Color(red: 0, green: 0, blue: 0)
             if let shading = image.shading {
-                let painted = paint(shading, in: placed)
+                let painted = context.paint(shading, in: placed, blending: .perceptual)
                 color = Color(red: painted.0.0, green: painted.0.1, blue: painted.0.2, opacity: painted.0.3)
                 gradient = painted.1
             }
@@ -811,16 +893,108 @@ public struct GraphicsContext: @unchecked Sendable {
         var drawn = item(placed.origin, placed.size, payload: 2, content)
         drawn.foregroundGradient = gradient
         drawn.imageStyle = image.image.style(in: environment, intrinsic: image.size)
+        if let ink = image.symbolInk {
+            drawn.imageStyle = environment.symbolStyle(drawn.imageStyle, ink: ink, scale: image.image.givenScale ?? environment.imageScale,
+                                                       mode: image.image.givenSymbolMode)
+            // A shading is one color for the whole symbol.
+            if image.shading?.isForeground != true { drawn.imageStyle?.palette = nil }
+        }
         let takesOpacity = if case .symbol = content { true } else { false }
-        if takesOpacity { drawn.textStyle.weight = symbolWeight(Font.resolve(environment.font), in: environment) }
+        if takesOpacity { drawn.textStyle.weight = symbolWeight(Font.resolve(environment._textFont), in: environment) }
         record([drawn], opacityLayer: !takesOpacity)
+    }
+}
+
+private extension DisplayListContent {
+    /// Whether the frame of its item has to hold all it is applied to.
+    var needsBounds: Bool {
+        switch self {
+        case .beginBlur, .beginColorMatrix: true
+        default: false
+        }
+    }
+}
+
+private extension Collection where Element == DisplayListItem {
+    /// What the items may draw on, from the origin of the canvas.
+    var drawnBounds: LayoutRect {
+        var all: LayoutRect?
+        // The transform inside of each effect that is open.
+        var open: [ProjectionTransform?] = []
+        for item in self {
+            switch item.content {
+            case .beginTransform(let transform)?:
+                let own = transform.matrix(origin: item.frame, size: item.size)
+                open.append(open.last.flatMap { $0 }.map { own.concatenating($0) } ?? own)
+            case .endEffect?:
+                _ = open.popLast()
+            case let content? where content.opensEffect:
+                open.append(open.last ?? nil)
+            case let content?:
+                var margin = 4.0
+                if case let .path(_, _, _, _, _, true, width, _) = content { margin += width * Swift.max(1, item.strokeStyle?.miterLimit ?? 1) }
+                if case let .text(_, _, size, _, _, _, _, _, _) = content { margin += size / 2 }
+                if case let .glyphs(glyphs) = content { margin += glyphs.lines.text.fontSize / 2 }
+                let frame = LayoutRect(origin: item.frame, size: item.size).insetBy(dx: -margin, dy: -margin)
+                let place = open.last.flatMap { $0 }.map { frame.bounds(through: $0) } ?? frame
+                all = all?.union(place) ?? place
+            case nil:
+                break
+            }
+        }
+        return all ?? .zero
+    }
+}
+
+private extension LayoutRect {
+    func bounds(through matrix: ProjectionTransform) -> LayoutRect {
+        let corners = [LayoutPoint(x: minX, y: minY), LayoutPoint(x: maxX, y: minY), LayoutPoint(x: minX, y: maxY),
+                       LayoutPoint(x: maxX, y: maxY)].map(matrix.projected)
+        let xs = corners.map(\.x), ys = corners.map(\.y)
+        return LayoutRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+    }
+}
+
+/// What a canvas last drew. It is in an attribute of its own, so that it is drawn again when something the renderer read
+/// changes, and only then.
+private final class CanvasDrawing {
+    /// A canvas with its environment and its symbols, told apart from those that take its place.
+    final class Version {}
+
+    private struct Drawn: Rule {
+        let draw: () -> GraphicsContext
+        let observation: BodyObservation
+        var value: GraphicsContext { observation.track(draw) }
+    }
+
+    private let owner: Subgraph
+    private weak var host: GraphHost?
+    private var last: (version: Version, size: LayoutSize, subgraph: Subgraph, drawn: Attribute<GraphicsContext>)?
+
+    init(owner: Subgraph, host: GraphHost?) {
+        self.owner = owner
+        self.host = host
+    }
+
+    func context(of version: Version, in size: LayoutSize, draw: @escaping () -> GraphicsContext) -> GraphicsContext {
+        if let last, last.version === version, last.size == size, last.subgraph.isValid { return last.drawn.value }
+        let old = last?.subgraph
+        let subgraph = Subgraph(graph: owner.graph)
+        if owner != owner.graph.rootSubgraph { owner.addChild(subgraph) }
+        let observation = BodyObservation(host: host)
+        let drawn = subgraph.apply { Attribute(Drawn(draw: draw, observation: observation)) }
+        observation.attach(drawn)
+        last = (version, size, subgraph, drawn)
+        defer { if let old, old.isValid { old.invalidate() } }
+        return drawn.value
     }
 }
 
 /// A view that provides an immediate-mode 2D drawing canvas (`SwiftUI.Canvas`).
 ///
 /// The canvas takes all the space it is offered (10×10 when a side is unspecified)
-/// and runs its renderer each time it is drawn. The renderer draws its symbols by their tags.
+/// and runs its renderer again when its size or something the renderer reads changes. The renderer draws its symbols by
+/// their tags.
 public struct Canvas<Symbols: View>: View {
     public typealias Body = Never
 
@@ -834,7 +1008,6 @@ public struct Canvas<Symbols: View>: View {
     /// Whether the renderer may run apart from the update; it runs with it here.
     public var rendersAsynchronously: Bool
 
-    @_disfavoredOverload
     public init(
         opaque: Bool = false,
         colorMode: ColorRenderingMode = .nonLinear,
@@ -859,27 +1032,37 @@ public struct Canvas<Symbols: View>: View {
     ) -> _ViewOutputs {
         let source = view.value
         let environment = inputs.base.environment
+        let drawing = CanvasDrawing(owner: inputs.owner, host: inputs.base.host)
         func node(_ symbols: [AnyHashable: LayoutEngineBox]) -> LayoutEngineBox {
             let canvas = source.value
             let values = environment.value
             let identity = displayIdentity(source.id)
+            let version = CanvasDrawing.Version()
             return LayoutEngineBox(
                 measure: { proposal in
                     LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10)
                 },
                 draw: { frame in
-                    var context = GraphicsContext(environment: values)
-                    context.symbols = symbols
-                    if canvas.isOpaque {
-                        context.fill(Path(LayoutRect(origin: .zero, size: frame.size)), with: .color(.black))
+                    let size = frame.size
+                    let context = drawing.context(of: version, in: size) {
+                        var context = GraphicsContext(environment: values)
+                        context.symbols = symbols
+                        if canvas.isOpaque {
+                            context.fill(Path(LayoutRect(origin: .zero, size: size)), with: .color(.black))
+                        }
+                        canvas.draws(&context, size)
+                        return context
                     }
-                    canvas.draws(&context, frame.size)
-                    return context.finish().map { item in
-                        var item = item
-                        item.frame = LayoutPoint(x: item.frame.x + frame.origin.x, y: item.frame.y + frame.origin.y)
-                        item.identity = identity
-                        return item
+                    let items = context.finish(at: frame.origin, identity: identity)
+                    guard items.count > 1 else { return items }
+                    // The effects around a canvas apply to the whole of it.
+                    func marker(_ content: DisplayListContent) -> DisplayListItem {
+                        var marker = DisplayListItem(frame: frame.origin, size: size, version: DisplayVersion(value: 1),
+                                                     identity: identity, payload: 6, content: content)
+                        marker.allowsHitTesting = false
+                        return marker
                     }
+                    return [marker(.beginGroup)] + items + [marker(.endEffect)]
                 })
         }
         guard Symbols.self != EmptyView.self else { return makeNodeOutputs(in: inputs.owner) { node([:]) } }
@@ -893,7 +1076,6 @@ public struct Canvas<Symbols: View>: View {
     }
 }
 extension Canvas where Symbols == EmptyView {
-    @_disfavoredOverload
     public init(
         opaque: Bool = false,
         colorMode: ColorRenderingMode = .nonLinear,

@@ -1,6 +1,13 @@
 import AtomicGraph
 import Foundation
 
+#if canImport(AppKit)
+/// What stands for each character of a password: the bullet that the fields of AppKit have for it in the system font.
+private let secureBullet: Character = "\u{F79A}"
+#else
+private let secureBullet: Character = "•"
+#endif
+
 /// The selection of a line of text, in characters. It is empty when both ends are the cursor.
 public struct _TextSelection: Equatable, Sendable {
     /// The end that stays while the selection is extended.
@@ -129,11 +136,13 @@ public struct _EditableLine: View {
     var selection: _TextSelection
     var isFocused: Bool
     var scroll: _LineScroll
+    /// How much broader than its text it likes to be.
+    var idealMargin: Double
     /// Takes a selection made with the pointer. While dragging, only its moving end counts.
     var onSelect: (_TextSelection, _ isDragging: Bool) -> Void
 
     public init(text: String, prompt: String = "", isSecure: Bool = false, selection: _TextSelection,
-                isFocused: Bool, scroll: _LineScroll,
+                isFocused: Bool, scroll: _LineScroll, idealMargin: Double = 0,
                 onSelect: @escaping (_TextSelection, _ isDragging: Bool) -> Void) {
         self.text = text
         self.prompt = prompt
@@ -141,6 +150,7 @@ public struct _EditableLine: View {
         self.selection = selection
         self.isFocused = isFocused
         self.scroll = scroll
+        self.idealMargin = idealMargin
         self.onSelect = onSelect
     }
 
@@ -160,13 +170,13 @@ public struct _EditableLine: View {
             let measurer = values.textMeasurer
             let identity = displayIdentity(source.id)
             func styled(_ string: String) -> Text {
-                Text(verbatim: string).inheriting(font: values.font, color: values.foregroundStyle.color)
+                Text(verbatim: string).inheriting(font: values._textFont, color: values.foregroundStyle.color)
             }
             func size(_ string: String) -> LayoutSize {
                 styled(string).sizeThatFits(proposal: .unspecified, measurer: measurer)
             }
             let characters = line.isSecure
-                ? Array(repeating: Character("•"), count: line.text.count) : Array(line.text)
+                ? Array(repeating: secureBullet, count: line.text.count) : Array(line.text)
             let shown = String(characters)
             let selection = line.selection.clamped(to: characters.count)
             func x(_ offset: Int) -> Double {
@@ -182,11 +192,12 @@ public struct _EditableLine: View {
                 }
                 return low
             }
-            let height = size("Ag").height
-            let idealWidth = max(size(shown.isEmpty ? line.prompt : shown).width, cursorWidth)
+            let idealHeight = measurer.fieldLineHeight(of: values._textFont, isIdeal: true) ?? size("Ag").height
+            let height = line.isSecure ? idealHeight : measurer.fieldLineHeight(of: values._textFont, isIdeal: false) ?? idealHeight
+            let idealWidth = max(size(shown.isEmpty ? line.prompt : shown).width, cursorWidth) + line.idealMargin
             let node = LayoutEngineBox(
                 measure: { proposal in
-                    let width = proposal.width ?? idealWidth
+                    guard let width = proposal.width else { return LayoutSize(width: idealWidth, height: idealHeight) }
                     return LayoutSize(width: max(cursorWidth, width), height: height)
                 },
                 draw: { frame in
@@ -208,19 +219,19 @@ public struct _EditableLine: View {
                     let extent = characters.isEmpty ? size(line.prompt).width : total - cursorWidth
                     let shift = line.scroll.offset - max(0, frame.width - max(extent, cursorWidth)) * aligned
                     let left = frame.origin.x - shift
-                    let font = Font.resolve(styled(shown).resolvedFont)
+                    let font = styled(shown).fullFont
                     let color = styled(shown).resolvedColor ?? Color(red: 0, green: 0, blue: 0)
                     func item(_ x: Double, _ width: Double, _ content: DisplayListContent) -> DisplayListItem {
                         DisplayListItem(
                             frame: LayoutPoint(x: x, y: frame.origin.y), size: LayoutSize(width: width, height: height),
                             version: DisplayVersion(value: 1), identity: identity, payload: 4, content: content)
                     }
-                    func words(_ string: String, opacity: Double) -> DisplayListItem {
+                    func words(_ string: String, in color: Color) -> DisplayListItem {
                         var drawn = item(left, size(string).width, .text(
                             string: string, fontName: font.name, fontSize: font.size,
-                            isBold: styled(string).isBold || font.isBold, isItalic: styled(string).isItalic,
+                            isBold: styled(string).fullFont.isBold, isItalic: styled(string).isItalic,
                             colorRed: color.red, colorGreen: color.green, colorBlue: color.blue,
-                            colorAlpha: color.opacity * opacity))
+                            colorAlpha: color.opacity))
                         drawn.textStyle = styled(string).textStyle
                         return drawn
                     }
@@ -254,9 +265,12 @@ public struct _EditableLine: View {
                                           .fillRect(colorRed: wash.red, colorGreen: wash.green, colorBlue: wash.blue, colorAlpha: wash.opacity)))
                     }
                     if characters.isEmpty {
-                        if !line.prompt.isEmpty { items.append(words(line.prompt, opacity: 0.25)) }
+                        // A prompt has its own ink, whatever the color of the text.
+                        if !line.prompt.isEmpty {
+                            items.append(words(line.prompt, in: Color(white: values.colorScheme == .dark ? 1 : 0, opacity: 0.25)))
+                        }
                     } else {
-                        items.append(words(shown, opacity: 1))
+                        items.append(words(shown, in: color))
                     }
                     if line.isFocused && selection.isEmpty {
                         items.append(item(left + cursor, cursorWidth,

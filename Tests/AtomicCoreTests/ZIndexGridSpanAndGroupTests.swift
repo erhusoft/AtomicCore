@@ -21,7 +21,7 @@ private final class Drawn<V: View> {
     var fills: [(red: Double, x: Double, y: Double, width: Double, height: Double)] {
         items.compactMap { item in
             guard case let .fillRect(red, _, _, _)? = item.content else { return nil }
-            return (red, item.frame.x, item.frame.y, item.size.width, item.size.height)
+            return (red, Double(item.frame.x), Double(item.frame.y), Double(item.size.width), Double(item.size.height))
         }
     }
 }
@@ -97,7 +97,8 @@ private func swatch(_ red: Double) -> some View {
     private func opened(_ items: [DisplayListItem]) -> [String] {
         items.compactMap { item in
             switch item.content {
-            case let .beginOpacity(alpha)?: "group \(alpha)"
+            case let .beginOpacity(alpha)?: "opacity \(alpha)"
+            case .beginGroup?: "group"
             case .endEffect?: "end"
             case .fillRect?: "fill"
             default: nil
@@ -107,16 +108,16 @@ private func swatch(_ red: Double) -> some View {
 
     @Test func aCompositingGroupDrawsItsContentAsOneLayer() {
         let view = Drawn(ZStack { swatch(0.1); swatch(0.2) }.compositingGroup())
-        #expect(opened(view.items) == ["group 1.0", "fill", "fill", "end"])
+        #expect(opened(view.items) == ["group", "fill", "fill", "end"])
     }
 
     @Test func aDrawingGroupDrawsItsContentAsOneLayer() {
         let view = Drawn(ZStack { swatch(0.1); swatch(0.2) }.drawingGroup())
-        #expect(opened(view.items) == ["group 1.0", "fill", "fill", "end"])
+        #expect(opened(view.items) == ["group", "fill", "fill", "end"])
     }
 
     @Test func anOpacityAfterAGroupFadesTheWholeLayer() {
         let view = Drawn(ZStack { swatch(0.1); swatch(0.2) }.compositingGroup().opacity(0.5))
-        #expect(opened(view.items) == ["group 0.5", "group 1.0", "fill", "fill", "end", "end"])
+        #expect(opened(view.items) == ["opacity 0.5", "group", "fill", "fill", "end", "end"])
     }
 }

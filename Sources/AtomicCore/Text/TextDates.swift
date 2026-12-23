@@ -36,6 +36,8 @@ final class LiveText: Equatable, @unchecked Sendable {
         case interval(Date, Date)
         case format(LiveFormat)
         case localized(LocalizedStringKey, table: String?, bundle: Bundle?)
+        /// The name of a color as it is where the text is.
+        case colorName(Color)
         #if canImport(Darwin)
         case resource(LocalizedStringResource)
         #endif
@@ -52,6 +54,7 @@ final class LiveText: Equatable, @unchecked Sendable {
             return a == b && pause == otherPause && down == otherDown && hours == otherHours
         case let (.interval(a, b), .interval(c, d)): return a == c && b == d
         case let (.format(a), .format(b)): return a.identity == b.identity
+        case let (.colorName(a), .colorName(b)): return a == b
         case let (.localized(a, table, bundle), .localized(b, otherTable, otherBundle)):
             return a == b && table == otherTable && bundle == otherBundle
         #if canImport(Darwin)
@@ -79,6 +82,8 @@ final class LiveText: Equatable, @unchecked Sendable {
             return Text(verbatim: Self.interval(start, end, locale: locale, calendar: calendar))
         case .format(let format):
             return format.text(locale, calendar, timeZone, now)
+        case .colorName(let color):
+            return Text(verbatim: color.accessibilityName)
         case let .localized(key, table, bundle):
             return key.text(locale: locale, table: table, bundle: bundle)
         #if canImport(Darwin)
@@ -94,7 +99,7 @@ final class LiveText: Equatable, @unchecked Sendable {
         switch source {
         case .localized: true
         case .format(let format): format.next == nil
-        case .date, .timer, .interval: false
+        case .date, .timer, .interval, .colorName: false
         #if canImport(Darwin)
         case .resource: true
         #endif
@@ -122,7 +127,7 @@ final class LiveText: Equatable, @unchecked Sendable {
             guard pause == nil, now < interval.upperBound else { return nil }
             return max(interval.lowerBound, second(from: interval.lowerBound))
         case .format(let format): return format.next?(now)
-        case .interval, .localized: return nil
+        case .interval, .localized, .colorName: return nil
         #if canImport(Darwin)
         case .resource: return nil
         #endif
@@ -318,7 +323,7 @@ extension Text {
         self.init(live: .timer(timerInterval, pause: pauseTime, countsDown: countsDown, showsHours: showsHours))
     }
 
-    private init(live source: LiveText.Source) {
+    init(live source: LiveText.Source) {
         let content = LiveText(source)
         self = content.text(locale: .current, calendar: .current, timeZone: .current, now: Date())
         live = content
@@ -336,7 +341,9 @@ extension Text {
         var copy = self
         if let live {
             // Nothing else than the locale changes what these show, and they were made for the current one.
-            if !live.dependsOnlyOnLocale || values.locale != .current {
+            if case .colorName(let color) = live.source {
+                copy.storage = .verbatim(color.resolved(in: values).accessibilityName)
+            } else if !live.dependsOnlyOnLocale || values.locale != .current {
                 let text = live.text(locale: values.locale, calendar: values.calendar, timeZone: values.timeZone, now: now)
                 if case .verbatim = text.storage {
                     copy.storage = text.storage
@@ -638,7 +645,28 @@ extension FormatStyle where Self == SystemFormatStyle.DateReference {
     }
 }
 
-extension FormatStyle where Self == SystemFormatStyle.Stopwatch {
+extension DiscreteFormatStyle where Self == SystemFormatStyle.DateOffset {
+    /// Formats a date as how far it is from `anchor`.
+    public static func offset(
+        to anchor: Date,
+        allowedFields: Set<Date.ComponentsFormatStyle.Field> = [.year, .month, .day, .hour, .minute, .second],
+        maxFieldCount: Int = 2, sign: NumberFormatStyleConfiguration.SignDisplayStrategy = .automatic
+    ) -> SystemFormatStyle.DateOffset {
+        .init(to: anchor, allowedFields: allowedFields, maxFieldCount: maxFieldCount, sign: sign)
+    }
+}
+
+extension DiscreteFormatStyle where Self == SystemFormatStyle.DateReference {
+    /// Formats `date` as it is seen from the date formatted.
+    public static func reference(
+        to date: Date, allowedFields: Set<Date.RelativeFormatStyle.Field> = [.year, .month, .day, .hour, .minute],
+        maxFieldCount: Int = 2, thresholdField: Date.RelativeFormatStyle.Field = .day
+    ) -> SystemFormatStyle.DateReference {
+        .init(to: date, allowedFields: allowedFields, maxFieldCount: maxFieldCount, thresholdField: thresholdField)
+    }
+}
+
+extension DiscreteFormatStyle where Self == SystemFormatStyle.Stopwatch {
     public static func stopwatch(
         startingAt startDate: Date, showsHours: Bool = true, maxFieldCount: Int = 4,
         maxPrecision: Duration = .milliseconds(10)
@@ -647,7 +675,7 @@ extension FormatStyle where Self == SystemFormatStyle.Stopwatch {
     }
 }
 
-extension FormatStyle where Self == SystemFormatStyle.Timer {
+extension DiscreteFormatStyle where Self == SystemFormatStyle.Timer {
     public static func timer(
         countingDownIn interval: Range<Date>, showsHours: Bool = true, maxFieldCount: Int = 3,
         maxPrecision: Duration = .seconds(1)

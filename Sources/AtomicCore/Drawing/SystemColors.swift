@@ -137,6 +137,11 @@ extension Color {
         func mix(_ a: Double, _ b: Double) -> Double {
             (a * opacity * (1 - fraction) + b * other.opacity * fraction) / alpha
         }
+        if colorSpace == .linear {
+            func light(_ a: Double, _ b: Double) -> Double { mix(Self.linear(a), Self.linear(b)) }
+            return Color(.sRGBLinear, red: light(red, other.red), green: light(green, other.green), blue: light(blue, other.blue),
+                         opacity: alpha).inSRGB
+        }
         guard colorSpace == .perceptual else {
             return Color(red: mix(red, other.red), green: mix(green, other.green), blue: mix(blue, other.blue), opacity: alpha)
         }
@@ -155,12 +160,18 @@ extension Color {
                 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
     }
 
-    /// How light it looks, from 0 to 1.
-    var lightness: Double { oklab.0 }
+    /// The three components by how much the color covers, and the opacity, in the space a gradient blends them in.
+    func components(in space: Gradient.ColorSpace) -> SIMD4<Float> {
+        let (a, b, c) = space == .perceptual ? oklab : (red, green, blue)
+        return SIMD4(Float(a * opacity), Float(b * opacity), Float(c * opacity), Float(opacity))
+    }
 
-    func darkened(by amount: Double) -> Color {
-        let lab = oklab
-        return Color(oklab: (max(0, lab.0 - amount), lab.1, lab.2), opacity: opacity)
+    init(components: SIMD4<Float>, in space: Gradient.ColorSpace) {
+        let opacity = Double(min(max(components.w, 0), 1))
+        guard opacity > 0 else { self = Color(red: 0, green: 0, blue: 0, opacity: 0); return }
+        let (a, b, c) = (Double(components.x) / opacity, Double(components.y) / opacity, Double(components.z) / opacity)
+        self = space == .perceptual ? Color(oklab: (a, b, c), opacity: opacity)
+            : Color(red: a, green: b, blue: c, opacity: opacity)
     }
 
     private init(oklab lab: (Double, Double, Double), opacity: Double) {
@@ -216,18 +227,24 @@ extension EnvironmentValues {
 extension Gradient {
     /// How the colors between two stops are found (`SwiftUI.Gradient.ColorSpace`).
     public struct ColorSpace: Hashable, Sendable {
-        private let isPerceptual: Bool
+        private enum Mix { case device, perceptual, linear }
+        private let mix: Mix
 
         /// Mixes the components.
-        public static let device = ColorSpace(isPerceptual: false)
+        public static let device = ColorSpace(mix: .device)
         /// Mixes them so that the steps look even.
-        public static let perceptual = ColorSpace(isPerceptual: true)
+        public static let perceptual = ColorSpace(mix: .perceptual)
+        /// Mixes the light they stand for.
+        static let linear = ColorSpace(mix: .linear)
     }
 
     /// This gradient with the colors between its stops found in `space`.
     public func colorSpace(_ space: Gradient.ColorSpace) -> AnyGradient {
         AnyGradient(stops: stops, colorSpace: space)
     }
+
+    /// Where the colors between two stops are found: closer to them, where they change the most.
+    private static let blends: [Double] = (1..<16).map { (1 - cos(.pi * Double($0) / 16)) / 2 }
 
     /// The stops in `environment`, with others between them where mixing the components would not give the same colors.
     static func resolved(_ stops: [Stop], in environment: EnvironmentValues, colorSpace: ColorSpace = .perceptual) -> [Stop] {
@@ -243,12 +260,10 @@ extension Gradient {
                     result.append(Stop(color: next.color.opacity(0), location: last.location))
                 }
             }
-            if colorSpace == .perceptual, let last = result.last, last.location < next.location,
-               !last.color.isGray || !next.color.isGray, !last.color.hasSameHue(as: next.color) {
-                let steps = 2
-                for i in 1..<steps {
-                    let t = Double(i) / Double(steps)
-                    result.append(Stop(color: last.color.blended(with: next.color, by: t, in: .perceptual),
+            if colorSpace != .device, let last = result.last, last.location < next.location,
+               !last.color.hasSameHue(as: next.color) {
+                for t in blends {
+                    result.append(Stop(color: last.color.blended(with: next.color, by: t, in: colorSpace),
                                        location: last.location + (next.location - last.location) * t))
                 }
             }
@@ -259,7 +274,6 @@ extension Gradient {
 }
 
 private extension Color {
-    var isGray: Bool { red == green && green == blue }
     /// The same color but for its opacity.
     func hasSameHue(as other: Color) -> Bool { red == other.red && green == other.green && blue == other.blue }
 }

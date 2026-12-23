@@ -1,4 +1,5 @@
 // swift-tools-version: 6.0
+import CompilerPluginSupport
 import PackageDescription
 
 #if os(macOS)
@@ -21,9 +22,11 @@ let package = Package(
         .package(path: "../AtomicRender"),
     ],
     targets: [
+        .macro(name: "AtomicMacros"),
         .target(
             name: "AtomicCore",
             dependencies: [
+                "AtomicMacros",
                 .product(name: "AtomicGraph", package: "swift"),
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
                 .product(name: "AtomicGraphicsCompatibility", package: "AtomicGraphics"),

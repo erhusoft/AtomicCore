@@ -27,6 +27,8 @@ public struct LayoutValues: @unchecked Sendable {
         }
     }
 
+    var isEmpty: Bool { storage.isEmpty }
+
     /// Adds the values of `other` that these values do not set.
     mutating func merge(_ other: LayoutValues) {
         storage.merge(other.storage) { own, _ in own }
@@ -87,4 +89,38 @@ public protocol ShapeView<Content>: View {
 extension _ShapeView: ShapeView {}
 extension StrokeShapeView: ShapeView {}
 extension StrokeBorderShapeView: ShapeView {}
+extension FillShapeView: ShapeView {}
+
+extension ShapeView {
+    /// Fills the shape over what this view draws (`SwiftUI.ShapeView.fill(_:style:)`).
+    nonisolated public func fill<S: ShapeStyle>(_ content: S = .foreground, style: FillStyle = FillStyle())
+        -> FillShapeView<Content, S, Self> {
+        FillShapeView(shape: shape, style: content, fillStyle: style, background: self)
+    }
+
+    /// Draws a line along the shape over what this view draws (`SwiftUI.ShapeView.stroke(_:style:antialiased:)`).
+    nonisolated public func stroke<S: ShapeStyle>(_ content: S, style: StrokeStyle, antialiased: Bool = true)
+        -> StrokeShapeView<Content, S, Self> {
+        StrokeShapeView(shape: shape, style: content, strokeStyle: style, isAntialiased: antialiased, background: self)
+    }
+
+    nonisolated public func stroke<S: ShapeStyle>(_ content: S, lineWidth: Double = 1, antialiased: Bool = true)
+        -> StrokeShapeView<Content, S, Self> {
+        stroke(content, style: StrokeStyle(lineWidth: lineWidth), antialiased: antialiased)
+    }
+}
+
+extension ShapeView where Content: InsettableShape {
+    /// Draws a line inside the edge of the shape over what this view draws
+    /// (`SwiftUI.ShapeView.strokeBorder(_:style:antialiased:)`).
+    nonisolated public func strokeBorder<S: ShapeStyle>(_ content: S = .foreground, style: StrokeStyle, antialiased: Bool = true)
+        -> StrokeBorderShapeView<Content, S, Self> {
+        StrokeBorderShapeView(shape: shape, style: content, strokeStyle: style, isAntialiased: antialiased, background: self)
+    }
+
+    nonisolated public func strokeBorder<S: ShapeStyle>(_ content: S = .foreground, lineWidth: Double = 1,
+                                                        antialiased: Bool = true) -> StrokeBorderShapeView<Content, S, Self> {
+        strokeBorder(content, style: StrokeStyle(lineWidth: lineWidth), antialiased: antialiased)
+    }
+}
 

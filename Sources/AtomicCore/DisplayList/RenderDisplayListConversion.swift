@@ -48,189 +48,525 @@ extension DisplayList {
     /// With a `pixelScale`, the pixels per point of the target, each edge of what an item draws goes to the nearest
     /// pixel, as SwiftUI places views on whole pixels: edges stay sharp and views that touch share a pixel boundary.
     @_spi(Host) public func renderDisplayList(pixelScale: Double? = nil) throws -> RenderDisplayList {
-        var commands: [RenderCommand] = []
-        var endings: [RenderCommand] = []
+        var builder = RenderListBuilder(items: items, pixelScale: pixelScale)
+        try builder.add(items.indices, in: .init())
+        return RenderDisplayList(commands: builder.commands)
+    }
+}
+
+/// Puts together what the renderer draws for some items.
+///
+/// The opacity, the blend mode, the shadow and the blur around several views apply to each of them by itself, as in
+/// SwiftUI: what is behind another view shows through it, and its shadow falls on it. Only a group, as a canvas or a
+/// `compositingGroup()` is, takes them as a whole.
+private struct RenderListBuilder {
+    /// What the effects around an item do to it.
+    struct State {
+        var opacity = 1.0
+        var blend: RenderBlendMode?
+
+        /// Whether several drawings on top of each other have to be put together first.
+        var needsGroup: Bool { opacity < 1 || blend != nil }
+    }
+
+    /// What closes an effect.
+    private struct Ending {
+        var first: RenderCommand?
+        var second: RenderCommand?
+    }
+
+    /// A view with an effect of its own, inside others that it goes through.
+    private struct Unit {
+        /// The effects between it and the one that applies to it, by the place of their beginnings.
+        var path: [Int]
+        var range: ClosedRange<Int>
+        var opacity: Double
+        /// Where it is drawn, when it is known.
+        var area: RenderRect?
+    }
+
+    let items: [DisplayListItem]
+    let pixelScale: Double?
+    var commands: [RenderCommand] = []
+
+    init(items: [DisplayListItem], pixelScale: Double?) {
+        self.items = items
+        self.pixelScale = pixelScale
+        commands.reserveCapacity(items.count)
+    }
+
+    private func rect(of item: DisplayListItem) -> RenderRect {
+        RenderRect(x: item.frame.x, y: item.frame.y, width: item.size.width, height: item.size.height)
+            .snapped(to: item.isPlacedExactly ? nil : pixelScale, in: item.insetsInView)
+    }
+
+    /// Adds the items at `range`, whose effects end there too.
+    mutating func add(_ range: some RandomAccessCollection<Int>, in outer: State) throws {
+        var states = [outer]
+        var endings: [Ending] = []
+        // The groups that are open, by how many effects were open outside. One that is drawn apart only for what is blended
+        // inside is found to be so when that comes up.
+        var groups: [(begin: Int, depth: Int, isApart: Bool)] = []
         var visible = VisibleArea()
-        for item in items {
+        var next = range.startIndex
+        while next != range.endIndex {
+            let index = range[next]
+            next = range.index(after: next)
+            let item = items[index]
             guard let content = item.content else { continue }
             if visible.isSkipping {
                 visible.skip(content)
                 continue
             }
-            let rect = RenderRect(x: item.frame.x, y: item.frame.y, width: item.size.width, height: item.size.height)
-                .snapped(to: pixelScale)
-            guard visible.takes(content, in: rect) else { continue }
-            func color(_ r: Double, _ g: Double, _ b: Double, _ a: Double) -> RenderColor {
-                .init(red: r, green: g, blue: b, alpha: a)
-            }
-            func stops(_ values: [Gradient.Stop]) -> [RenderGradientStop] {
-                values.map { .init(color: color($0.color.red, $0.color.green, $0.color.blue, $0.color.opacity), location: $0.location) }
-            }
-            let foreground: RenderPaint? = switch item.foregroundGradient {
-            case let .linearGradient(sx, sy, ex, ey, _, values)? where !values.isEmpty:
-                .linearGradient(stops: stops(values), start: .init(x: rect.x + sx * rect.width, y: rect.y + sy * rect.height),
-                                end: .init(x: rect.x + ex * rect.width, y: rect.y + ey * rect.height))
-            case let .radialGradient(cx, cy, start, end, values)? where !values.isEmpty:
-                .radialGradient(stops: stops(values), center: .init(x: rect.x + cx * rect.width, y: rect.y + cy * rect.height),
-                                startRadius: start, endRadius: end)
-            case let .conicGradient(cx, cy, angle, values)? where !values.isEmpty:
-                .conicGradient(stops: stops(values), center: .init(x: rect.x + cx * rect.width, y: rect.y + cy * rect.height),
-                               angle: angle)
-            default: nil
-            }
-            func fill(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double) {
-                commands.append(.fill(path, paint: foreground ?? .color(color(r, g, b, a)),
-                                      rule: item.isEOFilled ? .evenOdd : .nonZero))
-            }
-            func stroke(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double, _ width: Double) {
-                let style = item.strokeStyle.map { style in
-                    RenderStroke(width: width, lineCap: renderCap(style.graphicsLineCap), lineJoin: renderJoin(style.graphicsLineJoin),
-                                 miterLimit: style.miterLimit, dash: style.dash, dashPhase: style.dashPhase)
-                } ?? RenderStroke(width: width)
-                commands.append(.stroke(path, paint: foreground ?? .color(color(r, g, b, a)), style: style))
-            }
-            let local = RenderRect(x: 0, y: 0, width: rect.width, height: rect.height)
-            func drawForeground(_ paint: RenderPaint, through stencil: RenderCommand) {
-                commands.append(.beginMask(RenderDisplayList(commands: [stencil]), bounds: rect))
-                commands.append(.fill(.rect(rect), paint: paint))
-                commands.append(.endMask)
-            }
-            func drawImage(_ given: RenderImage) {
-                var image = given
-                item.imageStyle?.apply(to: &image)
-                // A stencil for a gradient lets it through where the image has something.
-                if image.tint != nil, let foreground {
-                    image.tint = .white
-                    drawForeground(foreground, through: .image(image, in: local))
-                } else {
-                    commands.append(.image(image, in: rect))
-                }
-            }
-            func rounded(_ radius: Double) -> RenderPath {
-                item.hasContinuousCorners ? .continuousRoundedRect(rect, radius: radius) : .roundedRect(rect, radius: radius)
-            }
+            let rect = rect(of: item), state = states[states.count - 1]
             switch content {
-            case let .fillRect(r, g, b, a): fill(.rect(rect), r, g, b, a)
-            case let .strokeRect(r, g, b, a, width): stroke(.rect(rect), r, g, b, a, width)
-            case let .roundedRect(radius, r, g, b, a): fill(rounded(radius), r, g, b, a)
-            case let .strokeRoundedRect(radius, r, g, b, a, width): stroke(rounded(radius), r, g, b, a, width)
-            case let .ellipse(r, g, b, a): fill(.ellipse(in: rect), r, g, b, a)
-            case let .strokeEllipse(r, g, b, a, width): stroke(.ellipse(in: rect), r, g, b, a, width)
-            case let .capsule(r, g, b, a): fill(rounded(min(rect.width, rect.height) / 2), r, g, b, a)
-            case let .path(_, r, g, b, a, isStroke, width, elements):
-                let path = Path(elements)
-                let bounds = path.boundingRect
-                let geometry = path.renderPath(offsetX: rect.x - bounds.origin.x, offsetY: rect.y - bounds.origin.y)
-                if isStroke { stroke(geometry, r, g, b, a, width) } else { fill(geometry, r, g, b, a) }
-            case let .text(string, name, size, bold, italic, r, g, b, a):
-                let text = renderText(string, name, size, bold, italic,
-                                      foreground == nil ? color(r, g, b, a) : .white, item.textStyle)
-                if let foreground { drawForeground(foreground, through: .text(text, in: local)) }
-                else { commands.append(.text(text, in: rect)) }
-            case let .image(name, bundle, system):
-                guard rect.width > 0, rect.height > 0 else { continue }
-                let source: RenderImage.Source = system
-                    ? .systemSymbol(name, pointSize: rect.height, tint: nil)
-                    : .named(name, bundlePath: bundle.flatMap { Bundle(identifier: $0)?.bundlePath ?? Bundle(path: $0)?.bundlePath })
-                drawImage(RenderImage(source: source))
-            case let .control(control):
-                guard rect.width > 0, rect.height > 0 else { continue }
-                commands.append(.control(control, in: rect))
-            case let .encodedImage(image):
-                guard rect.width > 0, rect.height > 0 else { continue }
-                drawImage(RenderImage(source: image.bitmap.map { .bitmap($0) } ?? .encoded(image.data)))
-            case let .symbol(name, size, r, g, b, a, mode):
-                guard rect.width > 0, rect.height > 0 else { continue }
-                let tint = color(r, g, b, a)
-                let rendered: RenderSymbolMode = switch mode {
-                case .hierarchical?: .hierarchical
-                case .multicolor?: .multicolor
-                case .palette?: .palette([tint])
-                default: .monochrome
-                }
-                if let foreground {
-                    var stencil = RenderImage(source: .systemSymbol(name, pointSize: size, tint: .white),
-                                              symbolWeight: item.textStyle.weight)
-                    item.imageStyle?.apply(to: &stencil)
-                    drawForeground(foreground, through: .image(stencil, in: local))
-                } else {
-                    var image = RenderImage(source: .systemSymbol(name, pointSize: size, tint: tint, mode: rendered),
-                                            symbolWeight: item.textStyle.weight)
-                    item.imageStyle?.apply(to: &image)
-                    commands.append(.image(image, in: rect))
-                }
-            case let .linearGradient(sx, sy, ex, ey, count, values):
-                guard count == values.count else { throw DisplayListConversionError.incompleteGradient }
-                if !values.isEmpty {
-                    commands.append(.fill(.rect(rect), paint: .linearGradient(stops: stops(values),
-                        start: .init(x: rect.x + sx * rect.width, y: rect.y + sy * rect.height),
-                        end: .init(x: rect.x + ex * rect.width, y: rect.y + ey * rect.height))))
-                }
-            case let .radialGradient(cx, cy, start, end, values):
-                if !values.isEmpty {
-                    commands.append(.fill(.rect(rect), paint: .radialGradient(stops: stops(values),
-                        center: .init(x: rect.x + cx * rect.width, y: rect.y + cy * rect.height), startRadius: start, endRadius: end)))
-                }
-            case let .conicGradient(cx, cy, angle, values):
-                if !values.isEmpty {
-                    commands.append(.fill(.rect(rect), paint: .conicGradient(stops: stops(values),
-                        center: .init(x: rect.x + cx * rect.width, y: rect.y + cy * rect.height), angle: angle)))
-                }
-            case let .beginClip(radius, ellipse, elements, evenOdd, antialiased):
-                commands.append(.save); endings.append(.restore)
-                let path = elements.map { Path($0).renderPath(offsetX: rect.x, offsetY: rect.y) }
-                    ?? (ellipse ? RenderPath.ellipse(in: rect) : rounded(radius))
-                let rule: RenderFillRule = evenOdd ? .evenOdd : .nonZero
-                commands.append(antialiased ? .clip(path, rule: rule) : .clipAliased(path, rule: rule))
-            case let .beginMask(stencil):
-                commands.append(.beginMask(stencil, bounds: rect)); endings.append(.endMask)
-            case let .beginBlend(mode):
-                commands.append(.beginBlend(mode))
-                endings.append(.endLayer)
-            case let .beginShadow(radius, x, y, r, g, b, a):
-                commands.append(.beginLayer(shadow: .init(offset: .init(x: x, y: y), blur: radius * 2, color: color(r, g, b, a))))
-                endings.append(.endLayer)
-            case let .beginBlur(radius, _):
-                commands.append(.beginBlur(radius: radius, bounds: rect)); endings.append(.endBlur)
-            case let .beginColorMatrix(matrix):
-                let rows = matrix.rows
-                commands.append(.beginColorMatrix(
-                    RenderColorMatrix(r: rows[0], g: rows[1], b: rows[2], a: rows[3]), bounds: rect))
-                endings.append(.endColorMatrix)
-            case let .beginOpacity(alpha):
-                commands.append(.beginLayer(opacity: alpha)); endings.append(.endLayer)
-            case let .beginTransform(transform):
-                if let matrix = transform.projective, !matrix.isAffine {
-                    let affine = RenderTransform(a: matrix.m11, b: matrix.m12, c: matrix.m21, d: matrix.m22,
-                                                 tx: matrix.m31, ty: matrix.m32)
-                    commands.append(.beginProjection(.init(affine: affine, xPerspective: matrix.m13,
-                                                           yPerspective: matrix.m23, depth: matrix.m33), bounds: rect))
-                    endings.append(.endProjection)
-                } else {
-                    let matrix = transform.matrix(origin: item.frame, size: item.size)
-                    commands.append(.save); endings.append(.restore)
-                    commands.append(.transform(.init(a: matrix.m11, b: matrix.m12, c: matrix.m21, d: matrix.m22,
-                                                     tx: matrix.m31, ty: matrix.m32)))
-                }
-            case let .beginScale(scale):
-                commands.append(.save); endings.append(.restore)
-                let scale = max(scale, 0.001)
-                commands.append(.transform(.init(a: scale, d: scale,
-                    tx: (rect.x + rect.width / 2) * (1 - scale), ty: (rect.y + rect.height / 2) * (1 - scale))))
-            case .beginAnimation, .beginTransition:
-                // The Core animator has already resolved their visual effect for this frame.
-                commands.append(.save); endings.append(.restore)
-            case .endEffect:
-                guard let end = endings.popLast() else { throw DisplayListConversionError.unbalancedEffects }
-                commands.append(end)
-            case let .layer(alpha, radius):
-                commands.append(.opacity(alpha))
-                if let radius { commands.append(.clip(.roundedRect(rect, radius: radius))) }
-            case .hitRegion, .lifecycle, .overlay, .platformView: break
+            case .beginColorMatrix where try !state.needsGroup && !isBlended(inside: index):
+                // All together or one by one come out the same.
+                break
+            case .beginShadow, .beginBlur, .beginColorMatrix:
+                let end = try end(of: index)
+                try addEach(in: index + 1..<end, content, rect, state)
+                next = range.index(next, offsetBy: end - index)
+                continue
+            case .beginOpacity(let opacity) where opacity * state.opacity <= 0:
+                visible.skipAll()
+                continue
+            default:
+                break
             }
+            guard visible.takes(content, in: rect) else { continue }
+            var inner = state
+            var ending = Ending()
+            switch content {
+            case let .beginOpacity(opacity):
+                inner.opacity *= min(opacity, 1)
+                if opacity < 1 {
+                    commands += [.save, .opacity(inner.opacity)]
+                    ending.first = .restore
+                }
+            case let .beginBlend(mode):
+                guard mode != .normal else {
+                    if state.blend != nil {
+                        inner.blend = nil
+                        commands += [.save, .blend(.normal)]
+                        ending.first = .restore
+                    }
+                    break
+                }
+                inner.blend = mode
+                commands += [.save, .blend(mode)]
+                ending.first = .restore
+                if let group = groups.last, !group.isApart {
+                    commands[group.begin] = .beginLayer()
+                    endings[group.depth].first = .endLayer
+                    groups[groups.count - 1].isApart = true
+                }
+            case .beginGroup:
+                groups.append((commands.count, endings.count, state.needsGroup))
+                commands.append(state.needsGroup ? .beginLayer(opacity: state.opacity) : .save)
+                ending.first = state.needsGroup ? .endLayer : .restore
+                inner = State()
+            case let .beginMask(stencil) where try state.blend != nil || isBlended(inside: index):
+                commands += [.save, .clipToMask(stencil, bounds: rect)]
+                ending.first = .restore
+            case .beginMask, .beginColorMatrix, .beginTransform, .beginScale, .beginClip, .beginAnimation, .beginTransition:
+                // What is drawn apart is faded there, view by view, and not again as a whole.
+                let isApart = isDrawnApart(content)
+                if isApart, state.needsGroup {
+                    commands.append(state.blend == nil ? .save : .beginLayer())
+                    if state.blend == nil { commands.append(.opacity(1)) }
+                    ending.second = state.blend == nil ? .restore : .endLayer
+                    inner.blend = nil
+                }
+                let bounds = isApart && !content.isMask ? try area(of: index + 1..<end(of: index), over: rect) : rect
+                ending.first = open(content, of: item, rect, bounds: bounds)
+                if isApart, state.opacity < 1 { commands.append(.opacity(state.opacity)) }
+            case .endEffect:
+                guard let ending = endings.popLast() else { throw DisplayListConversionError.unbalancedEffects }
+                states.removeLast()
+                if let group = groups.last, group.depth == endings.count { groups.removeLast() }
+                if let first = ending.first { commands.append(first) }
+                if let second = ending.second { commands.append(second) }
+                continue
+            default:
+                if state.needsGroup, isDrawnInParts(content, of: item) {
+                    let around = rect.insetBy(-16)
+                    commands.append(.beginLayer(opacity: state.opacity, bounds: around))
+                    try draw(content, of: item, in: rect)
+                    commands.append(.endLayer)
+                } else {
+                    try draw(content, of: item, in: rect)
+                }
+                continue
+            }
+            states.append(inner)
+            endings.append(ending)
         }
         guard endings.isEmpty, !visible.isSkipping else { throw DisplayListConversionError.unbalancedEffects }
-        return RenderDisplayList(commands: commands)
+    }
+
+    // MARK: Effects
+
+    /// Where the effect that begins at `index` ends.
+    private func end(of index: Int) throws -> Int {
+        var depth = 0
+        for other in items[(index + 1)...].indices {
+            guard let content = items[other].content else { continue }
+            if case .endEffect = content {
+                if depth == 0 { return other }
+                depth -= 1
+            } else if content.opensEffect {
+                depth += 1
+            }
+        }
+        throw DisplayListConversionError.unbalancedEffects
+    }
+
+    /// Whether something inside of the effect that begins at `index` is blended with what is behind it.
+    private func isBlended(inside index: Int) throws -> Bool {
+        let end = try end(of: index)
+        var other = index + 1
+        while other < end {
+            switch items[other].content {
+            case .beginBlend(let mode)? where mode != .normal: return true
+            case .beginGroup?, .beginShadow?, .beginBlur?, .beginColorMatrix?: other = try self.end(of: other)
+            default: break
+            }
+            other += 1
+        }
+        return false
+    }
+
+    private func isDrawnApart(_ content: DisplayListContent) -> Bool {
+        switch content {
+        case .beginMask, .beginColorMatrix: true
+        case .beginTransform(let transform): transform.projective.map { !$0.isAffine } ?? false
+        default: false
+        }
+    }
+
+    /// Whether an item paints over what it painted, so that it has to be put together before it is faded.
+    private func isDrawnInParts(_ content: DisplayListContent, of item: DisplayListItem) -> Bool {
+        switch content {
+        // The letters come out a bit different when they are drawn faded.
+        case .control, .text, .glyphs: true
+        default: false
+        }
+    }
+
+    /// Opens an effect that applies to all that follows alike. Returns what closes it.
+    private mutating func open(_ content: DisplayListContent, of item: DisplayListItem, _ rect: RenderRect,
+                               bounds: RenderRect) -> RenderCommand? {
+        switch content {
+        case let .beginClip(radius, ellipse, elements, evenOdd, antialiased):
+            commands.append(.save)
+            let path = elements.map { Path($0).renderPath(offsetX: rect.x, offsetY: rect.y) }
+                ?? (ellipse ? RenderPath.ellipse(in: rect) : rounded(rect, radius, item))
+            let rule: RenderFillRule = evenOdd ? .evenOdd : .nonZero
+            commands.append(antialiased ? .clip(path, rule: rule) : .clipAliased(path, rule: rule))
+            return .restore
+        case let .beginMask(stencil):
+            commands.append(.beginMask(stencil, bounds: rect))
+            return .endMask
+        case let .beginShadow(radius, x, y, r, g, b, a):
+            commands.append(.beginLayer(shadow: .init(offset: .init(x: x, y: y), blur: radius * 2,
+                                                      color: .init(red: r, green: g, blue: b, alpha: a))))
+            return .endLayer
+        case let .beginBlur(radius, _):
+            commands.append(.beginBlur(radius: radius, bounds: bounds))
+            return .endBlur
+        case let .beginColorMatrix(matrix):
+            commands.append(.beginColorMatrix(RenderColorMatrix(matrix), bounds: bounds))
+            return .endColorMatrix
+        case let .beginTransform(transform):
+            if let matrix = transform.projective, !matrix.isAffine {
+                let affine = RenderTransform(a: matrix.m11, b: matrix.m12, c: matrix.m21, d: matrix.m22,
+                                             tx: matrix.m31, ty: matrix.m32)
+                commands.append(.beginProjection(.init(affine: affine, xPerspective: matrix.m13,
+                                                       yPerspective: matrix.m23, depth: matrix.m33), bounds: bounds))
+                return .endProjection
+            }
+            commands += [.save, .transform(self.transform(content, of: item, rect)!)]
+            return .restore
+        case .beginScale:
+            commands += [.save, .transform(self.transform(content, of: item, rect)!)]
+            return .restore
+        case .beginAnimation, .beginTransition:
+            // The Core animator has already resolved their visual effect for this frame.
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    private func transform(_ content: DisplayListContent, of item: DisplayListItem, _ rect: RenderRect) -> RenderTransform? {
+        switch content {
+        case let .beginTransform(transform):
+            if let matrix = transform.projective, !matrix.isAffine { return nil }
+            let matrix = transform.matrix(origin: item.frame, size: item.size)
+            return .init(a: matrix.m11, b: matrix.m12, c: matrix.m21, d: matrix.m22, tx: matrix.m31, ty: matrix.m32)
+        case let .beginScale(scale):
+            let scale = max(scale, 0.001)
+            return .init(a: scale, d: scale, tx: (rect.x + rect.width / 2) * (1 - scale),
+                         ty: (rect.y + rect.height / 2) * (1 - scale))
+        default:
+            return nil
+        }
+    }
+
+    // MARK: Shadows and blurs
+
+    /// Draws what is at `range` with a shadow or a blur, each view with its own. Those that do not reach each other are
+    /// drawn with a single one, which looks the same.
+    private mutating func addEach(in range: Range<Int>, _ effect: DisplayListContent, _ rect: RenderRect, _ state: State) throws {
+        var units: [Unit] = []
+        try find(&units, in: range, path: [], opacity: 1, transform: RenderTransform(), reach: 0)
+        guard !units.isEmpty else { return }
+        let reach = effect.reach
+        var batches: [(units: Range<Int>, area: RenderRect?)] = []
+        for index in units.indices {
+            let area = units[index].area.map { $0.insetBy(-reach) }
+            if let last = batches.last, let area, let all = last.area, units[index].opacity == units[index - 1].opacity,
+               !all.meets(area) || !units[last.units].contains(where: { $0.area!.insetBy(-reach).meets(area) }) {
+                batches[batches.count - 1] = (last.units.lowerBound..<index + 1, all.union(area))
+            } else {
+                batches.append((index..<index + 1, area))
+            }
+        }
+        let isWhole = batches.count == 1, all = Self.area(of: units, over: rect)
+        for batch in batches {
+            let first = units[batch.units.lowerBound]
+            let opacity = state.opacity * first.opacity
+            var endings: [RenderCommand] = []
+            switch effect {
+            case let .beginShadow(radius, x, y, r, g, b, a):
+                // The shadow does not show through what casts it.
+                if opacity < 1 || state.blend != nil {
+                    commands.append(.beginLayer(opacity: opacity, bounds: isWhole ? nil : batch.area?.insetBy(-16)))
+                    endings.append(.endLayer)
+                }
+                let shadow = RenderShadow(offset: .init(x: x, y: y), blur: radius * 2, color: .init(red: r, green: g, blue: b, alpha: a))
+                commands.append(.beginLayer(shadow: shadow, bounds: isWhole ? nil : batch.area?.insetBy(-16)))
+                endings.append(.endLayer)
+            case let .beginBlur(radius, _):
+                if first.opacity < 1 {
+                    commands += [.save, .opacity(opacity)]
+                    endings.append(.restore)
+                }
+                commands.append(.beginBlur(radius: radius, bounds: isWhole ? all : batch.area ?? all))
+                endings.append(.endBlur)
+            case .beginColorMatrix(let matrix):
+                if first.opacity < 1 {
+                    commands += [.save, .opacity(opacity)]
+                    endings.append(.restore)
+                }
+                commands.append(.beginColorMatrix(RenderColorMatrix(matrix), bounds: isWhole ? all : batch.area ?? all))
+                endings.append(.endColorMatrix)
+            default:
+                break
+            }
+            if isWhole, first.opacity == 1 {
+                try add(range, in: State())
+            } else {
+                for unit in units[batch.units] {
+                    var open: [RenderCommand] = []
+                    for index in unit.path {
+                        let item = items[index]
+                        if let content = item.content, let end = self.open(content, of: item, self.rect(of: item), bounds: all) { open.append(end) }
+                    }
+                    try add(unit.range, in: State())
+                    commands += open.reversed()
+                }
+            }
+            commands += endings.reversed()
+        }
+    }
+
+    /// What the items at `range` draw on, along with `rect`.
+    private func area(of range: Range<Int>, over rect: RenderRect) throws -> RenderRect {
+        var units: [Unit] = []
+        try find(&units, in: range, path: [], opacity: 1, transform: RenderTransform(), reach: 0)
+        return Self.area(of: units, over: rect)
+    }
+
+    private static func area(of units: [Unit], over rect: RenderRect) -> RenderRect {
+        // Without knowing it, all that can be seen.
+        units.reduce(rect) { all, unit in all.union(unit.area ?? rect.insetBy(-10_000)) }
+    }
+
+    /// Finds the views at `range` that an effect around them applies to one by one.
+    ///
+    /// The effects they go through take what they draw `reach` further.
+    private func find(_ units: inout [Unit], in range: Range<Int>, path: [Int], opacity: Double,
+                      transform: RenderTransform?, reach: Double) throws {
+        var index = range.lowerBound
+        while index < range.upperBound {
+            defer { index += 1 }
+            let item = items[index]
+            guard let content = item.content else { continue }
+            let rect = rect(of: item)
+            guard content.opensEffect else {
+                guard item.isDrawing, !item.isDrawnApart else { continue }
+                if case .hitRegion = content { continue }
+                units.append(Unit(path: path, range: index...index, opacity: opacity,
+                                  area: transform.map { rect.insetBy(-content.overflow).applying($0).insetBy(-reach) }))
+                continue
+            }
+            let end = try end(of: index)
+            defer { index = end }
+            let inside = index + 1..<end
+            /// Adds all that is inside as one, drawn at `area` or where its views are.
+            func addUnit(_ transform: RenderTransform?, area: RenderRect? = nil, more: Double = 0) throws {
+                var parts: [Unit] = []
+                try find(&parts, in: inside, path: [], opacity: 1, transform: transform, reach: reach + more * (transform?.scale ?? 1))
+                guard let first = parts.first else { return }
+                let all = parts.dropFirst().reduce(first.area) { all, part in all.flatMap { all in part.area.map(all.union) } }
+                units.append(Unit(path: path, range: index...end, opacity: opacity, area: area ?? all))
+            }
+            switch content {
+            case let .beginOpacity(own):
+                guard own > 0 else { break }
+                try find(&units, in: inside, path: path, opacity: opacity * min(own, 1), transform: transform, reach: reach)
+            case .beginTransform, .beginScale:
+                // What is turned goes as a whole.
+                let own = self.transform(content, of: item, rect)
+                guard let own, own.b == 0, own.c == 0, own.a > 0, own.d > 0 else {
+                    try addUnit(own.flatMap { own in transform.map { own.concatenating($0) } })
+                    break
+                }
+                try find(&units, in: inside, path: path + [index], opacity: opacity, transform: transform.map { own.concatenating($0) },
+                         reach: reach * max(1, own.scale))
+            case .beginClip, .beginMask:
+                try addUnit(transform, area: transform.map { rect.applying($0).insetBy(-reach) })
+            case .beginGroup, .beginBlend, .beginShadow:
+                // Views that are mixed with each other, but not with what is behind, or with shadows of their own.
+                try addUnit(transform, more: content.reach)
+            case .beginAnimation, .beginTransition:
+                try find(&units, in: inside, path: path, opacity: opacity, transform: transform, reach: reach)
+            default:
+                // A blur or a color.
+                try find(&units, in: inside, path: path + [index], opacity: opacity, transform: transform,
+                         reach: reach + content.reach * (transform?.scale ?? 1))
+            }
+        }
+    }
+
+    // MARK: Drawing
+
+    private func rounded(_ rect: RenderRect, _ radius: Double, _ item: DisplayListItem) -> RenderPath {
+        item.hasContinuousCorners ? .continuousRoundedRect(rect, radius: radius) : .roundedRect(rect, radius: radius)
+    }
+
+    private static func stroke(_ width: Double, _ style: StrokeStyle?) -> RenderStroke {
+        guard let style else { return RenderStroke(width: width) }
+        return RenderStroke(width: width, lineCap: renderCap(style.graphicsLineCap), lineJoin: renderJoin(style.graphicsLineJoin),
+                            miterLimit: style.miterLimit, dash: style.dash.map { Double($0) }, dashPhase: style.dashPhase)
+    }
+
+    private mutating func draw(_ content: DisplayListContent, of item: DisplayListItem, in rect: RenderRect) throws {
+        func color(_ r: Double, _ g: Double, _ b: Double, _ a: Double) -> RenderColor {
+            .init(red: r, green: g, blue: b, alpha: a)
+        }
+        // The gradient of a symbol goes over what it draws, without the space around it.
+        var painted = rect
+        if !item.isPlacedExactly, let ink = item.imageStyle?.symbolInk {
+            painted = RenderRect(x: rect.x + ink.minX * rect.width, y: rect.y + ink.minY * rect.height,
+                                 width: ink.width * rect.width, height: ink.height * rect.height)
+        }
+        let foreground = item.foregroundGradient?.gradientPaint(in: painted)
+        func fill(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double) {
+            commands.append(.fill(path, paint: foreground ?? .color(color(r, g, b, a)),
+                                  rule: item.isEOFilled ? .evenOdd : .nonZero))
+        }
+        func stroke(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double, _ width: Double) {
+            commands.append(.stroke(path, paint: foreground ?? .color(color(r, g, b, a)), style: Self.stroke(width, item.strokeStyle)))
+        }
+        let local = RenderRect(x: 0, y: 0, width: rect.width, height: rect.height)
+        func drawForeground(_ paint: RenderPaint, through stencil: RenderCommand) {
+            commands.append(.beginMask(RenderDisplayList(commands: [stencil]), bounds: rect))
+            commands.append(.fill(.rect(rect), paint: paint))
+            commands.append(.endMask)
+        }
+        func drawImage(_ given: RenderImage) {
+            var image = given
+            item.imageStyle?.apply(to: &image)
+            // A stencil for a gradient lets it through where the image has something.
+            if image.tint != nil, let foreground {
+                image.tint = .white
+                drawForeground(foreground, through: .image(image, in: local))
+            } else {
+                commands.append(.image(image, in: rect))
+            }
+        }
+        func rounded(_ radius: Double) -> RenderPath {
+            item.hasContinuousCorners ? .continuousRoundedRect(rect, radius: radius) : .roundedRect(rect, radius: radius)
+        }
+        switch content {
+        case let .fillRect(r, g, b, a): fill(.rect(rect), r, g, b, a)
+        case let .strokeRect(r, g, b, a, width): stroke(.rect(rect), r, g, b, a, width)
+        case let .roundedRect(radius, r, g, b, a): fill(rounded(radius), r, g, b, a)
+        case let .strokeRoundedRect(radius, r, g, b, a, width): stroke(rounded(radius), r, g, b, a, width)
+        case let .ellipse(r, g, b, a): fill(.ellipse(in: rect), r, g, b, a)
+        case let .strokeEllipse(r, g, b, a, width): stroke(.ellipse(in: rect), r, g, b, a, width)
+        case let .capsule(r, g, b, a): fill(rounded(min(rect.width, rect.height) / 2), r, g, b, a)
+        case let .path(_, r, g, b, a, isStroke, width, elements):
+            let path = Path(elements)
+            let bounds = path.boundingRect
+            let geometry = path.renderPath(offsetX: rect.x - bounds.origin.x, offsetY: rect.y - bounds.origin.y)
+            if isStroke { stroke(geometry, r, g, b, a, width) } else { fill(geometry, r, g, b, a) }
+        case let .glyphs(glyphs):
+            // The place of the letters is told from the corner of the text.
+            if let foreground { drawForeground(foreground, through: .glyphs(glyphs, at: .init(x: 0, y: 0))) }
+            else { commands.append(.glyphs(glyphs, at: .init(x: rect.x, y: rect.y))) }
+        case let .text(string, name, size, bold, italic, r, g, b, a):
+            guard !item.isDrawnApart else { return }
+            let text = renderText(string, name, size, bold, italic,
+                                  foreground == nil ? color(r, g, b, a) : .black, item.textStyle)
+            if let foreground { drawForeground(foreground, through: .text(text, in: local)) }
+            else { commands.append(.text(text, in: rect)) }
+        case let .image(name, bundle, system):
+            guard rect.width > 0, rect.height > 0 else { return }
+            let source: RenderImage.Source = system
+                ? .systemSymbol(name, pointSize: rect.height, tint: nil)
+                : .named(name, bundlePath: bundle.flatMap { Bundle(identifier: $0)?.bundlePath ?? Bundle(path: $0)?.bundlePath })
+            drawImage(RenderImage(source: source))
+        case let .control(control):
+            guard rect.width > 0, rect.height > 0 else { return }
+            commands.append(.control(control, in: rect))
+        case let .encodedImage(image):
+            guard rect.width > 0, rect.height > 0 else { return }
+            drawImage(RenderImage(source: image.bitmap.map { .bitmap($0) } ?? .encoded(image.data)))
+        case let .symbol(name, size, r, g, b, a, mode):
+            guard rect.width > 0, rect.height > 0 else { return }
+            let tint = color(r, g, b, a)
+            let rendered: RenderSymbolMode = switch mode {
+            case .hierarchical?: .hierarchical
+            case .multicolor?: .multicolor
+            case .palette?: .palette([tint])
+            default: .monochrome
+            }
+            if let foreground {
+                var stencil = RenderImage(source: .systemSymbol(name, pointSize: size, tint: .white),
+                                          symbolWeight: item.textStyle.weight)
+                item.imageStyle?.apply(to: &stencil)
+                drawForeground(foreground, through: .image(stencil, in: local))
+            } else {
+                var image = RenderImage(source: .systemSymbol(name, pointSize: size, tint: tint, mode: rendered),
+                                        symbolWeight: item.textStyle.weight)
+                item.imageStyle?.apply(to: &image)
+                commands.append(.image(image, in: rect))
+            }
+        case .linearGradient, .radialGradient, .conicGradient:
+            if case let .linearGradient(_, _, _, _, count, values) = content, count != values.count {
+                throw DisplayListConversionError.incompleteGradient
+            }
+            if let paint = content.gradientPaint(in: rect) { commands.append(.fill(.rect(rect), paint: paint)) }
+        case let .layer(alpha, radius):
+            commands.append(.opacity(alpha))
+            if let radius { commands.append(.clip(.roundedRect(rect, radius: radius))) }
+        default:
+            break
+        }
     }
 }
 
@@ -250,6 +586,9 @@ private struct VisibleArea {
     mutating func skip(_ content: DisplayListContent) {
         if case .endEffect = content { skipped -= 1 } else if content.opensEffect { skipped += 1 }
     }
+
+    /// Goes past all that is inside of the effect that begins there.
+    mutating func skipAll() { skipped = 1 }
 
     /// Whether `content` has to be drawn in `rect`.
     mutating func takes(_ content: DisplayListContent, in rect: RenderRect) -> Bool {
@@ -272,7 +611,7 @@ private struct VisibleArea {
                 return false
             }
             areas.append(area.map(rect.intersection) ?? rect)
-        case .beginClip, .beginOpacity, .beginBlend, .beginAnimation, .beginTransition:
+        case .beginClip, .beginOpacity, .beginBlend, .beginGroup, .beginAnimation, .beginTransition:
             areas.append(area)
         case .endEffect:
             if areas.count > 1 { areas.removeLast() }
@@ -288,14 +627,77 @@ extension DisplayListContent {
     /// Whether an `endEffect` closes it.
     var opensEffect: Bool {
         switch self {
-        case .beginClip, .beginMask, .beginBlend, .beginShadow, .beginBlur, .beginColorMatrix, .beginOpacity, .beginScale,
+        case .beginClip, .beginMask, .beginBlend, .beginShadow, .beginBlur, .beginColorMatrix, .beginOpacity, .beginGroup, .beginScale,
              .beginTransform, .beginAnimation, .beginTransition: true
         default: false
         }
     }
+
+    fileprivate var isMask: Bool { if case .beginMask = self { true } else { false } }
+
+    /// How far around what is inside a shadow or a blur is seen.
+    fileprivate var reach: Double {
+        switch self {
+        case let .beginShadow(radius, x, y, _, _, _, _): radius * 3 + max(abs(x), abs(y))
+        case let .beginBlur(radius, _): radius * 3
+        default: 0
+        }
+    }
+
+    /// How far a stroke goes past the frame of its item, and the letters of a text about.
+    fileprivate var overflow: Double {
+        switch self {
+        case let .strokeRect(_, _, _, _, width), let .strokeRoundedRect(_, _, _, _, _, width), let .strokeEllipse(_, _, _, _, width):
+            width / 2
+        case let .path(_, _, _, _, _, true, width, _): width
+        case .text, .glyphs, .control: 2
+        default: 0
+        }
+    }
+}
+
+private extension RenderColorMatrix {
+    init(_ matrix: _ColorMatrix) {
+        let rows = matrix.rows
+        self.init(r: rows[0], g: rows[1], b: rows[2], a: rows[3])
+    }
+}
+
+private extension RenderTransform {
+    /// How much longer it makes things, at most.
+    var scale: Double { max((a * a + b * b).squareRoot(), (c * c + d * d).squareRoot()) }
+
+    /// This one, and then `other`.
+    func concatenating(_ other: RenderTransform) -> RenderTransform {
+        RenderTransform(a: a * other.a + b * other.c, b: a * other.b + b * other.d, c: c * other.a + d * other.c,
+                        d: c * other.b + d * other.d, tx: tx * other.a + ty * other.c + other.tx,
+                        ty: tx * other.b + ty * other.d + other.ty)
+    }
 }
 
 private extension RenderRect {
+    /// This rectangle with each side `distance` further in, or out when it is negative.
+    func insetBy(_ distance: Double) -> RenderRect {
+        RenderRect(x: x + distance, y: y + distance, width: width - distance * 2, height: height - distance * 2)
+    }
+
+    func meets(_ other: RenderRect) -> Bool {
+        x < other.x + other.width && other.x < x + width && y < other.y + other.height && other.y < y + height
+    }
+
+    func union(_ other: RenderRect) -> RenderRect {
+        let left = min(x, other.x), top = min(y, other.y)
+        return RenderRect(x: left, y: top, width: max(x + width, other.x + other.width) - left,
+                          height: max(y + height, other.y + other.height) - top)
+    }
+
+    /// What it covers once transformed.
+    func applying(_ t: RenderTransform) -> RenderRect {
+        let xs = [x, x + width].flatMap { px in [y, y + height].map { px * t.a + $0 * t.c + t.tx } }
+        let ys = [x, x + width].flatMap { px in [y, y + height].map { px * t.b + $0 * t.d + t.ty } }
+        return RenderRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+    }
+
     func intersection(_ other: RenderRect) -> RenderRect {
         let left = max(x, other.x), top = max(y, other.y)
         return RenderRect(x: left, y: top, width: max(0, min(x + width, other.x + other.width) - left),
@@ -340,6 +742,46 @@ extension Font.TextStyle {
     }
 }
 
+extension DisplayListContent {
+    /// The gradient this is over `rect`; `nil` when it is none or has no colors.
+    func gradientPaint(in rect: RenderRect) -> RenderPaint? {
+        func stops(_ values: [Gradient.Stop]) -> [RenderGradientStop] {
+            values.map {
+                .init(color: .init(red: $0.color.red, green: $0.color.green, blue: $0.color.blue, alpha: $0.color.opacity), location: $0.location)
+            }
+        }
+        func placed(_ x: Double, _ y: Double) -> RenderPoint { .init(x: rect.x + x * rect.width, y: rect.y + y * rect.height) }
+        return switch self {
+        case let .linearGradient(sx, sy, ex, ey, _, values) where !values.isEmpty:
+            .linearGradient(stops: stops(values), start: placed(sx, sy), end: placed(ex, ey))
+        case let .radialGradient(cx, cy, start, end, tall, values) where !values.isEmpty:
+            .radialGradient(stops: stops(values), center: placed(cx, cy), startRadius: start, endRadius: end, heightScale: tall)
+        case let .conicGradient(cx, cy, angle, values) where !values.isEmpty:
+            .conicGradient(stops: stops(values), center: placed(cx, cy), angle: angle)
+        default: nil
+        }
+    }
+}
+
+extension AnyShapeStyle {
+    /// The gradient of this style over a rectangle of `size`: the radii of an elliptical one are parts of its sides.
+    func gradient(over size: LayoutSize) -> DisplayListContent? {
+        guard let fractions = radiusFractions, case let .radialGradient(x, y, _, _, _, stops)? = gradient,
+              size.width > 0, size.height > 0 else { return gradient }
+        return .radialGradient(centerX: x, centerY: y, startRadius: fractions.start * size.width, endRadius: fractions.end * size.width,
+                               heightScale: size.height / size.width, stops: stops)
+    }
+
+    /// The gradient of this style over letters, once it is resolved.
+    var textGradient: RenderTextGradient? {
+        gradient(over: LayoutSize(width: 1, height: 1))?.gradientPaint(in: .init(x: 0, y: 0, width: 1, height: 1))
+            .map { RenderTextGradient($0, isElliptical: radiusFractions != nil) }
+    }
+
+    /// Its color, or the first one of its gradient where that cannot be drawn.
+    var firstColor: Color? { color ?? gradient?.gradientStops?.first?.color }
+}
+
 /// The text the renderer draws for a text item set with `style`.
 func renderText(_ string: String, _ name: String, _ size: Double, _ bold: Bool, _ italic: Bool,
                         _ color: RenderColor, _ style: _TextStyle) -> RenderText {
@@ -362,11 +804,13 @@ func renderText(_ string: String, _ name: String, _ size: Double, _ bold: Bool, 
     text.width = style.width
     if style.isSecondaryScale {
         text.lineFontSize = size
-        text.fontSize = Text.secondarySize(of: size)
+        let secondary = Text.secondary(size: size, weight: text.weight ?? (bold ? 700 : 400))
+        (text.fontSize, text.weight, text.kerning) = (secondary.size, secondary.weight, secondary.spacing)
     }
-    text.kerning = style.kerning + style.tracking
+    text.kerning += style.kerning + style.tracking
     text.lineSpacing = style.lineSpacing
     text.lineLimit = style.lineLimit
+    text.maxHeight = style.maxHeight
     text.truncation = switch style.truncation {
     case .head: .head
     case .middle: .middle
@@ -375,11 +819,24 @@ func renderText(_ string: String, _ name: String, _ size: Double, _ bold: Bool, 
     text.monospacedDigit = style.monospacedDigit
     text.minimumScaleFactor = style.minimumScaleFactor
     text.allowsTightening = style.allowsTightening
+    text.gradient = style.gradient
+    text.displayScale = style.displayScale
     text.runs = style.runs
     return text
 }
 
 extension RenderRect {
+    /// The rectangle of what is `insets` inside of a view, whose own edges go to the nearest pixels.
+    func snapped(to scale: Double?, in insets: EdgeInsets?) -> RenderRect {
+        guard let insets, scale != nil else { return snapped(to: scale) }
+        let (left, top) = (Double(insets.leading), Double(insets.top))
+        let (right, bottom) = (Double(insets.trailing), Double(insets.bottom))
+        let view = RenderRect(x: x - left, y: y - top, width: width + left + right, height: height + top + bottom)
+            .snapped(to: scale)
+        return RenderRect(x: view.x + left, y: view.y + top, width: max(0, view.width - left - right),
+                          height: max(0, view.height - top - bottom))
+    }
+
     /// The rectangle with each edge on the nearest pixel, `scale` pixels to a point; itself without a scale.
     func snapped(to scale: Double?) -> RenderRect {
         guard let scale, scale > 0, x.isFinite, y.isFinite, width.isFinite, height.isFinite else { return self }

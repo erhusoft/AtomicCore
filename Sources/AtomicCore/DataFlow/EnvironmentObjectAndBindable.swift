@@ -77,19 +77,45 @@ public struct Bindable<Value: AnyObject>: @unchecked Sendable {
 /// A container for values passed from child views to custom containers (`SwiftUI.ContainerValues`).
 public struct ContainerValues: @unchecked Sendable {
     private var values: [ObjectIdentifier: Any] = [:]
+    /// The tags of the view, one for each type.
+    private var tags: [ObjectIdentifier: Any] = [:]
 
     public init() {}
 
+    /// The tag of that type that the view was given with `tag(_:)`, or that its `ForEach` gives it
+    /// (`SwiftUI.ContainerValues.tag(for:)`).
+    public func tag<V: Hashable>(for type: V.Type) -> V? {
+        tags[ObjectIdentifier(type)] as? V
+    }
+
+    /// Whether the view has that tag (`SwiftUI.ContainerValues.hasTag(_:)`).
+    public func hasTag<V: Hashable>(_ tag: V) -> Bool {
+        self.tag(for: V.self) == tag
+    }
+
+    /// Notes a tag. One set further in is written later, and stays.
+    mutating func setTag<V: Hashable>(_ tag: V, includeOptional: Bool) {
+        tags[ObjectIdentifier(V.self)] = tag
+        if includeOptional { tags[ObjectIdentifier(V?.self)] = Optional(tag) as Any }
+    }
+
     public subscript<K: ContainerValueKey>(key: K.Type) -> K.Value {
         get {
-            if let value = values[ObjectIdentifier(key)] as? K.Value {
-                return value
-            }
-            return K.defaultValue
+            // Looked for before the type, as "none" is also a value of an optional.
+            guard let value = values[ObjectIdentifier(key)] else { return K.defaultValue }
+            return value as? K.Value ?? K.defaultValue
         }
         set {
             values[ObjectIdentifier(key)] = newValue
         }
+    }
+
+    /// These values, and those of `other` that these do not set.
+    func merging(_ other: ContainerValues) -> ContainerValues {
+        var result = self
+        result.values.merge(other.values) { own, _ in own }
+        result.tags.merge(other.tags) { own, _ in own }
+        return result
     }
 }
 

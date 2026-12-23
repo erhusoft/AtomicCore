@@ -40,15 +40,18 @@ private final class PartLocation<Whole, Value>: BindingLocation<Value> {
 final class ObjectLocation<Object: AnyObject, Value>: BindingLocation<Value> {
     private let object: Object
     private let keyPath: ReferenceWritableKeyPath<Object, Value>
+    /// What it was when the binding was made: a view that gets the binding is another one when the value changes.
+    private let given: Value
 
     init(_ object: Object, _ keyPath: ReferenceWritableKeyPath<Object, Value>) {
         self.object = object
         self.keyPath = keyPath
+        given = object[keyPath: keyPath]
     }
 
     override func get() -> Value { object[keyPath: keyPath] }
     override func set(_ value: Value) { object[keyPath: keyPath] = value }
-    override var comparedContent: Any? { (object, keyPath) }
+    override var comparedContent: Any? { (object, keyPath, given) }
 }
 
 /// A property wrapper type that can read and write a value owned by a source of truth.
@@ -65,6 +68,10 @@ public struct Binding<Value> {
     public init(get: @escaping () -> Value, set: @escaping (Value) -> Void) {
         location = ClosureLocation(get: get, set: set)
     }
+
+    /// The same binding (`SwiftUI.Binding.init(projectedValue:)`). It has to be here, and not in an extension, for the
+    /// closures that take `$value` to find it.
+    public init(projectedValue: Binding<Value>) { self = projectedValue }
 
     /// The underlying value referenced by the binding variable.
     public var wrappedValue: Value {

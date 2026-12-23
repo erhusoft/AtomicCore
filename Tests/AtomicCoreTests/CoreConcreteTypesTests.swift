@@ -67,7 +67,9 @@ struct CoreConcreteTypesTests {
         #expect(chiralityLeft != chiralityRight)
         #expect(chiralityNone == .none)
 
-        let props = LayoutProperties(isDefault: true)
-        #expect(props.isDefault)
+        var props = LayoutProperties()
+        #expect(props.stackOrientation == nil)
+        props.stackOrientation = .vertical
+        #expect(props != LayoutProperties())
     }
 }

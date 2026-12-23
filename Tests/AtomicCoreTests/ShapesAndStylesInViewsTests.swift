@@ -153,7 +153,7 @@ private let red = Color(red: 1, green: 0, blue: 0)
     @Test func anEllipticalGradientPaintsFromTheCenter() throws {
         let style = EllipticalGradient(colors: [red, .blue], center: .center, startRadiusFraction: 0, endRadiusFraction: 0.5)
         let fill = try #require(try fills(Rectangle().fill(style).frame(width: 40, height: 40)).first)
-        guard case let .radialGradient(_, center, _, end) = fill.1 else {
+        guard case let .radialGradient(_, center, _, end, _) = fill.1 else {
             Issue.record("expected a radial gradient, got \(fill.1)")
             return
         }
@@ -182,6 +182,6 @@ private let red = Color(red: 1, green: 0, blue: 0)
 
     @Test func aStyleWithAShadowDrawsTheShadow() throws {
         let found = try commands(Rectangle().fill(red.shadow(.drop(radius: 3))).frame(width: 10, height: 10))
-        #expect(found.contains { if case let .beginLayer(_, shadow?) = $0 { shadow.blur > 0 } else { false } })
+        #expect(found.contains { if case let .beginLayer(_, shadow?, _) = $0 { shadow.blur > 0 } else { false } })
     }
 }

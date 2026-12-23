@@ -1,3 +1,5 @@
+import Foundation
+
 /// The two continuous trackpad gestures that a host can deliver.
 public enum _TrackpadGestureKind: Hashable, Sendable {
     case magnification
@@ -8,58 +10,25 @@ public enum _TrackpadGestureKind: Hashable, Sendable {
     case began, changed, ended, cancelled
 }
 
-/// Converts the host's accumulated magnification factor or angle in degrees to a gesture's value.
-public struct _TrackpadSettings {
+/// A step of a trackpad gesture, for the view it began on.
+struct TrackpadEvent {
     let kind: _TrackpadGestureKind
-    let minimumDelta: Double
-    let changed: (Double) -> Void
-    let ended: (Double) -> Void
-
-    public init(kind: _TrackpadGestureKind, minimumDelta: Double,
-                changed: @escaping (Double) -> Void, ended: @escaping (Double) -> Void) {
-        self.kind = kind
-        self.minimumDelta = max(0, minimumDelta)
-        self.changed = changed
-        self.ended = ended
-    }
+    let phase: _TrackpadGesturePhase
+    let delta: Double
+    let time: Double
+    let startLocation: LayoutPoint
+    let startAnchor: UnitPoint
 }
 
-public protocol _TrackpadGestureProviding<Value>: Gesture {
-    func _trackpad(changed: @escaping (Value) -> Void, ended: @escaping (Value) -> Void) -> _TrackpadSettings?
-}
+/// What a trackpad gesture has done since it began: the magnification, or the angle in degrees.
+public struct _TrackpadSample: Sendable {
+    public let value: Double
+    /// How much the value changes in a second.
+    public let velocity: Double
+    public let time: Double
+    /// Where it began in the view, and as a part of its size.
+    public let startLocation: LayoutPoint
+    public let startAnchor: UnitPoint
 
-func trackpadSettings<G: Gesture>(
-    for gesture: G, changed: @escaping (G.Value) -> Void, ended: @escaping (G.Value) -> Void
-) -> _TrackpadSettings? {
-    (gesture as? any _TrackpadGestureProviding<G.Value>)?._trackpad(changed: changed, ended: ended)
-}
-
-extension _ChangedGesture: _TrackpadGestureProviding {
-    public func _trackpad(changed: @escaping (Value) -> Void, ended: @escaping (Value) -> Void) -> _TrackpadSettings? {
-        trackpadSettings(for: gesture, changed: { value in
-            action(value)
-            changed(value)
-        }, ended: ended)
-    }
-}
-
-extension _EndedGesture: _TrackpadGestureProviding {
-    public func _trackpad(changed: @escaping (Value) -> Void, ended: @escaping (Value) -> Void) -> _TrackpadSettings? {
-        trackpadSettings(for: gesture, changed: changed, ended: { value in
-            action(value)
-            ended(value)
-        })
-    }
-}
-
-extension _MapGesture: _TrackpadGestureProviding {
-    public func _trackpad(changed: @escaping (Value) -> Void, ended: @escaping (Value) -> Void) -> _TrackpadSettings? {
-        trackpadSettings(for: gesture, changed: { changed(transform($0)) }, ended: { ended(transform($0)) })
-    }
-}
-
-extension AnyGesture: _TrackpadGestureProviding {
-    public func _trackpad(changed: @escaping (Value) -> Void, ended: @escaping (Value) -> Void) -> _TrackpadSettings? {
-        trackpad(changed, ended)
-    }
+    public var date: Date { Date(timeIntervalSinceNow: time - ProcessInfo.processInfo.systemUptime) }
 }

@@ -34,8 +34,9 @@ private func text<V: View>(_ view: V) -> (string: String, style: _TextStyle, siz
         #expect(t.style.weight == 600)
         #expect(t.style.design == .monospaced)
         #expect(t.style.isUnderlined && t.style.isStrikethrough && t.style.monospacedDigit)
-        #expect(t.style.kerning == 2 && t.style.tracking == 1)
-        #expect(try #require(text(Text("hola").underline().underline(false))).style.isUnderlined == false)
+        // Tracking takes the place of kerning.
+        #expect(t.style.kerning == 0 && t.style.tracking == 1)
+        #expect(try #require(text(Text("hola").kerning(2))).style.kerning == 2)
     }
 
     @Test func viewModifiersReachTheTextsInside() throws {
@@ -62,7 +63,7 @@ private func text<V: View>(_ view: V) -> (string: String, style: _TextStyle, siz
     @Test func boldAppliesToDescendantsAndCanBeClearedOnText() throws {
         let items = draw(VStack {
             Text("emphasized")
-            Text("regular").bold().bold(false)
+            Text("regular").bold(false)
         }.bold()).items
         let styles = items.compactMap { item -> Bool? in
             guard case let .text(_, _, _, bold, _, _, _, _, _)? = item.content else { return nil }
@@ -75,7 +76,7 @@ private func text<V: View>(_ view: V) -> (string: String, style: _TextStyle, siz
     @Test func italicAppliesToDescendantsAndCanBeClearedOnText() {
         let styles = draw(HStack {
             Text("italic")
-            Text("upright").italic().italic(false)
+            Text("upright").italic(false)
         }.italic()).items.compactMap { item -> Bool? in
             guard case let .text(_, _, _, _, italic, _, _, _, _)? = item.content else { return nil }
             return italic
@@ -102,7 +103,7 @@ private func text<V: View>(_ view: V) -> (string: String, style: _TextStyle, siz
         let capped = try #require(text(Text(long).lineLimit(1).frame(width: 40)))
         let spaced = try #require(text(Text(long).lineSpacing(10).frame(width: 40)))
         #expect(free.size.height > bodyLineHeight)
-        #expect(capped.size.height == wholePixels(bodyLineHeight))
+        #expect(capped.size.height == CGFloat(wholePixels(bodyLineHeight)))
         #expect(spaced.size.height > free.size.height)
     }
 

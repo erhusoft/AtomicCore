@@ -98,7 +98,7 @@ private final class Mounted {
         #expect(log.events == ["one focused", "one submit", "submitted"])
     }
 
-    @Test func disabledViewsDoNotAnswerAndControlsFade() {
+    @Test func disabledViewsDoNotAnswerAndKeepTheirInk() {
         let log = Log()
         let view = Mounted(VStack(alignment: .leading, spacing: 0) {
             Text("tap").onTapGesture { log.events.append("tap") }
@@ -110,7 +110,8 @@ private final class Mounted {
         view.click(50)
         view.send(.focusNext)
         #expect(log.events.isEmpty)
-        #expect(view.textAlphas == [1, 0.5, 0.5].map { $0 * 216 / 255 })
+        // Each control says how it looks when it is disabled. What the app draws stays the same.
+        #expect(view.textAlphas == [Double](repeating: 216.0 / 255, count: 3))
     }
 
     @Test func aChildCannotEnableWhatItsParentDisabled() {

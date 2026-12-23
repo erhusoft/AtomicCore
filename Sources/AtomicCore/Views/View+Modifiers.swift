@@ -1,12 +1,13 @@
+import Foundation
 import AtomicGraph
 
 /// A modifier that positions this view within an invisible frame with the specified size (`SwiftUI._FrameLayout` [O, FASE7 §1]).
 public struct _FrameLayout: ViewModifier, Equatable, Sendable {
-    public var width: Double?
-    public var height: Double?
+    public var width: CGFloat?
+    public var height: CGFloat?
     public var alignment: Alignment
 
-    public init(width: Double? = nil, height: Double? = nil, alignment: Alignment = .center) {
+    public init(width: CGFloat? = nil, height: CGFloat? = nil, alignment: Alignment = .center) {
         self.width = width
         self.height = height
         self.alignment = alignment
@@ -33,21 +34,21 @@ public struct _FrameLayout: ViewModifier, Equatable, Sendable {
 
 /// A modifier that positions this view within an invisible frame with constraints (`SwiftUI._FlexFrameLayout` [O, FASE7 §1]).
 public struct _FlexFrameLayout: ViewModifier, Equatable, Sendable {
-    public var minWidth: Double?
-    public var idealWidth: Double?
-    public var maxWidth: Double?
-    public var minHeight: Double?
-    public var idealHeight: Double?
-    public var maxHeight: Double?
+    public var minWidth: CGFloat?
+    public var idealWidth: CGFloat?
+    public var maxWidth: CGFloat?
+    public var minHeight: CGFloat?
+    public var idealHeight: CGFloat?
+    public var maxHeight: CGFloat?
     public var alignment: Alignment
 
     public init(
-        minWidth: Double? = nil,
-        idealWidth: Double? = nil,
-        maxWidth: Double? = nil,
-        minHeight: Double? = nil,
-        idealHeight: Double? = nil,
-        maxHeight: Double? = nil,
+        minWidth: CGFloat? = nil,
+        idealWidth: CGFloat? = nil,
+        maxWidth: CGFloat? = nil,
+        minHeight: CGFloat? = nil,
+        idealHeight: CGFloat? = nil,
+        maxHeight: CGFloat? = nil,
         alignment: Alignment = .center
     ) {
         self.minWidth = minWidth
@@ -149,7 +150,14 @@ public struct _EnvironmentKeyWritingModifier<Value>: ViewModifier {
             transaction: inputs.base.transaction,
             host: inputs.base.host
         )
-        return body(_Graph(), childInputs)
+        var outputs = body(_Graph(), childInputs)
+        if Value.self == ContentTransition.self {
+            markContentTransition(&outputs, owner: inputs.owner) {
+                let modifier = modifierAttr.value
+                return modifier.keyPath == \EnvironmentValues.contentTransition ? modifier.value as? ContentTransition : nil
+            }
+        }
+        return outputs
     }
 }
 
@@ -186,8 +194,8 @@ public struct _AnimationModifier: ViewModifier, Equatable, Sendable {
 extension View {
     /// Positions this view within an invisible frame with the specified size (`SwiftUI.View.frame(width:height:alignment:)`).
     @inlinable nonisolated public func frame(
-        width: Double? = nil,
-        height: Double? = nil,
+        width: CGFloat? = nil,
+        height: CGFloat? = nil,
         alignment: Alignment = .center
     ) -> ModifiedContent<Self, _FrameLayout> {
         modifier(_FrameLayout(width: width, height: height, alignment: alignment))
@@ -195,12 +203,12 @@ extension View {
 
     /// Positions this view within an invisible frame with flexible constraints (`SwiftUI.View.frame(minWidth:maxWidth:...)`).
     @inlinable nonisolated public func frame(
-        minWidth: Double? = nil,
-        idealWidth: Double? = nil,
-        maxWidth: Double? = nil,
-        minHeight: Double? = nil,
-        idealHeight: Double? = nil,
-        maxHeight: Double? = nil,
+        minWidth: CGFloat? = nil,
+        idealWidth: CGFloat? = nil,
+        maxWidth: CGFloat? = nil,
+        minHeight: CGFloat? = nil,
+        idealHeight: CGFloat? = nil,
+        maxHeight: CGFloat? = nil,
         alignment: Alignment = .center
     ) -> ModifiedContent<Self, _FlexFrameLayout> {
         modifier(_FlexFrameLayout(
@@ -222,10 +230,9 @@ extension View {
     /// Pads this view along the specified edges by the specified amount (`SwiftUI.View.padding(_:_:)`).
     @inlinable nonisolated public func padding(
         _ edges: Edge.Set = .all,
-        _ length: Double? = nil
+        _ length: CGFloat? = nil
     ) -> ModifiedContent<Self, _PaddingLayout> {
-        let defaultPadding = 16.0
-        let len = length ?? defaultPadding
+        let len = length ?? 16
         let insets = EdgeInsets(
             top: edges.contains(.top) ? len : 0,
             leading: edges.contains(.leading) ? len : 0,
@@ -236,7 +243,7 @@ extension View {
     }
 
     /// Pads this view by the specified amount on all edges (`SwiftUI.View.padding(_:)`).
-    @inlinable nonisolated public func padding(_ length: Double) -> ModifiedContent<Self, _PaddingLayout> {
+    @inlinable nonisolated public func padding(_ length: CGFloat) -> ModifiedContent<Self, _PaddingLayout> {
         padding(.all, length)
     }
 

@@ -104,6 +104,8 @@ final class BodyOpener {
     private let owner: Subgraph
     private let environment: Attribute<EnvironmentValues>?
     private var opened: [Place: Opened] = [:]
+    /// How many values of each type were connected in this evaluation.
+    private var connections: [ObjectIdentifier: Int] = [:]
 
     init(host: GraphHost, owner: Subgraph, environment: Attribute<EnvironmentValues>?) {
         self.host = host
@@ -114,7 +116,22 @@ final class BodyOpener {
     /// The body of `view`, which is found at `path`.
     func body<V: View>(of view: V, at path: [AnyHashable]) -> (any View)? {
         guard let host else { return nil }
-        let place = Place(type: ObjectIdentifier(V.self), path: path)
+        nonisolated(unsafe) let view = connected(view, at: path, in: host)
+        nonisolated(unsafe) var body: (any View)?
+        MainActor.assumeIsolated { body = view.body }
+        return body
+    }
+
+    /// `value` with the state it keeps among the values of its type.
+    func connected<Value>(_ value: Value) -> Value {
+        guard let host else { return value }
+        let place = connections[ObjectIdentifier(Value.self), default: 0]
+        connections[ObjectIdentifier(Value.self)] = place + 1
+        return connected(value, at: [place], in: host)
+    }
+
+    private func connected<Value>(_ value: Value, at path: [AnyHashable], in host: GraphHost) -> Value {
+        let place = Place(type: ObjectIdentifier(Value.self), path: path)
         let found: Opened
         if let known = opened[place] {
             found = known
@@ -122,23 +139,21 @@ final class BodyOpener {
             let child = Subgraph(graph: owner.graph)
             if owner != owner.graph.rootSubgraph { owner.addChild(child) }
             found = Opened(subgraph: child, properties: GraphHost.inScope(of: child, in: owner.graph) {
-                DynamicPropertyCache.make(for: view, subgraph: child, host: host, environment: environment)
+                DynamicPropertyCache.make(for: value, subgraph: child, host: host, environment: environment)
             })
             opened[place] = found
         }
         found.isUsed = true
-        var connected = view
+        var connected = value
         found.properties.update(&connected)
-        nonisolated(unsafe) let copy = connected
-        nonisolated(unsafe) var body: (any View)?
-        MainActor.assumeIsolated { body = copy.body }
-        return body
+        return connected
     }
 
     /// Puts this one at hand, before a body is evaluated. Returns the one that was.
     func begin() -> BodyOpener? {
         let outer = Self.current
         Self.current = self
+        connections = [:]
         for view in opened.values { view.isUsed = false }
         return outer
     }
@@ -151,6 +166,13 @@ final class BodyOpener {
             opened[place] = nil
         }
     }
+}
+
+/// `value` with its state, environment and the like, when it is of a type of the app that is not a view, such as its
+/// own commands. It keeps them while it is found again each time the view that reads its body is evaluated, which has to
+/// be now.
+@_spi(Host) public func _connected<Value>(_ value: Value) -> Value {
+    BodyOpener.current?.connected(value) ?? value
 }
 
 /// The body of a view of the app that stands for several views, found at `path` of what a container holds. It can

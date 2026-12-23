@@ -10,17 +10,12 @@ import Foundation
     case textInput
 }
 
-struct TrackpadSequence {
-    var value: Double
-    var targets: [UInt64]
-    var recognized: Set<UInt64> = []
-}
-
 /// What the host remembers between pointer events.
 struct PointerState {
     /// The views that hear whether the keyboard is inside them, while it is.
     var focusScopes: [HitRegion] = []
-    var trackpad: [_TrackpadGestureKind: TrackpadSequence] = [:]
+    /// The trackpad gestures under way, even once nobody listens to them any more.
+    var trackpad: Set<_TrackpadGestureKind> = []
     var gestureSessions: [GestureSession] = []
     var longPress: (region: HitRegion, origin: LayoutPoint, deadline: Double, distance: Double)?
     /// The region the pointer went down on.
@@ -234,8 +229,8 @@ extension GraphHost {
                 return released
             case .textInput:
                 return false
-            case .cursor, .trackpad, .recognizedGesture, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .scopeEnd, .help,
-                 .dragSource, .dropTarget:
+            case .cursor, .recognizedGesture, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .windowActivation, .scopeEnd,
+                 .help, .dragSource, .dropTarget:
                 return false
             case .press, .option, .barrier:
                 guard current.contains(point) else { return released }
@@ -289,7 +284,8 @@ extension GraphHost {
     /// The next pending recognition time, in the same clock as pointer events.
     /// When a long press, or a tap that waits for more taps, is next due.
     @_spi(Host) public var longPressDeadline: Double? {
-        let deadlines = pointerState.gestureSessions.compactMap { $0.runner.deadline() }
+        // One with no end only waits for the pointer to go down again.
+        let deadlines = pointerState.gestureSessions.compactMap { $0.runner.deadline() }.filter(\.isFinite)
         return (deadlines + [pointerState.longPress?.deadline, pointerState.pendingTap?.deadline].compactMap { $0 }).min()
     }
 
@@ -420,7 +416,7 @@ extension GraphHost {
     }
 
     private func sendGestureTrackpad(
-        _ kind: _TrackpadGestureKind, phase: _TrackpadGesturePhase, delta: Double,
+        _ kind: _TrackpadGestureKind, at point: LayoutPoint, phase: _TrackpadGesturePhase, delta: Double, time: Double,
         starting: Bool, targets: [PlacedRegion], regions: [PlacedRegion]
     ) -> Bool {
         updateGestureSessions { sessions, actions in
@@ -430,19 +426,25 @@ extension GraphHost {
                     let id = target.region.id
                     let index = sessions.firstIndex { $0.id == id } ?? sessions.endIndex
                     if index == sessions.endIndex { sessions.append(GestureSession(id: id, runner: factory.make())) }
-                    sessions[index].trackpad.insert(kind)
+                    let start = target.relative(point), size = target.item.size
+                    sessions[index].trackpad[kind] = TrackpadStart(
+                        location: start, anchor: UnitPoint(x: size.width > 0 ? start.x / size.width : 0,
+                                                           y: size.height > 0 ? start.y / size.height : 0))
                 }
             }
             var tookEvent = false
-            for index in sessions.indices where sessions[index].trackpad.contains(kind) {
+            for index in sessions.indices {
+                guard let start = sessions[index].trackpad[kind] else { continue }
                 let id = sessions[index].id
                 guard regions.contains(where: { $0.region.id == id && $0.item.allowsHitTesting }) else {
                     actions += sessions[index].cancel()
                     continue
                 }
                 tookEvent = true
-                if phase == .ended || phase == .cancelled { sessions[index].trackpad.remove(kind) }
-                actions += sessions[index].runner.step(.trackpad(kind, phase, delta))
+                if phase == .ended || phase == .cancelled { sessions[index].trackpad[kind] = nil }
+                actions += sessions[index].runner.step(.trackpad(TrackpadEvent(
+                    kind: kind, phase: phase, delta: delta, time: time,
+                    startLocation: start.location, startAnchor: start.anchor)))
             }
             return tookEvent
         }
@@ -534,55 +536,21 @@ extension GraphHost {
     /// Each sequence stays with the regions that were under the pointer at its start.
     @discardableResult
     @_spi(Host) public func send(
-        trackpad kind: _TrackpadGestureKind, at point: LayoutPoint, delta: Double, phase: _TrackpadGesturePhase
+        trackpad kind: _TrackpadGestureKind, at point: LayoutPoint, delta: Double, phase: _TrackpadGesturePhase,
+        time: Double = ProcessInfo.processInfo.systemUptime
     ) -> Bool {
         guard delta.isFinite else { return false }
         let regions = hitRegions()
         let visible = regions.filter {
-            $0.visible(point) && ($0.region.kind == .trackpad(kind) || $0.region.gestureFactory?.inputs.trackpad.contains(kind) == true)
+            $0.visible(point) && $0.region.gestureFactory?.inputs.trackpad.contains(kind) == true
         }
         let primary = primaryGestureRegion(in: visible)
         let targets = visible.reversed().filter { $0.region.id == primary?.region.id || $0.region.priority == .simultaneous }
-        let startsSequence = phase == .began || (phase == .changed && pointerState.trackpad[kind] == nil)
-        let declared = sendGestureTrackpad(kind, phase: phase, delta: delta, starting: startsSequence,
-                                           targets: targets, regions: regions)
-        if phase == .cancelled {
-            return pointerState.trackpad.removeValue(forKey: kind) != nil || declared
-        }
-        let neutral = kind == .magnification ? 1.0 : 0.0
-        if startsSequence {
-            let ids = targets.filter { $0.region.kind == .trackpad(kind) }.map { $0.region.id }
-            pointerState.trackpad[kind] = TrackpadSequence(value: neutral, targets: ids)
-        }
-        guard var sequence = pointerState.trackpad[kind] else { return declared }
-        let previous = sequence.value
-        switch kind {
-        case .magnification: sequence.value *= max(0, 1 + delta)
-        case .rotation: sequence.value += delta
-        }
-        let value = sequence.value
-        var actions: [() -> Void] = []
-        for id in sequence.targets {
-            guard let settings = regions.last(where: {
-                $0.region.id == id && $0.region.kind == .trackpad(kind)
-            })?.region.trackpad else { continue }
-            let recognized = sequence.recognized.contains(id)
-            let changed = previous != value
-            if !recognized, changed, abs(value - neutral) >= settings.minimumDelta {
-                sequence.recognized.insert(id)
-            }
-            guard sequence.recognized.contains(id) else { continue }
-            if changed { actions.append { settings.changed(value) } }
-            if phase == .ended { actions.append { settings.ended(value) } }
-        }
-        pointerState.trackpad[kind] = phase == .ended ? nil : sequence
-        guard !sequence.targets.isEmpty else { return declared }
-        if !actions.isEmpty {
-            Update.begin()
-            for action in actions { action() }
-            Update.end()
-        }
-        return true
+        let isOver = phase == .ended || phase == .cancelled
+        let starting = phase == .began || (phase == .changed && !pointerState.trackpad.contains(kind))
+        if isOver { pointerState.trackpad.remove(kind) } else { pointerState.trackpad.insert(kind) }
+        return sendGestureTrackpad(kind, at: point, phase: phase, delta: delta, time: time, starting: starting,
+                                   targets: targets, regions: regions)
     }
 
     @_spi(Host) public func cursor(at point: LayoutPoint) -> _PointerCursor {
@@ -800,7 +768,7 @@ extension GraphHost {
         var open: [HitRegion] = []
         for placed in regions[..<index] {
             switch placed.region.kind {
-            case .focusable, .keyInput:
+            case .focusable, .keyInput, .windowActivation:
                 open.append(placed.region)
             case .scopeEnd:
                 if let last = open.lastIndex(where: { $0.id == placed.region.id }) { open.remove(at: last) }
@@ -809,6 +777,16 @@ extension GraphHost {
             }
         }
         return open
+    }
+
+    /// Whether what is at `point` answers to the click that brings its window to the front.
+    @_spi(Host) public func allowsWindowActivation(at point: LayoutPoint) -> Bool {
+        let regions = hitRegions()
+        guard let index = regions.lastIndex(where: { $0.takesPresses && $0.visible(point) }) else { return false }
+        for scope in openScopes(before: index, in: regions).reversed() {
+            if case .windowActivation(let allows) = scope.kind { return allows }
+        }
+        return false
     }
 
     /// What takes the keyboard when `hit` is pressed: a text input itself, or else the innermost focusable view
@@ -853,14 +831,23 @@ extension GraphHost {
         return setFocus(target, among: regions)
     }
 
-    /// Gives the keyboard to `target` and tells both inputs.
-    ///
-    /// - Returns: Whether the focus moved.
+    /// The region that has the keyboard, by its identity.
+    @_spi(Host) public var keyboardRegion: UInt64? { pointerState.focused?.id }
+
+    /// Gives the keyboard to the region with this identity, or takes it from it, as assistive technologies ask.
     @discardableResult
+    @_spi(Host) public func setKeyboard(_ isGiven: Bool, region id: UInt64) -> Bool {
+        let regions = hitRegions()
+        guard isGiven else { return keyboardRegion == id ? setFocus(nil, among: regions) : false }
+        guard let target = regions.last(where: { $0.region.id == id && $0.region.takesKeyboard })?.region else { return false }
+        return setFocus(target, among: regions)
+    }
+
     /// Gives the keyboard to `target` and tells both inputs. When the keyboard reaches the input without
     /// the pointer, as Tab or a focus state bring it, the input selects what it holds.
     ///
     /// - Returns: Whether the focus moved.
+    @discardableResult
     private func setFocus(_ target: HitRegion?, among regions: [PlacedRegion], fromPointer: Bool = false) -> Bool {
         guard target?.id != pointerState.focused?.id else { return false }
         // The one that had it may be gone or disabled; what was last seen of it still has to hear.
@@ -939,7 +926,7 @@ func walk(_ items: [DisplayListItem], _ visit: (_ index: Int, DisplayListItem, P
         case .beginTransform(let transform)?:
             let matrix = transform.matrix(origin: item.frame, size: item.size)
             space.fromDrawing = space.fromDrawing.concatenating(matrix.inverted())
-        case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginScale?, .beginAnimation?, .beginTransition?:
+        case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginScale?, .beginAnimation?, .beginTransition?:
             break
         case .endEffect?:
             if open.count > 1 { open.removeLast() }
@@ -1001,8 +988,8 @@ struct PlacedRegion {
     /// Whether the pointer goes to it when pressed. The others wait for something else.
     var takesPresses: Bool {
         switch region.kind {
-        case .recognizedGesture: region.gestureFactory?.inputs.pointer == true
-        case .cursor, .trackpad, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .scopeEnd, .help, .dropTarget: false
+        case .recognizedGesture: region.gestureFactory?.inputs.takesPointer == true
+        case .cursor, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .windowActivation, .scopeEnd, .help, .dropTarget: false
         default: true
         }
     }

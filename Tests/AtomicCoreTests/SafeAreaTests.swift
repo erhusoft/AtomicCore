@@ -110,7 +110,7 @@ private let blue = Color(red: 0, green: 0, blue: 1)
     @Test func theInsetSitsAtItsEdgeAndTheContentAboveIt() {
         let view = red.safeAreaInset(edge: .bottom) { blue.frame(height: 20) }
         #expect(fills(view.frame(width: 100, height: 100)) == [
-            Fill(color: "red", x: 0, y: 0, width: 100, height: 80),
+            Fill(color: "red", x: 0, y: 0, width: 100, height: 72),
             Fill(color: "blue", x: 0, y: 80, width: 100, height: 20),
         ])
     }

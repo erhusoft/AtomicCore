@@ -7,7 +7,7 @@ import AtomicGraph
 public struct UnitCurve: Equatable, Hashable, Sendable {
     private enum Kind: Equatable, Hashable, Sendable {
         case linear
-        case bezier(LayoutPoint, LayoutPoint)
+        case bezier(UnitPoint, UnitPoint)
         case circularEaseIn
         case circularEaseOut
         case circularEaseInOut
@@ -22,9 +22,9 @@ public struct UnitCurve: Equatable, Hashable, Sendable {
     }
 
     public static let linear = UnitCurve(kind: .linear)
-    public static let easeInOut = bezier(startControlPoint: LayoutPoint(x: 0.42, y: 0), endControlPoint: LayoutPoint(x: 0.58, y: 1))
-    public static let easeIn = bezier(startControlPoint: LayoutPoint(x: 0.42, y: 0), endControlPoint: LayoutPoint(x: 1, y: 1))
-    public static let easeOut = bezier(startControlPoint: LayoutPoint(x: 0, y: 0), endControlPoint: LayoutPoint(x: 0.58, y: 1))
+    public static let easeInOut = bezier(startControlPoint: .init(x: 0.42, y: 0), endControlPoint: .init(x: 0.58, y: 1))
+    public static let easeIn = bezier(startControlPoint: .init(x: 0.42, y: 0), endControlPoint: .init(x: 1, y: 1))
+    public static let easeOut = bezier(startControlPoint: .init(x: 0, y: 0), endControlPoint: .init(x: 0.58, y: 1))
     /// Starts slowly and speeds up along a quarter circle.
     public static let circularEaseIn = UnitCurve(kind: .circularEaseIn)
     /// Starts fast and slows down along a quarter circle.
@@ -33,7 +33,7 @@ public struct UnitCurve: Equatable, Hashable, Sendable {
     public static let circularEaseInOut = UnitCurve(kind: .circularEaseInOut)
 
     /// A cubic Bézier curve from (0, 0) to (1, 1) with the two control points.
-    public static func bezier(startControlPoint: LayoutPoint, endControlPoint: LayoutPoint) -> UnitCurve {
+    public static func bezier(startControlPoint: UnitPoint, endControlPoint: UnitPoint) -> UnitCurve {
         UnitCurve(kind: .bezier(startControlPoint, endControlPoint))
     }
 

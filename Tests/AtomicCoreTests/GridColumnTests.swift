@@ -68,10 +68,10 @@ private func width(_ string: String) -> Double {
             GridRow { Text("c"); Text("d") }
         })
         let second = width("a long name") + 4
-        #expect(view.positions["b"]?.x == second)
-        #expect(view.positions["d"]?.x == second)
-        #expect(view.size.width == second + width("b"))
-        #expect(view.size.height == 2 * wholePixels(bodyLineHeight))
+        #expect(view.positions["b"]?.x == CGFloat(second))
+        #expect(view.positions["d"]?.x == CGFloat(second))
+        #expect(view.size.width == CGFloat(second + width("b")))
+        #expect(view.size.height == CGFloat(2 * wholePixels(bodyLineHeight)))
     }
 
     @Test func cellsAlignInsideTheirColumn() {
@@ -79,7 +79,7 @@ private func width(_ string: String) -> Double {
             GridRow { Text("wider") }
             GridRow { Text("x") }
         })
-        #expect(view.positions["x"]?.x == width("wider") - width("x"))
+        #expect(view.positions["x"]?.x == CGFloat(width("wider") - width("x")))
     }
 
     @Test func rowsFromForEachShareColumnsWithTheOthersAndFollowState() {
@@ -92,11 +92,11 @@ private func width(_ string: String) -> Double {
                 }
             }
         })
-        #expect(view.positions["h2"]?.x == width("head") + 4)
-        #expect(view.positions["v"]?.x == width("head") + 4)
+        #expect(view.positions["h2"]?.x == CGFloat(width("head") + 4))
+        #expect(view.positions["v"]?.x == CGFloat(width("head") + 4))
         probe.change?()
-        #expect(view.positions["h2"]?.x == width("a much longer row") + 4)
-        #expect(view.positions["v"]?.x == width("a much longer row") + 4)
+        #expect(view.positions["h2"]?.x == CGFloat(width("a much longer row") + 4))
+        #expect(view.positions["v"]?.x == CGFloat(width("a much longer row") + 4))
     }
 
     @Test func aViewThatIsNotARowSpansTheGrid() {
@@ -104,8 +104,8 @@ private func width(_ string: String) -> Double {
             Text("a title over the whole grid")
             GridRow { Text("a"); Text("b") }
         })
-        #expect(view.positions["a"]?.y == wholePixels(bodyLineHeight))
-        #expect(view.positions["b"]?.x == width("a") + 4)
+        #expect(view.positions["a"]?.y == CGFloat(wholePixels(bodyLineHeight)))
+        #expect(view.positions["b"]?.x == CGFloat(width("a") + 4))
     }
 
     @Test func aNarrowGridWrapsInsideItsColumns() {
@@ -132,6 +132,6 @@ private func width(_ string: String) -> Double {
     @Test func flexibleContentFollowsTheViewport() {
         let view = Mounted(HStack { Text("a"); Spacer(); Text("b") })
         view.host.setViewportSize(LayoutSize(width: 300, height: 20))
-        #expect(view.positions["b"]?.x == 300 - width("b"))
+        #expect(view.positions["b"]?.x == CGFloat(300 - width("b")))
     }
 }

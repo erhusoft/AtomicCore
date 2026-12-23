@@ -20,7 +20,7 @@
         let gaps = spacing * Double(children.count - 1)
         let mainProposal = horizontalAxis ? proposal.width : proposal.height
         let crossProposal = horizontalAxis ? proposal.height : proposal.width
-        let share = mainProposal.map { max(0, ($0 - gaps) / Double(children.count)) }
+        let share: CGFloat? = mainProposal.map { max(0, ($0 - gaps) / Double(children.count)) }
 
         var sizes: [LayoutSize] = []
         sizes.reserveCapacity(children.count)

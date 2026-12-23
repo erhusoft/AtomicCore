@@ -45,7 +45,7 @@ public enum HorizontalDirection: CaseIterable, Hashable, Sendable {
 }
 
 /// An edge along the horizontal axis (`SwiftUI.HorizontalEdge`).
-public enum HorizontalEdge: CaseIterable, Hashable, Sendable {
+@frozen public enum HorizontalEdge: Int8, CaseIterable, Codable, Hashable, Sendable {
     /// The leading horizontal edge.
     case leading
 
@@ -60,6 +60,9 @@ public enum HorizontalEdge: CaseIterable, Hashable, Sendable {
             self.rawValue = rawValue
         }
 
+        /// The set with only `edge` in it.
+        public init(_ edge: HorizontalEdge) { self.init(rawValue: 1 << edge.rawValue) }
+
         public static let leading = Set(rawValue: 1 << 0)
         public static let trailing = Set(rawValue: 1 << 1)
         public static let all: Set = [.leading, .trailing]
@@ -67,7 +70,7 @@ public enum HorizontalEdge: CaseIterable, Hashable, Sendable {
 }
 
 /// An edge along the vertical axis (`SwiftUI.VerticalEdge`).
-public enum VerticalEdge: CaseIterable, Hashable, Sendable {
+@frozen public enum VerticalEdge: Int8, CaseIterable, Codable, Hashable, Sendable {
     /// The top edge.
     case top
 
@@ -81,6 +84,9 @@ public enum VerticalEdge: CaseIterable, Hashable, Sendable {
         public init(rawValue: Int8) {
             self.rawValue = rawValue
         }
+
+        /// The set with only `edge` in it.
+        public init(_ edge: VerticalEdge) { self.init(rawValue: 1 << edge.rawValue) }
 
         public static let top = Set(rawValue: 1 << 0)
         public static let bottom = Set(rawValue: 1 << 1)

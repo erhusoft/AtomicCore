@@ -45,9 +45,9 @@ struct _ContainerRelativeFrameModifier: ViewModifier {
         wrapNode(&outputs, owner: inputs.owner) { child in
             let modifier = value.value
             let container = extent?.value ?? host?.viewportExtent ?? .zero
-            let width = modifier.axes.contains(.horizontal) && container.width > 0
+            let width: CGFloat? = modifier.axes.contains(.horizontal) && container.width > 0
                 ? max(0, modifier.length(container.width, .horizontal)) : nil
-            let height = modifier.axes.contains(.vertical) && container.height > 0
+            let height: CGFloat? = modifier.axes.contains(.vertical) && container.height > 0
                 ? max(0, modifier.length(container.height, .vertical)) : nil
             func inside(_ proposal: ProposedLayoutSize) -> ProposedLayoutSize {
                 ProposedLayoutSize(width: width ?? proposal.width, height: height ?? proposal.height)
@@ -55,8 +55,8 @@ struct _ContainerRelativeFrameModifier: ViewModifier {
             let node = LayoutEngineBox(priority: child.priority, measure: { proposal in
                 let size = child.size(inside(proposal))
                 return LayoutSize(width: width ?? size.width, height: height ?? size.height)
-            }, draw: { frame in
-                let size = child.size(inside(ProposedLayoutSize(width: frame.width, height: frame.height)))
+            }, place: { frame, proposal in
+                let size = child.size(inside(proposal))
                 return child.items(in: LayoutRect(
                     x: frame.origin.x + (frame.width - size.width) * modifier.alignment.horizontal.factor,
                     y: frame.origin.y + (frame.height - size.height) * modifier.alignment.vertical.factor,
@@ -154,5 +154,34 @@ extension View {
     /// (`SwiftUI.View.containerShape(_:)`).
     nonisolated public func containerShape<T: InsettableShape>(_ shape: T) -> some View {
         modifier(_ContainerShapeDrawingModifier(shape: shape))
+    }
+}
+
+/// Draws a view inside of `around`, which sets what its shapes look at.
+struct _DrawingAround: ViewModifier {
+    let around: ((() -> Void) -> Void)
+
+    func body(content: Content) -> some View { content }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>, inputs: _ViewInputs, body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let around = value.value.around
+            return child.redrawing { frame in
+                var items: [DisplayListItem] = []
+                around { items = child.items(in: frame) }
+                return items
+            }
+        }
+        return outputs
+    }
+}
+
+extension View {
+    @_spi(Host) nonisolated public func _drawing(_ around: @escaping (() -> Void) -> Void) -> some View {
+        modifier(_DrawingAround(around: around))
     }
 }

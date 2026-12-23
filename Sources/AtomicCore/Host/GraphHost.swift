@@ -19,10 +19,9 @@ import AtomicGraph
 ///    when ``flushTransactions()`` drains it) or synchronously through ``runTransaction(_:_:)`` (which applies the
 ///    mutation, advances `updateSeed`, and updates `globalSubgraph`) [O, FASE2 §2.3, §3.1, §3.3].
 /// 3. **Cross-context invalidation callback** (`AGGraphSetInvalidationCallback`, `GraphContext.setInvalidationCallback`):
-///    Left out in C1 on purpose. `SWIFTUICORE_LECTURA_CALLBACK_INVALIDACION.md` [O, §1-5] proves it only fires when a
-///    dirty propagation crosses between two different contexts of a shared graph (such as `PreferenceBridge` between a
-///    parent host and a child `ViewGraph`), never for single-host state or input writes. It will be wired in C5 when
-///    `PreferenceBridge` connects multiple hosts.
+///    `SWIFTUICORE_LECTURA_CALLBACK_INVALIDACION.md` [O, §1-5] proves it only fires when a dirty propagation crosses
+///    between two different contexts of a shared graph, never for single-host state or input writes: a view of this
+///    host reads, through a binding, a state of another one. It asks for a render, as a write of its own does.
 @_spi(Host) public final class GraphHost {
     /// The graph, context, subgraphs, and seven root input attributes of a `GraphHost` (`SwiftUI.GraphHost.Data`
     /// [O, FASE2 §1.1, §4, FASE5 §2]).
@@ -241,6 +240,8 @@ import AtomicGraph
             guard let self else { return }
             self.handleUpdateCallback()
         }
+        // A state of another host that this one reads has changed.
+        data.context.setInvalidationCallback { [weak self] _ in self?.onTransactionEnqueued?() }
     }
 
     /// Convenience initializer that creates a new `Data` on `sharedGraph` and wraps it in a `GraphHost`.
@@ -507,6 +508,17 @@ import AtomicGraph
         rootOriginInput?.value = origin
     }
 
+    /// The room at the edges of the root view that is behind something else, such as the title bar of its window.
+    @_spi(Host) public private(set) var safeArea = LayoutInsets.zero
+    private var safeAreaInput: Attribute<LayoutInsets>?
+
+    /// Keeps the root view out of `insets`, but for what ignores the safe area.
+    @_spi(Host) public func setSafeArea(_ insets: LayoutInsets) {
+        guard insets != safeArea else { return }
+        safeArea = insets
+        safeAreaInput?.value = insets
+    }
+
     private let lazyRecord = LazyDrawing.Record()
     private var drawsHiddenInput: Attribute<Bool>?
 
@@ -514,16 +526,35 @@ import AtomicGraph
     @_spi(Host) public var animationTime: Double?
     private var movingScrolls: [ObjectIdentifier: LazyScroll] = [:]
 
-    /// Whether a scroll view is on its way somewhere and needs another frame.
-    @_spi(Host) public var isScrolling: Bool { !movingScrolls.isEmpty }
+    /// The frame counts of the values on their way to others, which move again when these change.
+    private var movingValues: [UInt64: WeakAttribute<UInt64>] = [:]
+
+    /// Whether a scroll view or a value is on its way somewhere and needs another frame.
+    @_spi(Host) public var isMoving: Bool { !movingScrolls.isEmpty || !movingValues.isEmpty }
 
     /// The animation of the changes being drawn.
     var currentChangeAnimation: Animation? { changeAnimation }
 
-    /// Moves the scroll views that are on their way to where they are at `time`.
-    @_spi(Host) public func advanceScrolls(at time: Double) {
+    /// The transaction of the changes being drawn.
+    var currentChangeTransaction: Transaction {
+        var transaction = Transaction(animation: changeAnimation)
+        transaction.values = changeValues
+        return transaction
+    }
+
+    /// Moves the scroll views and the values that are on their way to where they are at `time`.
+    @_spi(Host) public func advanceMotions(at time: Double) {
         animationTime = time
         movingScrolls = movingScrolls.filter { $0.value.step() }
+        guard !movingValues.isEmpty else { return }
+        let values = movingValues.values
+        // The ones that still move ask for the next frame when they are worked out.
+        movingValues = [:]
+        for tick in values { tick.attribute?.value &+= 1 }
+    }
+
+    func keepMoving(_ tick: WeakAttribute<UInt64>) {
+        if let id = tick.attribute?.id { movingValues[id] = tick }
     }
 
     func keepMoving(_ scroll: LazyScroll) { movingScrolls[ObjectIdentifier(scroll)] = scroll }
@@ -581,20 +612,21 @@ import AtomicGraph
         let rootSubgraph = data.rootSubgraph
         return GraphHost.inScope(of: rootSubgraph, in: graph) {
             let input = Attribute(value: view)
-            // A root that is several views stacks them, as a vertical stack does.
-            let inputs = ViewInputs(base: GraphInputs(host: self), owner: rootSubgraph)
-                .arranged(.column(spacing: { 8 }, alignment: { .center }))
+            // A root that is several views stacks them.
+            let inputs = ViewInputs(base: GraphInputs(host: self), owner: rootSubgraph).arranged(nil)
             var outputs = make(GraphValue(value: input), inputs)
             if let layout = outputs[LayoutOutputKey.self] {
                 let viewport = Attribute(value: viewportSize)
                 viewportInput = viewport
                 let origin = Attribute(value: rootOrigin)
                 rootOriginInput = origin
+                let safeArea = Attribute(value: self.safeArea)
+                safeAreaInput = safeArea
                 let drawsHidden = Attribute(value: drawsHiddenViews)
                 drawsHiddenInput = drawsHidden
                 outputs[DisplayListOutputKey.self] = makeViewportDisplayList(
-                    in: rootSubgraph, layout: layout, viewport: viewport, origin: origin, drawsHidden: drawsHidden,
-                    record: lazyRecord)
+                    in: rootSubgraph, layout: layout, viewport: viewport, origin: origin, safeArea: safeArea,
+                    drawsHidden: drawsHidden, record: lazyRecord)
             }
             for attribute in outputs.all {
                 attribute.flags = GraphHost.updateOutputsFlag

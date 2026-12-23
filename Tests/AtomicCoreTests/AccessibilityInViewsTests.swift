@@ -16,9 +16,17 @@ private func draw<V: View>(_ view: V) -> [DisplayListItem] {
     return withExtendedLifetime(host) { outputs?[DisplayListOutputKey.self]?.value.items ?? [] }
 }
 
-/// The details of the first item drawn with some.
-private func details<V: View>(_ view: V) throws -> _AccessibilityDetails {
-    try #require(draw(view).lazy.compactMap(\.accessibilityDetails).first)
+/// What assistive technologies find in `view`.
+private func nodes<V: View>(_ view: V) -> [_AccessibilityNode] {
+    _AccessibilityTree(draw(view), symbolLabel: { "«\($0)»" }).nodes
+}
+
+private func details<V: View>(_ view: V) throws -> _AccessibilityDetails { try #require(nodes(view).first).details }
+
+private extension View {
+    func grouped(_ children: _AccessibilityChildren) -> some View {
+        _accessibilityPresentation(label: nil, hidden: false, children: children)
+    }
 }
 
 private func described(_ change: (inout _AccessibilityDetails) -> Void) -> _AccessibilityDetails {
@@ -39,17 +47,22 @@ private struct Sales: AXChartDescriptorRepresentable {
 
 @Suite(.serialized) @MainActor
  struct AccessibilityInViewsTests {
-    @Test func theDetailsReachEveryItemInside() throws {
+    @Test func theDetailsReachEveryElementInside() throws {
         let inner = described {
             $0.value = "3"
             $0.traits = [.isButton]
             $0.headingLevel = .h2
             $0.customContent = [_AccessibilityCustomContent(key: AccessibilityCustomContentKey("Edad"), value: "34")]
         }
-        let view = Text("Ana")._accessibilityPresentation(label: nil, hidden: false, details: inner)
-        let items = draw(view)
-        #expect(items.count == 1)
-        #expect(items.first?.accessibilityDetails == inner)
+        let view = VStack { Text("Ana"); Text("Luz") }._accessibilityPresentation(label: nil, hidden: false, details: inner)
+        let found = nodes(view)
+        #expect(found.map(\.label) == ["Ana", "Luz"])
+        for node in found {
+            var details = node.details
+            #expect(details.role == .staticText)
+            details.role = nil
+            #expect(details == inner)
+        }
     }
 
     @Test func outerDetailsWinAndTraitsAndContentGather() throws {
@@ -83,7 +96,48 @@ private struct Sales: AXChartDescriptorRepresentable {
         #expect(found.textContentType == .sourceCode)
         #expect(found.customContent.map(\.value) == ["35", "Lima"])
         #expect(found.customContent.first?.isHighImportance == true)
-        #expect(draw(view).first?.accessibilityName?.label == "Nombre")
+        #expect(nodes(view).first?.label == "Nombre")
+    }
+
+    @Test func elementsCanBeJoinedKeptApartOrReplaced() {
+        let pair = HStack { Text("a"); Image(systemName: "star") }
+        #expect(nodes(pair).map(\.label) == ["a", "«star»"])
+        #expect(nodes(pair).map(\.role) == [.staticText, .image])
+        // The images beside a text add nothing to it.
+        #expect(nodes(pair.grouped(.combined)).map(\.label) == ["a"])
+        #expect(nodes(pair.grouped(.replaced)).map(\.role) == [.unknown])
+        let group = nodes(pair.grouped(.contained))
+        #expect(group.map(\.role) == [.group])
+        #expect(group.first?.children.map(\.label) == ["a", "«star»"])
+    }
+
+    @Test func whatIsHiddenOrTransparentIsNotFound() {
+        #expect(nodes(VStack {
+            Text("a")
+            Text("b")._accessibilityPresentation(label: nil, hidden: true)
+            Text("c").opacity(0)
+            Text("d").hidden()
+            Text("e").frame(width: 4, height: 4).clipped()
+        }).map(\.label) == ["a", "e"])
+    }
+
+    @Test func anImageInATextIsReadInItsPlace() {
+        #expect(nodes(Text("con \(Image(systemName: "star")) dentro")).map(\.label) == ["con «star» dentro"])
+    }
+
+    @Test func elementsAreWhereTheirViewsAreDrawn() throws {
+        let node = try #require(nodes(Color(red: 1, green: 0, blue: 0).frame(width: 10, height: 20)
+            ._accessibilityPresentation(label: "x", hidden: false).scaleEffect(2).offset(x: 5)).first)
+        #expect(node.frame.width == 20)
+        #expect(node.frame.height == 40)
+    }
+
+    /// Details that answer to something may have kept what the view was, so they never pass for the same.
+    @Test func detailsWithAnAnswerAreAlwaysNew() {
+        let plain = described { $0.value = "3" }
+        #expect(plain == plain)
+        let answering = described { $0.actions = [_AccessibilityAction(.press) {}] }
+        #expect(answering != answering)
     }
 
     @Test func theTypesBehaveAsInSwiftUI() {

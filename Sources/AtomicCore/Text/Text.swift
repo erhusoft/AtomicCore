@@ -1,4 +1,5 @@
 import AtomicGraph
+import struct AtomicRender.RenderTextGradient
 import Foundation
 #if os(macOS)
 import struct AppKit.NSUnderlineStyle
@@ -16,14 +17,22 @@ public struct Text: View, Equatable, Sendable {
 
     public struct Modifier: Equatable, Sendable {
         public var font: Font?
+        /// Whether the font is the one that texts have without any.
+        var hasDefaultFont = false
         public var foregroundColor: Color?
-        var foregroundStyle: AnyShapeStyle?
-        public var bold: Bool = false
-        public var italic: Bool = false
-        var boldOverride: Bool?
-        var italicOverride: Bool?
-        public var weight: Font.Weight?
-        public var design: Font.Design?
+        @Boxed var foregroundStyle: AnyShapeStyle?
+        /// The gradient of the style, once resolved; the color is then its first one.
+        @Boxed var foregroundGradient: RenderTextGradient?
+        public var bold: Bool?
+        public var italic: Bool?
+        /// The weight, which may be that of the font again.
+        var weight: Font.Weight??
+        /// Whether the text is in bold inside of its weight, and not around it.
+        var isBoldInside = false
+        /// The design, which may be that of the font again.
+        var design: Font.Design??
+        /// Whether the design is the font of a fixed width that goes with the text's.
+        var isFixedPitch = false
         public var underline: Bool?
         public var strikethrough: Bool?
         public var kerning: Double?
@@ -33,16 +42,20 @@ public struct Text: View, Equatable, Sendable {
         var baselineOffset: Double?
         var underlineStyle: LineStyle?
         var strikethroughStyle: LineStyle?
-        var width: Font.Width?
+        var width: Font.Width??
         var scale: Scale?
         /// The image in place of this part, which is a single character.
-        var image: Image?
+        @Boxed var image: Image?
+        /// What is read of this part.
+        @Boxed var accessibility: TextAccessibility?
+        /// What a program says of this part for its text renderer.
+        var attributes: CustomTextAttributes?
 
         public init(font: Font? = nil, foregroundColor: Color? = nil, bold: Bool = false, italic: Bool = false) {
             self.font = font
             self.foregroundColor = foregroundColor
-            self.bold = bold
-            self.italic = italic
+            self.bold = bold ? true : nil
+            self.italic = italic ? true : nil
         }
     }
 
@@ -88,12 +101,11 @@ public struct Text: View, Equatable, Sendable {
     }
 
     public var isBold: Bool {
-        modifiers.reversed().lazy.compactMap { $0.boldOverride ?? ($0.bold ? true : nil) }.first ?? false
+        modifiers.last { $0.bold != nil }?.bold ?? false
     }
 
     public var isItalic: Bool {
-        modifiers.reversed().lazy.compactMap { $0.italicOverride ?? ($0.italic ? true : nil) }.first
-            ?? resolvedFont?.traits.isItalic ?? false
+        modifiers.last { $0.italic != nil }?.italic ?? resolvedFont?.traits.isItalic ?? false
     }
 
     public var body: Never {
@@ -108,7 +120,9 @@ public struct Text: View, Equatable, Sendable {
         let environment = inputs.base.environment
         let selection = inputs.owner.apply { Attribute(value: StaticTextSelection()) }
         let weakSelection = WeakAttribute(selection)
-        return makeNodeOutputs(in: inputs.owner) {
+        let rendering = inputs.textRenderer
+        let shownLayout = inputs.wantsTextLayouts ? ShownTextLayout(inputs) : nil
+        var outputs = makeNodeOutputs(in: inputs.owner) {
             let values = environment.value
             var original = source.value
             if original.isLive {
@@ -121,11 +135,12 @@ public struct Text: View, Equatable, Sendable {
             let styleInEnvironment = foreground?.foregroundStyle?.resolved(in: values)
                 ?? foreground?.foregroundColor.map { AnyShapeStyle($0.resolved(in: values)) }
                 ?? values.foregroundStyle
-            let text = original.inheriting(font: values.font, color: styleInEnvironment.color).styled(in: values)
+            if let font = values.controlSize.defaultFont { original = original.settingDefaultFont(font) }
+            let text = original.inheriting(font: values._textFont, color: styleInEnvironment.firstColor).styled(in: values)
             let measurer = values.textMeasurer
             let scale = values.displayScale
             let identity = displayIdentity(source.id)
-            let font = Font.resolve(text.resolvedFont)
+            let font = text.fullFont
             let color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
             let style = text.textStyle
             let redacted = values.obscuresContent
@@ -148,7 +163,7 @@ public struct Text: View, Equatable, Sendable {
                     string: text.displayString,
                     fontName: font.name,
                     fontSize: font.size,
-                    isBold: text.isBold || font.isBold,
+                    isBold: font.isBold,
                     isItalic: text.isItalic,
                     colorRed: color.red,
                     colorGreen: color.green,
@@ -157,42 +172,71 @@ public struct Text: View, Equatable, Sendable {
                 )
             )
             if !redacted {
+                drawn.accessibilityLabel = text.accessibilityReading
+                drawn.textAccessibility = text.accessibilityTraits
                 drawn.textStyle = style
-                drawn.foregroundGradient = styleInEnvironment.gradient
+                drawn.textStyle.gradient = styleInEnvironment.textGradient
             }
             let template = drawn
+            let ruler = TextRuler(text, measurer: measurer, scale: scale)
             let sizes = LastValue<Double, LayoutSize>()
+            let renderer = redacted ? nil : rendering?.current()
+            let layouts = LastValue<LayoutSize, Layout>()
             let node = LayoutEngineBox(
-                measure: { proposal in text.sizeThatFits(proposal: proposal, measurer: measurer, scale: scale) },
+                measure: { proposal in
+                    guard let renderer else { return ruler.size(proposal) }
+                    let size = renderer.sizeThatFits(proposal: proposal, text: TextProxy { ruler.size($0) })
+                    return LayoutSize(width: size.width, height: size.height)
+                },
                 draw: { frame in
-                    let size = sizes.value(for: frame.width) {
-                        text.sizeThatFits(proposal: ProposedLayoutSize(width: frame.width, height: nil),
-                                          measurer: measurer, scale: scale)
+                    var size = sizes.value(for: frame.width) {
+                        ruler.size(ProposedLayoutSize(width: frame.width, height: nil))
                     }
                     var item = template
+                    // With less room than they take, only the lines that have it are shown.
+                    if frame.height < size.height - 0.01 {
+                        item.textStyle.maxHeight = frame.height
+                        size = ruler.size(ProposedLayoutSize(width: frame.width, height: frame.height))
+                    }
                     item.frame = frame.origin
                     item.size = size
                     if redacted { item.content = .redactionPlaceholder(size: size, color: color) }
                     let selectionFrame = LayoutRect(origin: frame.origin, size: size)
-                    return (selecting?.items(in: selectionFrame) ?? []) + [item]
+                    var items = selecting?.items(in: selectionFrame) ?? []
+                    guard renderer != nil || shownLayout != nil else { return items + [item] }
+                    let area = renderer == nil ? size : frame.size
+                    let layout = layouts.value(for: area) {
+                        text.layout(in: area, measurer: measurer, gradient: styleInEnvironment.gradient)
+                    }
+                    shownLayout?.show(layout, at: frame.origin)
+                    guard let renderer else { return items + [item] }
+                    // The text is still there for whoever reads it.
+                    item.isDrawnApart = true
+                    items.append(item)
+                    var context = GraphicsContext(environment: values)
+                    renderer.draw(layout: layout, in: &context)
+                    return items + context.finish(at: frame.origin, identity: identity)
                 })
-            node.spacingSource = .made { .text(measurer.spacing(of: text)) }
-            func baselines(_ width: Double, _ height: Double) -> (first: Double, last: Double) {
-                TextBaselines.of(text, size: LayoutSize(width: width, height: height), measurer: measurer)
-            }
-            node.alignmentGuides[VerticalAlignment.firstTextBaseline.guide] = { dimensions in
-                baselines(dimensions.width, dimensions.height).first
-            }
-            node.alignmentGuides[VerticalAlignment._capitalCenter.guide] = { dimensions in
-                guard let height = measurer.capHeight(of: text.resolvedFont) else { return dimensions.height / 2 }
-                return baselines(dimensions.width, dimensions.height).first - height / 2
-            }
-            node.alignmentGuides[VerticalAlignment.lastTextBaseline.guide] = { dimensions in
-                baselines(dimensions.width, dimensions.height).last
-            }
+            node.spacingSource = .made { .text(ruler.spacing) }
+            node.alignmentGuides = [
+                VerticalAlignment.firstTextBaseline.guide: {
+                    CGFloat(ruler.baselines(in: LayoutSize(width: $0.width, height: $0.height)).first)
+                },
+                VerticalAlignment._capitalCenter.guide: {
+                    CGFloat(ruler.capitalCenter(in: LayoutSize(width: $0.width, height: $0.height)))
+                },
+                VerticalAlignment.lastTextBaseline.guide: {
+                    CGFloat(ruler.baselines(in: LayoutSize(width: $0.width, height: $0.height)).last)
+                },
+            ]
             return node
         }
+        shownLayout?.export(to: &outputs)
+        return outputs
     }
+
+    /// The font of this text, with the weight and the design of its modifiers.
+    var fullFont: Font.Resolved { modifiers.fullFont }
 
     /// The font set on this text, if any.
     var resolvedFont: Font? {
@@ -202,6 +246,16 @@ public struct Text: View, Equatable, Sendable {
     /// The color set on this text, if any.
     var resolvedColor: Color? {
         modifiers.last(where: { $0.foregroundColor != nil })?.foregroundColor
+    }
+
+    /// This text with `font` where it goes back to the one of texts without any.
+    func settingDefaultFont(_ font: Font) -> Text {
+        var copy = self
+        for index in copy.modifiers.indices where copy.modifiers[index].hasDefaultFont { copy.modifiers[index].font = font }
+        if case let .combined(first, second) = storage {
+            copy.storage = .combined(first.settingDefaultFont(font), second.settingDefaultFont(font))
+        }
+        return copy
     }
 
     /// This text with the font and color of its surroundings, which its own modifiers override.
@@ -218,13 +272,23 @@ public struct Text: View, Equatable, Sendable {
         measurer: PlatformTextMeasurer = DefaultTextMeasurer(),
         scale: Double = 1
     ) -> LayoutSize {
-        var size = measurer.size(of: self, proposal: proposal)
+        if proposal.width == 0, proposal.height == 0 { return .zero }
+        var size: LayoutSize
         if let lines = paragraph.reservedLines, lines > 1 {
             var filled = self
             filled.storage = .verbatim(String(repeating: "\n", count: lines - 1) + "A")
             filled.paragraph.lineLimit = nil
-            size.height = max(size.height, measurer.size(of: filled, proposal: ProposedLayoutSize(width: nil, height: nil)).height)
+            let reserved = measurer.size(of: filled, proposal: .unspecified).height
+            size = measurer.size(of: self, proposal: ProposedLayoutSize(
+                width: proposal.width, height: proposal.height.map { max($0, reserved) }))
+            size.height = max(size.height, reserved)
+        } else {
+            size = measurer.size(of: self, proposal: proposal)
         }
+        return Self.wholePixels(size, scale: scale)
+    }
+
+    static func wholePixels(_ size: LayoutSize, scale: Double) -> LayoutSize {
         let scale = scale > 0 && scale.isFinite ? scale : 1
         return LayoutSize(width: (size.width * scale).rounded(.up) / scale,
                           height: (size.height * scale).rounded(.up) / scale)
@@ -237,26 +301,25 @@ public struct Text: View, Equatable, Sendable {
         _ViewListOutputs()
     }
 
+    // Of two settings of the same kind the one closest to the text wins, as in views.
+
+    /// Sets the font of this text; `nil` is the one texts have without any (`SwiftUI.Text.font(_:)`).
     public func font(_ font: Font?) -> Text {
-        var copy = self
-        var mod = copy.modifiers.popLast() ?? Modifier()
-        mod.font = font
-        copy.modifiers.append(mod)
-        return copy
+        with {
+            guard $0.font == nil else { return }
+            $0.font = font ?? .system(size: Font.defaultSize)
+            $0.hasDefaultFont = font == nil
+        }
     }
 
     public func foregroundColor(_ color: Color?) -> Text {
-        var copy = self
-        var mod = copy.modifiers.popLast() ?? Modifier()
-        mod.foregroundColor = color
-        mod.foregroundStyle = nil
-        copy.modifiers.append(mod)
-        return copy
+        with { if $0.foregroundStyle == nil, $0.foregroundColor == nil { $0.foregroundColor = color } }
     }
 
     /// Sets the style used to paint this text.
     public func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text {
         with { modifier in
+            guard modifier.foregroundStyle == nil, modifier.foregroundColor == nil else { return }
             let erased = AnyShapeStyle(style)
             modifier.foregroundStyle = erased
             modifier.foregroundColor = erased.color
@@ -268,9 +331,10 @@ public struct Text: View, Equatable, Sendable {
 
     /// Applies or removes bold styling.
     public func bold(_ isActive: Bool) -> Text {
-        with { modifier in
-            modifier.bold = isActive
-            modifier.boldOverride = isActive
+        with {
+            guard $0.bold == nil else { return }
+            $0.bold = isActive
+            $0.isBoldInside = $0.weight == nil
         }
     }
 
@@ -278,12 +342,7 @@ public struct Text: View, Equatable, Sendable {
     public func italic() -> Text { italic(true) }
 
     /// Applies or removes italic styling.
-    public func italic(_ isActive: Bool) -> Text {
-        with { modifier in
-            modifier.italic = isActive
-            modifier.italicOverride = isActive
-        }
-    }
+    public func italic(_ isActive: Bool) -> Text { with { if $0.italic == nil { $0.italic = isActive } } }
 
     private func with(_ change: (inout Modifier) -> Void) -> Text {
         var copy = self
@@ -294,20 +353,28 @@ public struct Text: View, Equatable, Sendable {
     }
 
     /// Sets the weight of this text's font (`SwiftUI.Text.fontWeight(_:)`).
-    public func fontWeight(_ weight: Font.Weight?) -> Text { with { $0.weight = weight } }
+    public func fontWeight(_ weight: Font.Weight?) -> Text { with { if $0.weight == nil { $0.weight = .some(weight) } } }
 
     /// Sets the design of this text's font (`SwiftUI.Text.fontDesign(_:)`).
-    public func fontDesign(_ design: Font.Design?) -> Text { with { $0.design = design } }
+    public func fontDesign(_ design: Font.Design?) -> Text { with { if $0.design == nil { $0.design = .some(design) } } }
 
     /// Sets the width of this text's letters (`SwiftUI.Text.fontWidth(_:)`).
-    public func fontWidth(_ width: Font.Width?) -> Text { with { $0.width = width } }
+    public func fontWidth(_ width: Font.Width?) -> Text { with { if $0.width == nil { $0.width = .some(width) } } }
 
     /// Shows this text in the fixed-width font of its family (`SwiftUI.Text.monospaced(_:)`).
-    public func monospaced(_ isActive: Bool = true) -> Text { with { $0.design = isActive ? .monospaced : nil } }
+    public func monospaced(_ isActive: Bool = true) -> Text {
+        with {
+            guard isActive, $0.design == nil else { return }
+            $0.design = .monospaced
+            $0.isFixedPitch = true
+        }
+    }
 
     /// Makes the letters smaller than their lines, for what goes with the main text
     /// (`SwiftUI.Text.textScale(_:isEnabled:)`).
-    public func textScale(_ scale: Scale, isEnabled: Bool = true) -> Text { isEnabled ? with { $0.scale = scale } : self }
+    public func textScale(_ scale: Scale, isEnabled: Bool = true) -> Text {
+        isEnabled ? with { if $0.scale == nil { $0.scale = scale } } : self
+    }
 
     /// Underlines this text (`SwiftUI.Text.underline(_:color:)`).
     public func underline(_ isActive: Bool = true, color: Color? = nil) -> Text {
@@ -317,6 +384,7 @@ public struct Text: View, Equatable, Sendable {
     /// Underlines this text with a pattern (`SwiftUI.Text.underline(_:pattern:color:)`).
     public func underline(_ isActive: Bool = true, pattern: LineStyle.Pattern, color: Color? = nil) -> Text {
         with {
+            guard $0.underline == nil else { return }
             $0.underline = isActive
             $0.underlineStyle = pattern == .solid && color == nil ? nil : LineStyle(pattern: pattern, color: color)
         }
@@ -330,16 +398,17 @@ public struct Text: View, Equatable, Sendable {
     /// Strikes this text through with a pattern (`SwiftUI.Text.strikethrough(_:pattern:color:)`).
     public func strikethrough(_ isActive: Bool = true, pattern: LineStyle.Pattern, color: Color? = nil) -> Text {
         with {
+            guard $0.strikethrough == nil else { return }
             $0.strikethrough = isActive
             $0.strikethroughStyle = pattern == .solid && color == nil ? nil : LineStyle(pattern: pattern, color: color)
         }
     }
 
     /// Adds `kerning` points after each character (`SwiftUI.Text.kerning(_:)`).
-    public func kerning(_ kerning: CGFloat) -> Text { with { $0.kerning = Double(kerning) } }
+    public func kerning(_ kerning: CGFloat) -> Text { with { if $0.kerning == nil { $0.kerning = Double(kerning) } } }
 
     /// Adds `tracking` points after each character (`SwiftUI.Text.tracking(_:)`).
-    public func tracking(_ tracking: CGFloat) -> Text { with { $0.tracking = Double(tracking) } }
+    public func tracking(_ tracking: CGFloat) -> Text { with { if $0.tracking == nil { $0.tracking = Double(tracking) } } }
 
     /// Gives all digits the same width (`SwiftUI.Text.monospacedDigit()`).
     public func monospacedDigit() -> Text { with { $0.monospacedDigit = true } }
@@ -361,39 +430,6 @@ extension Text {
         case head
         case middle
         case tail
-    }
-
-    /// A multi-line rendered layout of text lines and glyph runs (`SwiftUI.Text.Layout`).
-    public struct Layout: RandomAccessCollection, Equatable, @unchecked Sendable {
-        public struct Line: Equatable, Sendable {
-            public var text: String
-            private var graphicsSize: AtomicGraphics.CGSize
-
-            public var size: AtomicGraphics.CGSize.PlatformValue {
-                get { graphicsSize.platformValue }
-                set { graphicsSize = .init(platformValue: newValue) }
-            }
-
-            public init(text: String = "", size: AtomicGraphics.CGSize.PlatformValue = .zero) {
-                self.text = text
-                graphicsSize = .init(platformValue: size)
-            }
-        }
-
-        public var lines: [Line]
-        public var isTruncated: Bool
-
-        public init(lines: [Line] = [], isTruncated: Bool = false) {
-            self.lines = lines
-            self.isTruncated = isTruncated
-        }
-
-        public var startIndex: Int { 0 }
-        public var endIndex: Int { lines.count }
-
-        public subscript(position: Int) -> Line {
-            lines[position]
-        }
     }
 
     /// A style for text lines such as underline or strikethrough (`SwiftUI.Text.LineStyle`).
@@ -435,5 +471,27 @@ extension Text {
             self.init(pattern: pattern)
         }
         #endif
+    }
+}
+
+extension [Text.Modifier] {
+    /// The font these set, the last ones closest to the text.
+    var fullFont: Font.Resolved {
+        let designed = last { $0.design != nil }
+        var font = Font.resolve(last { $0.font != nil }?.font, design: designed?.design ?? nil, isFixedPitch: designed?.isFixedPitch ?? false)
+        font.weight = weight(of: font)
+        return font
+    }
+
+    /// The weight these give `font`.
+    func weight(of font: Font.Resolved) -> Font.Weight {
+        var isBold = false, isBoldInside = false
+        var weight: Font.Weight?
+        for modifier in self where modifier.bold != nil || modifier.weight != nil {
+            if modifier.isBoldInside, let given = modifier.weight { (weight, isBoldInside) = (given, false) }
+            if let bold = modifier.bold { (isBold, isBoldInside) = (bold, true) }
+            if !modifier.isBoldInside, let given = modifier.weight { (weight, isBoldInside) = (given, false) }
+        }
+        return font.weight(isBold: isBold, isLast: isBoldInside, weight)
     }
 }

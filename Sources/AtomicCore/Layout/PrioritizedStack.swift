@@ -22,7 +22,7 @@
         let mainProposal = horizontal ? proposal.width : proposal.height
         let crossProposal = horizontal ? proposal.height : proposal.width
 
-        func propose(_ main: Double?) -> ProposedLayoutSize {
+        func propose(_ main: CGFloat?) -> ProposedLayoutSize {
             horizontal
                 ? ProposedLayoutSize(width: main, height: crossProposal)
                 : ProposedLayoutSize(width: crossProposal, height: main)
@@ -30,20 +30,26 @@
         func mainSize(_ size: LayoutSize) -> Double { horizontal ? size.width : size.height }
         func crossSize(_ size: LayoutSize) -> Double { horizontal ? size.height : size.width }
 
-        var widths: [Double]
-        if let available = mainProposal, available.isFinite {
+        // Each child is as it said for the last length it was offered.
+        var sizes: [LayoutSize]
+        if let available = mainProposal, available.isFinite, children.count == 1 {
+            sizes = [children[0].engine.size(propose(max(0, available)))]
+        } else if let available = mainProposal, available.isFinite {
             let minimums = children.map { mainSize($0.engine.size(propose(0))) }
-            widths = minimums
+            sizes = Array(repeating: .zero, count: children.count)
             var remaining = available - gaps - minimums.reduce(0, +)
             // Only children that compete for space need to be ordered by how flexible they are.
             let flexibility = children.indices.map { index in
-                children.count > 1 ? mainSize(children[index].engine.size(propose(.infinity))) - minimums[index] : 0
+                mainSize(children[index].engine.size(propose(.infinity))) - minimums[index]
             }
             let order = children.indices.sorted { lhs, rhs in
                 if children[lhs].priority != children[rhs].priority {
                     return children[lhs].priority > children[rhs].priority
                 }
-                return flexibility[lhs] != flexibility[rhs] ? flexibility[lhs] < flexibility[rhs] : lhs < rhs
+                if flexibility[lhs] != flexibility[rhs] { return flexibility[lhs] < flexibility[rhs] }
+                // Of two that grow without end, the one with a longer minimum grows less.
+                if flexibility[lhs] == .infinity, minimums[lhs] != minimums[rhs] { return minimums[lhs] > minimums[rhs] }
+                return lhs < rhs
             }
             var start = 0
             while start < order.count {
@@ -55,27 +61,26 @@
                 // The group shares what is free plus the minimums it was already holding.
                 var space = remaining + group.reduce(0) { $0 + minimums[$1] }
                 for (position, index) in group.enumerated() {
-                    let share = max(minimums[index], space / Double(group.count - position))
-                    let got = mainSize(children[index].engine.size(propose(share)))
-                    widths[index] = got
-                    space -= got
+                    let share = max(0, space / Double(group.count - position))
+                    sizes[index] = children[index].engine.size(propose(share))
+                    space -= mainSize(sizes[index])
                 }
                 remaining = space
                 start = end
             }
         } else {
-            widths = children.map { mainSize($0.engine.size(propose(mainProposal))) }
+            sizes = children.map { $0.engine.size(propose(mainProposal)) }
         }
 
         var heights: [Double] = []
         heights.reserveCapacity(children.count)
         var tallest = 0.0
-        for (index, child) in children.enumerated() {
-            let cross = crossSize(child.engine.size(propose(widths[index])))
+        for size in sizes {
+            let cross = crossSize(size)
             heights.append(cross)
             tallest = max(tallest, cross)
         }
-        return Layout(widths: widths, heights: heights, tallest: tallest)
+        return Layout(widths: sizes.map(mainSize), heights: heights, tallest: tallest)
     }
 
     /// A new engine that lays out `children` along `axis` with `spacing`, honouring priorities.

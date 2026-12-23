@@ -1,18 +1,74 @@
 import AtomicGraph
 
-/// The explicit accessibility name attached to a drawing subtree.
-@_spi(Host) public struct _AccessibilityName: Equatable {
-    public let identity: UInt32
-    public let label: String
-}
-
 /// What becomes of the elements within a view.
-@_spi(Host) public enum _AccessibilityChildren {
+@_spi(Host) public enum _AccessibilityChildren: Sendable {
+    /// What is said goes to each of them, or to an element for the view when there are none.
     case separate
-    /// They make one element, which says what they all say.
+    /// They make one element, which says what they all say and does what they do.
     case combined
     /// The view is one element that says only what it is told to.
     case replaced
+    /// They are inside one of their own.
+    case contained
+}
+
+/// Something said of a view to assistive technologies. In a display list it goes before the items of the view, which an
+/// `accessibilityEnd` closes: nothing is worked out until it is asked for.
+public final class _AccessibilityScope: Equatable, @unchecked Sendable {
+    enum Label {
+        case text(String)
+        /// Made from the one the element has.
+        case made((_ own: String) -> String)
+    }
+
+    let identity: UInt32
+    let label: Label?
+    let isHidden: Bool
+    let details: _AccessibilityDetails
+    let children: _AccessibilityChildren
+    /// More things to ask of it, found when they are needed.
+    var moreActions: (() -> [_AccessibilityAction])?
+    /// What another view, that is not seen, draws in the frame of this one: its elements take the place of those within,
+    /// or are inside the one they make.
+    var others: ((LayoutRect) -> [DisplayListItem])?
+
+    init(identity: UInt32, label: Label? = nil, isHidden: Bool = false, details: _AccessibilityDetails = .init(),
+         children: _AccessibilityChildren = .separate) {
+        self.identity = identity
+        self.label = label
+        self.isHidden = isHidden
+        self.details = details
+        self.children = children
+    }
+
+    public static func == (one: _AccessibilityScope, other: _AccessibilityScope) -> Bool { one === other }
+
+    /// Whether it changes nothing.
+    var isEmpty: Bool {
+        label == nil && !isHidden && children == .separate && moreActions == nil && others == nil && details.isEmpty
+    }
+
+    /// The scope of something that is pressed, whose content is its label.
+    static func press(_ region: HitRegion, as role: _AccessibilityRole = .button, isEnabled: Bool) -> _AccessibilityScope {
+        var details = _AccessibilityDetails()
+        details.role = role
+        // One that is disabled still tells what it would do.
+        details.actions = [_AccessibilityAction(.press) { _ = region._activateFromAccessibility() }]
+        if !isEnabled { details.isDisabled = true }
+        return _AccessibilityScope(identity: displayIdentity(region.id), details: details, children: .combined)
+    }
+}
+
+extension [DisplayListItem] {
+    /// These items with what `scope` says of them.
+    func described(by scope: _AccessibilityScope, in frame: LayoutRect) -> [DisplayListItem] {
+        if scope.isEmpty { return self }
+        func marker(_ content: DisplayListContent) -> DisplayListItem {
+            DisplayListItem(frame: frame.origin, size: frame.size, version: DisplayVersion(value: 1),
+                            identity: scope.identity, payload: 4, content: content)
+        }
+        return [marker(.accessibility(scope))] + self + [marker(.accessibilityEnd)]
+    }
 }
 
 private struct _AccessibilityPresentationModifier: ViewModifier {
@@ -32,40 +88,90 @@ private struct _AccessibilityPresentationModifier: ViewModifier {
         let source = modifier.value
         wrapNode(&outputs, owner: inputs.owner) { child in
             let value = source.value
-            let identity = displayIdentity(source.id)
-            return child.redrawing { frame in
-                let items = child.items(in: frame)
-                let label = value.label ?? (value.children == .separate ? nil : value.children == .replaced ? ""
-                    : combinedLabel(of: items))
-                let name = label.map { _AccessibilityName(identity: identity, label: $0) }
-                return items.map { item in
-                    var accessible = item
-                    if let name { accessible.accessibilityName = name }
-                    if let details = value.details, !details.isEmpty {
-                        accessible.accessibilityDetails = details.applied(over: item.accessibilityDetails)
-                    }
-                    accessible.isHiddenFromAccessibility = value.hidden || item.isHiddenFromAccessibility
-                    return accessible
-                }
-            }
+            let scope = _AccessibilityScope(identity: displayIdentity(source.id), label: value.label.map { .text($0) },
+                                            isHidden: value.hidden, details: value.details ?? .init(), children: value.children)
+            return child.redrawing { child.items(in: $0).described(by: scope, in: $0) }
         }
         return outputs
     }
 }
 
-/// What the elements among `items` say, one after another.
-private func combinedLabel(of items: [DisplayListItem]) -> String {
-    var labels: [String] = []
-    var names: Set<UInt32> = []
-    for item in items where !item.isHiddenFromAccessibility {
-        if let name = item.accessibilityName {
-            if names.insert(name.identity).inserted, !name.label.isEmpty { labels.append(name.label) }
-        } else if case .text(let text, _, _, _, _, _, _, _, _)? = item.content, !text.isEmpty {
-            labels.append(text)
-        }
+/// Says of a view what another one, that is not seen, says or does.
+private struct _AccessibilityContentModifier<Other: View>: ViewModifier {
+    enum Use {
+        /// Its texts are the label. A `_ownAccessibilityLabel` in them stands for the one of the view.
+        case label
+        /// Its buttons are things to ask the view to do.
+        case actions
+        /// Its texts name something to ask the view to do.
+        case action(() -> Void)
+        /// Its elements are in the place of those of the view.
+        case representation
+        /// Its elements are inside the one of the view.
+        case children
     }
-    return labels.joined(separator: ", ")
+
+    let use: Use
+    let other: Other
+
+    func body(content: Content) -> some View { content }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let source = modifier.value
+        let other = Other._makeView(view: modifier[\.other], inputs: inputs.arranged(nil))[LayoutOutputKey.self]
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let hidden = childEngine(other)
+            func nodes() -> [_AccessibilityNode] {
+                _AccessibilityTree(hidden.items(in: LayoutRect(size: hidden.size(.unspecified)))).nodes
+            }
+            func text(_ own: String = "") -> String {
+                // The images beside its texts are not read.
+                let nodes = nodes(), texts = nodes.filter { $0.role != .image }
+                return (texts.isEmpty ? nodes : texts).map { $0.spoken.replacing(_ownAccessibilityLabel, with: own) }.filter { !$0.isEmpty }.joined(separator: ", ")
+            }
+            let identity = displayIdentity(source.id)
+            let scope: _AccessibilityScope
+            switch source.value.use {
+            case .label:
+                scope = _AccessibilityScope(identity: identity, label: .made(text))
+            case .actions:
+                scope = _AccessibilityScope(identity: identity)
+                scope.moreActions = {
+                    nodes().flatMap(\.withDescendants).compactMap { node in
+                        node.details.actions.last { $0.kind == .press }.map { _AccessibilityAction(name: node.spoken, handler: $0.handler) }
+                    }
+                }
+            case let .action(handler):
+                scope = _AccessibilityScope(identity: identity)
+                scope.moreActions = { [_AccessibilityAction(name: text(), handler: handler)] }
+            case .representation, .children:
+                if case .children = source.value.use {
+                    scope = _AccessibilityScope(identity: identity, children: .contained)
+                } else {
+                    scope = _AccessibilityScope(identity: identity)
+                }
+                scope.others = { frame in
+                    // Its texts are read whole, however small the view it is for is.
+                    let ideal = hidden.size(.unspecified)
+                    let size = hidden.size(ProposedLayoutSize(width: max(frame.width, ideal.width),
+                                                              height: max(frame.height, ideal.height)))
+                    return hidden.items(in: LayoutRect(x: frame.midX - size.width / 2, y: frame.midY - size.height / 2,
+                                                       width: size.width, height: size.height))
+                }
+            }
+            return child.redrawing { child.items(in: $0).described(by: scope, in: $0) }
+        }
+        return outputs
+    }
 }
+
+/// A text that, in the label a view gives another, stands for the one it has.
+@_spi(Host) public let _ownAccessibilityLabel = "\u{F0A7A}"
 
 extension View {
     /// Adds metadata for the platform accessibility tree.
@@ -73,6 +179,42 @@ extension View {
         label: String?, hidden: Bool, details: _AccessibilityDetails? = nil, children: _AccessibilityChildren = .separate
     ) -> some View {
         modifier(_AccessibilityPresentationModifier(label: label, hidden: hidden, details: details, children: children))
+    }
+
+    /// Says what the view is, and what `change` adds.
+    @_spi(Host) nonisolated public func _accessibility(
+        _ role: _AccessibilityRole? = nil, label: String? = nil, children: _AccessibilityChildren = .separate,
+        _ change: (inout _AccessibilityDetails) -> Void = { _ in }
+    ) -> some View {
+        var details = _AccessibilityDetails()
+        details.role = role
+        change(&details)
+        return _accessibilityPresentation(label: label, hidden: false, details: details, children: children)
+    }
+
+    /// Takes the label of the view from the texts of another one.
+    @_spi(Host) nonisolated public func _accessibilityLabel<V: View>(from other: V) -> some View {
+        modifier(_AccessibilityContentModifier(use: .label, other: other))
+    }
+
+    /// Offers what the buttons of another view do.
+    @_spi(Host) nonisolated public func _accessibilityActions<V: View>(from other: V) -> some View {
+        modifier(_AccessibilityContentModifier(use: .actions, other: other))
+    }
+
+    /// Offers something named by the texts of another view.
+    @_spi(Host) nonisolated public func _accessibilityAction<V: View>(named other: V, _ handler: @escaping () -> Void) -> some View {
+        modifier(_AccessibilityContentModifier(use: .action(handler), other: other))
+    }
+
+    /// Presents the elements of another view instead of the ones of this one.
+    @_spi(Host) nonisolated public func _accessibilityRepresentation<V: View>(_ other: V) -> some View {
+        modifier(_AccessibilityContentModifier(use: .representation, other: other))
+    }
+
+    /// Puts the elements of another view inside the one of this one.
+    @_spi(Host) nonisolated public func _accessibilityChildren<V: View>(_ other: V) -> some View {
+        modifier(_AccessibilityContentModifier(use: .children, other: other))
     }
 }
 

@@ -206,7 +206,10 @@ extension OffsetTransition: Transition {
 
 extension BlurReplaceTransition: Transition {
     public func body(content: Content, phase: TransitionPhase) -> some View {
-        content
+        // What comes grows to its size; what goes gets smaller, or goes on growing.
+        let away = phase == .didDisappear && configuration == .upUp ? 1.1 : 0.9
+        return content
+            .scaleEffect(phase.isIdentity ? 1 : away)
             .blur(radius: phase.isIdentity ? 0 : radius)
             .opacity(phase.isIdentity ? 1 : 0)
     }
@@ -324,5 +327,10 @@ extension Transition where Self == OffsetTransition {
 
 extension Transition where Self == BlurReplaceTransition {
     /// Blurs and fades the view in and out.
-    public static var blurReplace: BlurReplaceTransition { BlurReplaceTransition() }
+    public static var blurReplace: BlurReplaceTransition { BlurReplaceTransition(configuration: .downUp) }
+
+    /// Blurs and fades the view in and out, growing and shrinking as `configuration` says.
+    public static func blurReplace(_ configuration: BlurReplaceTransition.Configuration = .downUp) -> Self {
+        Self(configuration: configuration)
+    }
 }

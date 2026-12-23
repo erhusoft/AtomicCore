@@ -11,6 +11,8 @@ public struct _SpatialPointerSample: Sendable {
     public let id: UUID
     public let location: LayoutPoint
     public let startLocation: LayoutPoint
+    /// How much it moves in a second, for those that measure it.
+    public var velocity = LayoutSize.zero
 
     public var date: Date {
         Date(timeIntervalSinceNow: time - ProcessInfo.processInfo.systemUptime)
@@ -34,21 +36,22 @@ struct GesturePointerEvent {
 
 enum GestureInput {
     case pointer(GesturePointerEvent)
-    case trackpad(_TrackpadGestureKind, _TrackpadGesturePhase, Double)
+    case trackpad(TrackpadEvent)
     case clock(Double)
     case cancel
 
     var endsInput: Bool {
         switch self {
         case let .pointer(event): event.phase == .ended || event.phase == .cancelled
-        case let .trackpad(_, phase, _): phase == .ended || phase == .cancelled
+        case let .trackpad(event): event.phase == .ended || event.phase == .cancelled
         default: false
         }
     }
 }
 
 enum GestureStatus<Value> {
-    case waiting(deadline: Double? = nil)
+    /// Not recognized yet. Some gestures already have a value then, as a press while it is held.
+    case waiting(deadline: Double? = nil, value: Value? = nil)
     case active(Value, changed: Bool = true)
     case ended(Value, changed: Bool)
     case failed
@@ -58,6 +61,12 @@ enum GestureStatus<Value> {
         case let .active(value, _), let .ended(value, _): value
         default: nil
         }
+    }
+
+    /// The value so far, even of a gesture that is not recognized yet.
+    var currentValue: Value? {
+        if case let .waiting(_, value) = self { return value }
+        return value
     }
 
     var isTerminal: Bool {
@@ -70,18 +79,19 @@ enum GestureStatus<Value> {
     var changedValue: Value? {
         switch self {
         case let .active(value, true), let .ended(value, true): value
+        case let .waiting(_, value): value
         default: nil
         }
     }
 
     var deadline: Double? {
-        if case let .waiting(deadline) = self { return deadline }
+        if case let .waiting(deadline, _) = self { return deadline }
         return nil
     }
 
     func map<T>(_ transform: (Value) -> T) -> GestureStatus<T> {
         switch self {
-        case let .waiting(deadline): .waiting(deadline: deadline)
+        case let .waiting(deadline, value): .waiting(deadline: deadline, value: value.map(transform))
         case let .active(value, changed): .active(transform(value), changed: changed)
         case let .ended(value, changed): .ended(transform(value), changed: changed)
         case .failed: .failed
@@ -131,10 +141,15 @@ final class GestureMachine<Value> {
 struct GestureInputs {
     var pointer = false
     var trackpad: Set<_TrackpadGestureKind> = []
+    /// The keys without which it cannot begin.
+    var modifiers: EventModifiers = []
 
     func union(_ other: Self) -> Self {
-        Self(pointer: pointer || other.pointer, trackpad: trackpad.union(other.trackpad))
+        Self(pointer: pointer || other.pointer, trackpad: trackpad.union(other.trackpad),
+             modifiers: modifiers.intersection(other.modifiers))
     }
+
+    var takesPointer: Bool { pointer && (modifiers.isEmpty || HeldKeys.current().isSuperset(of: modifiers)) }
 }
 
 public struct _GestureRecognition<Value> {
@@ -146,17 +161,31 @@ public struct _GestureRecognition<Value> {
         Self(inputs: GestureInputs(pointer: true)) {
             let distance = max(0, minimumDistance)
             var recognized = false
+            /// Where it has been in the last tenth of a second.
+            var recent: [(point: LayoutPoint, time: Double)] = []
+            func sample(_ event: GesturePointerEvent) -> _SpatialPointerSample {
+                var sample = event.sample(in: coordinateSpace)
+                recent.removeAll { $0.time < event.time - 0.1 }
+                recent.append((sample.location, event.time))
+                let past = event.time - recent[0].time
+                if past > 0 {
+                    sample.velocity = LayoutSize(width: (sample.location.x - recent[0].point.x) / past,
+                                                 height: (sample.location.y - recent[0].point.y) / past)
+                }
+                return sample
+            }
             return GestureMachine { input in
                 guard case let .pointer(event) = input else { return nil }
                 if event.phase == .cancelled { return GestureUpdate(status: .failed) }
                 let wasRecognized = recognized
+                let sample = sample(event)
                 recognized = recognized || event.point.squaredDistance(to: event.start) >= distance * distance
                 if event.phase == .ended {
                     return GestureUpdate(status: recognized
-                        ? .ended(value(event.sample(in: coordinateSpace)), changed: !wasRecognized)
+                        ? .ended(value(sample), changed: !wasRecognized)
                         : .failed)
                 }
-                return GestureUpdate(status: recognized ? .active(value(event.sample(in: coordinateSpace))) : .waiting())
+                return GestureUpdate(status: recognized ? .active(value(sample)) : .waiting())
             }
         }
     }
@@ -232,6 +261,7 @@ func gestureRecognition<G: Gesture>(for gesture: G, includeLegacy: Bool = true) 
         return wrapper.recognition(includeLegacy: includeLegacy)
     }
     if let declared = (gesture as? any _GestureRecognitionProviding<G.Value>)?._gestureRecognition { return declared }
+    if G.Body.self != Never.self { return bodyRecognition(for: gesture) }
     guard includeLegacy else { return nil }
     if let tap = gesture as? TapGesture, let value = () as? G.Value {
         return .spatialTap(count: tap.count, coordinateSpace: .local) { _ in value }
@@ -239,7 +269,16 @@ func gestureRecognition<G: Gesture>(for gesture: G, includeLegacy: Bool = true) 
     if let press = gesture as? _LongPressProviding, let value = true as? G.Value {
         return .longPress(press._longPress, value: value)
     }
-    return _GestureRecognition.trackpad(for: gesture)
+    return nil
+}
+
+/// A gesture made of others is recognized as its body.
+private func bodyRecognition<G: Gesture>(for gesture: G) -> _GestureRecognition<G.Value>? {
+    guard let source = gestureRecognition(for: gesture.body) else { return nil }
+    return _GestureRecognition(inputs: source.inputs) {
+        let machine = source.make()
+        return GestureMachine { machine.step($0)?.map(G._value(ofBody:)) }
+    }
 }
 
 extension _GestureRecognition {
@@ -265,7 +304,8 @@ extension _GestureRecognition {
                             return GestureUpdate(status: .ended(value, changed: true),
                                                  actions: [{ settings.pressing(true); settings.pressing(false); settings.action() }])
                         }
-                        return GestureUpdate(status: .waiting(deadline: deadline), actions: [{ settings.pressing(true) }])
+                        return GestureUpdate(status: .waiting(deadline: deadline, value: value),
+                                             actions: [{ settings.pressing(true) }])
                     }
                     guard let due = deadline else { return nil }
                     let distance = max(0, settings.distance)
@@ -283,34 +323,29 @@ extension _GestureRecognition {
         }
     }
 
-    static func trackpad<G: Gesture>(for gesture: G) -> Self? where G.Value == Value {
-        guard let prototype = trackpadSettings(for: gesture, changed: { _ in }, ended: { _ in }) else { return nil }
-        return Self(inputs: GestureInputs(trackpad: [prototype.kind])) {
-            var changed: Value?
-            var ended: Value?
+    /// A pinch or a turn of the fingers on a trackpad, once it has changed as much as `minimumDelta`.
+    public static func trackpad(_ kind: _TrackpadGestureKind, minimumDelta: Double,
+                                value: @escaping (_TrackpadSample) -> Value) -> Self {
+        Self(inputs: GestureInputs(trackpad: [kind])) {
+            let neutral = kind == .magnification ? 1.0 : 0.0
+            var total = neutral, velocity = 0.0
             var recognized = false
-            let neutral = prototype.kind == .magnification ? 1.0 : 0.0
-            var value = neutral
-            guard let settings = trackpadSettings(for: gesture, changed: { changed = $0 }, ended: { ended = $0 }) else {
-                return GestureMachine { _ in GestureUpdate(status: .failed) }
-            }
+            var last: Double?
             return GestureMachine { input in
-                guard case let .trackpad(kind, phase, delta) = input, kind == settings.kind else { return nil }
-                if phase == .cancelled { return GestureUpdate(status: .failed) }
-                let previous = value
-                value = kind == .magnification ? value * max(0, 1 + delta) : value + delta
-                let moved = value != previous
-                recognized = recognized || (moved && abs(value - neutral) >= settings.minimumDelta)
-                guard recognized else { return GestureUpdate(status: phase == .ended ? .failed : .waiting()) }
-                if phase == .ended {
-                    settings.ended(value)
-                    return ended.map { GestureUpdate(status: .ended($0, changed: moved)) }
-                }
-                if moved {
-                    settings.changed(value)
-                    return changed.map { GestureUpdate(status: .active($0)) }
-                }
-                return nil
+                guard case let .trackpad(event) = input, event.kind == kind else { return nil }
+                if event.phase == .cancelled { return GestureUpdate(status: .failed) }
+                let previous = total
+                total = kind == .magnification ? total * max(0, 1 + event.delta) : total + event.delta
+                let moved = total != previous
+                if moved, let last, event.time > last { velocity = (total - previous) / (event.time - last) }
+                last = event.time
+                recognized = recognized || (moved && abs(total - neutral) >= max(0, minimumDelta))
+                let isOver = event.phase == .ended
+                guard recognized else { return GestureUpdate(status: isOver ? .failed : .waiting()) }
+                let now = value(_TrackpadSample(value: total, velocity: velocity, time: event.time,
+                                                startLocation: event.startLocation, startAnchor: event.startAnchor))
+                if isOver { return GestureUpdate(status: .ended(now, changed: moved)) }
+                return moved ? GestureUpdate(status: .active(now)) : nil
             }
         }
     }

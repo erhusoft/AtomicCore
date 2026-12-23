@@ -1,3 +1,4 @@
+import Foundation
 import AtomicGraph
 
 /// A view that represents a flexible space along the axis of its containing stack (`SwiftUI.Spacer` [O, DISENO-FRONTERA §1.4]).
@@ -5,9 +6,9 @@ public struct Spacer: View, Equatable, Sendable {
     public typealias Body = Never
 
     /// The minimum length of this spacer along the stack's axis, or nil for default.
-    public var minLength: Double?
+    public var minLength: CGFloat?
 
-    public init(minLength: Double? = nil) {
+    public init(minLength: CGFloat? = nil) {
         self.minLength = minLength
     }
 
@@ -24,9 +25,9 @@ public struct Spacer: View, Equatable, Sendable {
         switch inputs.arrangement {
         case .row: horizontal = true
         case .column: horizontal = false
-        // In a custom layout it takes what is proposed in both axes.
+        // Anywhere but in a stack it takes what is proposed in both axes.
         case .custom(let adapter): horizontal = adapter.axis.map { $0 == .horizontal }
-        case .gridRow, .grid, .layers, .fitting, .cells, .made, nil: return _ViewOutputs()
+        case .gridRow, .grid, .layers, .fitting, .cells, .made, nil: horizontal = nil
         }
         let spacer = view.value
         return makeNodeOutputs(in: inputs.owner) {

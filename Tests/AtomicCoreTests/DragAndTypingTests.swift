@@ -62,7 +62,7 @@ private func field(_ name: String, _ log: Log) -> some View {
     @Test func theThumbSitsAtItsFraction() {
         for (fraction, x) in [(0.0, 0.0), (0.5, 50.0), (1.0, 100.0), (2.0, 100.0)] {
             let view = Mounted(_SliderTrack(fraction: fraction) { _ in }.frame(width: 116))
-            #expect(view.thumb?.frame.x == x)
+            #expect(view.thumb?.frame.x == CGFloat(x))
         }
     }
 

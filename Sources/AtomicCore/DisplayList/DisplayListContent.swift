@@ -30,6 +30,9 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Formatted text string with font name, size, weight, alignment and RGBA color.
     case text(string: String, fontName: String, fontSize: Double, isBold: Bool, isItalic: Bool, colorRed: Double, colorGreen: Double, colorBlue: Double, colorAlpha: Double)
     
+    /// Some of the letters of a text that is drawn apart, in the frame of all of it.
+    case glyphs(RenderGlyphs)
+
     /// Image reference, destination mode and bundle identifier.
     case image(name: String, bundle: String?, isSystem: Bool)
     
@@ -38,7 +41,7 @@ public enum DisplayListContent: Equatable, Sendable {
     
     /// Endpoints are unit coordinates within the item. Stops retain colors and positions.
     case linearGradient(startX: Double, startY: Double, endX: Double, endY: Double, stopCount: Int, stops: [Gradient.Stop] = [])
-    case radialGradient(centerX: Double, centerY: Double, startRadius: Double, endRadius: Double, stops: [Gradient.Stop])
+    case radialGradient(centerX: Double, centerY: Double, startRadius: Double, endRadius: Double, heightScale: Double = 1, stops: [Gradient.Stop])
     /// Turns around a center in unit coordinates of the frame, clockwise on screen, from `angle` radians.
     case conicGradient(centerX: Double, centerY: Double, angle: Double, stops: [Gradient.Stop])
     
@@ -55,14 +58,18 @@ public enum DisplayListContent: Equatable, Sendable {
     /// Masks what follows using a resolved visual list in the mask frame's local coordinates.
     case beginMask(RenderDisplayList)
 
-    /// Composites what follows with its backdrop in the chosen mode.
+    /// Composites each view that follows with its backdrop in the chosen mode, but for those inside that have their own.
     case beginBlend(RenderBlendMode)
 
     /// Gives what follows, up to the matching `endEffect`, a shadow.
     case beginShadow(radius: Double, x: Double, y: Double, red: Double, green: Double, blue: Double, alpha: Double)
     
-    /// Draws what follows, up to the matching `endEffect`, with this opacity.
+    /// Draws what follows, up to the matching `endEffect`, with this opacity. As the other effects, it applies to each
+    /// view inside by itself: what is behind another one shows through it, unless they are a group.
     case beginOpacity(Double)
+
+    /// Draws what follows, up to the matching `endEffect`, together, so that the effects around it apply to the whole.
+    case beginGroup
     
     /// Says how the changes of what follows, up to the matching `endEffect`, are animated.
     case beginAnimation(AnimationScope)
@@ -89,6 +96,11 @@ public enum DisplayListContent: Equatable, Sendable {
     
     /// What a view wants to hear about its life. It is not drawn.
     case lifecycle(LifecycleMarker)
+
+    /// Says something of what follows, up to the matching `accessibilityEnd`, to assistive technologies. Its item has the
+    /// frame of the view. It is not drawn.
+    case accessibility(_AccessibilityScope)
+    case accessibilityEnd
     
     /// Visual modifier layer applied to items (clip, opacity, or transform).
     case layer(opacity: Double, clipCornerRadius: Double?)

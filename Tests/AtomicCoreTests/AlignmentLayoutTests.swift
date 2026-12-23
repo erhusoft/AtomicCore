@@ -65,14 +65,14 @@ private var spare: Double { textSize(long).width - textSize(short).width }
     @Test(arguments: [(HorizontalAlignment.leading, 0.0), (.center, 0.5), (.trailing, 1.0)])
     func columnsAlignHorizontally(alignment: HorizontalAlignment, factor: Double) {
         let p = Mounted(VStack(alignment: alignment) { Text(short); Text(long) }).positions
-        #expect(p[short]?.x == spare * factor)
+        #expect(p[short]?.x == CGFloat(spare * factor))
         #expect(p[long]?.x == 0)
     }
 
     @Test(arguments: [(VerticalAlignment.top, 0.0), (.center, 0.5), (.bottom, 1.0)])
     func rowsAlignVertically(alignment: VerticalAlignment, factor: Double) {
         let p = Mounted(HStack(alignment: alignment) { Text("a"); Text("b").padding(10) }).positions
-        #expect(p["a"]?.y == 20 * factor)
+        #expect(p["a"]?.y == CGFloat(20 * factor))
     }
 
     @Test func rowsOfForEachAlignAgainstTheWholeStack() {
@@ -80,7 +80,7 @@ private var spare: Double { textSize(long).width - textSize(short).width }
             Text(long)
             ForEach([short], id: \.self) { Text($0) }
         }).positions
-        #expect(p[short]?.x == spare)
+        #expect(p[short]?.x == CGFloat(spare))
     }
 
     @Test func alignmentFollowsState() {
@@ -90,7 +90,7 @@ private var spare: Double { textSize(long).width - textSize(short).width }
         })
         #expect(view.positions[short]?.x == 0)
         probe.change?()
-        #expect(view.positions[short]?.x == spare)
+        #expect(view.positions[short]?.x == CGFloat(spare))
     }
 
     @Test func layersAreAlignedAndMeasureTheLargestChild() {

@@ -1,43 +1,23 @@
 import Foundation
 import struct AtomicGraphics.CGSize
 
-/// A proposed size for a view hierarchy (`SwiftUI.ProposedViewSize`).
-public struct ProposedViewSize: Equatable, Hashable, Sendable {
-    public var width: Double?
-    public var height: Double?
-
-    public init(width: Double?, height: Double?) {
-        self.width = width
-        self.height = height
-    }
-
-    public init(size: AtomicGraphics.CGSize.PlatformValue) {
-        let size = AtomicGraphics.CGSize(platformValue: size)
-        self.init(width: size.width, height: size.height)
-    }
-
-    public init(_ size: LayoutSize) {
-        self.width = size.width
-        self.height = size.height
-    }
-
-    public static let zero = ProposedViewSize(width: 0, height: 0)
-    public static let infinity = ProposedViewSize(width: .infinity, height: .infinity)
-    public static let unspecified = ProposedViewSize(width: nil, height: nil)
-}
-
 /// The corner radii for the four corners of a rectangle (`SwiftUI.RectangleCornerRadii`).
-public struct RectangleCornerRadii: Equatable, Hashable, Sendable {
-    public var topLeading: Double
-    public var bottomLeading: Double
-    public var bottomTrailing: Double
-    public var topTrailing: Double
+public struct RectangleCornerRadii: Equatable, Hashable, Animatable, Sendable {
+    public var topLeading: CGFloat
+    public var bottomLeading: CGFloat
+    public var bottomTrailing: CGFloat
+    public var topTrailing: CGFloat
+
+    public var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get { .init(.init(topLeading, topTrailing), .init(bottomTrailing, bottomLeading)) }
+        set {
+            (topLeading, topTrailing) = (newValue.first.first, newValue.first.second)
+            (bottomTrailing, bottomLeading) = (newValue.second.first, newValue.second.second)
+        }
+    }
 
     public init(
-        topLeading: Double = 0,
-        bottomLeading: Double = 0,
-        bottomTrailing: Double = 0,
-        topTrailing: Double = 0
+        topLeading: CGFloat = 0, bottomLeading: CGFloat = 0, bottomTrailing: CGFloat = 0, topTrailing: CGFloat = 0
     ) {
         self.topLeading = topLeading
         self.bottomLeading = bottomLeading
@@ -47,17 +27,22 @@ public struct RectangleCornerRadii: Equatable, Hashable, Sendable {
 }
 
 /// The corner insets for the four corners of a rectangle (`SwiftUI.RectangleCornerInsets`).
-public struct RectangleCornerInsets: Equatable, Hashable, Sendable {
-    public var topLeading: Double
-    public var bottomLeading: Double
-    public var bottomTrailing: Double
-    public var topTrailing: Double
+public struct RectangleCornerInsets: Equatable, Hashable, Animatable, Sendable {
+    public var topLeading: CGFloat
+    public var bottomLeading: CGFloat
+    public var bottomTrailing: CGFloat
+    public var topTrailing: CGFloat
+
+    public var animatableData: AnimatablePair<AnimatablePair<CGFloat, CGFloat>, AnimatablePair<CGFloat, CGFloat>> {
+        get { .init(.init(topLeading, topTrailing), .init(bottomTrailing, bottomLeading)) }
+        set {
+            (topLeading, topTrailing) = (newValue.first.first, newValue.first.second)
+            (bottomTrailing, bottomLeading) = (newValue.second.first, newValue.second.second)
+        }
+    }
 
     public init(
-        topLeading: Double = 0,
-        bottomLeading: Double = 0,
-        bottomTrailing: Double = 0,
-        topTrailing: Double = 0
+        topLeading: CGFloat = 0, bottomLeading: CGFloat = 0, bottomTrailing: CGFloat = 0, topTrailing: CGFloat = 0
     ) {
         self.topLeading = topLeading
         self.bottomLeading = bottomLeading
@@ -90,7 +75,8 @@ public struct PlaceholderContentView<V>: View {
         content = AnyView(view)
     }
 
-    init<Inner: View>(_ view: Inner, as type: V.Type) {
+    /// Shows `view` in the place of the one it is for.
+    nonisolated public init<Inner: View>(_ view: Inner, as type: V.Type) {
         content = AnyView(view)
     }
 

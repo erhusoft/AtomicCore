@@ -8,8 +8,12 @@ import AtomicRender
 
     @_spi(Host) public var control: RenderControl
 
-    @_spi(Host) public init(_ control: RenderControl) {
+    /// Changes the control when it is drawn, with what was found while placing the views over it.
+    var adjust: ((inout RenderControl) -> Void)?
+
+    @_spi(Host) public init(_ control: RenderControl, adjust: ((inout RenderControl) -> Void)? = nil) {
         self.control = control
+        self.adjust = adjust
     }
 
     public var body: Never {
@@ -21,11 +25,14 @@ import AtomicRender
         let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
             let control = bezel.value.control.resolved(in: environment.value)
+            let adjust = bezel.value.adjust
             let identity = displayIdentity(bezel.id)
             return LayoutEngineBox(
                 measure: { proposal in LayoutSize(width: proposal.width ?? 0, height: proposal.height ?? 0) },
                 draw: { frame in
-                    [DisplayListItem(frame: frame.origin, size: frame.size, version: DisplayVersion(value: 1),
+                    var control = control
+                    adjust?(&control)
+                    return [DisplayListItem(frame: frame.origin, size: frame.size, version: DisplayVersion(value: 1),
                                      identity: identity, payload: 2, content: .control(control))]
                 })
         }

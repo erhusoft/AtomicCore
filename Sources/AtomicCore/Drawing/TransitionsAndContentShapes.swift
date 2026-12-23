@@ -32,6 +32,15 @@ public struct ContentShapeKinds: OptionSet, Sendable {
 
     /// Interaction kind for hover gestures.
     public static let hover = ContentShapeKinds(rawValue: 1 << 3)
+
+    /// The shape of the effects of the pointer, which only touch screens draw.
+    public static let hoverEffect = ContentShapeKinds(rawValue: 1 << 4)
+
+    /// The shape of the ring around a view with the keyboard.
+    public static let focusEffect = ContentShapeKinds(rawValue: 1 << 5)
+
+    /// The shape that assistive technologies show.
+    public static let accessibility = ContentShapeKinds(rawValue: 1 << 6)
 }
 
 /// A transition that animates changes to text or view content (`SwiftUI.ContentTransition`).
@@ -41,9 +50,15 @@ public struct ContentTransition: Hashable, Sendable {
         case opacity
         case interpolate
         case numericText(value: Double?, countsDown: Bool?)
+        /// A symbol goes out as another comes in, at some speed.
+        case symbolEffect(speed: Double)
     }
 
     let kind: Kind
+
+    @_spi(Host) public static func _symbolEffect(speed: Double) -> ContentTransition {
+        ContentTransition(kind: .symbolEffect(speed: speed))
+    }
 
     public static let identity = ContentTransition(kind: .identity)
     public static let opacity = ContentTransition(kind: .opacity)
@@ -80,7 +95,7 @@ extension View {
 
     /// Applies a content transition to views with changing content.
     public func contentTransition(_ transition: ContentTransition) -> some View {
-        modifier(_ContentTransitionModifier(transition: transition))
+        environment(\.contentTransition, transition)
     }
 }
 
@@ -145,30 +160,37 @@ struct ContentHitShape {
     }
 }
 
-private struct _ContentTransitionModifier: ViewModifier {
-    let transition: ContentTransition
-
-    func body(content: Content) -> some View {
-        content
-    }
-
-    nonisolated static func _makeView(
-        modifier: _GraphValue<Self>,
-        inputs: _ViewInputs,
-        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
-    ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
-        wrapNode(&outputs, owner: inputs.owner) { child in
-            let transition = modifier.value.value.transition
-            return child.redrawing { frame in
-                child.items(in: frame).map { item in
-                    guard item.isDrawing, item.contentTransition == nil else { return item }
-                    var transitioned = item
-                    transitioned.contentTransition = transition
-                    return transitioned
-                }
+/// Gives what is drawn inside a view the way its changes are shown, unless something further in gave it another.
+func markContentTransition(
+    _ outputs: inout _ViewOutputs, owner: Subgraph, _ transition: @escaping () -> ContentTransition?
+) {
+    wrapNode(&outputs, owner: owner) { child in
+        guard let transition = transition() else { return child }
+        return child.redrawing { frame in
+            child.items(in: frame).map { item in
+                guard item.isDrawing, item.contentTransition == nil else { return item }
+                var transitioned = item
+                transitioned.contentTransition = transition
+                return transitioned
             }
         }
-        return outputs
+    }
+}
+
+private struct ContentTransitionKey: EnvironmentKey { static let defaultValue = ContentTransition.identity }
+private struct AddsDrawingGroupKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// How the changes of the content of the views are shown (`SwiftUI.EnvironmentValues.contentTransition`).
+    public var contentTransition: ContentTransition {
+        get { self[ContentTransitionKey.self] }
+        set { self[ContentTransitionKey.self] = newValue }
+    }
+
+    /// Whether views that change their content are drawn apart for it. They already are here
+    /// (`SwiftUI.EnvironmentValues.contentTransitionAddsDrawingGroup`).
+    public var contentTransitionAddsDrawingGroup: Bool {
+        get { self[AddsDrawingGroupKey.self] }
+        set { self[AddsDrawingGroupKey.self] = newValue }
     }
 }

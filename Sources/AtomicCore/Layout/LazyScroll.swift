@@ -35,6 +35,8 @@ final class LazyScroll {
     /// The marked view at the anchor of the scroll view, as last told.
     var shownID: AnyHashable?
     var phase = ScrollPhase.idle
+    /// Whether the phase it begins with was told.
+    var hasToldPhase = false
     /// Whether what is shown is not what was at first.
     var hasBeenScrolled: Bool { drawn.map { $0.x > 0.5 || $0.y > 0.5 } ?? false }
 

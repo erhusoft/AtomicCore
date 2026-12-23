@@ -43,7 +43,7 @@ private struct Rows: View {
         host.render(at: Time(seconds: 0)) { _ in items = outputs?[DisplayListOutputKey.self]?.value.items ?? [] }
         return items.compactMap {
             guard case let .text(string, _, _, _, _, _, _, _, _)? = $0.content else { return nil }
-            return (string, $0.frame.x, $0.frame.y, $0.size.height)
+            return (string, Double($0.frame.x), Double($0.frame.y), Double($0.size.height))
         }
     }
 

@@ -46,33 +46,26 @@ struct TextRendererAndTimelineScheduleTests {
 
     @Test("TextProxy measurement and TextRenderer defaults")
     func testTextProxyAndRenderer() {
-        let proxy = TextProxy(textSize: CGSize(width: 80, height: 25))
-        let size = proxy.sizeThatFits(ProposedViewSize(width: 120, height: nil))
-        #expect(size.width == 120)
-        #expect(size.height == 25)
+        let proxy = TextProxy { proposal in
+            LayoutSize(width: min(Double(proposal.width ?? 80), 80), height: 25)
+        }
+        #expect(proxy.sizeThatFits(ProposedViewSize(width: 120, height: nil)) == CGSize(width: 80, height: 25))
+        #expect(proxy.sizeThatFits(ProposedViewSize(width: 50, height: nil)) == CGSize(width: 50, height: 25))
 
         let renderer = CustomTestRenderer()
         #expect(renderer.displayPadding == EdgeInsets())
         let fitSize = renderer.sizeThatFits(proposal: ProposedViewSize(width: 50, height: 50), text: proxy)
-        #expect(fitSize.width == 50)
-        #expect(fitSize.height == 50)
+        // Without a size of its own, a renderer takes that of the text.
+        #expect(fitSize == CGSize(width: 50, height: 25))
 
         let view = Text("Renderer Test").textRenderer(renderer)
         #expect(view != nil)
     }
 
-    @Test
-    func textLineSizeSupportsPlatformMutationAndMeasurement() {
-        var line = Text.Layout.Line(text: "Measured", size: CGSize(width: 37.5, height: 12.25))
-        line.size.width += 2.5
-        let layout = Text.Layout(lines: [line])
-        #expect(layout[0] == Text.Layout.Line(text: "Measured", size: CGSize(width: 40, height: 12.25)))
-
-        let proxy = TextProxy(textSize: layout[0].size)
+    @Test func aRendererMeasuresWithTheTextItIsGiven() {
+        let proxy = TextProxy { proposal in LayoutSize(width: 40, height: Double(proposal.height ?? 12.25)) }
         #expect(proxy.sizeThatFits(.unspecified) == CGSize(width: 40, height: 12.25))
-        let measured = CustomTestRenderer().sizeThatFits(
-            proposal: ProposedViewSize(width: nil, height: 16.5), text: proxy
-        )
+        let measured = CustomTestRenderer().sizeThatFits(proposal: ProposedViewSize(width: nil, height: 16.5), text: proxy)
         #expect(measured == CGSize(width: 40, height: 16.5))
     }
 

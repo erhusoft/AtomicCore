@@ -144,7 +144,7 @@ private func list(_ probe: Probe, _ values: [String]) -> Mounted {
         probe.setValues?(["a", "b"])
         let items = view.items
         #expect(view.strings == ["head", "a", "b"])
-        #expect(items.map(\.frame.y) == items.indices.map { Double($0) * (items[0].size.height + 4) })
+        #expect(items.map(\.frame.y) == items.indices.map { CGFloat($0) * (items[0].size.height + 4) })
     }
 
     @Test func rowsSitSideBySideInsideAHorizontalStack() {

@@ -1,3 +1,5 @@
+import Foundation
+
 /// An edge of a rectangle (`SwiftUI.Edge` [O, DISENO-FRONTERA §1.4]).
 public enum Edge: Int8, CaseIterable, Equatable, Hashable, Sendable {
     /// The top edge.
@@ -38,21 +40,29 @@ public enum Edge: Int8, CaseIterable, Equatable, Hashable, Sendable {
 }
 
 /// The inset distances for the sides of a rectangle (`SwiftUI.EdgeInsets` [O, DISENO-FRONTERA §1.4]).
-public struct EdgeInsets: Equatable, Sendable {
-    public var top: Double
-    public var leading: Double
-    public var bottom: Double
-    public var trailing: Double
+public struct EdgeInsets: Equatable, Animatable, Sendable {
+    public var top: CGFloat
+    public var leading: CGFloat
+    public var bottom: CGFloat
+    public var trailing: CGFloat
 
-    public init(top: Double = 0, leading: Double = 0, bottom: Double = 0, trailing: Double = 0) {
+    public init(top: CGFloat = 0, leading: CGFloat = 0, bottom: CGFloat = 0, trailing: CGFloat = 0) {
         self.top = top
         self.leading = leading
         self.bottom = bottom
         self.trailing = trailing
     }
 
+    public var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>>> {
+        get { .init(top, .init(leading, .init(bottom, trailing))) }
+        set {
+            (top, leading) = (newValue.first, newValue.second.first)
+            (bottom, trailing) = (newValue.second.second.first, newValue.second.second.second)
+        }
+    }
+
     /// Converts to internal `LayoutInsets`.
     @_spi(Host) public var layoutInsets: LayoutInsets {
-        LayoutInsets(top: top, leading: leading, bottom: bottom, trailing: trailing)
+        LayoutInsets(top: Double(top), leading: Double(leading), bottom: Double(bottom), trailing: Double(trailing))
     }
 }

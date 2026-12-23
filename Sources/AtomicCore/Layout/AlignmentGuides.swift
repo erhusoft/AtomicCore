@@ -34,7 +34,7 @@ private final class CustomAlignments: @unchecked Sendable {
 
     private let lock = NSLock()
     private var numbers: [ObjectIdentifier: Int] = [:]
-    private var defaults: [Int: (ViewDimensions) -> Double] = [:]
+    private var defaults: [Int: (ViewDimensions) -> CGFloat] = [:]
     /// The first number of a custom alignment; the built-in ones are below it.
     private var next = 1_000
 
@@ -49,7 +49,7 @@ private final class CustomAlignments: @unchecked Sendable {
         return number
     }
 
-    func defaultValue(_ number: Int) -> ((ViewDimensions) -> Double)? {
+    func defaultValue(_ number: Int) -> ((ViewDimensions) -> CGFloat)? {
         lock.lock()
         defer { lock.unlock() }
         return defaults[number]
@@ -62,6 +62,12 @@ extension HorizontalAlignment {
         self.init(rawValue: CustomAlignments.shared.number(for: id))
     }
 
+    /// One value for the guides of several views, as a container has for those in it: `nil` for the sides and the middle
+    /// of a view, which a container has its own.
+    public func combineExplicit<S: Sequence>(_ values: S) -> CGFloat? where S.Element == CGFloat? {
+        LayoutEngineBox.combined(guide, values.compactMap { $0.map { Double($0) } }).map { CGFloat($0) }
+    }
+
     var guide: GuideKey { GuideKey(isHorizontal: true, rawValue: rawValue) }
 }
 
@@ -71,15 +77,21 @@ extension VerticalAlignment {
         self.init(rawValue: CustomAlignments.shared.number(for: id))
     }
 
+    /// One value for the guides of several views, as a container has for those in it: that of the first or the last line
+    /// for the ones of a text, and `nil` for the sides and the middle of a view, which a container has its own.
+    public func combineExplicit<S: Sequence>(_ values: S) -> CGFloat? where S.Element == CGFloat? {
+        LayoutEngineBox.combined(guide, values.compactMap { $0.map { Double($0) } }).map { CGFloat($0) }
+    }
+
     var guide: GuideKey { GuideKey(isHorizontal: false, rawValue: rawValue) }
 }
 
 /// The size of a view and the alignment guides it sets, as an alignment guide sees them (`SwiftUI.ViewDimensions`).
 public struct ViewDimensions: Equatable, @unchecked Sendable {
-    public var width: Double
-    public var height: Double
+    public var width: CGFloat
+    public var height: CGFloat
     /// The guides the view sets itself, computed from these dimensions.
-    var explicitGuides: [GuideKey: (ViewDimensions) -> Double] = [:]
+    var explicitGuides: [GuideKey: (ViewDimensions) -> CGFloat] = [:]
     /// The guides that come from what the view holds, such as the baseline of a text inside a stack.
     var mergedGuides: ((GuideKey, LayoutSize) -> Double?)?
 
@@ -88,7 +100,7 @@ public struct ViewDimensions: Equatable, @unchecked Sendable {
         self.height = height
     }
 
-    init(size: LayoutSize, guides: [GuideKey: (ViewDimensions) -> Double],
+    init(size: LayoutSize, guides: [GuideKey: (ViewDimensions) -> CGFloat],
          merged: ((GuideKey, LayoutSize) -> Double?)? = nil) {
         width = size.width
         height = size.height
@@ -101,23 +113,23 @@ public struct ViewDimensions: Equatable, @unchecked Sendable {
     }
 
     /// The value of a guide: the one the view sets, or the alignment's default.
-    public subscript(guide: HorizontalAlignment) -> Double {
+    public subscript(guide: HorizontalAlignment) -> CGFloat {
         self[explicit: guide] ?? defaultValue(guide.guide)
     }
 
     /// The value of a guide: the one the view sets, or the alignment's default.
-    public subscript(guide: VerticalAlignment) -> Double {
+    public subscript(guide: VerticalAlignment) -> CGFloat {
         self[explicit: guide] ?? defaultValue(guide.guide)
     }
 
     /// The value of a guide the view sets itself, or `nil`.
-    public subscript(explicit guide: HorizontalAlignment) -> Double? {
-        explicitValue(guide.guide)
+    public subscript(explicit guide: HorizontalAlignment) -> CGFloat? {
+        explicitValue(guide.guide).map { CGFloat($0) }
     }
 
     /// The value of a guide the view sets itself, or `nil`.
-    public subscript(explicit guide: VerticalAlignment) -> Double? {
-        explicitValue(guide.guide)
+    public subscript(explicit guide: VerticalAlignment) -> CGFloat? {
+        explicitValue(guide.guide).map { CGFloat($0) }
     }
 
     subscript(key: GuideKey) -> Double {
@@ -165,25 +177,40 @@ extension LayoutEngineBox {
     }
 
     /// Where a guide that is not an edge or the center of a container is: the first baseline is the highest one of
-    /// its `children`, the last one the lowest, and any other guide the average of those that set it.
+    /// its `children`, as the middle of the first capital letters is, the last one the lowest, and any other guide the average of those that set it.
     static func merged(_ key: GuideKey, of children: [LayoutEngineBox], in rects: [LayoutRect]) -> Double? {
         var values: [Double] = []
         for (child, rect) in zip(children, rects) {
             guard let value = child.dimensions(rect.size).explicitValue(key) else { continue }
             values.append(value + (key.isHorizontal ? rect.origin.x : rect.origin.y))
         }
-        guard !values.isEmpty else { return nil }
+        return values.isEmpty ? nil : average(key, values)
+    }
+
+    /// One value for the guides of several views. The sides and the middle of a view have none.
+    static func combined(_ key: GuideKey, _ values: [Double]) -> Double? {
+        values.isEmpty || key.isStandardGeometric ? nil : average(key, values)
+    }
+
+    private static func average(_ key: GuideKey, _ values: [Double]) -> Double? {
         switch key {
-        case VerticalAlignment.firstTextBaseline.guide: return values.min()
+        case VerticalAlignment.firstTextBaseline.guide, VerticalAlignment._capitalCenter.guide: return values.min()
         case VerticalAlignment.lastTextBaseline.guide: return values.max()
         default: return values.reduce(0, +) / Double(values.count)
         }
     }
 
+    /// Where the first and the last line of text of the node are, from its top, when there is text in it.
+    @_spi(Host) public func _baselines(in size: LayoutSize) -> (first: Double?, last: Double?) {
+        let dimensions = dimensions(size)
+        return (dimensions.explicitValue(VerticalAlignment.firstTextBaseline.guide),
+                dimensions.explicitValue(VerticalAlignment.lastTextBaseline.guide))
+    }
+
     /// Puts the baseline where that of a text that starts `top` points below the top of the node is.
     func setBaseline(top: Double, of text: Text, in values: EnvironmentValues) {
         let measurer = values.textMeasurer
-        let baseline = { (_: ViewDimensions) -> Double in
+        let baseline = { (_: ViewDimensions) -> CGFloat in
             top + TextBaselines.of(text, size: text.sizeThatFits(proposal: .unspecified, measurer: measurer),
                                    measurer: measurer).first
         }
@@ -213,7 +240,7 @@ extension LayoutEngineBox {
 /// Sets an alignment guide of a view (`SwiftUI._AlignmentWritingModifier`).
 public struct _AlignmentWritingModifier: ViewModifier, @unchecked Sendable {
     let key: GuideKey
-    let computeValue: (ViewDimensions) -> Double
+    let computeValue: (ViewDimensions) -> CGFloat
 
     public func body(content: Content) -> some View {
         content
@@ -229,7 +256,9 @@ public struct _AlignmentWritingModifier: ViewModifier, @unchecked Sendable {
         wrapNode(&outputs, owner: inputs.owner) { child in
             let node = child.redrawing { child.items(in: $0) }
             node.alignmentGuides = child.alignmentGuides
-            node.alignmentGuides[value.value.key] = value.value.computeValue
+            // It is told where the guides are without it, the one it changes among them.
+            let compute = value.value.computeValue
+            node.alignmentGuides[value.value.key] = { compute(child.dimensions(LayoutSize(width: $0.width, height: $0.height))) }
             return node
         }
         return outputs
@@ -240,7 +269,7 @@ extension View {
     /// Sets where the view's `g` guide is, so that a stack aligns it there (`SwiftUI.View.alignmentGuide(_:computeValue:)`).
     nonisolated public func alignmentGuide(
         _ g: HorizontalAlignment,
-        computeValue: @escaping (ViewDimensions) -> Double
+        computeValue: @escaping (ViewDimensions) -> CGFloat
     ) -> some View {
         modifier(_AlignmentWritingModifier(key: g.guide, computeValue: computeValue))
     }
@@ -248,7 +277,7 @@ extension View {
     /// Sets where the view's `g` guide is, so that a stack aligns it there (`SwiftUI.View.alignmentGuide(_:computeValue:)`).
     nonisolated public func alignmentGuide(
         _ g: VerticalAlignment,
-        computeValue: @escaping (ViewDimensions) -> Double
+        computeValue: @escaping (ViewDimensions) -> CGFloat
     ) -> some View {
         modifier(_AlignmentWritingModifier(key: g.guide, computeValue: computeValue))
     }

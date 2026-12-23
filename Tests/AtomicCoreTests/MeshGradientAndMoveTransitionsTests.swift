@@ -39,6 +39,6 @@ struct MeshGradientAndMoveTransitionsTests {
         )
         #expect(mesh.width == 2)
         #expect(mesh.height == 2)
-        #expect(mesh.colors.count == 4)
+        #expect(mesh.colors == .colors([.red, .green, .blue, .yellow]))
     }
 }

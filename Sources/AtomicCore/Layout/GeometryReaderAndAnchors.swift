@@ -38,6 +38,17 @@ import AtomicGraph
 extension Anchor<LayoutRect>.Source {
     /// The bounds of the attached view.
     public static var bounds: Self { Self(value: .zero, resolve: { $0 }) }
+
+    /// A part of the attached view, in its own coordinates (`SwiftUI.Anchor.Source.rect(_:)`).
+    public static func rect(_ rect: LayoutRect) -> Self {
+        Self(value: rect, resolve: { frame in
+            LayoutRect(x: frame.origin.x + rect.origin.x, y: frame.origin.y + rect.origin.y,
+                       width: rect.width, height: rect.height)
+        })
+    }
+
+    /// The part of a view that takes up `frame`.
+    @_spi(Host) public func _part(of frame: LayoutRect) -> LayoutRect { anchor(in: frame).value }
 }
 
 extension Anchor<LayoutPoint>.Source {
@@ -48,7 +59,20 @@ extension Anchor<LayoutPoint>.Source {
         })
     }
 
+    /// A point of the attached view, in its own coordinates (`SwiftUI.Anchor.Source.point(_:)`).
+    public static func point(_ point: LayoutPoint) -> Self {
+        Self(value: point, resolve: { frame in LayoutPoint(x: frame.origin.x + point.x, y: frame.origin.y + point.y) })
+    }
+
+    public static var topLeading: Self { unitPoint(.topLeading) }
+    public static var top: Self { unitPoint(.top) }
+    public static var topTrailing: Self { unitPoint(.topTrailing) }
+    public static var leading: Self { unitPoint(.leading) }
     public static var center: Self { unitPoint(.center) }
+    public static var trailing: Self { unitPoint(.trailing) }
+    public static var bottomLeading: Self { unitPoint(.bottomLeading) }
+    public static var bottom: Self { unitPoint(.bottom) }
+    public static var bottomTrailing: Self { unitPoint(.bottomTrailing) }
 }
 
 extension Anchor: Equatable where Value: Equatable {
@@ -70,7 +94,7 @@ public struct GeometryProxy: Sendable {
     }
 
     init(placement: GeometryPlacement) {
-        self.init(size: placement.frame.size)
+        self.init(size: placement.frame.size, safeAreaInsets: placement.insets)
         origin = placement.frame.origin
         spaces = placement.spaces
     }
@@ -151,7 +175,7 @@ public struct GeometryProxy: Sendable {
                 // It takes all the space it is offered, and 10 points along a side left unspecified.
                 measure: { proposal in LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10) },
                 draw: { frame in
-                    let next = GeometryPlacement(frame: frame, spaces: DrawingCoordinateSpaces.current)
+                    let next = GeometryPlacement(drawing: frame)
                     if requested.value != next, let host = weakHost {
                         if requested.value == nil { host.hasNewReaders = true }
                         requested.value = next
@@ -191,6 +215,21 @@ private struct GeometryReaderContentRule<Content: View>: Rule {
 struct GeometryPlacement: Equatable, Sendable {
     var frame: LayoutRect
     var spaces = DrawingCoordinateSpaces()
+    /// The safe area at each side of the frame.
+    var insets = EdgeInsets()
+
+    init(frame: LayoutRect) {
+        self.frame = frame
+    }
+
+    /// The placement of a view that is drawn in `frame`.
+    init(drawing frame: LayoutRect) {
+        self.frame = frame
+        spaces = DrawingCoordinateSpaces.current
+        if let insets = SafeArea.region?.insets(of: frame) {
+            self.insets = EdgeInsets(top: insets.top, leading: insets.leading, bottom: insets.bottom, trailing: insets.trailing)
+        }
+    }
 }
 
 /// The last placement a reader asked for so unchanged geometry triggers no transaction.
@@ -280,7 +319,7 @@ public struct _GeometryChangeModifier<Value: Equatable>: ViewModifier {
                 measure: { child.size($0) },
                 draw: { frame in
                     // Layout runs while the graph is read, so the action runs in a transaction, at the next render.
-                    let value = modifier.transform(GeometryProxy(placement: GeometryPlacement(frame: frame, spaces: DrawingCoordinateSpaces.current)))
+                    let value = modifier.transform(GeometryProxy(placement: GeometryPlacement(drawing: frame)))
                     if last.value != value, let host = weakHost {
                         let old = last.value
                         last.value = value

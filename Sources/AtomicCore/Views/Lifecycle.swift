@@ -74,17 +74,25 @@ extension DisplayListItem {
         return false
     }
 
+    /// Whether it only says something to assistive technologies.
+    var isAccessibilityMarker: Bool {
+        switch content {
+        case .accessibility?, .accessibilityEnd?: true
+        default: false
+        }
+    }
+
     /// Whether this item starts or ends an effect on the ones around it.
     var isEffect: Bool {
         if case .lifecycle? = content { return false }
         if case .overlay? = content { return false }
-        return !isDrawing
+        return !isDrawing && !isAccessibilityMarker
     }
 
     /// Whether this item is something to see or touch, and not only a note about the items around it.
     var isDrawing: Bool {
         switch content {
-        case .lifecycle?, .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginOpacity?, .beginAnimation?, .beginTransition?, .beginScale?, .beginTransform?, .endEffect?, .overlay?: false
+        case .lifecycle?, .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginOpacity?, .beginAnimation?, .beginTransition?, .beginScale?, .beginTransform?, .endEffect?, .overlay?, .accessibility?, .accessibilityEnd?: false
         default: true
         }
     }

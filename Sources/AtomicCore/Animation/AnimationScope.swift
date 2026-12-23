@@ -55,8 +55,11 @@ extension _ValueAnimationModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
         let attribute = modifier.value
+        let isChanged = inputs.whenChanged { attribute.value.value }
+        var outputs = body(_Graph(), inputs.surrounded {
+            if !$0.disablesAnimations, isChanged() { $0.animation = attribute.value.animation }
+        })
         addScope(to: &outputs, inputs: inputs, attribute: attribute.id) { identity in
             let current = attribute.value
             let value = current.value
@@ -74,8 +77,10 @@ extension _AnimationModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
         let attribute = modifier.value
+        var outputs = body(_Graph(), inputs.surrounded {
+            if !$0.disablesAnimations { $0.animation = attribute.value.animation }
+        })
         addScope(to: &outputs, inputs: inputs, attribute: attribute.id) { identity in
             AnimationScope(identity: identity, animation: attribute.value.animation, value: nil) { _ in false }
         }
@@ -97,8 +102,9 @@ struct _ValueTransactionScopeModifier<Value: Equatable>: ViewModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
         let attribute = modifier.value
+        let isChanged = inputs.whenChanged { attribute.value.value }
+        var outputs = body(_Graph(), inputs.surrounded { if isChanged() { attribute.value.transform(&$0) } })
         addScope(to: &outputs, inputs: inputs, attribute: attribute.id) { identity in
             let current = attribute.value
             return AnimationScope(identity: identity, animation: nil, value: current.value,
@@ -125,8 +131,10 @@ struct _ScopedTransactionModifier: ViewModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
         let attribute = modifier.value
+        // What a view is put inside of is known when it is made, whatever its transform is later.
+        var outputs = body(_Graph(), modifier.value.value.transform == nil ? inputs.outsideOfEffects()
+            : inputs.surrounded(kind: .effects) { attribute.value.transform?(&$0) })
         addScope(to: &outputs, inputs: inputs, attribute: attribute.id) { identity in
             let transform = attribute.value.transform
             let scope = AnimationScope(identity: identity, animation: nil, value: nil, isSame: { _ in false }) { outside in
@@ -158,8 +166,8 @@ public struct _TransactionModifier: ViewModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
         let attribute = modifier.value
+        var outputs = body(_Graph(), inputs.surrounded { attribute.value.transform(&$0) })
         addScope(to: &outputs, inputs: inputs, attribute: attribute.id) { identity in
             let transform = attribute.value.transform
             return AnimationScope(identity: identity, animation: nil, value: nil, isSame: { _ in false }) { outside in

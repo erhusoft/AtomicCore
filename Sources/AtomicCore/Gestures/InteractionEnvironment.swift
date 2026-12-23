@@ -23,10 +23,22 @@ final class SubmitHandler {
 final class FocusRequest {
     let get: () -> Bool
     let set: (Bool) -> Void
+    /// What asks for the keyboard to start with, which counts together with a state set further in.
+    let standard: FocusRequest?
 
-    init(get: @escaping () -> Bool, set: @escaping (Bool) -> Void) {
+    init(get: @escaping () -> Bool, set: @escaping (Bool) -> Void, standard: FocusRequest? = nil) {
         self.get = get
         self.set = set
+        self.standard = standard
+    }
+
+    /// This one and `other` at once.
+    func and(_ other: FocusRequest?, standard: FocusRequest?) -> FocusRequest {
+        guard let other else { return FocusRequest(get: get, set: set, standard: standard) }
+        return FocusRequest(get: { [get] in other.get() || get() }, set: { [set] in
+            set($0)
+            other.set($0)
+        }, standard: standard)
     }
 }
 
@@ -78,7 +90,7 @@ extension EnvironmentValues {
 extension View {
     /// Stops this view and the ones inside from answering to the user.
     public func disabled(_ disabled: Bool) -> some View {
-        environment(\.disabling, disabled)
+        environment(\.disabling, disabled)._accessibility { if disabled { $0.isDisabled = true } }
     }
 
     /// Runs `action` when return is pressed in a text input inside this view.
@@ -106,6 +118,16 @@ extension View {
 
     /// Ties the keyboard of the text inputs inside to some state, both ways. Focus modifiers are built on it.
     public func _focusRequest(get: @escaping () -> Bool, set: @escaping (Bool) -> Void) -> some View {
-        environment(\.focusRequest, FocusRequest(get: get, set: set))
+        transformEnvironment(\.focusRequest) {
+            $0 = FocusRequest(get: get, set: set).and($0?.standard, standard: $0?.standard)
+        }
+    }
+
+    /// The same for a view that asks for the keyboard to start with, whatever the states tied to it say.
+    public func _standardFocusRequest(get: @escaping () -> Bool, set: @escaping (Bool) -> Void) -> some View {
+        transformEnvironment(\.focusRequest) {
+            let request = FocusRequest(get: get, set: set)
+            $0 = request.and($0, standard: request)
+        }
     }
 }

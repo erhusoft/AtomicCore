@@ -5,6 +5,18 @@ public enum _PointerCursor: Equatable, Sendable {
     case arrow, iBeam, pointingHand, resizeLeftRight, resizeUpDown, openHand, closedHand
     case verticalIBeam, crosshair, zoomIn, zoomOut, hidden
     case resizeLeft, resizeRight, resizeUp, resizeDown
+    /// A picture made for the platform.
+    case image(_PointerImage)
+}
+
+/// The picture of a pointer, as the platform makes it.
+public final class _PointerImage: Equatable, @unchecked Sendable {
+    public let make: @MainActor () -> AnyObject?
+    @MainActor public private(set) lazy var cursor: AnyObject? = make()
+
+    public init(make: @escaping @MainActor () -> AnyObject?) { self.make = make }
+
+    public static func == (one: _PointerImage, other: _PointerImage) -> Bool { one === other }
 }
 
 /// An area of the drawing that answers to the pointer. It travels in the display list, so it is laid out, moved and
@@ -30,7 +42,6 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case barrier
         /// The characters of a text input, which follow the pointer that gave the input the keyboard.
         case cursor(_PointerCursor)
-        case trackpad(_TrackpadGestureKind)
         case recognizedGesture
         case caret
         /// The menu that a secondary click opens.
@@ -44,7 +55,9 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case focusable
         /// Hears the keys that reach the view with the keyboard inside it, until a `scopeEnd` with the same id.
         case keyInput
-        /// Closes the views inside a `focusable` or `keyInput` region.
+        /// Whether the views inside answer to the click that brings their window to the front, until a `scopeEnd`.
+        case windowActivation(Bool)
+        /// Closes the views inside a `focusable`, `keyInput` or `windowActivation` region.
         case scopeEnd
         /// Shows its text, kept as the tag, while the pointer rests on it.
         case help
@@ -74,7 +87,6 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let pressing: (Bool) -> Void
     /// Where the pointer is, relative to the region, and the size of the region.
     let drag: (LayoutPoint, LayoutSize) -> Void
-    let trackpad: _TrackpadSettings?
     let gestureFactory: GestureFactory?
     let virtualScrollTarget: ((AnyHashable) -> LayoutRect?)?
     /// For the views that a lazy stack left out, whether one of their regions, given its `id`, takes the keyboard.
@@ -90,6 +102,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     var focusWithin: ((Bool) -> Void)?
     /// Whether a scroll view is on its way to where it was asked to go.
     var isMoving: () -> Bool = { false }
+    /// The room at the edges of a scroll view that is behind something else.
+    var covered = LayoutInsets.zero
+    /// What the view is in the menu it is in.
+    var menuItem: MenuItemMark?
     /// The value an option stands for.
     let tag: AnyHashable?
     /// Where the pointer pressed, with the count of quick clicks, or zero while it is dragged.
@@ -137,7 +153,6 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         action: @escaping () -> Void = {},
         pressing: @escaping (Bool) -> Void = { _ in },
         drag: @escaping (LayoutPoint, LayoutSize) -> Void = { _, _ in },
-        trackpad: _TrackpadSettings? = nil,
         gestureFactory: GestureFactory? = nil,
         virtualScrollTarget: ((AnyHashable) -> LayoutRect?)? = nil,
         hidesKeyboardOwner: ((UInt64) -> Bool)? = nil,
@@ -193,7 +208,6 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.drag = drag
         self.dragStart = dragStart
         self.usesDragTranslation = usesDragTranslation
-        self.trackpad = trackpad
         self.gestureFactory = gestureFactory
         self.virtualScrollTarget = virtualScrollTarget
         self.hidesKeyboardOwner = hidesKeyboardOwner
@@ -203,7 +217,9 @@ public final class HitRegion: Equatable, @unchecked Sendable {
 
     /// The same button, doing `action` or taking `shortcut`.
     func pressing(shortcut: _KeyShortcut?, action: @escaping () -> Void) -> HitRegion {
-        HitRegion(id: id, kind: kind, action: action, pressing: pressing, shortcut: shortcut, isCancel: isCancel)
+        let button = HitRegion(id: id, kind: kind, action: action, pressing: pressing, shortcut: shortcut, isCancel: isCancel)
+        button.menuItem = menuItem
+        return button
     }
 
     public static func == (lhs: HitRegion, rhs: HitRegion) -> Bool {
@@ -301,19 +317,20 @@ func addHitRegion<Value>(
     owner: Subgraph,
     source: Attribute<Value>,
     environment: Attribute<EnvironmentValues>,
+    accessibility: ((Value, HitRegion, _ isEnabled: Bool) -> _AccessibilityScope?)? = nil,
     region: @escaping (Value, _ identity: UInt64) -> HitRegion?
 ) {
     wrapNode(&outputs, owner: owner) { child in
         let identity = UInt64(source.id.rawValue)
         guard let hit = region(source.value, identity) else { return child.redrawing { child.items(in: $0) } }
+        let scope = accessibility?(source.value, hit, environment.value.isEnabled)
+        func described(_ items: [DisplayListItem], in frame: LayoutRect) -> [DisplayListItem] {
+            scope.map { items.described(by: $0, in: frame) } ?? items
+        }
         // A disabled view still hears of the pointer.
         guard environment.value.isEnabled || hit.kind == .hover else {
-            // A disabled control looks it; a view that only listens for taps or has a menu does not.
-            switch hit.kind {
-            case .tap, .longPress, .contextMenu, .dragSource, .dropTarget, .trackpad, .recognizedGesture: return child.redrawing { child.items(in: $0) }
-            default: break
-            }
-            return child.redrawing { child.items(in: $0).faded(by: disabledOpacity) }
+            // Each control says how it looks when it is disabled: a style of the app may want nothing to change.
+            return child.redrawing { described(child.items(in: $0), in: $0) }
         }
         let unplaced = hitItem(hit, frame: LayoutRect(size: .zero), identity: displayIdentity(identity))
         return child.redrawing { frame in
@@ -322,7 +339,7 @@ func addHitRegion<Value>(
             for shape in child.contentHitShapes {
                 item.contentHitShapes.append(ContentHitShape(modifier: shape, frame: frame, relativeTo: item.frame))
             }
-            return [item] + child.items(in: frame)
+            return described([item] + child.items(in: frame), in: frame)
         }
     }
 }
@@ -334,10 +351,14 @@ public struct _PressModifier: ViewModifier {
     public var isCancel: Bool
     /// Hears whether the pointer is being held over the view.
     public var pressing: (Bool) -> Void
+    /// Whether it is a button for assistive technologies.
+    public var isButton: Bool
 
-    public init(action: @escaping () -> Void, isCancel: Bool = false, pressing: @escaping (Bool) -> Void = { _ in }) {
+    public init(action: @escaping () -> Void, isCancel: Bool = false, isButton: Bool = true,
+                pressing: @escaping (Bool) -> Void = { _ in }) {
         self.action = action
         self.isCancel = isCancel
+        self.isButton = isButton
         self.pressing = pressing
     }
 
@@ -351,7 +372,8 @@ public struct _PressModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment,
+                     accessibility: { $0.isButton ? .press($1, isEnabled: $2) : nil }) {
             HitRegion(id: $1, kind: .press, action: $0.action, pressing: $0.pressing, isCancel: $0.isCancel)
         }
         return outputs
@@ -372,7 +394,14 @@ public struct _ContextMenuModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+        let environment = inputs.base.environment
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: environment,
+                     accessibility: { modifier, region, isEnabled in
+            guard isEnabled, let present = environment.value._actionMenuPresenter else { return nil }
+            var details = _AccessibilityDetails()
+            details.actions = [_AccessibilityAction(.showMenu) { present(modifier.source.entries()) }]
+            return _AccessibilityScope(identity: displayIdentity(region.id), details: details)
+        }) {
             let source = $0.source
             return HitRegion(id: $1, kind: .contextMenu, menu: { source.entries() })
         }
@@ -412,6 +441,8 @@ public struct _TextInputModifier: ViewModifier {
     public var takesReturn: Bool
     /// Selects what the input holds when the keyboard reaches it without the pointer.
     public var selectsAll: (() -> Void)?
+    /// What the input is for assistive technologies, which are told of what is inside when it says nothing.
+    @_spi(Host) public var accessibility: _AccessibilityDetails?
 
     public init(focus: @escaping (Bool) -> Void, input: @escaping (TextInputEvent) -> Void,
                 selection: @escaping () -> String? = { nil }, takesReturn: Bool = false,
@@ -434,7 +465,15 @@ public struct _TextInputModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let environment = inputs.base.environment
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: environment) {
+        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: environment,
+                     accessibility: { modifier, region, isEnabled in
+            guard var details = modifier.accessibility else { return nil }
+            if isEnabled { details.keyboardRegion = region.id } else {
+                details.isDisabled = true
+                details.setValue = nil
+            }
+            return _AccessibilityScope(identity: displayIdentity(region.id), details: details, children: .replaced)
+        }) {
             let values = environment.value
             let request = values.focusRequest
             let submit = values.submitHandler, trigger = values._submitTrigger
@@ -526,6 +565,19 @@ public struct _SliderTrack: View {
                             frame: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height),
                             version: DisplayVersion(value: 1), identity: small, payload: 4, content: content)
                     }
+                    if track.native != nil, environment.value._isInToolbar {
+                        let look = _ToolbarLook(environment.value), fade = enabled ? 1 : disabledOpacity
+                        func shade(_ opacity: Double) -> (Double, Double) { (look.isDark ? 1 : 0, opacity * fade) }
+                        let (white, filled) = shade(0.35), (_, empty) = shade(0.09), (_, ring) = shade(0.31)
+                        let start = Double(frame.minX) + 2, end = Double(frame.maxX) - 2, right = knob + thumb
+                        let drawn = [
+                            item(start, line, max(0, knob - start), 4, .capsule(colorRed: white, colorGreen: white, colorBlue: white, colorAlpha: filled)),
+                            item(right, line, max(0, end - right), 4, .capsule(colorRed: white, colorGreen: white, colorBlue: white, colorAlpha: empty)),
+                            item(knob + 0.5, top + 0.5, thumb - 1, thumb - 1, .strokeEllipse(
+                                colorRed: white, colorGreen: white, colorBlue: white, colorAlpha: ring, lineWidth: 1)),
+                        ]
+                        return enabled ? [hitItem(region, frame: frame, identity: small)] + drawn : drawn
+                    }
                     if var native = track.native {
                         native.value = fraction
                         let control = item(frame.origin.x, frame.origin.y, frame.width, height,
@@ -552,6 +604,15 @@ public struct _SliderTrack: View {
         inputs: _ViewListInputs
     ) -> _ViewListOutputs {
         _ViewListOutputs()
+    }
+}
+
+extension ModifiedContent where Modifier == _TextInputModifier {
+    /// Says what the input is to assistive technologies.
+    @_spi(Host) public func _accessible(as details: _AccessibilityDetails) -> Self {
+        var input = self
+        input.modifier.accessibility = details
+        return input
     }
 }
 
@@ -583,10 +644,11 @@ extension View {
     /// Runs `action` when the pointer is pressed and released on this view. Controls are built on it.
     nonisolated public func _onPress(
         isCancel: Bool = false,
+        isButton: Bool = true,
         pressing: @escaping (Bool) -> Void = { _ in },
         perform action: @escaping () -> Void
     ) -> ModifiedContent<Self, _PressModifier> {
-        modifier(_PressModifier(action: action, isCancel: isCancel, pressing: pressing))
+        modifier(_PressModifier(action: action, isCancel: isCancel, isButton: isButton, pressing: pressing))
     }
 
     /// Calls `action` with the local pointer position and view size on press, drag, and release.
@@ -732,6 +794,31 @@ public struct _KeyInputModifier: ViewModifier {
     }
 }
 
+private struct _WindowActivationModifier: ViewModifier {
+    let allows: Bool?
+
+    func body(content: Content) -> some View { content }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>, inputs: _ViewInputs, body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addScopedRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+            // Without a value of its own it does what the views around say.
+            HitRegion(id: $1, kind: $0.allows.map { .windowActivation($0) } ?? .keyInput)
+        }
+        return outputs
+    }
+}
+
+extension View {
+    /// Says whether the views inside answer to the click that brings their window to the front, which otherwise only
+    /// does that (`SwiftUI.View.allowsWindowActivationEvents(_:)`).
+    nonisolated public func allowsWindowActivationEvents(_ value: Bool? = true) -> some View {
+        modifier(_WindowActivationModifier(allows: value))
+    }
+}
+
 /// The modifier with which a view shows a text while the pointer rests on it.
 public struct _HelpModifier: ViewModifier {
     public var text: String
@@ -757,8 +844,12 @@ public struct _HelpModifier: ViewModifier {
             // A disabled view still explains itself.
             guard !text.isEmpty else { return child.redrawing { child.items(in: $0) } }
             let region = HitRegion(id: identity, kind: .help, tag: text)
+            var details = _AccessibilityDetails()
+            details.hint = text
+            let scope = _AccessibilityScope(identity: displayIdentity(identity), details: details)
             return child.redrawing { frame in
-                [hitItem(region, frame: frame, identity: displayIdentity(identity))] + child.items(in: frame)
+                ([hitItem(region, frame: frame, identity: displayIdentity(identity))] + child.items(in: frame))
+                    .described(by: scope, in: frame)
             }
         }
         return outputs

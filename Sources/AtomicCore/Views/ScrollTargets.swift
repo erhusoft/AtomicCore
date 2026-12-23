@@ -146,7 +146,7 @@ public final class _ScrollTargets {
                 let own = scroller.flatMap { $0.frame == item.frame && $0.size == item.size ? $0 : nil }
                 open.append(own)
                 scroller = nil
-            case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?:
+            case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?:
                 open.append(nil)
             case .endEffect?:
                 _ = open.popLast()
@@ -163,6 +163,10 @@ public final class _ScrollTargets {
         var size = target.size
         for scroller in scrollers.reversed() {
             guard case .hitRegion(let region)? = scroller.content else { continue }
+            let covered = region.covered
+            let frame = LayoutRect(x: scroller.frame.x + covered.leading, y: scroller.frame.y + covered.top,
+                                   width: scroller.size.width - covered.horizontal,
+                                   height: scroller.size.height - covered.vertical)
             /// How far the content has to move along one axis.
             func movement(_ start: Double, _ length: Double, _ from: Double, _ room: Double, _ anchor: Double?)
                 -> Double {
@@ -171,11 +175,11 @@ public final class _ScrollTargets {
                 return min(0, max(from - start, from + room - (start + length)))
             }
             moved = region.scroll(
-                movement(origin.x, size.width, scroller.frame.x, scroller.size.width, anchor.map { Double($0.x) }),
-                movement(origin.y, size.height, scroller.frame.y, scroller.size.height, anchor.map { Double($0.y) })) || moved
+                movement(origin.x, size.width, frame.minX, frame.width, anchor.map { Double($0.x) }),
+                movement(origin.y, size.height, frame.minY, frame.height, anchor.map { Double($0.y) })) || moved
             // Further out, what has to be seen is the scroll view just moved.
-            origin = scroller.frame
-            size = scroller.size
+            origin = frame.origin
+            size = frame.size
         }
         return moved
     }

@@ -3,7 +3,7 @@ import Foundation
 /// Types used to identify custom alignment guides (`SwiftUI.AlignmentID`).
 public protocol AlignmentID: Sendable {
     /// Computes the value of the alignment guide.
-    static func defaultValue(in context: ViewDimensions) -> Double
+    static func defaultValue(in context: ViewDimensions) -> CGFloat
 }
 
 
@@ -71,19 +71,22 @@ public struct EllipticalGradient: ShapeStyle, Sendable {
 }
 
 /// A view that represents a shape filled with a specific shape style (`SwiftUI.FillShapeView`).
-public struct FillShapeView<Content: Shape, Style: ShapeStyle>: View {
+public struct FillShapeView<Content: Shape, Style: ShapeStyle, Background: View>: View {
     public var shape: Content
     public var style: Style
     public var fillStyle: FillStyle
+    /// What is behind the shape, such as the same one with a line.
+    public var background: Background
 
-    public init(shape: Content, style: Style, fillStyle: FillStyle = FillStyle()) {
+    public init(shape: Content, style: Style, fillStyle: FillStyle, background: Background) {
         self.shape = shape
         self.style = style
         self.fillStyle = fillStyle
+        self.background = background
     }
 
     public var body: some View {
-        _ShapeView(shape: shape, style: style, fillStyle: fillStyle)
+        _ShapeView(shape: shape, style: style, fillStyle: fillStyle).background(background)
     }
 }
 

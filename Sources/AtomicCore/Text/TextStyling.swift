@@ -24,12 +24,18 @@ public struct _TextStyle: Equatable, Hashable, Sendable {
     public var fontLeading = Font.Leading.standard
     public var lineSpacing: Double = 0
     public var lineLimit: Int?
+    /// The room there is for the lines, when it is less than they take.
+    public var maxHeight: Double?
     public var alignment: TextAlignment = .leading
     public var truncation: Text.TruncationMode = .tail
     /// How small the text may become to fit, as a fraction of its size.
     public var minimumScaleFactor: Double = 1
     /// Whether the characters may come closer to fit.
     public var allowsTightening = false
+    /// The pixels in a point of the screen the text is on.
+    var displayScale = 1.0
+    /// What colors the letters in place of the color of the text.
+    var gradient: RenderTextGradient?
     /// The parts of the text set differently from the rest.
     public var runs: [RenderTextRun] = []
 
@@ -49,6 +55,7 @@ struct _TextParagraph: Equatable, Hashable, Sendable {
     var textCase: Text.Case?
     var minimumScaleFactor: Double = 1
     var allowsTightening = false
+    var displayScale = 1.0
 }
 
 extension Text {
@@ -57,15 +64,17 @@ extension Text {
         var copy = resolvingColors(in: values)
         var surrounding = Modifier()
         // Bold text, asked for to read more easily, makes the regular weight bold.
-        surrounding.boldOverride = values.textBold ?? (values.legibilityWeight == .bold ? true : nil)
-        surrounding.italicOverride = values.textItalic
-        surrounding.weight = values._textWeight
-        surrounding.design = values._fontDesign
+        surrounding.bold = values.textBold ?? (values.legibilityWeight == .bold ? true : nil)
+        surrounding.italic = values.textItalic
+        surrounding.weight = values._textWeight.map { $0 }
+        surrounding.isBoldInside = values._isBoldInside
+        surrounding.design = values._fontDesign.map { $0 }
+        surrounding.isFixedPitch = values._isFixedPitch
         surrounding.underline = values._underline
         surrounding.underlineStyle = values._underlineStyle
         surrounding.strikethrough = values._strikethrough
         surrounding.strikethroughStyle = values._strikethroughStyle
-        surrounding.width = values._fontWidth
+        surrounding.width = values._fontWidth.map { $0 }
         surrounding.baselineOffset = values._baselineOffset
         surrounding.scale = values._textScale
         surrounding.kerning = values._kerning
@@ -76,18 +85,26 @@ extension Text {
             lineSpacing: values.lineSpacing, lineLimit: values.lineLimit, reservedLines: values._reservedLines,
             alignment: values.multilineTextAlignment,
             truncation: values.truncationMode, textCase: values.textCase,
-            minimumScaleFactor: values.minimumScaleFactor, allowsTightening: values.allowsTightening)
+            minimumScaleFactor: values.minimumScaleFactor, allowsTightening: values.allowsTightening,
+            displayScale: values.displayScale > 0 ? values.displayScale : 1)
         return copy
     }
 
     /// The text with the colors `values` gives its parts.
-    private func resolvingColors(in values: EnvironmentValues) -> Text {
+    func resolvingColors(in values: EnvironmentValues) -> Text {
         var copy = self
+        // What the parts inside of this one are levels of.
+        var inner: AnyShapeStyle?
         for index in copy.modifiers.indices {
             if let color = copy.modifiers[index].foregroundColor {
-                copy.modifiers[index].foregroundColor = color.resolved(in: values)
+                let resolved = color.resolved(in: values)
+                copy.modifiers[index].foregroundColor = resolved
+                inner = AnyShapeStyle(resolved)
             } else if let style = copy.modifiers[index].foregroundStyle {
-                copy.modifiers[index].foregroundColor = style.resolved(in: values).color
+                let resolved = style.resolved(in: values)
+                copy.modifiers[index].foregroundColor = resolved.firstColor
+                copy.modifiers[index].foregroundGradient = resolved.textGradient
+                inner = resolved
             }
             if let color = copy.modifiers[index].underlineStyle?.color {
                 copy.modifiers[index].underlineStyle?.color = color.resolved(in: values)
@@ -95,11 +112,16 @@ extension Text {
             if let color = copy.modifiers[index].strikethroughStyle?.color {
                 copy.modifiers[index].strikethroughStyle?.color = color.resolved(in: values)
             }
+            if copy.modifiers[index].image != nil {
+                copy.modifiers[index].image?.surroundings = .init(scale: values.displayScale, isDark: values.colorScheme == .dark)
+            }
             if let color = copy.modifiers[index].backgroundColor {
                 copy.modifiers[index].backgroundColor = color.resolved(in: values)
             }
         }
         if case let .combined(lhs, rhs) = copy.storage {
+            var values = values
+            if let inner { values.foregroundStyle = inner }
             copy.storage = .combined(lhs.resolvingColors(in: values), rhs.resolvingColors(in: values))
         }
         return copy
@@ -113,23 +135,18 @@ extension Text {
     /// How this text is set.
     public var textStyle: _TextStyle {
         var style = _TextStyle()
-        let font = Font.resolve(resolvedFont)
-        if let weight = last({ $0.weight }) {
-            style.weight = weight.value
-        } else if isBold {
-            style.weight = font.emphasizedWeight.value
-        } else if font.weight != .regular {
-            style.weight = font.weight.value
-        }
-        style.design = last { $0.design } ?? font.design
+        let font = fullFont
+        if font.weight != .regular { style.weight = font.weight.value }
+        style.design = font.design
         style.isUnderlined = last { $0.underline } ?? false
         style.isStrikethrough = last { $0.strikethrough } ?? false
         style.underlineStyle = last { $0.underlineStyle }
         style.strikethroughStyle = last { $0.strikethroughStyle }
-        style.width = Double((last { $0.width } ?? font.width)?.value ?? 0)
+        style.width = Double(((last { $0.width } ?? nil) ?? font.width)?.value ?? 0)
         style.isSecondaryScale = last { $0.scale } == .secondary
-        style.kerning = last { $0.kerning } ?? 0
+        // Tracking takes the place of kerning.
         style.tracking = last { $0.tracking } ?? 0
+        style.kerning = style.tracking == 0 ? last { $0.kerning } ?? 0 : 0
         style.monospacedDigit = last { $0.monospacedDigit } ?? font.monospacedDigit
         style.lowercaseSmallCaps = font.smallCaps.contains(.lowercase)
         style.uppercaseSmallCaps = font.smallCaps.contains(.uppercase)
@@ -141,6 +158,7 @@ extension Text {
         style.truncation = paragraph.truncation
         style.minimumScaleFactor = paragraph.minimumScaleFactor
         style.allowsTightening = paragraph.allowsTightening
+        style.displayScale = paragraph.displayScale
         style.runs = runs
         return style
     }
@@ -166,6 +184,8 @@ private struct StrikethroughStyleKey: EnvironmentKey { static let defaultValue: 
 private struct FontWidthKey: EnvironmentKey { static let defaultValue: Font.Width? = nil }
 private struct BaselineOffsetKey: EnvironmentKey { static let defaultValue: Double? = nil }
 private struct TextScaleKey: EnvironmentKey { static let defaultValue: Text.Scale? = nil }
+private struct BoldInsideKey: EnvironmentKey { static let defaultValue = false }
+private struct FixedPitchKey: EnvironmentKey { static let defaultValue = false }
 private struct ReservedLinesKey: EnvironmentKey { static let defaultValue: Int? = nil }
 private struct KerningKey: EnvironmentKey { static let defaultValue: Double? = nil }
 private struct TrackingKey: EnvironmentKey { static let defaultValue: Double? = nil }
@@ -192,6 +212,18 @@ extension EnvironmentValues {
     public var _fontDesign: Font.Design? {
         get { self[FontDesignKey.self] }
         set { self[FontDesignKey.self] = newValue }
+    }
+
+    /// Whether text is set in bold inside of where its weight is set.
+    var _isBoldInside: Bool {
+        get { self[BoldInsideKey.self] }
+        set { self[BoldInsideKey.self] = newValue }
+    }
+
+    /// Whether the design of text is the font of a fixed width that goes with its own.
+    fileprivate var _isFixedPitch: Bool {
+        get { self[FixedPitchKey.self] }
+        set { self[FixedPitchKey.self] = newValue }
     }
 
     public var _underline: Bool? {
@@ -266,7 +298,7 @@ extension EnvironmentValues {
 extension View {
     /// Applies or removes bold styling from text in this view.
     nonisolated public func bold(_ isActive: Bool = true) -> some View {
-        environment(\.textBold, isActive)
+        environment(\.textBold, isActive).environment(\._isBoldInside, true)
     }
 
     /// Applies or removes italic styling from text in this view.
@@ -275,17 +307,25 @@ extension View {
     }
 
     /// Sets the font weight of the text in this view (`SwiftUI.View.fontWeight(_:)`).
-    nonisolated public func fontWeight(_ weight: Font.Weight?) -> some View { environment(\._textWeight, weight) }
+    nonisolated public func fontWeight(_ weight: Font.Weight?) -> some View {
+        environment(\._textWeight, weight).environment(\._isBoldInside, false)
+    }
 
     /// Sets the font design of the text in this view (`SwiftUI.View.fontDesign(_:)`).
-    nonisolated public func fontDesign(_ design: Font.Design?) -> some View { environment(\._fontDesign, design) }
+    nonisolated public func fontDesign(_ design: Font.Design?) -> some View {
+        environment(\._fontDesign, design).environment(\._isFixedPitch, false)
+    }
 
     /// Sets the width of the letters of the text in this view (`SwiftUI.View.fontWidth(_:)`).
     nonisolated public func fontWidth(_ width: Font.Width?) -> some View { environment(\._fontWidth, width) }
 
     /// Shows the text in this view in the fixed-width font of its family (`SwiftUI.View.monospaced(_:)`).
     nonisolated public func monospaced(_ isActive: Bool = true) -> some View {
-        environment(\._fontDesign, isActive ? .monospaced : nil)
+        transformEnvironment(\.self) {
+            guard isActive else { return }
+            $0._fontDesign = .monospaced
+            $0._isFixedPitch = true
+        }
     }
 
     /// Raises the text in this view above its line (`SwiftUI.View.baselineOffset(_:)`).

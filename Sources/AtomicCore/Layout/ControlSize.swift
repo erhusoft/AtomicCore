@@ -27,9 +27,24 @@ public enum Prominence: CaseIterable, Hashable, Sendable {
     case increased
 }
 
+extension ControlSize {
+    /// The font of a text that has none; `nil` is the usual one.
+    var defaultFont: Font? {
+        #if os(macOS)
+        switch self {
+        case .mini: .system(size: 9)
+        case .small: .system(size: 11)
+        case .regular, .large, .extraLarge: nil
+        }
+        #else
+        nil
+        #endif
+    }
+}
+
 extension EnvironmentValues {
     private struct ControlSizeKey: EnvironmentKey {
-        static let defaultValue: ControlSize = .regular
+        static let defaultValue: ControlSize? = nil
     }
 
     private struct ProminenceKey: EnvironmentKey {
@@ -38,9 +53,15 @@ extension EnvironmentValues {
 
     /// The control size in the environment.
     public var controlSize: ControlSize {
-        get { self[ControlSizeKey.self] }
+        get { self[ControlSizeKey.self] ?? .regular }
         set { self[ControlSizeKey.self] = newValue }
     }
+
+    /// Whether a view asked for a size: a few controls are not regular when none did.
+    @_spi(Host) public var _hasControlSize: Bool { self[ControlSizeKey.self] != nil }
+
+    /// The font of texts and symbols: the one set, or the one that goes with the size of the controls.
+    @_spi(Host) public var _textFont: Font? { font ?? controlSize.defaultFont }
 
     /// The visual prominence in the environment.
     public var prominence: Prominence {

@@ -14,6 +14,8 @@ public struct Material: ShapeStyle, Equatable, Sendable {
     public let thickness: Thickness
 
     private let isBar: Bool
+    /// Whether it looks active, when it does not follow the environment.
+    private var activeAppearance: MaterialActiveAppearance?
 
     public init(thickness: Thickness) {
         self.init(thickness: thickness, isBar: false)
@@ -38,6 +40,13 @@ public struct Material: ShapeStyle, Equatable, Sendable {
     public static let thick = Material(thickness: .thick)
     public static let ultraThick = Material(thickness: .ultraThick)
 
+    /// The same material, active or not whatever the environment says (`SwiftUI.Material.materialActiveAppearance(_:)`).
+    public func materialActiveAppearance(_ appearance: MaterialActiveAppearance) -> Material {
+        var material = self
+        material.activeAppearance = appearance
+        return material
+    }
+
     /// The translucent color the material is drawn with; what is behind it is not blurred.
     func color(in environment: EnvironmentValues) -> Color {
         let isDark = environment.colorScheme == .dark
@@ -52,7 +61,7 @@ public struct Material: ShapeStyle, Equatable, Sendable {
         case .ultraThick: (0.92, 232, 42)
         }
         // An inactive material shows less of what is behind it.
-        if environment.materialActiveAppearance == .inactive { opacity = min(1, opacity + 0.15) }
+        if (activeAppearance ?? environment.materialActiveAppearance) == .inactive { opacity = min(1, opacity + 0.15) }
         return Color(white: (isDark ? dark : light) / 255, opacity: opacity)
     }
 }
@@ -121,6 +130,37 @@ extension View {
         modifier(_MatchedGeometryModifier(scope: MatchedGeometryScope(
             key: MatchedGeometryKey(namespace: namespace, id: AnyHashable(id)),
             properties: properties, anchor: anchor, isSource: isSource)))
+    }
+}
+
+// MARK: - The material behind a view
+
+private struct BackgroundMaterialKey: EnvironmentKey { static var defaultValue: Material? { nil } }
+
+extension EnvironmentValues {
+    /// The material the view is over, if there is one (`SwiftUI.EnvironmentValues.backgroundMaterial`).
+    public var backgroundMaterial: Material? {
+        get { self[BackgroundMaterialKey.self] }
+        set { self[BackgroundMaterialKey.self] = newValue }
+    }
+}
+
+/// Tells the views over a material which one it is. For other styles it does nothing at all.
+struct _BackgroundMaterialModifier<Style: ShapeStyle>: ViewModifier {
+    let style: Style
+
+    func body(content: Content) -> some View { content }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>, inputs: _ViewInputs, body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        guard Style.self == Material.self else { return body(_Graph(), inputs) }
+        let parent = inputs.base.environment, value = modifier.value
+        var inputs = inputs
+        inputs.base = GraphInputs(time: inputs.base.time, environment: inputs.owner.apply {
+            Attribute(ChildEnvironment(parent: parent) { $0.backgroundMaterial = value.value.style as? Material })
+        }, transaction: inputs.base.transaction, host: inputs.base.host)
+        return body(_Graph(), inputs)
     }
 }
 

@@ -1,3 +1,4 @@
+import Foundation
 import AtomicGraph
 
 /// Constants that define how a view's content fills its parent (`SwiftUI.ContentMode`).
@@ -10,10 +11,10 @@ public enum ContentMode: Hashable, CaseIterable, Sendable {
 
 /// A layout modifier that constrains the view's dimensions to an aspect ratio (`SwiftUI._AspectRatioLayout`).
 public struct _AspectRatioLayout: ViewModifier, Equatable, Sendable {
-    public var aspectRatio: Double?
+    public var aspectRatio: CGFloat?
     public var contentMode: ContentMode
 
-    public init(aspectRatio: Double? = nil, contentMode: ContentMode) {
+    public init(aspectRatio: CGFloat? = nil, contentMode: ContentMode) {
         self.aspectRatio = aspectRatio
         self.contentMode = contentMode
     }
@@ -34,9 +35,8 @@ public struct _AspectRatioLayout: ViewModifier, Equatable, Sendable {
             return LayoutEngineBox(
                 priority: child.priority,
                 measure: { child.size(layout.proposal(for: $0, child: child)) },
-                draw: { frame in
-                    let offered = ProposedLayoutSize(width: frame.width, height: frame.height)
-                    let size = child.size(layout.proposal(for: offered, child: child))
+                place: { frame, proposal in
+                    let size = child.size(layout.proposal(for: proposal, child: child))
                     let origin = LayoutPoint(
                         x: frame.origin.x + (frame.width - size.width) / 2,
                         y: frame.origin.y + (frame.height - size.height) / 2)
@@ -64,9 +64,7 @@ public struct _AspectRatioLayout: ViewModifier, Equatable, Sendable {
         case let (nil, height?):
             shapedWidth = height * ratio
         case (nil, nil):
-            shapedWidth = contentMode == .fit
-                ? min(ideal.width, ideal.height * ratio)
-                : max(ideal.width, ideal.height * ratio)
+            return offered
         }
         return ProposedLayoutSize(width: shapedWidth, height: shapedWidth / ratio)
     }
@@ -91,7 +89,7 @@ public struct ImagePaint: ShapeStyle, Equatable, Sendable {
 
 extension View {
     /// Constrains this view's dimensions to the specified aspect ratio.
-    public func aspectRatio(_ ratio: Double? = nil, contentMode: ContentMode) -> ModifiedContent<Self, _AspectRatioLayout> {
+    public func aspectRatio(_ ratio: CGFloat? = nil, contentMode: ContentMode) -> ModifiedContent<Self, _AspectRatioLayout> {
         modifier(_AspectRatioLayout(aspectRatio: ratio, contentMode: contentMode))
     }
 

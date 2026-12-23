@@ -45,10 +45,11 @@ extension ViewModifier {
             return body(_Graph(), contentInputs)
         }
         let observation = BodyObservation(host: inputs.base.host)
+        let modifier = animated(modifier.value, inputs: inputs)
         let view = inputs.owner.apply {
             Attribute(
                 ModifierBodyRule(
-                    modifier: modifier.value,
+                    modifier: modifier,
                     host: inputs.base.host,
                     subgraph: inputs.owner,
                     environment: inputs.base.environment,
@@ -143,5 +144,32 @@ extension ViewModifier where Self.Body == Never {
         body: @escaping (_Graph, _ViewListInputs) -> _ViewListOutputs
     ) -> _ViewListOutputs {
         body(_Graph(), inputs)
+    }
+}
+
+/// A modifier whose changes, but not those of the view it is on, happen in a transaction of their own.
+struct _ModifierInTransaction<Base: ViewModifier>: ViewModifier {
+    let base: Base
+    let transform: (inout Transaction) -> Void
+
+    func body(content: Content) -> some View {
+        content.transaction(transform) { $0.modifier(base) }
+    }
+}
+
+extension ViewModifier {
+    /// This modifier and then `modifier` (`SwiftUI.ViewModifier.concat(_:)`).
+    @inlinable nonisolated public func concat<T>(_ modifier: T) -> ModifiedContent<Self, T> {
+        ModifiedContent(content: self, modifier: modifier)
+    }
+
+    /// Changes the transaction of what this modifier does (`SwiftUI.ViewModifier.transaction(_:)`).
+    nonisolated public func transaction(_ transform: @escaping (inout Transaction) -> Void) -> some ViewModifier {
+        _ModifierInTransaction(base: self, transform: transform)
+    }
+
+    /// Animates what this modifier does (`SwiftUI.ViewModifier.animation(_:)`).
+    nonisolated public func animation(_ animation: Animation?) -> some ViewModifier {
+        _ModifierInTransaction(base: self) { if !$0.disablesAnimations { $0.animation = animation } }
     }
 }

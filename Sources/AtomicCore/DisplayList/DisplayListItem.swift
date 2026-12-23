@@ -20,9 +20,8 @@ import AtomicGraph
 
     private struct Values {
         var content: DisplayListContent?
-        var accessibilityName: _AccessibilityName?
-        var isHiddenFromAccessibility: Bool = false
-        var accessibilityDetails: _AccessibilityDetails?
+        var accessibilityLabel: String?
+        var textAccessibility: TextAccessibility?
         var matchedGeometry: MatchedGeometryScope?
         var contentTransition: ContentTransition?
         var animatableShape: AnimatableShapeSource?
@@ -35,6 +34,9 @@ import AtomicGraph
         var gestureCoordinateSpaces: DrawingCoordinateSpaces?
         var textStyle: _TextStyle = .plain
         var imageStyle: _ImageStyle?
+        var isDrawnApart = false
+        var insetsInView: EdgeInsets?
+        var isPlacedExactly = false
     }
 
     private final class Details {
@@ -56,18 +58,15 @@ import AtomicGraph
         get { details.values.content }
         set { values.content = newValue }
     }
-    @_spi(Host) public internal(set) var accessibilityName: _AccessibilityName? {
-        get { details.values.accessibilityName }
-        set { values.accessibilityName = newValue }
+    /// What is read for a text or an image in place of what it is: nothing when it is empty.
+    @_spi(Host) public internal(set) var accessibilityLabel: String? {
+        get { details.values.accessibilityLabel }
+        set { values.accessibilityLabel = newValue }
     }
-    @_spi(Host) public internal(set) var isHiddenFromAccessibility: Bool {
-        get { details.values.isHiddenFromAccessibility }
-        set { values.isHiddenFromAccessibility = newValue }
-    }
-    /// What assistive technologies are told of the item besides its name.
-    @_spi(Host) public internal(set) var accessibilityDetails: _AccessibilityDetails? {
-        get { details.values.accessibilityDetails }
-        set { values.accessibilityDetails = newValue }
+    /// What a text says of itself besides its label.
+    var textAccessibility: TextAccessibility? {
+        get { details.values.textAccessibility }
+        set { if newValue != nil || textAccessibility != nil { values.textAccessibility = newValue } }
     }
     var matchedGeometry: MatchedGeometryScope? {
         get { details.values.matchedGeometry }
@@ -125,6 +124,24 @@ import AtomicGraph
         set { values.imageStyle = newValue }
     }
 
+    /// How far inside its view the item is, when it does not fill it: the view is what goes on whole pixels.
+    var insetsInView: EdgeInsets? {
+        get { details.values.insetsInView }
+        set { values.insetsInView = newValue }
+    }
+
+    /// Whether the item goes where it says, and not on whole pixels.
+    var isPlacedExactly: Bool {
+        get { details.values.isPlacedExactly }
+        set { values.isPlacedExactly = newValue }
+    }
+
+    /// Whether a text renderer draws the text of the item, which is here only to be read.
+    @_spi(Host) public internal(set) var isDrawnApart: Bool {
+        get { details.values.isDrawnApart }
+        set { values.isDrawnApart = newValue }
+    }
+
     /// Creates an item.
     @_spi(Host) public init(
         frame: LayoutPoint,
@@ -134,12 +151,18 @@ import AtomicGraph
         payload: Int,
         content: DisplayListContent? = nil
     ) {
+        self.init(frame: frame, size: size, version: version, identity: identity, payload: payload, content: content,
+                  isPlacedExactly: false)
+    }
+
+    init(frame: LayoutPoint, size: LayoutSize, version: DisplayVersion, identity: UInt32, payload: Int,
+         content: DisplayListContent?, isPlacedExactly: Bool) {
         self.frame = frame
         self.size = size
         self.version = version
         self.identity = identity
         self.payload = payload
-        details = Details(Values(content: content))
+        details = Details(Values(content: content, isPlacedExactly: isPlacedExactly))
     }
 
     /// The item somewhere else, still sharing the rest.

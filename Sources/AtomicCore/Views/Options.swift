@@ -24,6 +24,8 @@ public enum _OptionAppearance: Equatable, Sendable {
     /// A segmented picker whose chrome the platform draws over the options: they only place their text.
     case segmentedNative
     case radio
+    /// An item of a menu, checked when it is the one chosen.
+    case menuItem
 }
 
 /// Shows a menu of titles, with the one at `selected` marked, and calls `choose` with the one picked.
@@ -70,7 +72,12 @@ func wrapOptionNode(
     identity: UInt64,
     values: EnvironmentValues
 ) -> LayoutEngineBox {
-    guard let selection = values._optionSelection else { return child.redrawing { child.items(in: $0) } }
+    // The tag set further in is the one that counts.
+    guard let selection = values._optionSelection, child.layoutValues[NodeTag.self] == nil else {
+        let node = child.redrawing { child.items(in: $0) }
+        node.layoutValues = child.layoutValues
+        return node
+    }
     let region = HitRegion(id: identity, kind: .option, action: { selection.select(tag) },
                            pressing: { selection.press(tag, $0) }, tag: tag)
     let hover = HitRegion(id: identity, kind: .hover, hover: { location, changed in
@@ -79,14 +86,36 @@ func wrapOptionNode(
     let appearance = values._optionAppearance
     let palette = _ControlPalette(values.colorScheme)
     let selected = selection.selected == tag
+    let scope = _AccessibilityScope.option(region, isSelected: selected, isEnabled: values.isEnabled)
+    if appearance == .menuItem {
+        return LayoutEngineBox(priority: child.priority, measure: { child.size($0) }, draw: { frame in
+            let item = HitRegion(id: identity, kind: .press, action: { selection.select(tag) })
+            var mark = MenuItemMark(role: .item, details: _MenuItemDetails(mark: selected ? .on : nil),
+                                    label: child.items(in: frame))
+            mark.read(values)
+            item.menuItem = mark
+            return [hitItem(item, frame: frame, identity: displayIdentity(identity))]
+        })
+    }
+    // The circle of a radio button and the room between it and its title, for each size of controls.
+    #if os(macOS)
+    let (circle, room): (Double, Double) = switch values.controlSize {
+    case .mini: (10, 1)
+    case .small: (12, 4)
+    case .regular: (14, 5)
+    case .large, .extraLarge: (16, 5)
+    }
+    #else
+    let (circle, room) = (13.0, 6.0)
+    #endif
     // Room around the content for what marks it: leading, trailing and above and below.
     let (leading, trailing, vertical): (Double, Double, Double) = switch appearance {
-    case .plain: (0, 0, 0)
+    case .plain, .menuItem: (0, 0, 0)
     case .segmented: (10, 10, 3)
     case .segmentedNative: (0, 0, 0)
-    case .radio: (19, 0, 0)
+    case .radio: (circle + room, 0, 0)
     }
-    return LayoutEngineBox(
+    let node = LayoutEngineBox(
         priority: child.priority,
         measure: { proposal in
             let size = child.size(ProposedLayoutSize(
@@ -119,12 +148,12 @@ func wrapOptionNode(
             }
             if appearance == .radio {
                 #if os(macOS)
-                let circle = RenderControl(.radio, size: values.controlSize.renderSizeCore, isOn: selected,
+                let button = RenderControl(.radio, size: values.controlSize.renderSizeCore, isOn: selected,
                                            isPressed: pressed, isEnabled: values.isEnabled).resolved(in: values)
-                items.append(item(frame.origin.x, frame.origin.y + (frame.height - 14) / 2, 14, 14, .control(circle)))
+                items.append(item(frame.origin.x, frame.origin.y + (frame.height - circle) / 2, circle, circle, .control(button)))
                 #else
-                let top = frame.origin.y + (frame.height - 13) / 2
-                items.append(item(frame.origin.x, top, 13, 13, .strokeEllipse(
+                let top = frame.origin.y + (frame.height - circle) / 2
+                items.append(item(frame.origin.x, top, circle, circle, .strokeEllipse(
                     colorRed: 0.6, colorGreen: 0.6, colorBlue: 0.6, colorAlpha: 1, lineWidth: 1)))
                 if selected {
                     items.append(item(frame.origin.x + 3, top + 3, 7, 7, .ellipse(
@@ -132,10 +161,27 @@ func wrapOptionNode(
                 }
                 #endif
             }
-            return items + child.items(in: LayoutRect(
+            return (items + child.items(in: LayoutRect(
                 x: frame.origin.x + leading, y: frame.origin.y + vertical,
-                width: frame.width - leading - trailing, height: frame.height - vertical * 2))
+                width: frame.width - leading - trailing, height: frame.height - vertical * 2)))
+                .described(by: scope, in: frame)
         })
+    if appearance == .radio { node.spacingSource = .node(child, keeping: .all) }
+    node.forwardGuides(of: child) {
+        LayoutRect(x: leading, y: vertical, width: $0.width - leading - trailing, height: $0.height - vertical * 2)
+    }
+    return node
+}
+
+extension _AccessibilityScope {
+    /// One of the choices of a control.
+    static func option(_ region: HitRegion, isSelected: Bool, isEnabled: Bool) -> _AccessibilityScope {
+        let press = press(region, as: .radioButton, isEnabled: isEnabled)
+        var details = press.details
+        details.number = isSelected ? 1 : 0
+        if isSelected { details.traits = .isSelected }
+        return _AccessibilityScope(identity: press.identity, details: details, children: .combined)
+    }
 }
 
 /// Whether the platform draws the circle of a radio button, which then shows that it is pressed by itself.
@@ -165,7 +211,31 @@ extension _TagTraitWritingModifier {
             let node = wrapOptionNode(child, tag: AnyHashable(value.value.tag), identity: UInt64(value.id.rawValue),
                                       values: environment.value)
             node.layoutValues = child.layoutValues
-            node.layoutValues[NodeTag.self] = AnyHashable(value.value.tag)
+            if node.layoutValues[NodeTag.self] == nil { node.layoutValues[NodeTag.self] = AnyHashable(value.value.tag) }
+            return node
+        }
+        return outputs
+    }
+}
+
+/// The tag a `ForEach` gives a view that has none of its own.
+struct _ImplicitTagModifier: ViewModifier {
+    let tag: AnyHashable
+
+    func body(content: Content) -> some View { content }
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<_ImplicitTagModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value
+        let environment = inputs.base.environment
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            let node = wrapOptionNode(child, tag: value.value.tag, identity: UInt64(value.id.rawValue),
+                                      values: environment.value)
+            node.layoutValues = child.layoutValues
             return node
         }
         return outputs
@@ -205,8 +275,13 @@ public struct _OptionMenuModifier: ViewModifier {
             let enabled = values.isEnabled
             let identity = UInt64(source.id.rawValue)
             let isPlain = source.value.isPlain
-            let metrics = isPlain ? _PopupMetrics(height: 16, titleInset: 0, chevronSpace: 22, fontSize: 13)
+            let toolbar = values._isInToolbar && !isPlain ? _ToolbarMetrics(values.controlSize) : nil
+            var metrics = isPlain ? _PopupMetrics(height: 16, titleInset: 0, chevronSpace: 22, fontSize: 13)
                 : values.controlSize.popupMetrics
+            if let toolbar {
+                (metrics.height, metrics.titleInset) = (toolbar.height, toolbar.menuPadding)
+                metrics.chevronSpace = toolbar.menuGap + toolbar.menuArrow.width + toolbar.menuEnd
+            }
             let font = Font.resolve(.system(size: metrics.fontSize))
             /// The options the content draws, with their titles.
             func options() -> [(region: HitRegion, title: String)] {
@@ -227,13 +302,25 @@ public struct _OptionMenuModifier: ViewModifier {
                 options().first { $0.region.tag == selection?.selected }?.title ?? "Select"
             }
             func textSize(_ string: String) -> LayoutSize {
-                measurer.size(of: Text(string).font(.system(size: metrics.fontSize)), proposal: .unspecified)
+                Text(string).font(.system(size: metrics.fontSize))
+                    .sizeThatFits(proposal: .unspecified, measurer: measurer, scale: values.displayScale)
+            }
+            /// How far below the top of the control its title starts.
+            func titleTop() -> Double {
+                let title = Text(verbatim: "Ag").font(.system(size: metrics.fontSize)), size = textSize("Ag")
+                // A point over the middle in the larger ones.
+                guard let toolbar else {
+                    return ((metrics.height - size.height) / 2).rounded(.down) - (!isPlain && metrics.height >= 20 ? 1 : 0)
+                }
+                return toolbar.baseline - TextBaselines.of(title, size: size, measurer: measurer).first.rounded()
             }
             let node = LayoutEngineBox(
                 priority: child.priority,
                 measure: { proposal in
                     // Measuring the children here would measure them again while the row measures itself.
-                    let width = isPlain ? textSize(title()).width + metrics.chevronSpace : proposal.width ?? (options().map { textSize($0.title).width }.max() ?? 0) + metrics.titleInset + metrics.chevronSpace
+                    let proposal = toolbar == nil ? proposal : .unspecified
+                    let width = isPlain ? textSize(title()).width + metrics.chevronSpace
+                        : proposal.width.map { Double($0) } ?? (options().map { textSize($0.title).width }.max() ?? 0) + metrics.titleInset + metrics.chevronSpace
                     return LayoutSize(width: width, height: metrics.height)
                 },
                 draw: { frame in
@@ -247,22 +334,50 @@ public struct _OptionMenuModifier: ViewModifier {
                     let dark = values.colorScheme == .dark
                     func text(_ string: String, x: Double) -> DisplayListItem {
                         let size = textSize(string)
-                        return item(x, frame.origin.y + ((frame.height - size.height) / 2).rounded(.down), size.width, size.height, .text(
+                        return item(x, frame.origin.y + ((frame.height - metrics.height) / 2).rounded(.down) + titleTop(), size.width, size.height, .text(
                             string: string, fontName: font.name, fontSize: font.size, isBold: font.isBold,
                             isItalic: false, colorRed: dark ? 1 : 0, colorGreen: dark ? 1 : 0,
-                            colorBlue: dark ? 1 : 0, colorAlpha: 216 / 255.0))
+                            colorBlue: dark ? 1 : 0, colorAlpha: enabled ? 216 / 255.0 : disabledInk))
+                    }
+                    func toolbarButton(_ toolbar: _ToolbarMetrics, _ title: String) -> [DisplayListItem] {
+                        let look = _ToolbarLook(values), arrow = toolbar.popupArrow
+                        let ink = enabled && !look.isActive ? _ToolbarLook.dimmedInk : look.labelInk(isPressed: isPressed)
+                        var name = text(title, x: frame.origin.x + metrics.titleInset)
+                        name.content = .text(string: title, fontName: font.name, fontSize: font.size, isBold: font.isBold, isItalic: false,
+                                             colorRed: dark ? 1 : 0, colorGreen: dark ? 1 : 0, colorBlue: dark ? 1 : 0, colorAlpha: ink)
+                        name.frame.y = Double(frame.minY) + titleTop()
+                        let mark = arrow.item(at: Double(frame.maxX) - toolbar.menuEnd - toolbar.menuArrow.width / 2, in: frame, ink: ink,
+                                              isDark: dark, identity: small)
+                        return look.bezel(in: frame, fill: look.fill(isPressed: isPressed, isHovered: isHovered), hasLine: true,
+                                          radius: toolbar.radius, identity: small) + [name, mark]
                     }
                     let bezel = RenderControl(.popupButton, size: values.controlSize.renderSizeCore,
                                               isPressed: isPressed, isEnabled: enabled).resolved(in: values)
                     var drawn = isPlain ? []
                         : [item(frame.origin.x, frame.origin.y, frame.width, frame.height, .control(bezel))]
-                    if enabled, isHovered, !isPressed, !isPlain {
+                    if enabled, isHovered, !isPressed, !isPlain, toolbar == nil {
                         let shade: Double = dark ? 1 : 0
                         drawn.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
                             cornerRadius: 5, colorRed: shade, colorGreen: shade, colorBlue: shade, colorAlpha: 0.05)))
                     }
-                    drawn.append(text(title(), x: frame.origin.x + metrics.titleInset))
-                    guard enabled else { return drawn.faded(by: disabledOpacity) }
+                    let title = title()
+                    if let toolbar {
+                        drawn = toolbarButton(toolbar, title)
+                    } else {
+                        drawn.append(text(title, x: frame.origin.x + metrics.titleInset))
+                    }
+                    if !isPlain { drawn = drawn.asOneControl(in: frame, identity: small) }
+                    func described(_ items: [DisplayListItem], opening region: HitRegion?) -> [DisplayListItem] {
+                        var details = _AccessibilityDetails()
+                        details.role = .popUpButton
+                        details.value = title
+                        details.isDisabled = region == nil ? true : nil
+                        details.actions = region.map { region in
+                            [_AccessibilityAction(.press) { _ = region._activateFromAccessibility() }]
+                        } ?? []
+                        return items.described(by: _AccessibilityScope(identity: small, details: details, children: .replaced), in: frame)
+                    }
+                    guard enabled else { return described(drawn, opening: nil) }
                     let region = HitRegion(id: identity, kind: .press, action: {
                         let found = options()
                         presenter?(
@@ -282,10 +397,10 @@ public struct _OptionMenuModifier: ViewModifier {
                         attr.value = point != nil
                         host?.setNeedsUpdate()
                     })
-                    return [hitItem(region, frame: frame, identity: small),
-                            hitItem(hover, frame: frame, identity: small &+ 1)] + drawn
+                    return described([hitItem(region, frame: frame, identity: small),
+                                      hitItem(hover, frame: frame, identity: small &+ 1)] + drawn, opening: region)
                 })
-            node.setBaseline(top: ((metrics.height - textSize("Ag").height) / 2).rounded(.down),
+            node.setBaseline(top: titleTop(),
                              of: Text(verbatim: "Ag").font(.system(size: metrics.fontSize)), in: values)
             return node
         }

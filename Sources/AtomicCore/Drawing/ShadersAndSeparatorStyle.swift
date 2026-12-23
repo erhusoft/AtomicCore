@@ -318,6 +318,15 @@ extension View {
     }
 }
 
+/// The filters of a view, which are not drawn yet, for the visual effects.
+extension VisualEffect {
+    public func colorEffect(_ shader: Shader, isEnabled: Bool = true) -> some VisualEffect { self }
+    public func distortionEffect(_ shader: Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue,
+                                 isEnabled: Bool = true) -> some VisualEffect { self }
+    public func layerEffect(_ shader: Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue,
+                            isEnabled: Bool = true) -> some VisualEffect { self }
+}
+
 /// The state of user controls reflecting window activation or key focus.
 public enum ControlActiveState: Equatable, CaseIterable, Sendable {
     case key

@@ -84,6 +84,11 @@ public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation, S
             append("%@", .text(Text(image)))
         }
 
+        /// The name of `color`, such as "dark blue" (`SwiftUI.LocalizedStringKey.StringInterpolation`).
+        public mutating func appendInterpolation(accessibilityName color: Color) {
+            append("%@", .text(Text(live: .colorName(color))))
+        }
+
         public mutating func appendInterpolation(_ attributedString: AttributedString) {
             append("%@", .text(Text(attributedString)))
         }

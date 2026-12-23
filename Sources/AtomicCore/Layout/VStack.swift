@@ -1,3 +1,4 @@
+import Foundation
 import AtomicGraph
 
 /// A view that arranges its subviews in a vertical line (`SwiftUI.VStack` [O, DISENO-FRONTERA §1.4, FASE7 §1]).
@@ -5,12 +6,12 @@ public struct VStack<Content: View>: View {
     public typealias Body = Never
 
     public var alignment: HorizontalAlignment
-    public var spacing: Double?
+    public var spacing: CGFloat?
     public var content: Content
 
     public init(
         alignment: HorizontalAlignment = .center,
-        spacing: Double? = nil,
+        spacing: CGFloat? = nil,
         @ViewBuilder content: () -> Content
     ) {
         self.alignment = alignment

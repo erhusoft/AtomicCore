@@ -15,7 +15,7 @@ struct _PreferenceLayerModifier<Key: PreferenceKey, Layer: View>: ViewModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
+        var outputs = body(_Graph(), inputs.reading(Key.self))
         let value = modifier.value
         let preferences = outputs[PreferenceOutputKey.self]
         let content = inputs.owner.apply {

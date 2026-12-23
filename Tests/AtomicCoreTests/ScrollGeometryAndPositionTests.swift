@@ -21,7 +21,8 @@ struct ScrollGeometryAndPositionTests {
 
         #expect(geom.visibleRect.origin.y == 50)
         #expect(geom.visibleRect.size.height == 600)
-        #expect(geom.bounds.size.height == 1000)
+        // What is within the insets, from where the content is scrolled to.
+        #expect(geom.bounds == CGRect(x: 0, y: 50, width: 300, height: 600))
     }
 
     @Test
@@ -48,7 +49,8 @@ struct ScrollGeometryAndPositionTests {
         geometry.contentOffset.x = -12.5
         geometry.containerSize.height = 64
         #expect(geometry.visibleRect == CGRect(x: -12.5, y: 0, width: 0, height: 64))
-        #expect(geometry.bounds.size == CGSize(width: 80, height: 120))
+        #expect(geometry.bounds == geometry.visibleRect)
+        #expect(geometry.contentSize == CGSize(width: 80, height: 120))
 
         var position = ScrollPosition()
         position.scrollTo(point: geometry.visibleRect.origin)

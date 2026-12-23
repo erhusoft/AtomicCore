@@ -7,16 +7,40 @@ struct SafeAreaRegion: Sendable {
     var outer: LayoutRect
     var safe: LayoutRect
 
+    /// How much of what is not safe there is at each side of `frame`, where it lies on the edge of the safe area or
+    /// goes past it.
+    func insets(of frame: LayoutRect) -> LayoutInsets {
+        func room(_ isAtEdge: Bool, _ room: Double) -> Double { isAtEdge && room > 0 ? room : 0 }
+        // Where nothing was taken from an edge, what goes past it is only larger than what it is in.
+        return LayoutInsets(
+            top: room(safe.minY > outer.minY && frame.minY < safe.minY + 0.001, frame.minY - outer.minY),
+            leading: room(safe.minX > outer.minX && frame.minX < safe.minX + 0.001, frame.minX - outer.minX),
+            bottom: room(safe.maxY < outer.maxY && frame.maxY > safe.maxY - 0.001, outer.maxY - frame.maxY),
+            trailing: room(safe.maxX < outer.maxX && frame.maxX > safe.maxX - 0.001, outer.maxX - frame.maxX))
+    }
+
     /// `frame` grown, on `edges` where it lies on the edge of the safe area, out to the edge of the outer region.
     func reaching(from frame: LayoutRect, edges: Edge.Set) -> LayoutRect {
-        func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.001 }
-        var minX = frame.origin.x, minY = frame.origin.y
-        var maxX = minX + frame.width, maxY = minY + frame.height
-        if edges.contains(.leading), near(minX, safe.origin.x) { minX = outer.origin.x }
-        if edges.contains(.top), near(minY, safe.origin.y) { minY = outer.origin.y }
-        if edges.contains(.trailing), near(maxX, safe.origin.x + safe.width) { maxX = outer.origin.x + outer.width }
-        if edges.contains(.bottom), near(maxY, safe.origin.y + safe.height) { maxY = outer.origin.y + outer.height }
-        return LayoutRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+        let insets = insets(of: frame)
+        let top = edges.contains(.top) ? insets.top : 0, leading = edges.contains(.leading) ? insets.leading : 0
+        let bottom = edges.contains(.bottom) ? insets.bottom : 0, trailing = edges.contains(.trailing) ? insets.trailing : 0
+        return LayoutRect(x: frame.minX - leading, y: frame.minY - top,
+                          width: frame.width + leading + trailing, height: frame.height + top + bottom)
+    }
+
+    /// The region for what moves along some axes, which has no safe area along them, or `nil` when none is left.
+    func moving(horizontally: Bool, vertically: Bool) -> SafeAreaRegion? {
+        if horizontally && vertically { return nil }
+        var region = self
+        if horizontally {
+            region.outer.origin.x = safe.minX
+            region.outer.size.width = safe.width
+        }
+        if vertically {
+            region.outer.origin.y = safe.minY
+            region.outer.size.height = safe.height
+        }
+        return region
     }
 }
 
@@ -26,14 +50,16 @@ enum SafeArea {
     /// different threads do not see each other's.
     @TaskLocal static var region: SafeAreaRegion?
 
-    /// Draws `child` in `frame` less `insets`, with `insets` added to the safe area.
-    static func draw(_ child: LayoutEngineBox, in frame: LayoutRect, insets: LayoutInsets) -> [DisplayListItem] {
+    /// Draws `child` in `frame` less `insets`, or in `place` inside that, with `insets` added to the safe area.
+    static func draw(
+        _ child: LayoutEngineBox, in frame: LayoutRect, insets: LayoutInsets, at place: LayoutRect? = nil
+    ) -> [DisplayListItem] {
         let safe = LayoutRect(
             x: frame.origin.x + insets.leading, y: frame.origin.y + insets.top,
             width: max(0, frame.width - insets.horizontal), height: max(0, frame.height - insets.vertical))
         // Where this node sits on the edge of a safe area around it, what ignores the safe area reaches out to it.
         let outer = region?.reaching(from: frame, edges: .all) ?? frame
-        return $region.withValue(SafeAreaRegion(outer: outer, safe: safe)) { child.items(in: safe) }
+        return $region.withValue(SafeAreaRegion(outer: outer, safe: safe)) { child.items(in: place ?? safe) }
     }
 
     /// `child` padded by `insets` that count as safe area: sized like padding, and drawn inside the insets.
@@ -58,14 +84,14 @@ public struct _SafeAreaInsetModifier<Content: View>: ViewModifier {
 
     public var content: Content
     var edge: Edge
-    /// Where the view goes along the edge: 0 at the start, 1 at the end.
-    var placement: Double
-    var spacing: Double?
+    /// The guide that lines the view up with the one it is put at the edge of.
+    var guide: GuideKey
+    var spacing: CGFloat?
 
-    init(content: Content, edge: Edge, placement: Double, spacing: Double?) {
+    init(content: Content, edge: Edge, guide: GuideKey, spacing: CGFloat?) {
         self.content = content
         self.edge = edge
-        self.placement = placement
+        self.guide = guide
         self.spacing = spacing
     }
 
@@ -82,37 +108,58 @@ public struct _SafeAreaInsetModifier<Content: View>: ViewModifier {
         wrapNode(&outputs, owner: inputs.owner) { main in
             let inset = childEngine(insetLayout)
             let modifier = value.value
-            let edge = modifier.edge, placement = modifier.placement, gap = modifier.spacing ?? 0
-            let isVertical = edge == .top || edge == .bottom
+            let edge = modifier.edge, isVertical = edge == .top || edge == .bottom, isFirst = edge == .top || edge == .leading
+            // The two share the room as in a stack where the inset is served first. They are as far apart as they would
+            // be with the inset last, whatever its edge.
+            let gap = modifier.spacing.map { Double($0) } ?? main.spacing.distance(to: inset.spacing, horizontal: !isVertical)
+            let parts = [PrioritizedChild(engine: main, priority: 0), PrioritizedChild(engine: inset, priority: 1)]
+            func sizes(_ proposal: ProposedLayoutSize) -> (main: LayoutSize, inset: LayoutSize) {
+                let resolved = PrioritizedStack.resolve(children: parts, spacing: gap, proposal: proposal,
+                                                        axis: isVertical ? .vertical : .horizontal)
+                let sizes = zip(resolved.widths, resolved.heights).map { length, breadth in
+                    isVertical ? LayoutSize(width: breadth, height: length) : LayoutSize(width: length, height: breadth)
+                }
+                return (sizes[0], sizes[1])
+            }
+            /// Where the two go in `frame`: the main view in the middle across it, and the inset lined up with it.
+            func place(_ frame: LayoutRect, _ proposal: ProposedLayoutSize) -> (main: LayoutRect, inset: LayoutRect) {
+                let (mainSize, insetSize) = sizes(isVertical
+                    ? ProposedLayoutSize(width: proposal.width ?? frame.width, height: proposal.height)
+                    : ProposedLayoutSize(width: proposal.width, height: proposal.height ?? frame.height))
+                var mainRect = LayoutRect(origin: frame.origin, size: mainSize)
+                var insetRect = LayoutRect(origin: frame.origin, size: insetSize)
+                let guide = modifier.guide
+                let shift = main.dimensions(mainSize)[guide] - inset.dimensions(insetSize)[guide]
+                if isVertical {
+                    mainRect.origin.x += (frame.width - mainSize.width) / 2
+                    insetRect.origin.x = mainRect.origin.x + shift
+                    if isFirst { mainRect.origin.y += insetSize.height + gap } else { insetRect.origin.y += mainSize.height + gap }
+                } else {
+                    mainRect.origin.y += (frame.height - mainSize.height) / 2
+                    insetRect.origin.y = mainRect.origin.y + shift
+                    if isFirst { mainRect.origin.x += insetSize.width + gap } else { insetRect.origin.x += mainSize.width + gap }
+                }
+                return (mainRect, insetRect)
+            }
 
-            /// The inset's size for an edge of `length`, and the insets that leaves for the main view.
-            func layout(along length: Double?) -> (LayoutSize, LayoutInsets) {
-                let size = isVertical
-                    ? inset.size(ProposedLayoutSize(width: length, height: nil))
-                    : inset.size(ProposedLayoutSize(width: nil, height: length))
-                let room = (isVertical ? size.height : size.width) + gap
+            let node = LayoutEngineBox(priority: main.priority, measure: { proposal in
+                let (main, inset) = sizes(proposal)
+                return isVertical
+                    ? LayoutSize(width: max(main.width, inset.width), height: main.height + gap + inset.height)
+                    : LayoutSize(width: main.width + gap + inset.width, height: max(main.height, inset.height))
+            }, place: { frame, proposal in
+                let (mainRect, insetRect) = place(frame, proposal)
+                let room = (isVertical ? insetRect.height : insetRect.width) + gap
                 let insets = LayoutInsets(
                     top: edge == .top ? room : 0, leading: edge == .leading ? room : 0,
                     bottom: edge == .bottom ? room : 0, trailing: edge == .trailing ? room : 0)
-                return (size, insets)
-            }
-
-            return LayoutEngineBox(priority: main.priority, measure: { proposal in
-                let insets = layout(along: isVertical ? proposal.width : proposal.height).1
-                return PaddingLayout.engine(child: main, insets: insets).size(proposal)
-            }, draw: { frame in
-                let (size, insets) = layout(along: isVertical ? frame.width : frame.height)
-                let width = min(size.width, frame.width), height = min(size.height, frame.height)
-                let place = LayoutRect(
-                    x: edge == .leading ? frame.origin.x
-                        : edge == .trailing ? frame.origin.x + frame.width - width
-                        : frame.origin.x + (frame.width - width) * placement,
-                    y: edge == .top ? frame.origin.y
-                        : edge == .bottom ? frame.origin.y + frame.height - height
-                        : frame.origin.y + (frame.height - height) * placement,
-                    width: width, height: height)
-                return SafeArea.draw(main, in: frame, insets: insets) + inset.items(in: place)
+                return SafeArea.draw(main, in: frame, insets: insets, at: mainRect) + inset.items(in: insetRect)
             })
+            node.forwardGuides(of: main) { [weak node] in
+                place(LayoutRect(size: $0), node?.proposal(for: $0) ?? ProposedLayoutSize($0)).main
+            }
+            node.spacingSource = .made { .line(isFirst ? [inset, main] : [main, inset], horizontal: !isVertical) }
+            return node
         }
         return outputs
     }
@@ -127,7 +174,7 @@ extension View {
 
     /// Pads `edges` of this view by `length` of safe area, 16 points by default
     /// (`SwiftUI.View.safeAreaPadding(_:_:)`).
-    nonisolated public func safeAreaPadding(_ edges: Edge.Set = .all, _ length: Double? = nil) -> some View {
+    nonisolated public func safeAreaPadding(_ edges: Edge.Set = .all, _ length: CGFloat? = nil) -> some View {
         let length = length ?? 16
         return safeAreaPadding(EdgeInsets(
             top: edges.contains(.top) ? length : 0, leading: edges.contains(.leading) ? length : 0,
@@ -153,23 +200,21 @@ extension View {
     /// Puts `content` at the top or bottom edge of this view, `spacing` away, and makes room for it there in the
     /// safe area (`SwiftUI.View.safeAreaInset(edge:alignment:spacing:content:)`).
     nonisolated public func safeAreaInset<V: View>(
-        edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: Double? = nil,
+        edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
     ) -> some View {
         modifier(_SafeAreaInsetModifier(
-            content: content(), edge: edge == .top ? .top : .bottom,
-            placement: Double(min(alignment.rawValue, 2)) / 2, spacing: spacing))
+            content: content(), edge: edge == .top ? .top : .bottom, guide: alignment.guide, spacing: spacing))
     }
 
     /// Puts `content` at the leading or trailing edge of this view, `spacing` away, and makes room for it there in
     /// the safe area (`SwiftUI.View.safeAreaInset(edge:alignment:spacing:content:)`).
     nonisolated public func safeAreaInset<V: View>(
-        edge: HorizontalEdge, alignment: VerticalAlignment = .center, spacing: Double? = nil,
+        edge: HorizontalEdge, alignment: VerticalAlignment = .center, spacing: CGFloat? = nil,
         @ViewBuilder content: () -> V
     ) -> some View {
-        let placement = alignment == .top ? 0 : alignment == .bottom ? 1 : 0.5
-        return modifier(_SafeAreaInsetModifier(
-            content: content(), edge: edge == .leading ? .leading : .trailing, placement: placement,
+        modifier(_SafeAreaInsetModifier(
+            content: content(), edge: edge == .leading ? .leading : .trailing, guide: alignment.guide,
             spacing: spacing))
     }
 }

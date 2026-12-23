@@ -109,113 +109,73 @@ extension View {
 
 /// A rectangular shape with independently specified corner radii.
 public struct UnevenRoundedRectangle: Shape, Equatable, Sendable {
-    public var topLeadingRadius: CGFloat
-    public var bottomLeadingRadius: CGFloat
-    public var bottomTrailingRadius: CGFloat
-    public var topTrailingRadius: CGFloat
+    /// How much each corner is rounded.
+    public var cornerRadii: RectangleCornerRadii
+    /// How the corners are rounded.
     public var style: RoundedCornerStyle
 
-    public init(
-        topLeadingRadius: CGFloat = 0,
-        bottomLeadingRadius: CGFloat = 0,
-        bottomTrailingRadius: CGFloat = 0,
-        topTrailingRadius: CGFloat = 0,
-        style: RoundedCornerStyle = .continuous
-    ) {
-        self.topLeadingRadius = topLeadingRadius
-        self.bottomLeadingRadius = bottomLeadingRadius
-        self.bottomTrailingRadius = bottomTrailingRadius
-        self.topTrailingRadius = topTrailingRadius
+    public init(cornerRadii: RectangleCornerRadii, style: RoundedCornerStyle = .continuous) {
+        self.cornerRadii = cornerRadii
         self.style = style
     }
 
     public init(
-        cornerRadii: RectangleCornerRadii,
-        style: RoundedCornerStyle = .continuous
+        topLeadingRadius: CGFloat = 0, bottomLeadingRadius: CGFloat = 0, bottomTrailingRadius: CGFloat = 0,
+        topTrailingRadius: CGFloat = 0, style: RoundedCornerStyle = .continuous
     ) {
-        self.topLeadingRadius = cornerRadii.topLeading
-        self.bottomLeadingRadius = cornerRadii.bottomLeading
-        self.bottomTrailingRadius = cornerRadii.bottomTrailing
-        self.topTrailingRadius = cornerRadii.topTrailing
-        self.style = style
+        self.init(cornerRadii: .init(topLeading: topLeadingRadius, bottomLeading: bottomLeadingRadius,
+                                     bottomTrailing: bottomTrailingRadius, topTrailing: topTrailingRadius), style: style)
+    }
+
+    public var animatableData: RectangleCornerRadii.AnimatableData {
+        get { cornerRadii.animatableData }
+        set { cornerRadii.animatableData = newValue }
     }
 
     public func path(in rect: LayoutRect) -> Path {
         guard !rect.isEmpty else { return Path() }
         return Path(rounded: rect, corners: .init(
-            topLeft: topLeadingRadius, topRight: topTrailingRadius, bottomRight: bottomTrailingRadius,
-            bottomLeft: bottomLeadingRadius), style: style)
+            topLeft: cornerRadii.topLeading, topRight: cornerRadii.topTrailing,
+            bottomRight: cornerRadii.bottomTrailing, bottomLeft: cornerRadii.bottomLeading), style: style)
     }
 }
 
 // MARK: - ViewSpacing
 
-/// The geometric spacing requirements around a view's edges.
-public struct ViewSpacing: Equatable, Sendable {
-    public var top: CGFloat
-    public var leading: CGFloat
-    public var bottom: CGFloat
-    public var trailing: CGFloat
+/// The space a view wants to its neighbours (`SwiftUI.ViewSpacing`).
+public struct ViewSpacing: @unchecked Sendable {
+    let node: NodeSpacing
 
-    public init(
-        top: CGFloat = 0,
-        leading: CGFloat = 0,
-        bottom: CGFloat = 0,
-        trailing: CGFloat = 0
-    ) {
-        self.top = top
-        self.leading = leading
-        self.bottom = bottom
-        self.trailing = trailing
+    /// The standard distance to any view.
+    public init() { node = NodeSpacing(top: .unset, bottom: .unset) }
+
+    init(_ node: NodeSpacing) { self.node = node }
+
+    /// No distance to any view.
+    public static let zero = ViewSpacing(.zero)
+
+    /// What a view that covers the ones of both wants, on some edges.
+    public mutating func formUnion(_ other: ViewSpacing, edges: Edge.Set = .all) {
+        self = union(other, edges: edges)
     }
 
-    /// What a node wants, with the numbers it was given as, to know when they have been changed.
-    private struct Source: @unchecked Sendable {
-        var spacing: NodeSpacing
-        var edges: [CGFloat]
-    }
-    private var node: Source?
-    private var edges: [CGFloat] { [top, leading, bottom, trailing] }
-
-    init(_ spacing: NodeSpacing) {
-        func length(_ edge: NodeSpacing.Edge, isTop: Bool) -> CGFloat {
-            switch edge {
-            case .standard: NodeSpacing.standard
-            case .none: 0
-            case let .text(text, _): isTop ? text.above : text.below
-            }
+    /// What a view that covers the ones of both wants, on some edges.
+    public func union(_ other: ViewSpacing, edges: Edge.Set = .all) -> ViewSpacing {
+        func both(_ own: NodeSpacing.Edge, _ next: NodeSpacing.Edge) -> NodeSpacing.Edge {
+            if case .none = own { return .none }
+            if case .none = next { return .none }
+            return .union([own, next])
         }
-        self.init(top: length(spacing.top, isTop: true), leading: spacing.leading,
-                  bottom: length(spacing.bottom, isTop: false), trailing: spacing.trailing)
-        node = Source(spacing: spacing, edges: edges)
+        var result = node
+        if edges.contains(.top) { result.top = both(node.top, other.node.top) }
+        if edges.contains(.bottom) { result.bottom = both(node.bottom, other.node.bottom) }
+        if edges.contains(.leading) { result.leading = min(node.leading, other.node.leading) }
+        if edges.contains(.trailing) { result.trailing = min(node.trailing, other.node.trailing) }
+        return ViewSpacing(result)
     }
 
-    public static func == (lhs: ViewSpacing, rhs: ViewSpacing) -> Bool { lhs.edges == rhs.edges }
-
-    public static let zero = ViewSpacing(top: 0, leading: 0, bottom: 0, trailing: 0)
-
-    public mutating func formUnion(_ other: ViewSpacing) {
-        self.top = max(self.top, other.top)
-        self.leading = max(self.leading, other.leading)
-        self.bottom = max(self.bottom, other.bottom)
-        self.trailing = max(self.trailing, other.trailing)
-    }
-
-    public func union(_ other: ViewSpacing) -> ViewSpacing {
-        var copy = self
-        copy.formUnion(other)
-        return copy
-    }
-
+    /// The distance from a view to the next one, that wants `other`, along an axis.
     public func distance(to other: ViewSpacing, along axis: Axis) -> CGFloat {
-        if let node, let next = other.node, node.edges == edges, next.edges == other.edges {
-            return node.spacing.distance(to: next.spacing, horizontal: axis == .horizontal)
-        }
-        switch axis {
-        case .horizontal:
-            return max(self.trailing, other.leading)
-        case .vertical:
-            return max(self.bottom, other.top)
-        }
+        node.distance(to: other.node, horizontal: axis == .horizontal)
     }
 }

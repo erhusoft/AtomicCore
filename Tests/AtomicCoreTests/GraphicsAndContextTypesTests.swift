@@ -2,7 +2,7 @@ import Testing
 @testable import AtomicCore
 
 private enum SampleCustomAlignment: AlignmentID {
-    static func defaultValue(in context: ViewDimensions) -> Double {
+    static func defaultValue(in context: ViewDimensions) -> CGFloat {
         10.0
     }
 }
@@ -30,7 +30,7 @@ struct GraphicsAndContextTypesTests {
 
     @Test
     func testFillShapeView() {
-        let fillView = FillShapeView(shape: Circle(), style: Color.green)
+        let fillView = FillShapeView(shape: Circle(), style: Color.green, fillStyle: FillStyle(), background: EmptyView())
         let _ = fillView
     }
 

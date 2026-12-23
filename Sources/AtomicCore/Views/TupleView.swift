@@ -93,6 +93,9 @@ extension TupleView: _TupleViewElementProtocol {
     fileprivate func makeElements(source: @escaping () -> TupleView<T>, inputs: _ViewInputs) -> _ViewOutputs {
         let elements = tupleElements(of: self)
         let fields = storedFields(of: T.self) ?? []
+        // Several views where one goes are in a column, and a spacer among them knows it.
+        let inputs = inputs.arrangement == nil && elements.count > 1
+            ? inputs.arranged(.column(spacing: { nil }, alignment: { .center })) : inputs
         let parts = elements.enumerated().compactMap { index, element in
             (element as? any View).map {
                 _makeElement(like: $0, at: index, field: fields.count == elements.count ? fields[index] : nil,
@@ -111,7 +114,7 @@ private func _combineViewOutputs(_ o1: _ViewOutputs, _ o2: _ViewOutputs, owner: 
 public func _combineHorizontalViewOutputs(
     _ o1: _ViewOutputs,
     _ o2: _ViewOutputs,
-    spacing: @escaping () -> Double,
+    spacing: @escaping () -> CGFloat?,
     graph: Graph
 ) -> _ViewOutputs {
     arrangeOutputs({ [o1, o2] }, as: .row(spacing: spacing, alignment: { .top }),

@@ -63,6 +63,7 @@ extension LayoutEngineBox {
 struct HiddenViews {
     private let views: [(node: LayoutEngineBox, frame: LayoutRect)]
     private let spaces = DrawingCoordinateSpaces.current
+    private let region = SafeArea.region
 
     init(_ views: [(node: LayoutEngineBox, frame: LayoutRect)]) {
         self.views = views
@@ -72,7 +73,7 @@ struct HiddenViews {
     private var drawings: some Sequence<[DisplayListItem]> {
         views.lazy.map { view in
             DrawingCoordinateSpaces.$current.withValue(spaces) {
-                LazyDrawing().draw { view.node.items(in: view.frame) }
+                SafeArea.$region.withValue(region) { LazyDrawing().draw { view.node.items(in: view.frame) } }
             }
         }
     }
@@ -107,7 +108,7 @@ struct HiddenViews {
         drawings.flatMap { items in
             items.filter { item in
                 switch item.content {
-                case .lifecycle?, .hitRegion?: false
+                case .lifecycle?, .hitRegion?, .accessibility?, .accessibilityEnd?: false
                 default: true
                 }
             }

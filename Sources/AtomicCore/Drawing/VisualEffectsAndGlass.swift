@@ -44,10 +44,26 @@ public struct ColorMatrix: Equatable, Hashable, Sendable {
 
 /// A transition that blurs and replaces content (`SwiftUI.BlurReplaceTransition`).
 public struct BlurReplaceTransition: Equatable, Sendable {
+    /// The way the views go as one replaces the other (`SwiftUI.BlurReplaceTransition.Configuration`).
+    public struct Configuration: Equatable, Sendable {
+        let isDownUp: Bool
+        /// The one that goes gets smaller and the one that comes grows to its size.
+        public static let downUp = Configuration(isDownUp: true)
+        /// Both get bigger.
+        public static let upUp = Configuration(isDownUp: false)
+    }
+
     public var radius: Double
+    public var configuration: Configuration
 
     public init(radius: Double = 10) {
         self.radius = radius
+        configuration = .downUp
+    }
+
+    public init(configuration: Configuration) {
+        radius = 7
+        self.configuration = configuration
     }
 }
 
@@ -114,11 +130,28 @@ extension EnvironmentValues {
 
     /// The foreground style as it was given, the color of the text of the system when none was.
     var _foregroundStyle: AnyShapeStyle {
-        get { explicitForegroundStyle ?? AnyShapeStyle(Color.primary) }
+        get { explicitForegroundStyle ?? _defaultForegroundStyle ?? AnyShapeStyle(Color.primary) }
         set { self[ForegroundStyleKey.self] = newValue }
     }
 
     var explicitForegroundStyle: AnyShapeStyle? { self[ForegroundStyleKey.self] }
+
+    private struct DefaultForegroundKey: EnvironmentKey {
+        static let defaultValue: AnyShapeStyle? = nil
+    }
+
+    /// The style of what no color was given to, when it is not the one of the text of the system.
+    @_spi(Host) public var _defaultForegroundStyle: AnyShapeStyle? {
+        get { self[DefaultForegroundKey.self] }
+        set { self[DefaultForegroundKey.self] = newValue }
+    }
+
+    /// Makes what has no color of its own fainter: that much of black or white. The secondary and the next levels stay.
+    @_spi(Host) public mutating func _dimForeground(to ink: Double) {
+        var style = AnyShapeStyle(Color(white: colorScheme == .dark ? 1 : 0, opacity: ink))
+        style.variants = [.secondary, .tertiary, .quaternary, .quinary].map { AnyShapeStyle(Color.label($0)) }
+        _defaultForegroundStyle = style
+    }
 }
 
 extension View {

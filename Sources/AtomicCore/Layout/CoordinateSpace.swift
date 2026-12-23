@@ -62,6 +62,22 @@ extension CoordinateSpaceProtocol where Self == GlobalCoordinateSpace {
     }
 }
 
+/// The names of the space of the closest scroll view, whatever its axis or the one that scrolls along an axis.
+enum ScrollCoordinateSpace: Hashable {
+    case any, horizontal, vertical
+}
+
+extension CoordinateSpaceProtocol where Self == NamedCoordinateSpace {
+    /// The space of the closest scroll view the view is in (`SwiftUI.CoordinateSpaceProtocol.scrollView`).
+    public static var scrollView: NamedCoordinateSpace { NamedCoordinateSpace(name: ScrollCoordinateSpace.any) }
+
+    /// The space of the closest scroll view that scrolls along `axis`
+    /// (`SwiftUI.CoordinateSpaceProtocol.scrollView(axis:)`).
+    public static func scrollView(axis: Axis) -> Self {
+        NamedCoordinateSpace(name: axis == .vertical ? ScrollCoordinateSpace.vertical : .horizontal)
+    }
+}
+
 /// Named frames established while a subtree draws, in the coordinates of the root view.
 struct DrawingCoordinateSpaces: Equatable, @unchecked Sendable {
     var frames: [AnyHashable: LayoutRect] = [:]

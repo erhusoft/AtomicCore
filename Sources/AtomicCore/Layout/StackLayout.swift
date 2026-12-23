@@ -20,12 +20,12 @@
         }
     }
 
-    private static func measure(children: [LayoutEngineBox], spacing: Double, mainProposal: Double?,
-                                crossProposal: Double?, horizontalAxis: Bool)
+    private static func measure(children: [LayoutEngineBox], spacing: Double, mainProposal: CGFloat?,
+                                crossProposal: CGFloat?, horizontalAxis: Bool)
         -> (main: Double, cross: Double) {
         guard !children.isEmpty else { return (0, 0) }
         let gaps = spacing * Double(children.count - 1)
-        let share = mainProposal.map { max(0, ($0 - gaps) / Double(children.count)) }
+        let share: CGFloat? = mainProposal.map { max(0, ($0 - gaps) / Double(children.count)) }
         var mainTotal = 0.0
         var crossMax = 0.0
         for child in children {

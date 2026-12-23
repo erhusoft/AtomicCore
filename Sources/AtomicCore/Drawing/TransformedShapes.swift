@@ -149,3 +149,19 @@ extension Shape {
         TransformedShape(shape: self, transform: transform)
     }
 }
+
+// MARK: - Insetting a shape that is moved
+
+extension RotatedShape: InsettableShape where S: InsettableShape {
+    /// The shape inset by `amount`, and then turned (`SwiftUI.RotatedShape.inset(by:)`).
+    public func inset(by amount: CGFloat) -> RotatedShape<S.InsetShape> {
+        RotatedShape<S.InsetShape>(shape: shape.inset(by: amount), angle: angle, anchor: anchor)
+    }
+}
+
+extension OffsetShape: InsettableShape where Content: InsettableShape {
+    /// The shape inset by `amount`, and then moved (`SwiftUI.OffsetShape.inset(by:)`).
+    public func inset(by amount: CGFloat) -> OffsetShape<Content.InsetShape> {
+        OffsetShape<Content.InsetShape>(shape: shape.inset(by: amount), offset: offset)
+    }
+}

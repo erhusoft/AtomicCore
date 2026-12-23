@@ -57,11 +57,12 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
                                  kind: .longPress(duration: settings.duration, distance: settings.distance),
                                  action: settings.action, pressing: settings.pressing, priority: modifier.priority)
             }
-            if let settings = trackpadSettings(for: modifier.gesture, changed: { _ in }, ended: { _ in }) {
-                return HitRegion(id: identity, kind: .trackpad(settings.kind),
-                                 trackpad: settings, priority: modifier.priority)
+            guard let taps = tapAlternatives(of: modifier.gesture, ending: { _ in }), !taps.isEmpty else {
+                return gestureRecognition(for: modifier.gesture).map {
+                    HitRegion(id: identity, kind: .recognizedGesture, gestureFactory: GestureFactory($0),
+                              priority: modifier.priority)
+                }
             }
-            guard let taps = tapAlternatives(of: modifier.gesture, ending: { _ in }), !taps.isEmpty else { return nil }
             return HitRegion(id: identity, kind: .tap(count: taps.map(\.count).min() ?? 1),
                              action: taps[0].fire, taps: taps, priority: modifier.priority)
         }
@@ -69,7 +70,6 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
     }
 }
 
-/// A gesture that is a tap with an action.
 /// A type-erased gesture that may be a long press.
 private protocol _AnyLongPress {
     var _anyLongPress: _LongPressSettings? { get }
@@ -83,7 +83,7 @@ extension HitRegion {
     /// Whether it is a gesture, which a mask without `.subviews` silences.
     var isGesture: Bool {
         switch kind {
-        case .tap, .longPress, .press, .drag, .dragSource, .trackpad, .recognizedGesture: true
+        case .tap, .longPress, .press, .drag, .dragSource, .recognizedGesture: true
         default: false
         }
     }

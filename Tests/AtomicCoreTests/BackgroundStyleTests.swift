@@ -18,7 +18,7 @@ private final class Drawn<V: View> {
     var fills: [(red: Double, green: Double, width: Double, height: Double)] {
         (outputs?[DisplayListOutputKey.self]?.value.items ?? []).compactMap { item in
             guard case let .fillRect(red, green, _, _)? = item.content else { return nil }
-            return (red, green, item.size.width, item.size.height)
+            return (red, green, Double(item.size.width), Double(item.size.height))
         }
     }
 }

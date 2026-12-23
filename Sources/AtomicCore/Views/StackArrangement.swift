@@ -1,16 +1,17 @@
+import Foundation
 import AtomicGraph
 
 /// How a container places the parts of its content.
 enum StackArrangement {
     /// Side by side, with a gap or the one each child wants, aligned across the row.
     /// With `mirrored`, the children go from the trailing side, as in a right-to-left layout.
-    case row(spacing: () -> Double?, alignment: () -> VerticalAlignment, mirrored: () -> Bool = { false })
+    case row(spacing: () -> CGFloat?, alignment: () -> VerticalAlignment, mirrored: () -> Bool = { false })
     /// One above the other, with a gap, aligned across the column.
-    case column(spacing: () -> Double?, alignment: () -> HorizontalAlignment)
+    case column(spacing: () -> CGFloat?, alignment: () -> HorizontalAlignment)
     /// The cells of a grid row, side by side until a grid places them in its columns.
     case gridRow(spacing: () -> Double, alignment: () -> VerticalAlignment?)
     /// The rows of a grid, with columns as wide as their widest cell.
-    case grid(spacing: () -> Double?, columnSpacing: () -> Double, alignment: () -> Alignment)
+    case grid(spacing: () -> CGFloat?, columnSpacing: () -> Double, alignment: () -> Alignment)
     /// One on top of another.
     case layers(alignment: () -> Alignment)
     /// Only the first one whose ideal size fits along the axes, or the last one.
@@ -48,8 +49,7 @@ extension VerticalAlignment {
 /// Combines the outputs of several parts.
 /// - Parameters:
 ///   - parts: Reads the current parts, registering the dependency that changes them.
-///   - arrangement: Where each part goes, or `nil` to leave every item where its part put it and only add up the
-///     sizes, as a tuple of views does.
+///   - arrangement: Where each part goes, or `nil` for several views where one goes: they are stacked.
 ///   - owner: The subgraph of the container.
 func arrangeOutputs(
     _ parts: @escaping () -> [ViewOutputs],

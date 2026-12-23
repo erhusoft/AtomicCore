@@ -1,6 +1,7 @@
 #if canImport(Accessibility)
 import Accessibility
 #endif
+import Foundation
 
 /// One piece of custom content of an accessibility element: a value under a label, which assistive technologies offer
 /// apart from the element's label and value.
@@ -52,13 +53,113 @@ import Accessibility
 
 /// Something assistive technologies can ask a view to do.
 @_spi(Host) public struct _AccessibilityAction {
-    /// The name a person chooses it by; empty for the one a press runs.
-    @_spi(Host) public var name: String
+    /// How it is asked for.
+    @_spi(Host) public enum Kind: Equatable, Sendable {
+        case press, cancel, delete, showMenu
+        /// A person chooses it by its name.
+        case named(String)
+    }
+
+    @_spi(Host) public var kind: Kind
     @_spi(Host) public var handler: () -> Void
 
-    @_spi(Host) public init(name: String, handler: @escaping () -> Void) {
-        self.name = name
+    /// The name a person chooses it by; empty for the ones that have a way of their own.
+    @_spi(Host) public var name: String { if case .named(let name) = kind { name } else { "" } }
+
+    @_spi(Host) public init(_ kind: Kind, handler: @escaping () -> Void) {
+        self.kind = kind
         self.handler = handler
+    }
+
+    @_spi(Host) public init(name: String, handler: @escaping () -> Void) {
+        self.init(name.isEmpty ? .press : .named(name), handler: handler)
+    }
+}
+
+/// What an element is for assistive technologies.
+@_spi(Host) public enum _AccessibilityRole: Equatable, Sendable {
+    case staticText, image, heading, group, unknown
+    case button, link, popUpButton, menuButton, disclosure, checkBox, `switch`, toggle, radioButton, slider, stepper
+    case textField, secureField, textArea, colorWell, date
+    case radioGroup, progress, busy, scrollArea, list, table, row, cell, columnHeader, tab, tabGroup, split, splitter
+
+    /// Whether a person does something with it.
+    var isControl: Bool {
+        switch self {
+        case .button, .link, .popUpButton, .menuButton, .disclosure, .checkBox, .switch, .toggle, .radioButton, .slider,
+             .stepper, .textField, .secureField, .textArea, .colorWell, .date, .tab: true
+        default: false
+        }
+    }
+}
+
+/// An identifier that is only good in a namespace.
+@_spi(Host) public struct _NamespacedID: Hashable {
+    let namespace: Namespace.ID
+    let id: AnyHashable
+
+    @_spi(Host) public init(_ id: AnyHashable, in namespace: Namespace.ID) {
+        self.namespace = namespace
+        self.id = id
+    }
+}
+
+/// What ties an element to others.
+@_spi(Host) public enum _AccessibilityLink: Hashable {
+    /// It is the label of the ones that are the content of the same pair.
+    case label(_NamespacedID)
+    case content(_NamespacedID)
+    /// The ones of a group are reached from each other.
+    case group(_NamespacedID)
+    /// A rotor goes to it by this name.
+    case rotorEntry(_NamespacedID)
+}
+
+/// A list of places that a person goes through one by one.
+@_spi(Host) public struct _AccessibilityRotor {
+    @_spi(Host) public struct Entry {
+        /// What it goes to: the view with an identifier, or part of the text of the view with the rotor.
+        @_spi(Host) public enum Target {
+            case id(AnyHashable)
+            case named(_NamespacedID)
+            case own
+        }
+
+        @_spi(Host) public var label: String?
+        @_spi(Host) public var target: Target
+        @_spi(Host) public var textRange: Range<String.Index>?
+        /// Gets the view ready to be shown.
+        @_spi(Host) public var prepare: () -> Void
+
+        @_spi(Host) public init(label: String?, target: Target, textRange: Range<String.Index>? = nil,
+                                prepare: @escaping () -> Void = {}) {
+            self.label = label
+            self.target = target
+            self.textRange = textRange
+            self.prepare = prepare
+        }
+    }
+
+    /// The one of the system it takes the place of, or its name.
+    @_spi(Host) public var system: String?
+    @_spi(Host) public var label: String
+    @_spi(Host) public var entries: () -> [Entry]
+
+    @_spi(Host) public init(system: String? = nil, label: String, entries: @escaping () -> [Entry]) {
+        self.system = system
+        self.label = label
+        self.entries = entries
+    }
+}
+
+/// Whether assistive technologies are on a view, which a view can also ask for.
+@_spi(Host) public struct _AccessibilityFocus {
+    @_spi(Host) public var get: () -> Bool
+    @_spi(Host) public var set: (Bool) -> Void
+
+    @_spi(Host) public init(get: @escaping () -> Bool, set: @escaping (Bool) -> Void) {
+        self.get = get
+        self.set = set
     }
 }
 
@@ -85,11 +186,38 @@ import Accessibility
     @_spi(Host) public var sortPriority: Double?
     @_spi(Host) public var inputLabels: [String] = []
     @_spi(Host) public var activationPoint: _AccessibilityPoint?
+    @_spi(Host) public var role: _AccessibilityRole?
+    /// The value of a control that has a number for it, and between which ones it goes.
+    @_spi(Host) public var number: Double?
+    /// The value of what chooses a date.
+    @_spi(Host) public var date: Date?
+    @_spi(Host) public var range: ClosedRange<Double>?
+    @_spi(Host) public var placeholder: String?
+    @_spi(Host) public var isDisabled: Bool?
+    /// Types a value over the one there is.
+    @_spi(Host) public var setValue: ((String) -> Void)?
+    /// The region that takes the keyboard for it.
+    @_spi(Host) public var keyboardRegion: UInt64?
+    @_spi(Host) public var links: [_AccessibilityLink] = []
+    @_spi(Host) public var rotors: [_AccessibilityRotor] = []
+    @_spi(Host) public var focus: [_AccessibilityFocus] = []
+    /// Moves what it shows to one side.
+    @_spi(Host) public var scroll: ((Edge) -> Void)?
+    /// Makes what it shows bigger, or smaller, about a point of its frame.
+    @_spi(Host) public var zoom: ((_ isIn: Bool, _ location: UnitPoint, _ point: LayoutPoint) -> Void)?
     #if canImport(Accessibility)
     @_spi(Host) public var chart: _AccessibilityChart?
     #endif
 
     @_spi(Host) public init() {}
+
+    /// Whether it says something that needs an element, for a view that has none.
+    var isWorthAnElement: Bool {
+        var rest = self
+        rest.links = []
+        rest.isDisabled = nil
+        return !rest.isEmpty
+    }
 
     /// Whether it tells nothing.
     var isEmpty: Bool { self == _AccessibilityDetails() }
@@ -111,6 +239,20 @@ import Accessibility
         result.sortPriority = sortPriority ?? inner.sortPriority
         result.inputLabels = inputLabels.isEmpty ? inner.inputLabels : inputLabels
         result.activationPoint = activationPoint ?? inner.activationPoint
+        result.role = role ?? inner.role
+        // A value given as text takes the place of the number.
+        result.number = number ?? (value == nil ? inner.number : nil)
+        result.date = date ?? (value == nil ? inner.date : nil)
+        result.range = range ?? inner.range
+        result.placeholder = placeholder ?? inner.placeholder
+        result.isDisabled = isDisabled ?? inner.isDisabled
+        result.setValue = setValue ?? inner.setValue
+        result.keyboardRegion = keyboardRegion ?? inner.keyboardRegion
+        result.links = inner.links + links
+        result.rotors = inner.rotors + rotors
+        result.focus = inner.focus + focus
+        result.scroll = scroll ?? inner.scroll
+        result.zoom = zoom ?? inner.zoom
         for content in customContent {
             if let index = result.customContent.firstIndex(where: { $0.key == content.key }) {
                 result.customContent[index] = content
@@ -124,13 +266,21 @@ import Accessibility
         return result
     }
 
+    /// What answers may have kept something of the view as it was, so details with it are always new.
+    private var answers: Bool {
+        !actions.isEmpty || adjust != nil || setValue != nil || !rotors.isEmpty || !focus.isEmpty || scroll != nil || zoom != nil
+    }
+
     @_spi(Host) public static func == (lhs: Self, rhs: Self) -> Bool {
+        guard !lhs.answers, !rhs.answers else { return false }
         var same = lhs.value == rhs.value && lhs.hint == rhs.hint && lhs.identifier == rhs.identifier
             && lhs.traits == rhs.traits && lhs.removedTraits == rhs.removedTraits
             && lhs.headingLevel == rhs.headingLevel && lhs.textContentType == rhs.textContentType
-            && lhs.customContent == rhs.customContent && lhs.actions.map(\.name) == rhs.actions.map(\.name)
-            && (lhs.adjust == nil) == (rhs.adjust == nil) && lhs.sortPriority == rhs.sortPriority
+            && lhs.customContent == rhs.customContent && lhs.sortPriority == rhs.sortPriority
             && lhs.inputLabels == rhs.inputLabels && lhs.activationPoint == rhs.activationPoint
+        same = same && lhs.role == rhs.role && lhs.number == rhs.number && lhs.date == rhs.date && lhs.range == rhs.range
+            && lhs.placeholder == rhs.placeholder && lhs.isDisabled == rhs.isDisabled
+            && lhs.keyboardRegion == rhs.keyboardRegion && lhs.links == rhs.links
         #if canImport(Accessibility)
         same = same && lhs.chart === rhs.chart
         #endif
