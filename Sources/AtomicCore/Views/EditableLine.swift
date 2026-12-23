@@ -120,10 +120,12 @@ public struct _TextSelection: Equatable, Sendable {
 }
 
 /// How far a line has moved to the left to keep its cursor in sight.
-public final class _LineScroll {
+public final class _LineScroll: _Replaceable {
     var offset = 0.0
 
     public init() {}
+
+    public var _isReplaceable: Bool { offset == 0 }
 }
 
 /// The characters of a text input, on one line, with their cursor and selection.

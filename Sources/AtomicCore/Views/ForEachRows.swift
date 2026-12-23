@@ -126,7 +126,7 @@ extension ForEach: RowProducingView where Content: View {
             return index.elements[id].flatMap { (index.content($0) as? any _ExplicitlyIdentified)?._explicitID }
         } : nil
         return makeLazyRowOutputs(ids: { index.value.ids }, explicitID: explicitID, arrangement: arrangement,
-                                  inputs: inputs) { container(of: index, inputs: inputs) }
+                                  inputs: inputs) { made in container(of: index, inputs: inputs, made: made) }
     }
 
     private static func rowIndex(
@@ -140,10 +140,16 @@ extension ForEach: RowProducingView where Content: View {
     }
 
     private static func container(
-        of index: Attribute<RowIndex<Data.Element, ID, Content>>, inputs: ViewInputs
+        of index: Attribute<RowIndex<Data.Element, ID, Content>>, inputs: ViewInputs, made: MadeRows<ID>? = nil
     ) -> DynamicContainer<ID> {
         let owner = inputs.owner
-        return DynamicContainer<ID>(graph: owner.graph, parent: owner, inputs: inputs) { id, childInputs in
+        return DynamicContainer<ID>(graph: owner.graph, parent: owner, inputs: inputs) { [weak made] id, inputs in
+            var childInputs = inputs
+            if let made {
+                let memory = RowMemory.ofRow(in: inputs.rowMemory)
+                made.memories[id] = memory
+                childInputs.rowMemory = memory
+            }
             let observation = BodyObservation(host: childInputs.base.host)
             let row = childInputs.owner.apply {
                 Attribute(RowContentRule(index: index, id: id, observation: observation))

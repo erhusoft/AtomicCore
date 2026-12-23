@@ -88,7 +88,7 @@ struct HiddenViews {
         return nil
     }
 
-    private func contains(region id: UInt64) -> Bool {
+    func contains(region id: UInt64) -> Bool {
         drawings.contains { items in
             items.contains {
                 if case let .hitRegion(region)? = $0.content { region.id == id && region.takesKeyboard } else { false }

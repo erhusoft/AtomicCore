@@ -60,6 +60,10 @@ final class LazyScroll {
     private var nextAnchors: [Anchor] = []
     private var found: [ObjectIdentifier: Double] = [:]
     private var wanted: [(rows: LazyRows, generation: Int, positions: Range<Int>)] = []
+    /// The rows that are made and far from what is shown.
+    private var far: [(rows: LazyRows, generation: Int, row: LazyRows.Released)] = []
+    /// Rows are released this many at a time.
+    private static let releasedAtOnce = 32
 
     init(host: GraphHost?, frameTick: Attribute<UInt64>) {
         self.host = host
@@ -73,35 +77,52 @@ final class LazyScroll {
         nextAnchors = []
         found = [:]
         wanted = []
+        far = []
     }
 
-    /// Hears where the rows of `span` go, `spacing` apart.
-    func place(_ span: LazyRowSpan, in region: LayoutRect, vertical: Bool, spacing: Double, drawing: LazyDrawing) {
+    /// Hears where the rows of `span` go, `spacing` before what is next, with `breadth` on offer across the line.
+    func place(
+        _ span: LazyRowSpan, in region: LayoutRect, breadth: Double, vertical: Bool, spacing: Double, drawing: LazyDrawing
+    ) {
         hasLazyRows = true
         let count = span.positions.count
         let start = vertical ? region.minY : region.minX
-        let step = ((vertical ? region.height : region.width) + spacing) / Double(count)
+        // One row, or all those of a line that has them together.
+        let places = count > 1 ? span.unmade?.places(for: breadth) ?? RowPlaces()
+            : RowPlaces(count: 1, length: vertical ? region.height : region.width, gap: spacing)
         let content = vertical ? origin.y : origin.x
         for anchor in anchors where anchor.rows === span.rows && anchor.generation == span.rows.generation
             && span.positions.contains(anchor.position) {
-            found[ObjectIdentifier(span.rows)] = start - content + Double(anchor.position - span.positions.lowerBound) * step
+            found[ObjectIdentifier(span.rows)] = start - content + places.start(of: anchor.position - span.positions.lowerBound)
         }
         let top = vertical ? visible.minY : visible.minX
-        if start <= top, top < start + step * Double(count) {
-            let offset = min(count - 1, Int((top - start) / step))
+        if start <= top, top < start + places.end {
+            let offset = min(count - 1, Int(places.position(at: top - start)))
             nextAnchors.append(Anchor(
                 rows: span.rows, generation: span.rows.generation, position: span.positions.lowerBound + offset,
-                place: start - content + Double(offset) * step, isVertical: vertical))
+                place: start - content + places.start(of: offset), isVertical: vertical))
         }
 
-        guard !span.isMade else { return }
-        guard let shown = drawing.visible, step > 0 else { return want(span, 0..<count) }
+        guard !span.isMade else {
+            guard let shown = drawing.visible else { return }
+            let position = span.positions.lowerBound
+            let near = max(400, vertical ? shown.height : shown.width)
+            let end = vertical ? region.maxY : region.maxX
+            if end < (vertical ? shown.minY : shown.minX) - near || start > (vertical ? shown.maxY : shown.maxX) + near {
+                guard span.rows.mayRelease(position) else { return }
+                far.append((span.rows, span.rows.generation, .init(position: position, breadth: breadth, gap: spacing)))
+            } else {
+                span.rows.isNear(position)
+            }
+            return
+        }
+        guard let shown = drawing.visible, places.end > 0 else { return want(span, 0..<count) }
         guard !drawing.hides(region) else { return }
-        guard step.isFinite else { return }
+        guard places.end.isFinite else { return }
         let first = (vertical ? shown.minY : shown.minX) - start, last = (vertical ? shown.maxY : shown.maxX) - start
         func offsets(_ margin: Double) -> Range<Int> {
-            let from = min(count, max(0, Int(((first - margin) / step).rounded(.down))))
-            return from..<max(from, min(count, Int(((last + margin) / step).rounded(.up))))
+            let from = min(count, Int(places.position(at: first - margin).rounded(.down)))
+            return from..<max(from, min(count, Int(places.position(at: last + margin).rounded(.up))))
         }
         // Once some are needed a few more are made with them, so that not every step of a scroll has to make rows.
         if !offsets(drawing.margin).isEmpty { want(span, offsets(drawing.margin * 2)) }
@@ -148,17 +169,22 @@ final class LazyScroll {
         }
     }
 
-    /// Ends the drawing, and has the rows it lacks made.
+    /// Ends the drawing, and has the rows it lacks made and those it has too many of released.
     func end(at drawn: LayoutPoint, limit: LayoutPoint) {
         self.drawn = drawn
         self.limit = limit
         anchors = nextAnchors
         rowsWereMade = false
-        guard !wanted.isEmpty, let host else { return }
-        let wanted = wanted
-        host.enqueueViewportUpdate { [weak self] _ in
+        if far.count < Self.releasedAtOnce { far = [] }
+        guard !wanted.isEmpty || !far.isEmpty, let host else { return }
+        let wanted = wanted, far = Dictionary(grouping: far) { ObjectIdentifier($0.rows) }
+        self.far = []
+        host.enqueueViewportUpdate { [weak self] host in
             for request in wanted where request.generation == request.rows.generation {
                 request.rows.make(request.positions)
+            }
+            for group in far.values where group[0].generation == group[0].rows.generation {
+                group[0].rows.release(group.map(\.row), focused: host.pointerState.focused?.id)
             }
             self?.rowsWereMade = true
         }

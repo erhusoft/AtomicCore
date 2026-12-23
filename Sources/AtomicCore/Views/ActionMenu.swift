@@ -368,8 +368,11 @@ extension EnvironmentValues {
 }
 
 /// Lists the entries of a menu as they are now. `_menuSource` fills it.
-public final class _MenuSource {
+public final class _MenuSource: _Replaceable {
     public var entries: () -> [_MenuEntry] = { [] }
+
+    /// Its view says what the entries are whenever it is evaluated.
+    public var _isReplaceable: Bool { true }
 
     /// The buttons that can be chosen, in order.
     public func items() -> [(title: String, action: () -> Void)] {

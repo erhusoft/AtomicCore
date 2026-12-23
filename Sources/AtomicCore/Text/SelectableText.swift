@@ -8,6 +8,20 @@ struct StaticTextSelection: Equatable {
     var ticks = 0
 }
 
+/// What is chosen in a text that is in a row of a lazy stack.
+final class TextSelectionMemory: Remembering {
+    private let selection: WeakAttribute<StaticTextSelection>
+
+    init(selection: WeakAttribute<StaticTextSelection>) {
+        self.selection = selection
+    }
+
+    var remembersSomething: Bool {
+        guard let state = selection.attribute?.value else { return false }
+        return state.focused || !state.selection.isEmpty
+    }
+}
+
 /// Draws the texts that change by themselves again when it is time.
 enum TextClock {
     nonisolated(unsafe) private static var waiting: [WeakAttribute<StaticTextSelection>: Date] = [:]

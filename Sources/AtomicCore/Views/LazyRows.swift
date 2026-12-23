@@ -3,30 +3,62 @@ import AtomicGraph
 /// The rows of a `ForEach` in a lazy stack or grid inside a scroll view. Only those near what the scroll view shows are
 /// made; the others take the room that the ones already made take on average.
 ///
-/// Once made, a row is kept while its element is there, with its state, though it is only drawn when it is near.
+/// A row that is far from what is shown is released, and only how long it was is kept. One that has something to
+/// remember, such as a state that changed, sleeps instead: it is there while its element is, but nothing in it is
+/// evaluated until it is needed again.
 final class LazyRows {
+    /// A row to be released.
+    struct Released {
+        let position: Int
+        /// What was on offer across the line.
+        let breadth: Double
+        /// The gap after the row.
+        let gap: Double
+    }
+
     /// Changes when the elements do, so that the position of a row means something else.
     fileprivate(set) var generation = 0
     fileprivate var makeRows: (Range<Int>) -> Void = { _ in }
-    fileprivate var findRow: (AnyHashable) -> Int? = { _ in nil }
+    fileprivate var releaseRows: ([Released], _ focused: UInt64?) -> Void = { _, _ in }
+    fileprivate var findRow: (AnyHashable, Range<Int>) -> Int? = { _, _ in nil }
+    /// The rows that are far and are not released, because one of their views has the keyboard.
+    fileprivate var kept: Set<Int> = []
+    /// How many of the first rows are never released: they say how long the others may be, and how far apart.
+    var leading = 1
 
     /// Makes the rows at `positions`.
     func make(_ positions: Range<Int>) { makeRows(positions) }
 
-    /// The position of the row that `scrollTo` knows as `id`.
-    func position(of id: AnyHashable) -> Int? { findRow(id) }
+    /// Releases `rows`, or has them sleep. The one with `focused`, which is what has the keyboard, stays.
+    func release(_ rows: [Released], focused: UInt64?) { releaseRows(rows, focused) }
+
+    /// Whether the row at `position`, which is far, may be released.
+    func mayRelease(_ position: Int) -> Bool { position >= leading && !kept.contains(position) }
+
+    /// Hears that the row at `position` is near.
+    func isNear(_ position: Int) { if !kept.isEmpty { kept.remove(position) } }
+
+    /// The position, among `positions`, of the row that `scrollTo` knows as `id`.
+    func position(of id: AnyHashable, in positions: Range<Int>) -> Int? { findRow(id, positions) }
 }
 
 /// The part of some `LazyRows` that a node stands for: a row that is made, or several in a row that are not.
 struct LazyRowSpan {
     let rows: LazyRows
     let positions: Range<Int>
-    let isMade: Bool
+    /// How long the rows are, when they are not made.
+    fileprivate(set) var unmade: UnmadeRows?
 
-    subscript(offset: Int) -> LazyRowSpan {
+    var isMade: Bool { unmade == nil }
+
+    /// The one at `offset`.
+    func row(_ offset: Int) -> LazyRowSpan {
         let position = positions.lowerBound + offset
-        return LazyRowSpan(rows: rows, positions: position..<(position + 1), isMade: isMade)
+        return LazyRowSpan(rows: rows, positions: position..<(position + 1), unmade: unmade)
     }
+
+    /// How long the row at `offset`, which is not made, was with `breadth` on offer, if it is known.
+    func knownLength(of offset: Int, breadth: Double) -> Double? { unmade?.knownLength(of: offset, breadth: breadth) }
 }
 
 /// A view that says which one it is, for `scrollTo` to find it before it is made.
@@ -43,15 +75,22 @@ extension ModifiedContent: _ExplicitlyIdentified where Content: _ExplicitlyIdent
 }
 
 /// Which rows of a lazy `ForEach` are made.
-private final class MadeRows<ID: Hashable> {
+final class MadeRows<ID: Hashable> {
     var ids: Set<ID> = []
+    /// Those that were made and sleep now.
+    var asleep: Set<ID> = []
+    var lastIDs: [ID] = []
+    /// What each row remembers, made or asleep.
+    var memories: [ID: RowMemory] = [:]
+    /// How long the ones that were released are, by their position among all of them; empty when there are none.
+    var lengths: [RowLength] = []
     /// Where each of the rows of the container goes among all of them.
     var positions: [Int] = []
     var container: DynamicContainer<ID>?
     var revision: UInt64 = 0
 }
 
-/// Makes the rows that were asked for and releases those whose elements are gone.
+/// Makes or wakes the rows that were asked for and releases the others.
 private struct LazyRowsRule<ID: Hashable>: Rule {
     let ids: () -> [ID]
     let revision: Attribute<UInt64>
@@ -72,8 +111,20 @@ private struct LazyRowsRule<ID: Hashable>: Rule {
             positions = [0]
         }
         made.ids = Set(kept)
+        made.asleep.subtract(kept)
         made.positions = positions
-        made.container?.update(ids: kept)
+        made.container?.update(ids: kept) { made.asleep.contains($0) ? .deferred : .immediate }
+        if made.lastIDs != ids {
+            made.lastIDs = ids
+            if !made.asleep.isEmpty {
+                let gone = made.asleep.subtracting(ids)
+                for id in gone { made.container?.finishRemoval(id) }
+                made.asleep.subtract(gone)
+            }
+        }
+        if made.memories.count > kept.count + made.asleep.count {
+            made.memories = made.memories.filter { made.ids.contains($0.key) || made.asleep.contains($0.key) }
+        }
         made.revision &+= 1
         return made.revision
     }
@@ -89,11 +140,11 @@ func makeLazyRowOutputs<ID: Hashable>(
     explicitID: ((ID) -> AnyHashable?)?,
     arrangement: StackArrangement,
     inputs: ViewInputs,
-    makeContainer: () -> DynamicContainer<ID>
+    makeContainer: (MadeRows<ID>) -> DynamicContainer<ID>
 ) -> ViewOutputs {
     let owner = inputs.owner
     let made = MadeRows<ID>()
-    made.container = makeContainer()
+    made.container = makeContainer(made)
     let revision = owner.apply { Attribute(value: 0 as UInt64) }
     let current = owner.apply { Attribute(LazyRowsRule(ids: ids, revision: revision, made: made)) }
     let weakRevision = WeakAttribute(revision)
@@ -105,39 +156,73 @@ func makeLazyRowOutputs<ID: Hashable>(
         _ = current.value
         let ids = ids()
         if ids != lastIDs {
+            if !made.lengths.isEmpty {
+                // Each length goes with its element.
+                var known: [ID: RowLength] = [:]
+                for (id, length) in zip(lastIDs, made.lengths) where length != .unknown { known[id] = length }
+                made.lengths = ids.map { known[$0] ?? .unknown }
+            }
             lastIDs = ids
             lazyRows.generation += 1
+            lazyRows.kept = []
         }
         lazyRows.makeRows = { positions in
-            let wanted = ids[positions.clamped(to: ids.indices)]
+            let positions = positions.clamped(to: ids.indices)
+            let wanted = ids[positions]
             guard !made.ids.isSuperset(of: wanted), let revision = weakRevision.attribute else { return }
             made.ids.formUnion(wanted)
             revision.value += 1
         }
-        lazyRows.findRow = { id in
+        lazyRows.findRow = { id, positions in
+            let ids = ids[positions.clamped(to: ids.indices)]
             if let explicitID, let position = ids.firstIndex(where: { explicitID($0) == id }) { return position }
             return (id.base as? ID).flatMap { ids.firstIndex(of: $0) }
         }
 
         let rows = (made.container?.items ?? []).map { childEngine($0.outputs[LayoutOutputKey.self]) }
-        let estimate = RowEstimate(rows, vertical: vertical)
+        let positions = made.positions
+        lazyRows.releaseRows = { [weak lazyRows] released, focused in
+            guard let lazyRows, let revision = weakRevision.attribute else { return }
+            let engines = Dictionary(zip(positions, rows), uniquingKeysWith: { first, _ in first })
+            var gone: Set<ID> = [], asleep: Set<ID> = []
+            for row in released where ids.indices.contains(row.position) {
+                let id = ids[row.position]
+                guard let engine = engines[row.position], made.ids.contains(id) else { continue }
+                let size = engine.size(proposal(row.breadth, vertical: vertical))
+                guard !engine.hasKeyboard(focused, size: size) else {
+                    lazyRows.kept.insert(row.position)
+                    continue
+                }
+                gone.insert(id)
+                if made.memories[id]?.remembersSomething != false { asleep.insert(id) }
+                if made.lengths.isEmpty { made.lengths = Array(repeating: .unknown, count: ids.count) }
+                made.lengths[row.position] = RowLength(breadth: row.breadth, length: vertical ? size.height : size.width, gap: row.gap)
+            }
+            guard !gone.isEmpty else { return }
+            made.ids.subtract(gone)
+            made.asleep.formUnion(asleep)
+            revision.value += 1
+        }
+        let estimate = RowEstimate(rows, lengths: made.lengths, vertical: vertical)
         let own = rows.first?.spacing ?? NodeSpacing()
-        let spacing: Double = switch arrangement {
-        case .row(let spacing, _, _): spacing() ?? own.distance(to: own, horizontal: true)
-        case .column(let spacing, _): spacing() ?? own.distance(to: own, horizontal: false)
+        let given: CGFloat? = switch arrangement {
+        case .row(let spacing, _, _): spacing()
+        case .column(let spacing, _): spacing()
         default: 0
         }
+        let spacing = given.map { Double($0) } ?? own.distance(to: own, horizontal: !vertical)
         var children: [LayoutEngineBox] = []
         var next = 0
         func leaveOut(until end: Int) {
             guard end > next else { return }
-            children.append(unmadeRows(LazyRowSpan(rows: lazyRows, positions: next..<end, isMade: false),
-                                       estimate: estimate, spacing: spacing, vertical: vertical))
+            let unmade = UnmadeRows(lengths: made.lengths.isEmpty ? [] : Array(made.lengths[next..<end]), count: end - next,
+                                    estimate: estimate, spacing: spacing, isSpacingGiven: given != nil)
+            children.append(unmadeRows(LazyRowSpan(rows: lazyRows, positions: next..<end, unmade: unmade), vertical: vertical))
             children.last?.spacingSource = rows.first.map { .node($0, keeping: .all) } ?? .standard
         }
         for (position, row) in zip(made.positions, rows) {
             leaveOut(until: position)
-            row.lazyRows = LazyRowSpan(rows: lazyRows, positions: position..<(position + 1), isMade: true)
+            row.lazyRows = LazyRowSpan(rows: lazyRows, positions: position..<(position + 1))
             children.append(row)
             next = position + 1
         }
@@ -151,46 +236,109 @@ func makeLazyRowOutputs<ID: Hashable>(
     return outputs
 }
 
-/// How long a row that is not made may be: the average of those that are.
-private final class RowEstimate {
+private func proposal(_ breadth: CGFloat?, vertical: Bool) -> ProposedLayoutSize {
+    vertical ? ProposedLayoutSize(width: breadth, height: nil) : ProposedLayoutSize(width: nil, height: breadth)
+}
+
+/// How long a row that was never made may be: the average of those that are, or were.
+final class RowEstimate {
     private let rows: [LayoutEngineBox]
+    private let lengths: [RowLength]
     private let vertical: Bool
     private var known: [CGFloat?: Double] = [:]
 
-    init(_ rows: [LayoutEngineBox], vertical: Bool) {
+    init(_ rows: [LayoutEngineBox], lengths: [RowLength], vertical: Bool) {
         self.rows = rows
+        self.lengths = lengths
         self.vertical = vertical
     }
 
     /// The length for `breadth` across the line.
     func length(_ breadth: CGFloat?) -> Double {
         if let length = known[breadth] { return length }
-        let proposal = vertical ? ProposedLayoutSize(width: breadth, height: nil)
-            : ProposedLayoutSize(width: nil, height: breadth)
-        let total = rows.reduce(0.0) { $0 + (vertical ? $1.size(proposal).height : $1.size(proposal).width) }
-        let length = rows.isEmpty ? 0 : total / Double(rows.count)
+        let proposal = proposal(breadth, vertical: vertical)
+        var total = rows.reduce(0.0) { $0 + (vertical ? $1.size(proposal).height : $1.size(proposal).width) }
+        var count = rows.count
+        for row in lengths where row.isKnown(for: breadth) {
+            total += row.length
+            count += 1
+        }
+        let length = count == 0 ? 0 : total / Double(count)
         known[breadth] = length
         return length
     }
 }
 
+/// How long some rows in a row that are not made are. Of those that were released it is known.
+final class UnmadeRows {
+    private let lengths: [RowLength]
+    private let count: Int
+    private let estimate: RowEstimate
+    private let spacing: Double
+    private let isSpacingGiven: Bool
+    private var known: [CGFloat?: RowPlaces] = [:]
+
+    init(lengths: [RowLength], count: Int, estimate: RowEstimate, spacing: Double, isSpacingGiven: Bool) {
+        self.lengths = lengths
+        self.count = count
+        self.estimate = estimate
+        self.spacing = spacing
+        self.isSpacingGiven = isSpacingGiven
+    }
+
+    func knownLength(of offset: Int, breadth: Double) -> Double? {
+        guard lengths.indices.contains(offset), lengths[offset].isKnown(for: breadth) else { return nil }
+        return lengths[offset].length
+    }
+
+    /// Where each one begins, with `breadth` across the line.
+    func places(for breadth: CGFloat?) -> RowPlaces {
+        if let places = known[breadth] { return places }
+        let guess = estimate.length(breadth)
+        var places = RowPlaces()
+        if lengths.isEmpty { places.append(count, length: guess, gap: spacing) }
+        for row in lengths {
+            if row.isKnown(for: breadth) {
+                places.append(1, length: row.length, gap: isSpacingGiven ? spacing : row.gap)
+            } else {
+                places.append(1, length: guess, gap: spacing)
+            }
+        }
+        // A window that is resized asks for many.
+        if known.count > 8 { known = [:] }
+        known[breadth] = places
+        return places
+    }
+}
+
 /// The room of the rows of `span`, with nothing in it but a way to find them.
-private func unmadeRows(_ span: LazyRowSpan, estimate: RowEstimate, spacing: Double, vertical: Bool) -> LayoutEngineBox {
-    let count = Double(span.positions.count)
+private func unmadeRows(_ span: LazyRowSpan, vertical: Bool) -> LayoutEngineBox {
+    func places(_ proposal: ProposedLayoutSize) -> RowPlaces {
+        span.unmade?.places(for: vertical ? proposal.width : proposal.height) ?? RowPlaces()
+    }
     let node = LayoutEngineBox(measure: { proposal in
-        let length = estimate.length(vertical ? proposal.width : proposal.height) * count + spacing * (count - 1)
+        let places = places(proposal)
+        let length = places.end - places.lastGap
         return vertical ? LayoutSize(width: 0, height: length) : LayoutSize(width: length, height: 0)
-    }, draw: { frame in
-        let step = ((vertical ? frame.height : frame.width) + spacing) / count
+    }, place: { frame, proposal in
+        let places = places(proposal)
         return [unmadeRowsItem(span, at: frame.origin) { offset in
-            let start = Double(offset) * step
+            let start = places.start(of: offset), length = places.length(of: offset)
             return vertical
-                ? LayoutRect(x: frame.origin.x, y: frame.origin.y + start, width: 0, height: step - spacing)
-                : LayoutRect(x: frame.origin.x + start, y: frame.origin.y, width: step - spacing, height: 0)
+                ? LayoutRect(x: frame.origin.x, y: frame.origin.y + start, width: 0, height: length)
+                : LayoutRect(x: frame.origin.x + start, y: frame.origin.y, width: length, height: 0)
         }]
     })
     node.lazyRows = span
     return node
+}
+
+extension LayoutEngineBox {
+    /// Whether the region with the keyboard, `focused`, is in this node.
+    fileprivate func hasKeyboard(_ focused: UInt64?, size: LayoutSize) -> Bool {
+        guard let focused else { return false }
+        return HiddenViews([(self, LayoutRect(size: size))]).contains(region: focused)
+    }
 }
 
 /// Stands in the display list for the rows of `span`, which `scrollTo` finds where `frame` says each would be.
@@ -198,7 +346,7 @@ func unmadeRowsItem(
     _ span: LazyRowSpan, at origin: LayoutPoint, frame: @escaping (_ offset: Int) -> LayoutRect
 ) -> DisplayListItem {
     let region = HitRegion(id: 0, kind: .scrollTarget, virtualScrollTarget: { id in
-        guard let position = span.rows.position(of: id), span.positions.contains(position) else { return nil }
+        guard let position = span.rows.position(of: id, in: span.positions) else { return nil }
         return frame(position - span.positions.lowerBound)
     })
     return hitItem(region, frame: LayoutRect(origin: origin, size: .zero), identity: 0)

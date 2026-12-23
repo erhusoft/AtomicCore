@@ -8,6 +8,8 @@ public final class StoredLocation<Value> {
     /// Weak, like `signal`: once the view's subgraph is destroyed, a write that is still on its way changes nothing.
     private let versionAttr: WeakAttribute<UInt64>?
     private var version: UInt64 = 0
+    /// The value there was at first, once there is another one.
+    private var first: Value?
 
     /// Creates a stored location bound to an optional `GraphHost` and a weak signal attribute.
     @_spi(Host) public convenience init(initialValue: Value, host: GraphHost?, signal: WeakAttribute<Void>) {
@@ -48,6 +50,7 @@ public final class StoredLocation<Value> {
         }
         let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
         guard !compareValues(_value, newValue, options: options) else { return }
+        if first == nil { first = .some(_value) }
         _value = newValue
         host.asyncTransaction(_currentTransaction, mutation: StoredLocationWrite(location: self, signal: signal))
     }
@@ -57,6 +60,15 @@ public final class StoredLocation<Value> {
         if let attr = versionAttr?.attribute {
             attr.value = version
         }
+    }
+}
+
+extension StoredLocation: Remembering {
+    /// Whether there is something else than what there was at first.
+    var remembersSomething: Bool {
+        let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
+        if let first, !compareValues(first, _value, options: options) { return true }
+        return !_isPOD(Value.self) && holdsObject(_value)
     }
 }
 

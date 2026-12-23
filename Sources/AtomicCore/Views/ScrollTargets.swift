@@ -129,7 +129,14 @@ public final class _ScrollTargets {
         }
     }
 
-    private func target(for id: AnyHashable) -> (frame: LayoutRect, scrollers: [DisplayListItem], estimated: Bool)? {
+    private typealias Target = (frame: LayoutRect, scrollers: [DisplayListItem], estimated: Bool)
+
+    /// The views that are there come first: looking for `id` among the rows of a lazy stack that are not may take long.
+    private func target(for id: AnyHashable) -> Target? {
+        target(for: id, estimated: false) ?? target(for: id, estimated: true)
+    }
+
+    private func target(for id: AnyHashable, estimated: Bool) -> Target? {
         // The scroll views that are open at each point of the list, `nil` standing for other clips and effects.
         var open: [DisplayListItem?] = []
         var scroller: DisplayListItem?
@@ -138,8 +145,8 @@ public final class _ScrollTargets {
             case .hitRegion(let region)? where region.kind == .scroll:
                 scroller = item
             case .hitRegion(let region)? where region.kind == .scrollTarget:
-                if let target = scrollTargetFrame(for: id, in: item) {
-                    return (target, open.compactMap { $0 }, region.tag == nil)
+                if (region.tag == nil) == estimated, let target = scrollTargetFrame(for: id, in: item) {
+                    return (target, open.compactMap { $0 }, estimated)
                 }
             case .beginClip?, .beginOpacity?:
                 // A scroll view draws its region and then the clip of the same frame.

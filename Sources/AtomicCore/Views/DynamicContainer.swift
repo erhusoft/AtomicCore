@@ -65,6 +65,11 @@ import AtomicGraph
     /// Duplicate keys in `ids` are rejected in debug builds (`assert`) and only the first occurrence is kept
     /// [?, DISENO-C4 §3, §8.3].
     public func update(ids: [ID], removal: DynamicRemoval = .immediate) {
+        update(ids: ids) { _ in removal }
+    }
+
+    /// The same, asking `removal` how each of the elements that are gone goes.
+    func update(ids: [ID], removal: (ID) -> DynamicRemoval) {
         guard parent.isValid else { return }
 
         var newItems: [DynamicItem<ID>] = []
@@ -103,7 +108,7 @@ import AtomicGraph
 
         // Process items that disappeared from `ids` in their previous order.
         for (oldIndex, oldItem) in items.enumerated() where !keptOldIndices[oldIndex] {
-            switch removal {
+            switch removal(oldItem.id) {
             case .immediate:
                 applyAndInvalidate(oldItem.subgraph)
             case .deferred:

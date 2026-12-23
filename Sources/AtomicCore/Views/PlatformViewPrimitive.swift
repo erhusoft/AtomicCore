@@ -38,14 +38,18 @@ open class PlatformViewHandle: Equatable, @unchecked Sendable {
         fatalError("_PlatformViewPrimitive is a primitive view")
     }
 
-    private final class Place {
+    private final class Place: Remembering {
         var handle: PlatformViewHandle?
+
+        /// The platform's view may have anything.
+        var remembersSomething: Bool { handle != nil }
     }
 
     nonisolated public static func _makeView(view: _GraphValue<Self>, inputs: _ViewInputs) -> _ViewOutputs {
         let source = view.value
         let environment = inputs.base.environment
         let place = Place()
+        inputs.rowMemory?.add(place)
         return makeNodeOutputs(in: inputs.owner) {
             let primitive = source.value
             let values = environment.value

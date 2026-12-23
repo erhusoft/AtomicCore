@@ -49,7 +49,7 @@ public func _wrappedLines(_ characters: [Character], width: Double,
 }
 
 /// What a text of several lines keeps between draws: its lines as last shown and how far it is scrolled.
-public final class _TextBox {
+public final class _TextBox: _Replaceable {
     var characters: [Character] = []
     var lines: [_TextLine] = []
     var width = -1.0
@@ -63,6 +63,8 @@ public final class _TextBox {
     var goal: Double?
 
     public init() {}
+
+    public var _isReplaceable: Bool { scroll == 0 && goal == nil }
 
     /// The line that shows the cursor at `head`.
     func line(of head: Int) -> Int {

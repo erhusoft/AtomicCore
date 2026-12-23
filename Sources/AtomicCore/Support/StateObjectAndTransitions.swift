@@ -7,9 +7,11 @@ import Foundation
 @propertyWrapper
 public struct StateObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPropertyBox {
     /// What lives as long as the view does: the object and the watch on it.
-    private final class Held {
+    private final class Held: Remembering {
         var value: ObjectType?
         var watch: ObjectWatch?
+
+        var remembersSomething: Bool { value != nil }
     }
 
     private final class Storage: ComparedByContent, @unchecked Sendable {
@@ -58,6 +60,8 @@ public struct StateObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPrope
             storage.held.watch = ObjectWatch(in: subgraph, host: host)
         }
     }
+
+    var _remembered: (any Remembering)? { storage.held }
 
     mutating func _updateProperty(from cached: Any) {
         if let cached = cached as? StateObject<ObjectType> {

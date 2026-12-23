@@ -44,7 +44,8 @@ extension View {
                     host: inputs.base.host,
                     subgraph: inputs.owner,
                     environment: inputs.base.environment,
-                    observation: observation
+                    observation: observation,
+                    memory: inputs.rowMemory
                 )
             )
         }
@@ -75,6 +76,8 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
     let subgraph: Subgraph?
     let environment: Attribute<EnvironmentValues>?
     let observation: BodyObservation?
+    /// Of the row of a lazy stack that the view is in.
+    let memory: RowMemory?
     private var propertyCache: DynamicPropertyCache.Instance?
     private var opener: BodyOpener?
 
@@ -83,9 +86,11 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
         host: GraphHost? = nil,
         subgraph: Subgraph? = nil,
         environment: Attribute<EnvironmentValues>? = nil,
-        observation: BodyObservation? = nil
+        observation: BodyObservation? = nil,
+        memory: RowMemory? = nil
     ) {
         self.observation = observation
+        self.memory = memory
         self.view = view
         self.host = host
         self.subgraph = subgraph
@@ -99,7 +104,8 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
                 for: v,
                 subgraph: subgraph,
                 host: host,
-                environment: environment
+                environment: environment,
+                memory: memory
             )
         }
         propertyCache?.update(&v)
@@ -107,7 +113,7 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
         nonisolated(unsafe) var evaluated: V.Body!
         let obs = observation
         if opener == nil, let host, let subgraph {
-            opener = BodyOpener(host: host, owner: subgraph, environment: environment)
+            opener = BodyOpener(host: host, owner: subgraph, environment: environment, memory: memory)
         }
         let outer = opener?.begin()
         MainActor.assumeIsolated {

@@ -53,7 +53,8 @@ extension ViewModifier {
                     host: inputs.base.host,
                     subgraph: inputs.owner,
                     environment: inputs.base.environment,
-                    observation: observation
+                    observation: observation,
+                    memory: inputs.rowMemory
                 )
             )
         }
@@ -80,10 +81,13 @@ private struct ModifierBodyRule<Modifier: ViewModifier>: StatefulRule {
     let subgraph: Subgraph
     let environment: Attribute<EnvironmentValues>
     let observation: BodyObservation
+    /// Of the row of a lazy stack that the view is in.
+    let memory: RowMemory?
     private var propertyCache: DynamicPropertyCache.Instance?
 
     init(modifier: Attribute<Modifier>, host: GraphHost?, subgraph: Subgraph, environment: Attribute<EnvironmentValues>,
-         observation: BodyObservation) {
+         observation: BodyObservation, memory: RowMemory?) {
+        self.memory = memory
         self.observation = observation
         self.modifier = modifier
         self.host = host
@@ -98,7 +102,8 @@ private struct ModifierBodyRule<Modifier: ViewModifier>: StatefulRule {
                 for: current,
                 subgraph: subgraph,
                 host: host,
-                environment: environment
+                environment: environment,
+                memory: memory
             )
         }
         propertyCache?.update(&current)

@@ -183,6 +183,7 @@ enum StackNode {
             var offset = 0.0
             var parts: [(LayoutEngineBox, [DisplayListItem])] = []
             let drawing = LazyDrawing.current
+            let breadth = horizontal ? proposal.height ?? frame.height : proposal.width ?? frame.width
             var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []
             for (index, ((child, size), inset)) in zip(zip(present, sizes), crossInsets).enumerated() {
                 let spacing = index < gaps.count ? gaps[index] : average
@@ -193,7 +194,8 @@ enum StackNode {
                                  width: size.width, height: size.height)
                 offset += main(size) + spacing
                 if let span = child.lazyRows {
-                    drawing.scroll?.place(span, in: region, vertical: !horizontal, spacing: spacing, drawing: drawing)
+                    drawing.scroll?.place(span, in: region, breadth: breadth, vertical: !horizontal, spacing: spacing,
+                                          drawing: drawing)
                     if !span.isMade {
                         parts.append((child, child.items(in: region)))
                         continue

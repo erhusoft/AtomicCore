@@ -2,7 +2,7 @@
 ///
 /// Characters typed one after another are undone a word at a time, and characters deleted one after another all
 /// at once. Moving the cursor ends a step.
-public final class _TextHistory {
+public final class _TextHistory: _Replaceable {
     private enum Kind {
         case typing
         case deleting
@@ -32,6 +32,8 @@ public final class _TextHistory {
     private var isStepOpen = false
 
     public init() {}
+
+    public var _isReplaceable: Bool { done.isEmpty && undone.isEmpty }
 
     /// Keeps the next edit separate after a cursor action or a focus change.
     public func endCoalescing() {

@@ -103,11 +103,13 @@ final class BodyOpener {
     private weak var host: GraphHost?
     private let owner: Subgraph
     private let environment: Attribute<EnvironmentValues>?
+    private let memory: RowMemory?
     private var opened: [Place: Opened] = [:]
     /// How many values of each type were connected in this evaluation.
     private var connections: [ObjectIdentifier: Int] = [:]
 
-    init(host: GraphHost, owner: Subgraph, environment: Attribute<EnvironmentValues>?) {
+    init(host: GraphHost, owner: Subgraph, environment: Attribute<EnvironmentValues>?, memory: RowMemory?) {
+        self.memory = memory
         self.host = host
         self.owner = owner
         self.environment = environment
@@ -139,7 +141,7 @@ final class BodyOpener {
             let child = Subgraph(graph: owner.graph)
             if owner != owner.graph.rootSubgraph { owner.addChild(child) }
             found = Opened(subgraph: child, properties: GraphHost.inScope(of: child, in: owner.graph) {
-                DynamicPropertyCache.make(for: value, subgraph: child, host: host, environment: environment)
+                DynamicPropertyCache.make(for: value, subgraph: child, host: host, environment: environment, memory: memory)
             })
             opened[place] = found
         }

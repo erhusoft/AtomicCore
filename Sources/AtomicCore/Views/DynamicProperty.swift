@@ -20,6 +20,12 @@ protocol _DynamicPropertyBox {
     mutating func _detachStorage()
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost)
     mutating func _updateProperty(from cached: Any)
+    /// What the property keeps that a row of a lazy stack must not lose.
+    var _remembered: (any Remembering)? { get }
+}
+
+extension _DynamicPropertyBox {
+    var _remembered: (any Remembering)? { nil }
 }
 
 /// Internal protocol for `DynamicProperty` boxes that also bind an environment attribute.
@@ -129,6 +135,17 @@ package enum DynamicPropertyCache {
         host: GraphHost,
         environment: Attribute<EnvironmentValues>? = nil
     ) -> Instance {
+        make(for: value, subgraph: subgraph, host: host, environment: environment, memory: nil)
+    }
+
+    /// - Parameter memory: That of the row of a lazy stack that the value is in.
+    static func make<Value>(
+        for value: Value,
+        subgraph: Subgraph,
+        host: GraphHost,
+        environment: Attribute<EnvironmentValues>?,
+        memory: RowMemory?
+    ) -> Instance {
         let discovered = fields(for: value)
         var boxes: [Any] = []
         forEachBox(in: value, isRoot: true) { found in
@@ -141,6 +158,7 @@ package enum DynamicPropertyCache {
                 var box = found
                 box._detachStorage()
                 box._makeProperty(in: subgraph, host: host)
+                if let memory, let remembered = box._remembered { memory.add(remembered) }
                 boxes.append(box)
             }
         }

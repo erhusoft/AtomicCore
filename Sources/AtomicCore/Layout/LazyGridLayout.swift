@@ -79,8 +79,10 @@ enum LazyGridLayout {
         var slots: [(cell: LayoutEngineBox, span: LazyRowSpan?, run: Int)] = []
         for cell in present {
             guard let span = cell.lazyRows else { slots.append((cell, nil, slots.count)); continue }
+            // The first lines say how far apart all of them are.
+            span.rows.leading = max(1, items.count * 2)
             let first = slots.count
-            for offset in span.positions.indices { slots.append((cell, span[offset - span.positions.lowerBound], first)) }
+            for _ in span.positions { slots.append((cell, span, first)) }
         }
         // Without a spacing the lines are as far apart as their cells want, the same distance for all of them.
         let spacing = given.map { Double($0) } ?? gap(in: present, items: items, vertical: vertical)
@@ -118,9 +120,12 @@ enum LazyGridLayout {
                         lines.append(0)
                         hasMade = false
                     }
-                    if slot.span?.isMade != false {
+                    let breadth = tracks[column].length
+                    let length = slot.span?.isMade != false ? along(slot.cell.size(proposal(breadth)))
+                        : slot.span?.knownLength(of: index - slot.run, breadth: breadth)
+                    if let length {
                         hasMade = true
-                        lines[lines.count - 1] = max(lines[lines.count - 1], along(slot.cell.size(proposal(tracks[column].length))))
+                        lines[lines.count - 1] = max(lines[lines.count - 1], length)
                     }
                     if !hasMade, column == tracks.count - 1 || index == slots.count - 1 { unmade.append(lines.count - 1) }
                 }
@@ -168,7 +173,8 @@ enum LazyGridLayout {
                 offset += track.length + track.gap
                 let place = LayoutRect(origin: corner, size: slot)
                 if let span {
-                    drawing.scroll?.place(span, in: place, vertical: vertical, spacing: spacing, drawing: drawing)
+                    drawing.scroll?.place(span.isMade ? span : span.row(index - run), in: place, breadth: track.length,
+                                          vertical: vertical, spacing: spacing, drawing: drawing)
                     if !span.isMade {
                         frames.append(place)
                         if index == slots.count - 1 || slots[index + 1].run != run {
