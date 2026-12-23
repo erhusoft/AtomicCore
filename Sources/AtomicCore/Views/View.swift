@@ -36,7 +36,7 @@ extension View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var inputs = inputs
-        if isWhole(Self.self) { inputs.container = nil }
+        if isWhole(Self.self) { (inputs.container, inputs.branch) = (nil, nil) }
         let observation = BodyObservation(host: inputs.base.host)
         let view = animated(view.value, inputs: inputs)
         let bodyAttribute = inputs.owner.apply {
@@ -120,8 +120,9 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
             opener = BodyOpener(host: host, owner: subgraph, environment: environment, memory: place?.memory)
         }
         let outer = opener?.begin()
+        nonisolated(unsafe) let (source, properties) = (view, propertyCache)
         MainActor.assumeIsolated {
-            evaluated = obs.map { $0.track { viewCopy.body } } ?? viewCopy.body
+            evaluated = obs.map { $0.track(source, properties) { viewCopy.body } } ?? viewCopy.body
         }
         opener?.end(outer: outer ?? nil)
         value = evaluated

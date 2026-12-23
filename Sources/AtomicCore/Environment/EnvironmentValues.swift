@@ -83,3 +83,8 @@ public struct EnvironmentValues: Equatable {
         lhs.plist.contentEquals(rhs.plist)
     }
 }
+
+extension EnvironmentValues: CustomStringConvertible {
+    /// What was set, the last one first.
+    public var description: String { plist.description }
+}

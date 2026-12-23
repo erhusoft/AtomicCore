@@ -3,7 +3,7 @@
 ///
 /// All lookups and content comparisons walk the linked list iteratively without recursion (AGENTS.md §2.1).
 @_spi(Host) public struct PropertyList: Equatable {
-    private class Element {
+    fileprivate class Element {
         let keyID: ObjectIdentifier
         let next: Element?
 
@@ -14,6 +14,8 @@
 
         /// Whether an element of the same key has an equal value.
         func hasValue(of other: Element) -> Bool { fatalError("an element without a value") }
+
+        var description: String { fatalError("an element without a value") }
     }
 
     private final class Entry<K: EnvironmentKey>: Element {
@@ -27,9 +29,11 @@
         override func hasValue(of other: Element) -> Bool {
             K._valuesEqual(value, unsafeDowncast(other, to: Entry<K>.self).value)
         }
+
+        override var description: String { "EnvironmentPropertyKey<\(K.self)> = \(value)" }
     }
 
-    private var head: Element?
+    fileprivate var head: Element?
 
     /// Creates an empty property list.
     public init() {
@@ -104,5 +108,18 @@
 
     public static func == (lhs: PropertyList, rhs: PropertyList) -> Bool {
         lhs.contentEquals(rhs)
+    }
+}
+
+extension PropertyList: CustomStringConvertible {
+    /// What was set, the last one first.
+    public var description: String {
+        var parts: [String] = []
+        var cursor = head
+        while let node = cursor {
+            parts.append(node.description)
+            cursor = node.next
+        }
+        return "[\(parts.joined(separator: ", "))]"
     }
 }

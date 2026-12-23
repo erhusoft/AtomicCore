@@ -13,6 +13,7 @@ private final class Probe {
     var binding: Binding<String>?
     var created = 0
     var redraw: (() -> Void)?
+    var actions: [() -> Void] = []
 }
 
 private struct Reader: View {
@@ -106,8 +107,106 @@ private struct FilterList: View {
     }
 }
 
+private final class Bodies {
+    var names: [String] = []
+    /// What was computed since it was last asked for.
+    func taken() -> [String] {
+        defer { names = [] }
+        return names.sorted()
+    }
+}
+
+private struct HasObserved: View {
+    @ObservedObject var model: Model
+    let bodies: Bodies
+    var body: some View { let _ = bodies.names.append("observed"); Color.red }
+}
+
+private struct HasState: View {
+    @StateObject var model: Counted
+    let bodies: Bodies
+    var body: some View { let _ = bodies.names.append("state"); Color.red }
+}
+
+private struct HasEnvironment: View {
+    @EnvironmentObject var model: Model
+    let bodies: Bodies
+    var body: some View { let _ = bodies.names.append("environment"); Color.red }
+}
+
+private struct Nested: View {
+    let number: Int
+    let bodies: Bodies
+    var body: some View { let _ = bodies.names.append(BodyInspection.changes(of: Self.self)); Color.red }
+}
+
+private struct Changing: View {
+    @State var count = 0
+    @State var onlyPassed = 0
+    @State var limit: Int?
+    @ObservedObject var model: Model
+    let probe: Probe
+    let bodies: Bodies
+
+    struct Leaf: View {
+        @Binding var passed: Int
+        @Environment(\.lineLimit) var lines
+        let bodies: Bodies
+        var body: some View { let _ = bodies.names.append(BodyInspection.changes(of: Self.self)); Color.red }
+    }
+
+    var body: some View {
+        let _ = bodies.names.append(BodyInspection.changes(of: Self.self))
+        let _ = probe.actions = [{ count += 1 }, { onlyPassed += 1; count += 1 }, { limit = 2 }]
+        VStack { Nested(number: count, bodies: bodies); Leaf(passed: $onlyPassed, bodies: bodies).lineLimit(limit) }
+    }
+}
+
 @Suite(.serialized) @MainActor
  struct ObservableObjectTests {
+    @Test func aBodyFollowsTheObjectsItHasEvenIfItDoesNotReadThem() {
+        let (model, other, probe, bodies) = (Model(), Model(), Probe(), Bodies())
+        let owned = Counted(probe)
+        let view = Mounted(VStack {
+            HasObserved(model: model, bodies: bodies)
+            HasState(model: owned, bodies: bodies)
+            HasEnvironment(bodies: bodies).environmentObject(model)
+        })
+        #expect(bodies.taken() == ["environment", "observed", "state"])
+        model.count += 1
+        _ = view.texts
+        #expect(bodies.taken() == ["environment", "observed"])
+        owned.value += 1
+        other.count += 1
+        _ = view.texts
+        #expect(bodies.taken() == ["state"])
+    }
+
+    @Test func theObjectOfAStateIsMadeBeforeTheBodyThatDoesNotReadIt() {
+        let (probe, bodies) = (Probe(), Bodies())
+        let view = Mounted(HasState(model: Counted(probe), bodies: bodies))
+        #expect(probe.created == 1)
+        _ = view
+    }
+
+    @Test func aBodySaysWhatChanged() {
+        let (model, probe, bodies) = (Model(), Probe(), Bodies())
+        let view = Mounted(Changing(model: model, probe: probe, bodies: bodies))
+        #expect(bodies.taken() == [
+            "Changing.Leaf: @self, @identity, _lines changed.",
+            "Changing: @self, @identity, _count, _onlyPassed, _limit, _model changed.", "Nested: @self changed.",
+        ])
+        func changes(after action: () -> Void) -> [String] {
+            action()
+            _ = view.texts
+            return bodies.taken()
+        }
+        #expect(changes { probe.actions[0]() } == ["Changing: _count changed.", "Nested: @self changed."])
+        #expect(changes { probe.actions[1]() } == ["Changing: _count changed.", "Nested: @self changed."])
+        #expect(changes { probe.actions[2]() } == ["Changing.Leaf: _lines changed.", "Changing: _limit changed."])
+        #expect(changes { model.count += 1 } == ["Changing: _model changed."])
+    }
+
     @Test func aRowThatWasRemovedNoLongerFollowsTheObject() {
         let filter = Filter()
         let view = Mounted(FilterList().environmentObject(filter))

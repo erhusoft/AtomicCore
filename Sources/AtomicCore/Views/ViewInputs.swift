@@ -39,6 +39,8 @@ public struct ViewInputs {
     var scope: LifecycleScope?
     /// The container this is an element of, or `nil` for the only view that goes in a place.
     var container: LifecycleContainer?
+    /// The branch or the row that the view made with these inputs is all of.
+    var branch: LifecycleScope?
     /// Whether the next container is one with the lazy one around it, as a section of a lazy stack is.
     private var passesLaziness = false
 
@@ -47,6 +49,7 @@ public struct ViewInputs {
         var inputs = self
         inputs.arrangement = arrangement
         inputs.container = arrangement == nil ? nil : newContainer
+        inputs.branch = nil
         inputs.isLazy = isLazy && passesLaziness
         inputs.passesLaziness = false
         return inputs
@@ -111,6 +114,7 @@ public struct ViewInputs {
         let serial = base.host?.nextSerial() ?? 0
         guard let container else {
             inputs.scope = LifecycleScope(parent: scope, order: LifecycleOrder(major: serial), goesFirst: goesFirst)
+            inputs.branch = inputs.scope
             return inputs
         }
         inputs.container?.slot = slot
@@ -119,6 +123,7 @@ public struct ViewInputs {
             order: slot == nil || isRow ? LifecycleOrder(slot: slot, major: serial)
                 : LifecycleOrder(major: container.order, minor: serial),
             around: container.written, goesFirst: goesFirst)
+        inputs.branch = inputs.container?.written
         return inputs.asElement()
     }
 

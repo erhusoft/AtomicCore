@@ -63,14 +63,22 @@ public struct AnyCustomAnimation: Hashable, Sendable {
 @frozen public struct Animation: Equatable, Sendable, Hashable {
     public var curve: AnimationCurve
     public var duration: TimeInterval
+    /// Whether it is the default one, which is not equal to any other.
+    var isDefault = false
+    /// The time given to blend a spring with the one before.
+    var blendDuration: TimeInterval = 0
 
     public init(curve: AnimationCurve, duration: TimeInterval) {
         self.curve = curve
         self.duration = max(0, duration)
     }
 
-    /// The default animation.
-    public static let `default`: Animation = .smooth
+    /// The default animation, which moves as `smooth` does.
+    public static let `default`: Animation = {
+        var animation = Animation.smooth
+        animation.isDefault = true
+        return animation
+    }()
 
     /// Linear animation of given duration.
     public static func linear(duration: TimeInterval = 0.35) -> Animation {
@@ -117,7 +125,6 @@ public struct AnyCustomAnimation: Hashable, Sendable {
         Animation(curve: .timingCurve(p1x, p1y, p2x, p2y), duration: duration)
     }
 
-    /// Spring animation based on a `Spring` specification.
     /// Follows `curve` over `duration` (`SwiftUI.Animation.timingCurve(_:duration:)`).
     public static func timingCurve(_ curve: UnitCurve, duration: TimeInterval) -> Animation {
         Animation(curve: .unitCurve(curve), duration: duration)
@@ -129,6 +136,7 @@ public struct AnyCustomAnimation: Hashable, Sendable {
         self.init(curve: .custom(custom), duration: custom.estimatedDuration())
     }
 
+    /// Spring animation based on a `Spring` specification.
     public static func spring(_ spring: Spring) -> Animation {
         Animation(curve: .spring(spring), duration: spring.settlingDuration())
     }
@@ -229,16 +237,20 @@ extension Animation {
     /// A spring made from its response and how much it is held back.
     @_disfavoredOverload
     public static func spring(response: Double = 0.5, dampingFraction: Double = 1, blendDuration: TimeInterval = 0) -> Animation {
-        .spring(Spring(response: response, dampingRatio: dampingFraction))
+        .spring(Spring(response: response, dampingRatio: dampingFraction), blendDuration: blendDuration)
     }
 
     /// A spring made from how long it seems to take and how much it bounces.
     public static func spring(duration: TimeInterval = 0.5, bounce: Double = 0, blendDuration: Double = 0) -> Animation {
-        .spring(Spring(duration: duration, bounce: bounce))
+        .spring(Spring(duration: duration, bounce: bounce), blendDuration: blendDuration)
     }
 
     /// Follows `spring`.
-    public static func spring(_ spring: Spring, blendDuration: TimeInterval) -> Animation { .spring(spring) }
+    public static func spring(_ spring: Spring, blendDuration: TimeInterval) -> Animation {
+        var animation = Animation.spring(spring)
+        animation.blendDuration = blendDuration
+        return animation
+    }
 
     /// A quick spring for what follows the hand.
     public static var interactiveSpring: Animation { .interactiveSpring() }
@@ -248,14 +260,14 @@ extension Animation {
     public static func interactiveSpring(
         response: Double = 0.15, dampingFraction: Double = 0.86, blendDuration: TimeInterval = 0.25
     ) -> Animation {
-        .spring(Spring(response: response, dampingRatio: dampingFraction))
+        .spring(Spring(response: response, dampingRatio: dampingFraction), blendDuration: blendDuration)
     }
 
     /// A quick spring for what follows the hand.
     public static func interactiveSpring(
         duration: TimeInterval = 0.15, extraBounce: Double = 0, blendDuration: TimeInterval = 0.25
     ) -> Animation {
-        .spring(Spring(duration: duration, bounce: 0.15 + extraBounce))
+        .spring(Spring(duration: duration, bounce: 0.15 + extraBounce), blendDuration: blendDuration)
     }
 
     /// A spring that does not bounce.
@@ -285,9 +297,10 @@ extension Animation {
     /// A spring whose value adds to the ones under way.
     public static var interpolatingSpring: Animation { .interpolatingSpring(Spring()) }
 
-    /// A spring that leaves with `initialVelocity`, in times the distance to go per second.
+    /// A spring that leaves with `initialVelocity`, in times the distance to go per second. Unlike the others, it does not
+    /// take over from the one before: what both do is added.
     public static func interpolatingSpring(_ spring: Spring, initialVelocity: Double = 0) -> Animation {
-        Animation(curve: initialVelocity == 0 ? .spring(spring) : .launchedSpring(spring, velocity: initialVelocity),
+        Animation(curve: .launchedSpring(spring, velocity: initialVelocity),
                   duration: spring.settlingDuration(fromValue: 0, toValue: 1, initialVelocity: initialVelocity))
     }
 
@@ -387,13 +400,25 @@ extension Animation: CustomAnimation {
 }
 
 extension Animation: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    /// The same text as SwiftUI gives.
     public var description: String {
-        switch curve {
-        case .linear, .easeIn, .easeOut, .easeInOut, .timingCurve, .unitCurve: "BezierAnimation(duration: \(duration), curve: \(curve))"
+        func bezier(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> String {
+            let solver = UnitCurve.CubicSolver(UnitPoint(x: x1, y: y1), UnitPoint(x: x2, y: y2))
+            return "BezierAnimation(duration: \(duration), curve: \(solver.description))"
+        }
+        if isDefault { return "DefaultAnimation()" }
+        return switch curve {
+        case .linear: bezier(0, 0, 1, 1)
+        case .easeIn: bezier(0.42, 0, 1, 1)
+        case .easeOut: bezier(0, 0, 0.58, 1)
+        case .easeInOut: bezier(0.42, 0, 0.58, 1)
+        case let .timingCurve(x1, y1, x2, y2): bezier(x1, y1, x2, y2)
+        case .unitCurve(let curve): "UnitCurveAnimation(duration: \(duration), curve: \(curve.functionDescription))"
         case .spring(let spring):
-            "FluidSpringAnimation(response: \(spring.response), dampingFraction: \(spring.dampingRatio))"
+            "FluidSpringAnimation(response: \(spring.response), dampingFraction: \(spring.dampingRatio), blendDuration: \(blendDuration))"
         case let .launchedSpring(spring, velocity):
-            "SpringAnimation(mass: \(spring.mass), stiffness: \(spring.stiffness), damping: \(spring.damping), initialVelocity: \(velocity))"
+            "SpringAnimation(mass: \(spring.mass), stiffness: \(spring.stiffness), damping: \(spring.damping), "
+                + "initialVelocity: SwiftUI._Velocity<Swift.Double>(valuePerSecond: \(velocity)))"
         case let .delay(inner, delay): "\(inner).delay(\(delay))"
         case let .speed(inner, speed): "\(inner).speed(\(speed))"
         case let .repeated(inner, count, autoreverses):
@@ -404,7 +429,10 @@ extension Animation: CustomStringConvertible, CustomDebugStringConvertible, Cust
         }
     }
 
-    public var debugDescription: String { "AnyAnimator(\(description))" }
+    public var debugDescription: String {
+        if case .custom(let custom) = curve { return "AnyAnimator(\(String(reflecting: custom.base)))" }
+        return "AnyAnimator(SwiftUI.\(description))"
+    }
 
     public var customMirror: Mirror {
         if case .custom(let custom) = curve { return Mirror(self, children: ["base": custom.base]) }

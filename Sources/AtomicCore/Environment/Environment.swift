@@ -106,6 +106,9 @@ import AtomicGraph
         storage.valueAttr = derived
     }
 
+    /// Which values of the whole environment are read is not known until they are.
+    var _mark: Any? { Value.self == EnvironmentValues.self ? nil : storage.cachedValue.map { $0 as Any } }
+
     mutating func _updateProperty(from cached: Any) {
         if let cachedEnv = cached as? Environment<Value> {
             storage.environmentAttr = cachedEnv.storage.environmentAttr

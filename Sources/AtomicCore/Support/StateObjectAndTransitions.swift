@@ -72,9 +72,12 @@ public struct StateObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPrope
         return true
     }
 
+    var _mark: Any? { storage.held.watch?.mark }
+
     mutating func _updateProperty(from cached: Any) {
         if let cached = cached as? StateObject<ObjectType> {
             storage.held = cached.storage.held
+            storage.held.watch?.read(storage.get())
         }
     }
 }

@@ -109,7 +109,7 @@ private struct ModifierBodyRule<Modifier: ViewModifier>: StatefulRule {
             place?.forget()
         }
         propertyCache?.update(&current)
-        value = observation.track { current.body(content: _ViewModifier_Content<Modifier>()) }
+        value = observation.track(modifier, propertyCache) { current.body(content: _ViewModifier_Content<Modifier>()) }
     }
 }
 

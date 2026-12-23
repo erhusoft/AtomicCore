@@ -41,10 +41,12 @@ public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPr
         storage.watch?.follow(object)
     }
 
+    var _mark: Any? { storage.watch?.mark }
+
     mutating func _updateProperty(from cached: Any) {
         guard let cached = cached as? ObservedObject<ObjectType> else { return }
         storage.watch = cached.storage.watch
-        storage.watch?.follow(object)
+        storage.watch?.read(object)
     }
 }
 

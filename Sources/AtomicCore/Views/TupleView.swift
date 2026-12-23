@@ -96,7 +96,10 @@ extension TupleView: _TupleViewElementProtocol {
         // Several views where one goes are in a column, and a spacer among them knows it.
         var inputs = inputs.arrangement == nil && elements.count > 1
             ? inputs.arranged(.column(spacing: { nil }, alignment: { .center })) : inputs
-        if elements.count > 1 { inputs = inputs.listed() }
+        if elements.count > 1 {
+            inputs = inputs.listed()
+            inputs.branch = nil
+        }
         // Where any of the views may come and go, each is on its own.
         let varies = elements.contains { ($0 as? any View).map { _viewVaries(type(of: $0)) } ?? false }
         let parts = elements.enumerated().compactMap { index, element in

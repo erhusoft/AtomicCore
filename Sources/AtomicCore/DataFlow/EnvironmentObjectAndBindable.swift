@@ -9,7 +9,22 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
         var comparedContent: Any? { watch }
 
         var environment: Attribute<EnvironmentValues>?
+        var object: Attribute<Reference>?
         var watch: ObjectWatch?
+    }
+
+    private struct Reference: Equatable {
+        let object: ObjectType?
+
+        static func == (one: Reference, other: Reference) -> Bool { one.object === other.object }
+    }
+
+    /// Only another object matters to who reads it, not the rest of the environment.
+    private struct ObjectRule: Rule {
+        static var comparisonMode: ComparisonMode { .equatableAlways }
+        let environment: Attribute<EnvironmentValues>
+
+        var value: Reference { Reference(object: environment.value.environmentObject(for: ObjectType.self)) }
     }
 
     private var storage = Storage()
@@ -17,8 +32,8 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
     public init() {}
 
     public var wrappedValue: ObjectType {
-        let values = storage.environment?.value ?? EnvironmentValues()
-        guard let object = values.environmentObject(for: ObjectType.self) else {
+        guard let object = storage.object?.value.object ?? storage.environment?.value.environmentObject(for: ObjectType.self)
+        else {
             fatalError("No ObservableObject of type \(ObjectType.self) found in environment. A View.environmentObject(_:) modifier is missing on an ancestor.")
         }
         storage.watch?.read(object)
@@ -41,12 +56,21 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
         if storage.watch == nil {
             storage.watch = ObjectWatch(in: subgraph, host: host)
         }
+        if storage.object == nil, let environment = storage.environment {
+            storage.object = GraphHost.inScope(of: subgraph, in: host.data.graph) {
+                Attribute(ObjectRule(environment: environment))
+            }
+        }
     }
+
+    var _mark: Any? { storage.watch?.mark }
 
     mutating func _updateProperty(from cached: Any) {
         if let cached = cached as? EnvironmentObject<ObjectType> {
             storage.environment = cached.storage.environment
+            storage.object = cached.storage.object
             storage.watch = cached.storage.watch
+            if let object = storage.object?.value.object { storage.watch?.read(object) }
         }
     }
 }

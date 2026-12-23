@@ -24,7 +24,15 @@ final class ObjectWatch {
         var value: Void { () }
     }
 
-    /// Notes that whoever is computing now read the object, and follows its changes.
+    /// The object and how many changes of it were taken in.
+    struct Mark: Equatable {
+        let object: ObjectIdentifier?
+        let changes: UInt64
+    }
+    var mark: Mark { Mark(object: followed.map { ObjectIdentifier($0) }, changes: revision.mark) }
+
+    /// Follows the changes of the object, which whoever is computing now has to know of. A body does before it is
+    /// computed, whether it reads the object or not, as in SwiftUI: it may get to it some other way.
     func read(_ object: AnyObject) {
         _ = revision.get()
         follow(object)

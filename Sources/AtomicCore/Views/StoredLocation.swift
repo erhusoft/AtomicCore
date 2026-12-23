@@ -11,6 +11,9 @@ public final class StoredLocation<Value> {
     /// Weak, like `signal`: once the view's subgraph is destroyed, a write that is still on its way changes nothing.
     private var versionAttr: WeakAttribute<UInt64>?
     private var version: UInt64 = 0
+    /// Another one each time that a new value is taken in, once a computation has read it.
+    private(set) var mark: UInt64 = 0
+    private var wasRead = false
     /// The value there was at first, once there is another one.
     private var first: Value?
 
@@ -49,7 +52,10 @@ public final class StoredLocation<Value> {
             if let attr = versionAttr?.attribute {
                 _ = attr.value
             }
-            if let waiting = before.first, Graph.isUpdating { return waiting }
+            if !wasRead || !before.isEmpty, Graph.isUpdating {
+                wasRead = true
+                if let waiting = before.first { return waiting }
+            }
         }
         return _value
     }
@@ -78,6 +84,7 @@ public final class StoredLocation<Value> {
     fileprivate func publishWrite() {
         if !before.isEmpty { before.removeFirst() }
         version &+= 1
+        if wasRead { mark = version }
         if let attr = versionAttr?.attribute {
             attr.value = version
         }

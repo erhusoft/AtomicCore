@@ -104,6 +104,17 @@ private final class Mounted {
         return log.text
     }
 
+    @Test func whatLeavesWithTheIdentityTransitionGoesBeforeTheOtherComes() {
+        #expect(order { l, v in red.noted("a\(v)", l, 0).transition(.identity).id(v) } == "+a0 | -a0 +a1 | -a1 +a2 | -a2")
+        #expect(order { l, v in red.noted("a\(v)", l, 0).transition(.opacity).id(v) } == "+a0 | +a1 -a0 | +a2 -a1 | -a2")
+        #expect(order { l, v in red.noted("a\(v)", l, 0).id(v).transition(.identity) } == "+a0 | +a1 -a0 | +a2 -a1 | -a2")
+        #expect(order { l, v in VStack { red; red.noted("a\(v)", l, 0).transition(.identity).id(v) } }
+            == "+a0 | -a0 +a1 | -a1 +a2 | -a2")
+        #expect(order { l, v in
+            if v.isMultiple(of: 2) { red.noted("a", l, 0).transition(.identity) } else { red.noted("b", l, 0).transition(.identity) }
+        } == "+a | -a +b | -b +a | -a")
+    }
+
     @Test func aContainerIsToldBeforeItsElementsThatItAppearsAndAfterThemThatSomethingChanges() {
         #expect(order { l, v in VStack { red.noted("a", l, v); red.noted("b", l, v) }.noted("p", l, v) }
             == "+p +b +a | b a p | b a p | -p -b -a")

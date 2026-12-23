@@ -62,6 +62,13 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
         self.init(view)
     }
 
+    /// The view that `value` is, or `nil` when it is not one.
+    public init?(_fromValue value: Any) {
+        guard let view = value as? any View else { return nil }
+        func erased<V: View>(_ view: V) -> AnyView { AnyView(view) }
+        self = erased(view)
+    }
+
     /// The view it stands for.
     @_spi(Host) public var _content: Any { storage.content }
 

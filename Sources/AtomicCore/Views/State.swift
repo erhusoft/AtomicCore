@@ -88,6 +88,8 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
         return true
     }
 
+    var _mark: Any? { storage.location?.mark }
+
     mutating func _updateProperty(from cached: Any) {
         if let cachedState = cached as? State<Value> {
             storage.location = cachedState.storage.location

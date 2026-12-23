@@ -35,8 +35,9 @@ final class LifecycleScope {
     let order: LifecycleOrder
     /// The branch or the row it was written in, when it is an element of a container: with it goes the element.
     let around: LifecycleScope?
-    /// Whether what is inside goes away before anything else happens, as the content of an `AnyView` does.
-    let goesFirst: Bool
+    /// Whether what is inside goes away before anything else happens, as the content of an `AnyView` and a view with the
+    /// identity transition do.
+    var goesFirst: Bool
     /// Whether it was taken out of the tree.
     var hasLeft = false
 

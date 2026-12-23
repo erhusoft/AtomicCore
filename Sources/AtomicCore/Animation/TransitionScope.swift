@@ -27,7 +27,9 @@ extension _TransitionModifier {
         var outputs = body(_Graph(), inputs)
         let attribute = modifier.value
         let identity = TransitionScope.Identity()
+        let branch = inputs.branch
         wrapNode(&outputs, owner: inputs.owner) { child in
+            branch?.goesFirst = attribute.value.transition.effect == .identity
             let scope = TransitionScope(identity: identity, transition: attribute.value.transition)
             return child.surrounded(identity: displayIdentity(attribute.id)) { (.beginTransition(scope), $0) }
         }

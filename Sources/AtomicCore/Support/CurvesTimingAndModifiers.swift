@@ -4,97 +4,136 @@ import AtomicGraph
 // MARK: - UnitCurve
 
 /// A function from 0 to 1 that shapes how an animation or keyframe moves over its time (`SwiftUI.UnitCurve`).
-public struct UnitCurve: Equatable, Hashable, Sendable {
-    private enum Kind: Equatable, Hashable, Sendable {
+public struct UnitCurve: Hashable, Sendable {
+    private enum Function: Hashable, Sendable {
         case linear
-        case bezier(UnitPoint, UnitPoint)
         case circularEaseIn
         case circularEaseOut
         case circularEaseInOut
-        /// The curve whose values are the progress of another.
-        indirect case inverse(UnitCurve)
+        case bezier(startControlPoint: UnitPoint, endControlPoint: UnitPoint)
     }
 
-    private let kind: Kind
+    private let function: Function
 
-    private init(kind: Kind) {
-        self.kind = kind
+    private init(_ function: Function) {
+        self.function = function
     }
 
-    public static let linear = UnitCurve(kind: .linear)
+    public static let linear = UnitCurve(.linear)
     public static let easeInOut = bezier(startControlPoint: .init(x: 0.42, y: 0), endControlPoint: .init(x: 0.58, y: 1))
+    @available(*, deprecated, message: "Use easeInOut instead")
+    public static let easeInEaseOut = easeInOut
     public static let easeIn = bezier(startControlPoint: .init(x: 0.42, y: 0), endControlPoint: .init(x: 1, y: 1))
     public static let easeOut = bezier(startControlPoint: .init(x: 0, y: 0), endControlPoint: .init(x: 0.58, y: 1))
     /// Starts slowly and speeds up along a quarter circle.
-    public static let circularEaseIn = UnitCurve(kind: .circularEaseIn)
+    public static let circularEaseIn = UnitCurve(.circularEaseIn)
     /// Starts fast and slows down along a quarter circle.
-    public static let circularEaseOut = UnitCurve(kind: .circularEaseOut)
+    public static let circularEaseOut = UnitCurve(.circularEaseOut)
     /// Circular at both ends.
-    public static let circularEaseInOut = UnitCurve(kind: .circularEaseInOut)
+    public static let circularEaseInOut = UnitCurve(.circularEaseInOut)
 
-    /// A cubic Bézier curve from (0, 0) to (1, 1) with the two control points.
+    /// A cubic Bézier curve from (0, 0) to (1, 1) with the two control points. Their x is kept from 0 to 1.
     public static func bezier(startControlPoint: UnitPoint, endControlPoint: UnitPoint) -> UnitCurve {
-        UnitCurve(kind: .bezier(startControlPoint, endControlPoint))
+        UnitCurve(.bezier(startControlPoint: startControlPoint, endControlPoint: endControlPoint))
     }
 
-    /// The curve that gives back the progress for a value of this one.
+    /// The curve with progress and value the other way round. As in SwiftUI, `circularEaseInOut` gives itself.
     public var inverse: UnitCurve {
-        if case .inverse(let curve) = kind { return curve }
-        return UnitCurve(kind: .inverse(self))
+        switch function {
+        case .linear, .circularEaseInOut: self
+        case .circularEaseIn: .circularEaseOut
+        case .circularEaseOut: .circularEaseIn
+        case let .bezier(start, end):
+            .bezier(startControlPoint: UnitPoint(x: start.y, y: start.x), endControlPoint: UnitPoint(x: end.y, y: end.x))
+        }
     }
 
     /// The value at `progress`, from 0 to 1.
     public func value(at progress: Double) -> Double {
-        let t = max(0.0, min(1.0, progress))
-        if t == 0 || t == 1 { return t }
-        switch kind {
-        case .linear:
-            return t
-        case let .bezier(first, second):
-            return Self.bezier(first.y, second.y, Self.parameter(forX: t, first.x, second.x))
-        case .circularEaseIn:
-            return 1 - (1 - t * t).squareRoot()
-        case .circularEaseOut:
-            return (1 - (1 - t) * (1 - t)).squareRoot()
+        switch function {
+        case .linear: return progress
+        case .circularEaseIn: return 1 - (1 - progress * progress).squareRoot()
+        case .circularEaseOut: return (1 - (1 - progress) * (1 - progress)).squareRoot()
         case .circularEaseInOut:
-            return t < 0.5
-                ? (1 - (1 - 4 * t * t).squareRoot()) / 2
-                : ((1 - (2 * t - 2) * (2 * t - 2)).squareRoot() + 1) / 2
-        case .inverse(let curve):
-            // The values grow with the progress, so halving finds the progress for a value.
-            var low = 0.0
-            var high = 1.0
-            for _ in 0..<60 {
-                let middle = (low + high) / 2
-                if curve.value(at: middle) < t { low = middle } else { high = middle }
-            }
-            return (low + high) / 2
+            let turn = progress < 0.5 ? 2 * progress : 2 - 2 * progress
+            let height = (1 - turn * turn).squareRoot()
+            return (progress < 0.5 ? 1 - height : 1 + height) / 2
+        case let .bezier(start, end):
+            return progress <= 0 ? 0 : progress >= 1 ? 1 : CubicSolver(start, end).value(at: progress)
         }
     }
 
     /// How fast the value changes at `progress`.
     public func velocity(at progress: Double) -> Double {
-        let t = max(0.0, min(1.0, progress))
-        let step = 1e-4
-        let low = max(0, t - step)
-        let high = min(1, t + step)
-        return (value(at: high) - value(at: low)) / (high - low)
-    }
-
-    private static func bezier(_ first: Double, _ second: Double, _ t: Double) -> Double {
-        let s = 1 - t
-        return 3 * s * s * t * first + 3 * s * t * t * second + t * t * t
-    }
-
-    /// The parameter where the curve's x is `x`. x grows with the parameter, so halving converges.
-    private static func parameter(forX x: Double, _ first: Double, _ second: Double) -> Double {
-        var low = 0.0
-        var high = 1.0
-        for _ in 0..<60 {
-            let middle = (low + high) / 2
-            if bezier(first, second, middle) < x { low = middle } else { high = middle }
+        switch function {
+        case .linear: return 1
+        case .circularEaseIn: return Self.circleSlope(progress)
+        case .circularEaseOut: return Self.circleSlope(1 - progress)
+        case .circularEaseInOut:
+            return Self.circleSlope(progress < 0.5 ? 2 * progress : 2 - 2 * progress)
+        case let .bezier(start, end):
+            return CubicSolver(start, end).velocity(at: min(1, max(0, progress)))
         }
-        return (low + high) / 2
+    }
+
+    private static func circleSlope(_ x: Double) -> Double { 1 / (1 / (x * x) - 1).squareRoot() }
+
+    /// The polynomials of a Bézier curve from (0, 0) to (1, 1), whose x never goes back.
+    struct CubicSolver {
+        let ax, bx, cx, ay, by, cy: Double
+
+        init(_ start: UnitPoint, _ end: UnitPoint) {
+            let (x1, x2) = (min(1, max(0, Double(start.x))), min(1, max(0, Double(end.x))))
+            let (y1, y2) = (Double(start.y), Double(end.y))
+            cx = 3 * x1
+            bx = 3 * (x2 - x1) - cx
+            ax = 1 - cx - bx
+            cy = 3 * y1
+            by = 3 * (y2 - y1) - cy
+            ay = 1 - cy - by
+        }
+
+        func value(at x: Double) -> Double {
+            let t = parameter(at: x)
+            return ((ay * t + by) * t + cy) * t
+        }
+
+        func velocity(at x: Double) -> Double {
+            let t = parameter(at: x)
+            let dx = (3 * ax * t + 2 * bx) * t + cx
+            let dy = (3 * ay * t + 2 * by) * t + cy
+            return dx == 0 && dy == 0 ? 1 : dy / dx
+        }
+
+        /// Where along the curve its x is `x`.
+        private func parameter(at x: Double) -> Double {
+            guard x > 0, x < 1 else { return x }
+            func error(_ t: Double) -> Double { ((ax * t + bx) * t + cx) * t - x }
+            // Following the slope gets there in a few steps, unless it is almost flat.
+            var t = x
+            for _ in 0..<8 {
+                let miss = error(t)
+                if abs(miss) < 1e-9 { return t }
+                let slope = (3 * ax * t + 2 * bx) * t + cx
+                guard abs(slope) > 1e-6 else { break }
+                t -= miss / slope
+            }
+            var (low, high) = (0.0, 1.0)
+            for _ in 0..<60 {
+                t = (low + high) / 2
+                if error(t) < 0 { low = t } else { high = t }
+            }
+            return t
+        }
+
+        var description: String {
+            "(extension in SwiftUI):SwiftUI.UnitCurve.CubicSolver(ax: \(ax), bx: \(bx), cx: \(cx), ay: \(ay), by: \(by), cy: \(cy))"
+        }
+    }
+
+    /// How SwiftUI writes it inside an animation.
+    var functionDescription: String {
+        "SwiftUI.UnitCurve(function: (extension in SwiftUI):SwiftUI.UnitCurve.Function.\(function))"
     }
 }
 

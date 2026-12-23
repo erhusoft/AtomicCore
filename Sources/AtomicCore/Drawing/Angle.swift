@@ -1,7 +1,7 @@
 import Foundation
 
 /// A geometric angle whose value can be accessed either in radians or in degrees.
-@frozen public struct Angle: Hashable, Comparable, Animatable, Sendable {
+@frozen public struct Angle: Hashable, Comparable, Animatable, _VectorMath, Sendable {
     public var radians: Double
 
     @inlinable public var degrees: Double {
@@ -34,8 +34,9 @@ import Foundation
     }
 
     public var animatableData: Double {
-        get { radians }
-        set { radians = newValue }
+        // Weighed as SwiftUI does, so that what is left to turn counts for something next to sizes in points.
+        get { radians * 128 }
+        set { radians = newValue / 128 }
     }
 
     public static let zero = Angle(radians: 0.0)

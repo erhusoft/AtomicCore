@@ -22,12 +22,15 @@ protocol _DynamicPropertyBox {
     mutating func _updateProperty(from cached: Any)
     /// What the property keeps that a row of a lazy stack must not lose.
     var _remembered: (any Remembering)? { get }
+    /// Something that is another when what the property gives changes, or `nil` when it is not known.
+    var _mark: Any? { get }
     /// Connects the property as `_makeProperty` does, with what one in its place had. Returns whether it can be.
     mutating func _reconnect(_ remembered: any Remembering, in subgraph: Subgraph, host: GraphHost) -> Bool
 }
 
 extension _DynamicPropertyBox {
     var _remembered: (any Remembering)? { nil }
+    var _mark: Any? { nil }
     mutating func _reconnect(_ remembered: any Remembering, in subgraph: Subgraph, host: GraphHost) -> Bool { false }
 }
 
@@ -58,6 +61,20 @@ package enum DynamicPropertyCache {
             self.hasFields = hasFields
             self.cachedBoxes = cachedBoxes
             self.places = places
+        }
+
+        var isEmpty: Bool { cachedBoxes.isEmpty }
+
+        /// Each property of `value` that has dynamic ones inside, with their marks.
+        func marks(of value: Any) -> [(name: String, marks: [Any?])] {
+            var boxes = cachedBoxes[...]
+            return Mirror(reflecting: value).children.compactMap { child in
+                var marks: [Any?] = []
+                DynamicPropertyCache.forEachBox(in: child.value, isRoot: false) { _ in
+                    if let box = boxes.popFirst() { marks.append((box as? any _DynamicPropertyBox)?._mark) }
+                }
+                return marks.isEmpty ? nil : (child.label ?? "", marks)
+            }
         }
 
         package func update<Value>(_ value: inout Value) {
