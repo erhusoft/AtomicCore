@@ -345,7 +345,9 @@ public struct _ScrollModifier: ViewModifier {
                 let breadth = gutter > 0 ? gutter : min(indicatorThickness, max(0, (showsAcross ? frame.width : frame.height) - 2))
                 // It is at the edge of what shows, but as long as what is not covered.
                 func add(_ bar: ScrollBar, _ number: UInt64, move: @escaping (Double) -> LayoutPoint) {
-                    if !isDisabled {
+                    if isDisabled {
+                        items += bar.items(item)
+                    } else {
                         let thumbId = identity &* 1_140_071_481_932_319_8485 &+ number
                         let grab = bar.hasTrack ? bar.track : LayoutRect(
                             x: bar.isVertical ? bar.track.maxX + 2 - min(10, frame.width) : bar.track.minX,
@@ -360,9 +362,8 @@ public struct _ScrollModifier: ViewModifier {
                                 binding.wrappedValue = .positionedByUser
                             }
                         })
-                        items.append(hitItem(region, frame: grab, identity: displayIdentity(thumbId)))
+                        items += inside(hitItem(region, frame: grab, identity: displayIdentity(thumbId)), bar.items(item))
                     }
-                    items += bar.items(item)
                 }
                 let gap = gutter > 0 ? 0 : 2.0
                 if showsAcross {

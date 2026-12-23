@@ -134,7 +134,7 @@ private func square<G: Gesture>(_ gesture: G, including mask: GestureMask = .all
             let log = Log()
             let child = Color(red: 0, green: 0, blue: 1).frame(width: 40, height: 40)
                 .onTapGesture { log.events.append("child") }
-            let parent = VStack { child }.frame(width: 100, height: 100)
+            let parent = VStack { child }.frame(width: 100, height: 100).contentShape(Rectangle())
                 .gesture(TapGesture().onEnded { log.events.append("parent") }, including: mask)
             let view = Mounted(parent)
             view.tap(50, 50)

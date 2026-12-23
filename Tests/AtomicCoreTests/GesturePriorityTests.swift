@@ -15,7 +15,7 @@ private struct Nested: View {
     var body: some View {
         let child = Color(red: 0, green: 0, blue: 1).frame(width: 40, height: 40)
             .onTapGesture { log.ran.append("child") }
-        let parent = VStack { child }.frame(width: 100, height: 100)
+        let parent = VStack { child }.frame(width: 100, height: 100).contentShape(Rectangle())
         let tap = TapGesture().onEnded { log.ran.append("parent") }
         switch outer {
         case .plain: return AnyView(parent.gesture(tap))

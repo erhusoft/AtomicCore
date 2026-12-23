@@ -133,7 +133,7 @@ func wrapOptionNode(
             }
             var option = hitItem(region, frame: frame, identity: small)
             option.allowsHitTesting = values.isEnabled
-            var items = [option]
+            var items: [DisplayListItem] = []
             if values.isEnabled { items.append(hitItem(hover, frame: frame, identity: small &+ 1)) }
             let pressed = selection.pressed == tag
             if appearance != .segmentedNative, appearance != .radio || !drawsNativeRadio, pressed || selection.hovered == tag {
@@ -161,7 +161,7 @@ func wrapOptionNode(
                 }
                 #endif
             }
-            return (items + child.items(in: LayoutRect(
+            return inside(option, items + child.items(in: LayoutRect(
                 x: frame.origin.x + leading, y: frame.origin.y + vertical,
                 width: frame.width - leading - trailing, height: frame.height - vertical * 2)))
                 .described(by: scope, in: frame)
@@ -397,8 +397,8 @@ public struct _OptionMenuModifier: ViewModifier {
                         attr.value = point != nil
                         host?.setNeedsUpdate()
                     })
-                    return described([hitItem(region, frame: frame, identity: small),
-                                      hitItem(hover, frame: frame, identity: small &+ 1)] + drawn, opening: region)
+                    return described(inside(hitItem(region, frame: frame, identity: small),
+                                            [hitItem(hover, frame: frame, identity: small &+ 1)] + drawn), opening: region)
                 })
             node.setBaseline(top: titleTop(),
                              of: Text(verbatim: "Ag").font(.system(size: metrics.fontSize)), in: values)

@@ -57,8 +57,12 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case keyInput
         /// Whether the views inside answer to the click that brings their window to the front, until a `scopeEnd`.
         case windowActivation(Bool)
-        /// Closes the views inside a `focusable`, `keyInput` or `windowActivation` region.
+        /// Closes the region with the same id: what is between both is inside of it.
         case scopeEnd
+        /// Where the views inside answer to the pointer, whatever they draw, until a `scopeEnd` with the same id.
+        case contentShape
+        /// Where a view would hear the pointer if it was enabled, until a `scopeEnd` with the same id.
+        case disabled
         /// Shows its text, kept as the tag, while the pointer rests on it.
         case help
         /// Starts a drag of what it makes when the pointer is pressed on it and moved.
@@ -106,6 +110,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     var covered = LayoutInsets.zero
     /// What the view is in the menu it is in.
     var menuItem: MenuItemMark?
+    /// Whether it is only where its view draws something, and not anywhere in its frame.
+    var isPressedOnContent = false
     /// The value an option stands for.
     let tag: AnyHashable?
     /// Where the pointer pressed, with the count of quick clicks, or zero while it is dragged.
@@ -299,6 +305,54 @@ public enum TextMovement: Equatable, Sendable {
     case documentEnd
 }
 
+extension HitRegion {
+    /// Whether the pointer goes to it when pressed. The others wait for something else.
+    var takesPresses: Bool {
+        switch kind {
+        case .recognizedGesture: gestureFactory?.inputs.takesPointer == true
+        case .cursor, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .windowActivation, .scopeEnd, .contentShape,
+             .disabled, .help, .dropTarget: false
+        default: true
+        }
+    }
+
+    /// Whether it matters what is inside of it, and a `scopeEnd` follows it.
+    var isClosed: Bool {
+        switch kind {
+        case .recognizedGesture, .contextMenu, .keyInput, .windowActivation, .disabled: true
+        default: takesPresses
+        }
+    }
+
+    /// Whether the views inside look for it around them.
+    var isScope: Bool {
+        switch kind {
+        case .focusable, .keyInput, .windowActivation: true
+        default: false
+        }
+    }
+
+    /// Whether it is only where its view draws something, as gestures are, and not anywhere in its frame.
+    var needsContent: Bool {
+        switch kind {
+        case .tap, .longPress, .recognizedGesture, .contextMenu, .focusable, .dragSource: true
+        default: isPressedOnContent
+        }
+    }
+}
+
+/// `items` inside of `region`, which is where its view is.
+func inside(_ region: DisplayListItem, _ items: [DisplayListItem]) -> [DisplayListItem] {
+    guard case .hitRegion(let hit)? = region.content, !items.isEmpty || hit.isScope else { return [region] + items }
+    var all: [DisplayListItem] = []
+    all.reserveCapacity(items.count + 2)
+    all.append(region)
+    all += items
+    all.append(hitItem(HitRegion(id: hit.id, kind: .scopeEnd), frame: LayoutRect(origin: region.frame, size: region.size),
+                       identity: region.identity))
+    return all
+}
+
 /// The item that puts `region` over `frame`.
 func hitItem(_ region: HitRegion, frame: LayoutRect, identity: UInt32) -> DisplayListItem {
     DisplayListItem(
@@ -330,7 +384,11 @@ func addHitRegion<Value>(
         // A disabled view still hears of the pointer.
         guard environment.value.isEnabled || hit.kind == .hover else {
             // Each control says how it looks when it is disabled: a style of the app may want nothing to change.
-            return child.redrawing { described(child.items(in: $0), in: $0) }
+            guard hit.takesPresses else { return child.redrawing { described(child.items(in: $0), in: $0) } }
+            let disabled = HitRegion(id: identity, kind: .disabled)
+            disabled.isPressedOnContent = hit.needsContent
+            let unplaced = hitItem(disabled, frame: LayoutRect(size: .zero), identity: displayIdentity(identity))
+            return child.redrawing { described(inside(unplaced.placed(in: $0), child.items(in: $0)), in: $0) }
         }
         let unplaced = hitItem(hit, frame: LayoutRect(size: .zero), identity: displayIdentity(identity))
         return child.redrawing { frame in
@@ -339,7 +397,8 @@ func addHitRegion<Value>(
             for shape in child.contentHitShapes {
                 item.contentHitShapes.append(ContentHitShape(modifier: shape, frame: frame, relativeTo: item.frame))
             }
-            return described([item] + child.items(in: frame), in: frame)
+            let items = child.items(in: frame)
+            return described(hit.isClosed ? inside(item, items) : [item] + items, in: frame)
         }
     }
 }
@@ -353,10 +412,13 @@ public struct _PressModifier: ViewModifier {
     public var pressing: (Bool) -> Void
     /// Whether it is a button for assistive technologies.
     public var isButton: Bool
+    /// Whether only what the view draws is pressed, and not anywhere in its frame.
+    public var isOnContent: Bool
 
-    public init(action: @escaping () -> Void, isCancel: Bool = false, isButton: Bool = true,
+    public init(action: @escaping () -> Void, isCancel: Bool = false, isButton: Bool = true, isOnContent: Bool = false,
                 pressing: @escaping (Bool) -> Void = { _ in }) {
         self.action = action
+        self.isOnContent = isOnContent
         self.isCancel = isCancel
         self.isButton = isButton
         self.pressing = pressing
@@ -374,7 +436,9 @@ public struct _PressModifier: ViewModifier {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment,
                      accessibility: { $0.isButton ? .press($1, isEnabled: $2) : nil }) {
-            HitRegion(id: $1, kind: .press, action: $0.action, pressing: $0.pressing, isCancel: $0.isCancel)
+            let region = HitRegion(id: $1, kind: .press, action: $0.action, pressing: $0.pressing, isCancel: $0.isCancel)
+            region.isPressedOnContent = $0.isOnContent
+            return region
         }
         return outputs
     }
@@ -646,10 +710,11 @@ extension View {
     nonisolated public func _onPress(
         isCancel: Bool = false,
         isButton: Bool = true,
+        isOnContent: Bool = false,
         pressing: @escaping (Bool) -> Void = { _ in },
         perform action: @escaping () -> Void
     ) -> ModifiedContent<Self, _PressModifier> {
-        modifier(_PressModifier(action: action, isCancel: isCancel, isButton: isButton, pressing: pressing))
+        modifier(_PressModifier(action: action, isCancel: isCancel, isButton: isButton, isOnContent: isOnContent, pressing: pressing))
     }
 
     /// Calls `action` with the local pointer position and view size on press, drag, and release.
@@ -717,10 +782,8 @@ private func addScopedRegion<Value>(
         guard environment.value.isEnabled, let start = region(source.value, identity) else {
             return child.redrawing { child.items(in: $0) }
         }
-        let end = HitRegion(id: identity, kind: .scopeEnd)
         return child.redrawing { frame in
-            [hitItem(start, frame: frame, identity: displayIdentity(identity))] + child.items(in: frame)
-                + [hitItem(end, frame: frame, identity: displayIdentity(identity))]
+            inside(hitItem(start, frame: frame, identity: displayIdentity(identity)), child.items(in: frame))
         }
     }
 }

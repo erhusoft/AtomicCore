@@ -187,13 +187,17 @@ public struct _AllowsHitTestingModifier: ViewModifier, Equatable, Sendable {
         var outputs = body(_Graph(), inputs)
         wrapNode(&outputs, in: inputs) { child in
             guard !modifier.value.value.allowsHitTesting else { return child }
+            let identity = UInt64(modifier.value.id.rawValue)
             return child.redrawing { frame in
-                child.items(in: frame).map { item in
+                // What is drawn inside is nowhere for the pointer.
+                var nowhere = hitItem(HitRegion(id: identity, kind: .contentShape), frame: frame, identity: displayIdentity(identity))
+                nowhere.allowsHitTesting = false
+                return inside(nowhere, child.items(in: frame).map { item in
                     guard case .hitRegion = item.content else { return item }
                     var passthrough = item
                     passthrough.allowsHitTesting = false
                     return passthrough
-                }
+                })
             }
         }
         return outputs

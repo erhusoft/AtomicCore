@@ -124,13 +124,18 @@ public struct _ContentShapeModifier: ViewModifier, Sendable {
         wrapNode(&outputs, in: inputs) { child in
             let contentShape = modifier.value.value
             guard !contentShape.kind.intersection([.interaction, .hover]).isEmpty else { return child }
+            let identity = UInt64(modifier.value.id.rawValue)
             let node = child.redrawing { frame in
-                child.items(in: frame).map { item in
+                let items = child.items(in: frame).map { item in
                     guard case .hitRegion = item.content else { return item }
                     var shaped = item
                     shaped.contentHitShapes.append(ContentHitShape(modifier: contentShape, frame: frame, relativeTo: item.frame))
                     return shaped
                 }
+                guard contentShape.kind.contains(.interaction) else { return items }
+                var shape = hitItem(HitRegion(id: identity, kind: .contentShape), frame: frame, identity: displayIdentity(identity))
+                shape.contentHitShapes = [ContentHitShape(modifier: contentShape, frame: frame, relativeTo: frame.origin)]
+                return inside(shape, items)
             }
             node.contentHitShapes.append(contentShape)
             return node

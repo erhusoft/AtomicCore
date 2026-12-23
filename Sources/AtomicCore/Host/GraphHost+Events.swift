@@ -1,5 +1,6 @@
 import AtomicGraph
 import Foundation
+import struct AtomicGraphics.CGPoint
 
 /// Whether a scroll event is a complete wheel step or part of a trackpad gesture.
 @_spi(Host) public enum _ScrollWheelPhase { case discrete, active, ended }
@@ -99,8 +100,7 @@ extension GraphHost {
             _ = leaveDropTarget(in: regions)
             // The last item drawn is in front, unless a gesture of high priority around it takes the press first. A
             // barrier hides what was drawn before it.
-            let under = regions.filter { $0.takesPresses && $0.visible(point) }
-            let reachable = under.lastIndex { $0.region.kind == .barrier }.map { Array(under[$0...]) } ?? under
+            let reachable = pressed(at: point, in: regions)
             let hit = primaryGestureRegion(in: reachable)
             var told = setFocus(focusTarget(pressing: hit, in: regions), among: regions, fromPointer: true) || released
             if let pending = pointerState.pendingTap, pending.id != hit?.region.id {
@@ -230,7 +230,7 @@ extension GraphHost {
             case .textInput:
                 return false
             case .cursor, .recognizedGesture, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .windowActivation, .scopeEnd,
-                 .help, .dragSource, .dropTarget:
+                 .contentShape, .disabled, .help, .dragSource, .dropTarget:
                 return false
             case .press, .option, .barrier:
                 guard current.contains(point) else { return released }
@@ -255,9 +255,7 @@ extension GraphHost {
                 }
                 pointerState.lastTap = nil
                 pointerState.pendingTap = nil
-                let under = regions.filter { $0.takesPresses && $0.contains(point) }
-                let reachable = under.lastIndex { $0.region.kind == .barrier }.map { Array(under[$0...]) } ?? under
-                let together = reachable.reversed().filter {
+                let together = pressed(at: point, in: regions).reversed().filter {
                     $0.region.priority == .simultaneous && $0.region.id != region.id && $0.region.kind == .tap(count: 1)
                 }
                 update {
@@ -268,9 +266,7 @@ extension GraphHost {
             }
             // The gestures that run together with the one that won: single taps around the point, in front of any
             // barrier, from the innermost out.
-            let under = regions.filter { $0.takesPresses && $0.contains(point) }
-            let reachable = under.lastIndex { $0.region.kind == .barrier }.map { Array(under[$0...]) } ?? under
-            let together = reachable.reversed().filter {
+            let together = pressed(at: point, in: regions).reversed().filter {
                 $0.region.priority == .simultaneous && $0.region.id != region.id && $0.region.kind == .tap(count: 1)
             }
             update {
@@ -359,8 +355,7 @@ extension GraphHost {
             switch event {
             case let .down(point, time):
                 // What a barrier covers hears nothing, however it recognizes its gestures.
-                let visible = regions.filter { $0.takesPresses && $0.visible(point) }
-                let under = visible.lastIndex { $0.region.kind == .barrier }.map { Array(visible[$0...]) } ?? visible
+                let under = pressed(at: point, in: regions)
                 let primary = primaryGestureRegion(in: under)
                 let targets = under.reversed().filter {
                     $0.region.gestureFactory != nil && ($0.region.id == primary?.region.id || $0.region.priority == .simultaneous)
@@ -541,9 +536,8 @@ extension GraphHost {
     ) -> Bool {
         guard delta.isFinite else { return false }
         let regions = hitRegions()
-        let visible = regions.filter {
-            $0.visible(point) && $0.region.gestureFactory?.inputs.trackpad.contains(kind) == true
-        }
+        let hearing = regions.filter { $0.region.gestureFactory?.inputs.trackpad.contains(kind) == true && $0.visible(point) }
+        let visible = hearing.isEmpty ? [] : hearing.filter(reach(at: point).reaches)
         let primary = primaryGestureRegion(in: visible)
         let targets = visible.reversed().filter { $0.region.id == primary?.region.id || $0.region.priority == .simultaneous }
         let isOver = phase == .ended || phase == .cancelled
@@ -569,9 +563,10 @@ extension GraphHost {
     /// keyboard so that the host can offer to edit it.
     @_spi(Host) public func secondaryClick(at point: LayoutPoint) -> SecondaryClick? {
         let regions = hitRegions()
-        let menu = regions.lastIndex { $0.region.kind == .contextMenu && $0.visible(point) }
+        let reach = reach(at: point)
+        let menu = regions.lastIndex { $0.region.kind == .contextMenu && reach.reaches($0) }
         // A text input inside a view with a menu keeps its own.
-        if let front = regions.lastIndex(where: { $0.takesPresses && $0.visible(point) }),
+        if let front = regions.lastIndex(where: { $0.takesPresses && reach.reaches($0) }),
            regions[front].region.kind == .textInput, front > menu ?? -1 {
             setFocus(regions[front].region, among: regions, fromPointer: true)
             return .textInput
@@ -782,7 +777,8 @@ extension GraphHost {
     /// Whether what is at `point` answers to the click that brings its window to the front.
     @_spi(Host) public func allowsWindowActivation(at point: LayoutPoint) -> Bool {
         let regions = hitRegions()
-        guard let index = regions.lastIndex(where: { $0.takesPresses && $0.visible(point) }) else { return false }
+        let reach = reach(at: point)
+        guard let index = regions.lastIndex(where: { $0.takesPresses && reach.reaches($0) }) else { return false }
         for scope in openScopes(before: index, in: regions).reversed() {
             if case .windowActivation(let allows) = scope.kind { return allows }
         }
@@ -880,28 +876,57 @@ extension GraphHost {
 
     private func placeRegions(of items: [DisplayListItem]) -> [PlacedRegion] {
         var regions: [PlacedRegion] = []
-        walk(items) { _, item, space in
-            guard case .hitRegion(let region)? = item.content else { return }
-            if region.kind == .barrier && item.allowsHitTesting { regions.removeAll() }
+        // The places of those whose end has not come.
+        var open: [Int] = []
+        walk(items) { index, item, space in
             // What cannot be seen at all cannot be pressed.
-            if !space.isHidden { regions.append(PlacedRegion(item: item, region: region, space: space)) }
+            guard case .hitRegion(let region)? = item.content, !space.isHidden || region.kind == .barrier else { return }
+            switch region.kind {
+            case .contentShape, .disabled:
+                return
+            case .scopeEnd:
+                guard let last = open.lastIndex(where: { regions[$0].region.id == region.id }) else { return }
+                let start = open.remove(at: last)
+                regions[start].end = index
+                guard regions[start].region.isScope else { return }
+            case .barrier where item.allowsHitTesting:
+                regions.removeAll()
+                open.removeAll()
+                guard !space.isHidden else { return }
+            default:
+                break
+            }
+            if region.isClosed { open.append(regions.count) }
+            regions.append(PlacedRegion(item: item, region: region, space: space, index: index))
         }
         return regions
     }
 
-    /// The platform's view that the pointer finds at `point`: the last one drawn there, unless something drawn after it
-    /// takes the pointer.
+    private func reach(at point: LayoutPoint) -> PointerReach {
+        PointerReach(at: point, in: readRootOutput(for: DisplayListOutputKey.self)?.items ?? [])
+    }
+
+    /// The regions that a press at `point` goes to, back to front. What a barrier covers hears nothing, and neither does what
+    /// is behind something else, whether that does anything with the press or not.
+    private func pressed(at point: LayoutPoint, in regions: [PlacedRegion]) -> [PlacedRegion] {
+        let under = regions.filter { $0.takesPresses && $0.visible(point) }
+        guard !under.isEmpty else { return [] }
+        let reached = under.filter(reach(at: point).reaches)
+        return reached.lastIndex { $0.region.kind == .barrier }.map { Array(reached[$0...]) } ?? reached
+    }
+
+    /// The platform's view that the pointer finds at `point`: the one in front there, unless something after it takes the
+    /// pointer.
     @_spi(Host) public func platformView(at point: LayoutPoint) -> PlatformViewHandle? {
         var found: PlatformViewHandle?
-        walk(readRootOutput(for: DisplayListOutputKey.self)?.items ?? []) { _, item, space in
+        let reach = reach(at: point)
+        walk(readRootOutput(for: DisplayListOutputKey.self)?.items ?? []) { index, item, space in
             guard !space.isHidden else { return }
             switch item.content {
             case .platformView(let handle)?:
-                let region = PlacedRegion(item: item, region: HitRegion(id: 0, kind: .press), space: space)
-                if region.visible(point) { found = handle }
-            case .hitRegion(let region)?:
-                let placed = PlacedRegion(item: item, region: region, space: space)
-                if found != nil, placed.takesPresses, placed.visible(point) { found = nil }
+                if reach.isInFront(index) { found = handle }
+            case .hitRegion(let region)? where found != nil && region.takesPresses:
+                if reach.reaches(PlacedRegion(item: item, region: region, space: space, index: index)) { found = nil }
             default: break
             }
         }
@@ -915,14 +940,13 @@ func walk(_ items: [DisplayListItem], _ visit: (_ index: Int, DisplayListItem, P
     for (index, item) in items.enumerated() {
         var space = open[open.count - 1]
         switch item.content {
-        case .hitRegion?, .platformView?:
-            visit(index, item, space)
-            continue
-        case .beginClip(let radius, _, _, _, _)?:
-            space.clips.append((LayoutRect(origin: item.frame, size: item.size), space.fromDrawing, radius))
+        case .beginClip(let radius, _, let elements, let isEOFilled, _)?:
+            space.clips.append(PointerSpace.Clip(
+                rect: LayoutRect(origin: item.frame, size: item.size), fromDrawing: space.fromDrawing, cornerRadius: radius,
+                elements: elements, isEOFilled: isEOFilled, cutsPointer: item.allowsHitTesting))
         case .beginOpacity(let opacity)?:
             space.isHidden = space.isHidden || opacity <= 0
-            space.opacity *= opacity
+            if opacity < 1 { space.fades.append(PointerSpace.Fade(index: index, opacity: opacity)) }
         case .beginTransform(let transform)?:
             let matrix = transform.matrix(origin: item.frame, size: item.size)
             space.fromDrawing = space.fromDrawing.concatenating(matrix.inverted())
@@ -932,6 +956,7 @@ func walk(_ items: [DisplayListItem], _ visit: (_ index: Int, DisplayListItem, P
             if open.count > 1 { open.removeLast() }
             continue
         default:
+            visit(index, item, space)
             continue
         }
         open.append(space)
@@ -943,9 +968,48 @@ struct PointerSpace {
     /// Takes a point of the drawing to the coordinates in which the content was laid out.
     var fromDrawing = ProjectionTransform()
     /// What clips let through, each in the coordinates it was laid out in.
-    var clips: [(rect: LayoutRect, fromDrawing: ProjectionTransform, cornerRadius: Double)] = []
+    var clips: [Clip] = []
     var isHidden = false
-    var opacity = 1.0
+    /// The opacities around it.
+    var fades: [Fade] = []
+    var opacity: Double { fades.reduce(1) { $0 * $1.opacity } }
+
+    struct Fade {
+        /// Where it begins in the list.
+        var index: Int
+        var opacity: Double
+    }
+
+    struct Clip {
+        var rect: LayoutRect
+        var fromDrawing: ProjectionTransform
+        var cornerRadius: Double
+        /// The outline of a shape that is not a rectangle, from the corner of `rect`.
+        var elements: [Path.Segment]?
+        var isEOFilled: Bool
+        /// Whether what it cuts out is not there for the pointer either.
+        var cutsPointer: Bool
+
+        /// Whether it leaves what is at `point` of the drawing.
+        func contains(_ point: LayoutPoint) -> Bool {
+            let point = fromDrawing.projected(point)
+            guard let elements else { return rect.holds(point) }
+            return Path(elements).graphicsPath.contains(AtomicGraphics.CGPoint(x: point.x - rect.minX, y: point.y - rect.minY),
+                                                        evenOdd: isEOFilled)
+        }
+    }
+
+    /// Whether what the clips leave has `point`, for the pointer.
+    func letsThrough(_ point: LayoutPoint) -> Bool {
+        clips.allSatisfy { !$0.cutsPointer || $0.contains(point) }
+    }
+}
+
+extension LayoutRect {
+    /// Whether the point is inside, or at its start but not at its end, so that of two that touch only one has it.
+    func holds(_ point: LayoutPoint) -> Bool {
+        point.x >= minX && point.x < maxX && point.y >= minY && point.y < maxY
+    }
 }
 
 /// A hit region where it is drawn.
@@ -953,6 +1017,9 @@ struct PlacedRegion {
     let item: DisplayListItem
     let region: HitRegion
     let space: PointerSpace
+    /// Where it is in the list, and where what is inside of it ends.
+    let index: Int
+    var end: Int?
 
     /// `point` of the drawing, in the coordinates in which the region was laid out.
     func local(_ point: LayoutPoint) -> LayoutPoint {
@@ -985,23 +1052,10 @@ struct PlacedRegion {
         }
     }
 
-    /// Whether the pointer goes to it when pressed. The others wait for something else.
-    var takesPresses: Bool {
-        switch region.kind {
-        case .recognizedGesture: region.gestureFactory?.inputs.takesPointer == true
-        case .cursor, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .windowActivation, .scopeEnd, .help, .dropTarget: false
-        default: true
-        }
-    }
+    var takesPresses: Bool { region.takesPresses }
 
-    /// Whether `point` is on a part of the region that can be seen.
-    func visible(_ point: LayoutPoint) -> Bool {
-        contains(point) && space.clips.allSatisfy { clip in
-            let local = clip.fromDrawing.projected(point)
-            return local.x >= clip.rect.origin.x && local.x < clip.rect.origin.x + clip.rect.width
-                && local.y >= clip.rect.origin.y && local.y < clip.rect.origin.y + clip.rect.height
-        }
-    }
+    /// Whether `point` is on a part of the region that a scroll view, or another container, does not leave out.
+    func visible(_ point: LayoutPoint) -> Bool { contains(point) && space.letsThrough(point) }
 }
 
 extension HitRegion {

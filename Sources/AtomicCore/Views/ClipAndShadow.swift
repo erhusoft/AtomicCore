@@ -5,6 +5,7 @@ extension LayoutEngineBox {
     func surrounded(
         identity: UInt32,
         hasContinuousCorners: Bool = false,
+        cutsPointer: Bool = true,
         by begin: @escaping (_ area: LayoutRect) -> (DisplayListContent, LayoutRect)
     ) -> LayoutEngineBox {
         redrawing { frame in
@@ -20,6 +21,7 @@ extension LayoutEngineBox {
             }
             var opening = marker(content)
             if hasContinuousCorners { opening.hasContinuousCorners = true }
+            if !cutsPointer { opening.allowsHitTesting = false }
             return [opening] + self.items(in: frame) + [marker(.endEffect)]
         }
     }
@@ -36,8 +38,9 @@ extension _ClipEffect {
         wrapNode(&outputs, in: inputs) { child in
             let clip = value.value
             let shape = clip.shape
+            // As in SwiftUI, what is cut out is not seen, but the pointer still finds it.
             return child.surrounded(identity: displayIdentity(value.id),
-                                    hasContinuousCorners: shape._hasContinuousCorners) { frame in
+                                    hasContinuousCorners: shape._hasContinuousCorners, cutsPointer: false) { frame in
                 // The shape may not fill the frame, as a circle in a rectangle does not.
                 var size = shape.sizeThatFits(ProposedLayoutSize(width: frame.width, height: frame.height))
                 if shape is Circle {
@@ -72,6 +75,27 @@ extension _ClipEffect {
         }
         return outputs
     }
+}
+
+/// Cuts a view to its frame, also for the pointer, as the views of the platform that hold others do.
+public struct _ContainerClipModifier: ViewModifier {
+    public func body(content: Content) -> some View { content }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>, inputs: _ViewInputs, body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let identity = displayIdentity(modifier.value.id)
+        wrapNode(&outputs, in: inputs) { child in
+            child.surrounded(identity: identity) { (.beginClip(cornerRadius: 0, isEllipse: false), $0) }
+        }
+        return outputs
+    }
+}
+
+extension View {
+    /// Cuts the view to its frame, where neither the eye nor the pointer finds the rest.
+    nonisolated public func _clippedContainer() -> some View { modifier(_ContainerClipModifier()) }
 }
 
 extension _ShadowEffect {

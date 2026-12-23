@@ -1,0 +1,142 @@
+import struct AtomicGraphics.CGPoint
+
+/// What a press at a point reaches.
+///
+/// As in SwiftUI, it goes to what is drawn in front at the point, whether that does something with it or not. Only what is
+/// around that hears it, or what is in front of it: what is behind does not.
+struct PointerReach {
+    /// Something drawn at the point.
+    private struct Drawing {
+        /// Its place in the list, and its view.
+        var index: Int
+        var identity: UInt32
+        var isPlatformView: Bool
+        /// The places of the regions around it, from the outermost in.
+        var regions: [Int]
+        /// The opacities around it, with where each begins.
+        var fades: [PointerSpace.Fade]
+
+        /// How much it is seen next to `other`, from the views where they part to the first one that hears the pointer.
+        func opacity(nextTo other: Drawing) -> Double {
+            let first = regions.first { !other.regions.contains($0) } ?? .max
+            return fades.lazy.filter { fade in fade.index < first && !other.fades.contains { $0.index == fade.index } }
+                .map(\.opacity).min() ?? 1
+        }
+
+        /// Whether something hears the pointer on it that does not on `other`.
+        func isHeard(apartFrom other: Drawing) -> Bool { isPlatformView || regions.contains { !other.regions.contains($0) } }
+    }
+
+    /// What is in front at the point, if there is anything.
+    private let front: Drawing?
+    private let point: LayoutPoint
+
+    init(at point: LayoutPoint, in items: [DisplayListItem]) {
+        self.point = point
+        var drawings: [Drawing] = []
+        // The regions that have begun, and where those that have ended did.
+        var open: [(id: UInt64, start: Int)] = [], ends: [Int: Int] = [:]
+        // The content shapes around what is drawn, and whether the point is in each: outside of them nothing is there.
+        var shapes: [(id: UInt64, isInside: Bool)] = []
+        walk(items) { index, item, space in
+            if case .hitRegion(let region)? = item.content {
+                func isThere() -> Bool { PlacedRegion(item: item, region: region, space: space, index: index).contains(point) }
+                switch region.kind {
+                case .contentShape:
+                    shapes.append((region.id, isThere()))
+                case .scopeEnd:
+                    if shapes.last?.id == region.id {
+                        shapes.removeLast()
+                    } else if let last = open.lastIndex(where: { $0.id == region.id }) {
+                        ends[open[last].start] = index
+                        open.removeSubrange(last...)
+                    }
+                    return
+                // A scroll view is there also where its content does not reach.
+                case .scroll where region.wheel != nil:
+                    guard isThere() else { return }
+                default:
+                    guard region.isClosed else { return }
+                    open.append((region.id, index))
+                    // A control is there in all of its frame.
+                    guard region.takesPresses || region.kind == .disabled, !region.needsContent, isThere() else { return }
+                }
+            } else {
+                guard item.isDrawn(at: space.fromDrawing.projected(point)) else { return }
+            }
+            guard item.allowsHitTesting, !space.isHidden, shapes.allSatisfy(\.isInside), space.letsThrough(point) else { return }
+            var isPlatformView = false
+            if case .platformView? = item.content { isPlatformView = true }
+            drawings.append(Drawing(index: index, identity: item.identity, isPlatformView: isPlatformView,
+                                    regions: open.map(\.start), fades: space.fades))
+        }
+        for index in drawings.indices {
+            // Those without an end have nothing inside.
+            let place = drawings[index].index
+            drawings[index].regions.removeAll { start in ends[start].map { $0 < place } ?? (start != place) }
+        }
+        front = Self.front(of: drawings)
+    }
+
+    /// What takes the pointer of what is drawn at a point, given back to front. Something faint leaves it to what is behind,
+    /// when that is seen better and something hears it there.
+    private static func front(of drawings: [Drawing]) -> Drawing? {
+        guard var front = drawings.last else { return nil }
+        for next in drawings.dropLast().reversed() {
+            let opacity = front.opacity(nextTo: next)
+            guard opacity <= 0.5, next.opacity(nextTo: front) > opacity else { continue }
+            if next.isHeard(apartFrom: front) || !front.isHeard(apartFrom: next) { front = next }
+        }
+        return front
+    }
+
+    /// Whether the press reaches `placed`, which has the point in it.
+    func reaches(_ placed: PlacedRegion) -> Bool {
+        guard let front, placed.visible(point) else { return false }
+        if let end = placed.end, placed.index < front.index, front.index < end { return true }
+        // Some controls draw themselves beside their region, as the same view.
+        return !placed.region.needsContent && (placed.index == front.index || placed.item.identity == front.identity)
+    }
+
+    /// Whether the item at `index` is what is in front.
+    func isInFront(_ index: Int) -> Bool { front?.index == index }
+}
+
+private extension DisplayListItem {
+    /// Whether the item is something to see at `point`, in the coordinates it was laid out in: a shape inside of its outline,
+    /// and a text, an image or a canvas anywhere in its frame. A clear color is not there.
+    func isDrawn(at point: LayoutPoint) -> Bool {
+        let frame = LayoutRect(origin: frame, size: size)
+        func isIn(_ path: Path, _ alpha: Double, line: StrokeStyle? = nil) -> Bool {
+            guard alpha > 0 || foregroundGradient != nil else { return false }
+            let point = AtomicGraphics.CGPoint(x: point.x, y: point.y)
+            guard let line else { return path.graphicsPath.contains(point, evenOdd: isEOFilled) }
+            // Far from it there is no need to know its outline.
+            let bounds = path.boundingRect.insetBy(dx: -line.lineWidth * 5, dy: -line.lineWidth * 5)
+            guard bounds.holds(LayoutPoint(x: point.x, y: point.y)) else { return false }
+            #if canImport(CoreGraphics)
+            return path.strokedPath(line).graphicsPath.contains(point, evenOdd: false)
+            #else
+            return true
+            #endif
+        }
+        func line(_ width: Double) -> StrokeStyle { strokeStyle ?? StrokeStyle(lineWidth: width) }
+        func rounded(_ radius: Double) -> Path { Path(roundedRect: frame, cornerRadius: radius) }
+        switch content {
+        case .fillRect(_, _, _, let alpha)?: return (alpha > 0 || foregroundGradient != nil) && frame.holds(point)
+        case .strokeRect(_, _, _, let alpha, let width)?: return isIn(Path(frame), alpha, line: line(width))
+        case .roundedRect(let radius, _, _, _, let alpha)?: return isIn(rounded(radius), alpha)
+        case .strokeRoundedRect(let radius, _, _, _, let alpha, let width)?: return isIn(rounded(radius), alpha, line: line(width))
+        case .ellipse(_, _, _, let alpha)?: return isIn(Path(ellipseIn: frame), alpha)
+        case .strokeEllipse(_, _, _, let alpha, let width)?: return isIn(Path(ellipseIn: frame), alpha, line: line(width))
+        case .capsule(_, _, _, let alpha)?: return isIn(rounded(min(frame.width, frame.height) / 2), alpha)
+        case .path(_, _, _, _, let alpha, let isStroke, let width, let elements)?:
+            let path = Path(elements), corner = path.boundingRect.origin
+            return isIn(path.offsetBy(dx: frame.minX - corner.x, dy: frame.minY - corner.y), alpha, line: isStroke ? line(width) : nil)
+        case .text?, .glyphs?, .image?, .symbol?, .encodedImage?, .linearGradient?, .radialGradient?, .conicGradient?, .control?,
+             .platformView?, .picture?:
+            return frame.holds(point)
+        default: return false
+        }
+    }
+}

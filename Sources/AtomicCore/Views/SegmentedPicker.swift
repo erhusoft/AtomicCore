@@ -208,14 +208,16 @@ public struct _SegmentedChromeModifier: ViewModifier {
             /// An option over its segment, with what it shows, `opacity` of it, in the middle.
             func segment(_ option: [DisplayListItem], in frame: LayoutRect, offset: LayoutPoint, opacity: Double) -> [DisplayListItem] {
                 guard let place = option.first else { return [] }
+                let move = LayoutPoint(x: frame.midX - place.size.width / 2 + offset.x - place.frame.x,
+                                       y: frame.midY - place.size.height / 2 + offset.y - place.frame.y)
+                // The option is the first of its regions, and the last one ends it, after what it shows.
                 let regions = option.filter(isRegion).map { item in
                     var region = item
                     (region.frame, region.size) = (frame.origin, frame.size)
                     return region
                 }
-                let move = LayoutPoint(x: frame.midX - place.size.width / 2 + offset.x - place.frame.x,
-                                       y: frame.midY - place.size.height / 2 + offset.y - place.frame.y)
-                return regions + option.filter { !isRegion($0) }.moved(by: move).faded(by: opacity)
+                let shown = option.filter { !isRegion($0) }.moved(by: move).faded(by: opacity)
+                return regions.dropLast() + shown + regions.suffix(1)
             }
             func described(_ option: [DisplayListItem], isSelected: Bool, in frame: LayoutRect, offset: LayoutPoint, opacity: Double,
                            _ values: EnvironmentValues) -> [DisplayListItem] {
