@@ -547,8 +547,7 @@ import Foundation
             // The shape is drawn again with its data that far along.
             var color = (r, g, b, a)
             if case let .path(_, r0, g0, b0, a0, _, _, _)? = motion.fromContent {
-                func mix(_ from: Double, _ to: Double) -> Double { from + (to - from) * progress.value }
-                color = (mix(r0, r), mix(g0, g), mix(b0, b), mix(a0, a))
+                color = DisplayListContent.mixed((r0, g0, b0, a0), color, progress.value)
             }
             result.shape = shape
             result.rect = path.boundingRect

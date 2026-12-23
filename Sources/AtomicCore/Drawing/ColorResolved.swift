@@ -3,28 +3,50 @@ import Foundation
 extension Color {
     /// A color as concrete sRGB components (`SwiftUI.Color.Resolved`).
     public struct Resolved: Hashable, Sendable, ShapeStyle {
-        public var red: Float
-        public var green: Float
-        public var blue: Float
+        /// The red component in linear light.
+        public var linearRed: Float
+        /// The green component in linear light.
+        public var linearGreen: Float
+        /// The blue component in linear light.
+        public var linearBlue: Float
         public var opacity: Float
 
         public init(red: Float, green: Float, blue: Float, opacity: Float = 1) {
-            self.red = red
-            self.green = green
-            self.blue = blue
+            linearRed = Self.linear(red)
+            linearGreen = Self.linear(green)
+            linearBlue = Self.linear(blue)
             self.opacity = opacity
         }
 
-        /// The red component in linear light.
-        public var linearRed: Float { Self.linear(red) }
-        /// The green component in linear light.
-        public var linearGreen: Float { Self.linear(green) }
-        /// The blue component in linear light.
-        public var linearBlue: Float { Self.linear(blue) }
+        init(linearRed: Float, linearGreen: Float, linearBlue: Float, opacity: Float) {
+            self.linearRed = linearRed
+            self.linearGreen = linearGreen
+            self.linearBlue = linearBlue
+            self.opacity = opacity
+        }
+
+        public var red: Float {
+            get { Self.encoded(linearRed) }
+            set { linearRed = Self.linear(newValue) }
+        }
+        public var green: Float {
+            get { Self.encoded(linearGreen) }
+            set { linearGreen = Self.linear(newValue) }
+        }
+        public var blue: Float {
+            get { Self.encoded(linearBlue) }
+            set { linearBlue = Self.linear(newValue) }
+        }
 
         static func linear(_ value: Float) -> Float {
             let v = abs(value)
-            let result = v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4)
+            let result = v == 1 ? 1 : v <= 0.04045 ? v / 12.92 : pow(v * (1 / 1.055) + 0.055 / 1.055, 2.4)
+            return value < 0 ? -result : result
+        }
+
+        static func encoded(_ value: Float) -> Float {
+            let v = abs(value)
+            let result = v == 1 ? 1 : v < 0.0031308 ? v * 12.92 : 1.055 * pow(v, 1 / 2.4) - 0.055
             return value < 0 ? -result : result
         }
     }
@@ -77,24 +99,50 @@ extension Color {
 }
 
 extension Color.Resolved: Animatable, CustomStringConvertible {
-    /// Linear light, so that what is between two colors looks right.
+    /// How much each of the three kinds of cone of the eye answers, so that what is between two colors looks right. They
+    /// are weighed as the angles are.
     public typealias AnimatableData = AnimatablePair<Float, AnimatablePair<Float, AnimatablePair<Float, Float>>>
 
     /// Creates a color from components of `colorSpace`.
     public init(colorSpace: Color.RGBColorSpace = .sRGB, red: Float, green: Float, blue: Float, opacity: Float = 1) {
-        let color = Color(colorSpace, red: Double(red), green: Double(green), blue: Double(blue), opacity: Double(opacity)).inSRGB
-        self.init(red: Float(color.red), green: Float(color.green), blue: Float(color.blue), opacity: opacity)
-    }
-
-    public var animatableData: AnimatableData {
-        get { AnimatablePair(red, AnimatablePair(green, AnimatablePair(blue, opacity))) }
-        set {
-            (red, green) = (newValue.first, newValue.second.first)
-            (blue, opacity) = (newValue.second.second.first, newValue.second.second.second)
+        switch colorSpace {
+        case .sRGB:
+            self.init(red: red, green: green, blue: blue, opacity: opacity)
+        case .sRGBLinear:
+            self.init(linearRed: red, linearGreen: green, linearBlue: blue, opacity: opacity)
+        case .displayP3:
+            // The same figures as SwiftUI has, which are rounded.
+            let (r, g, b) = (Self.linear(red), Self.linear(green), Self.linear(blue))
+            self.init(linearRed: 1.2249 * r - 0.2247 * g, linearGreen: -0.042 * r + 1.0419 * g,
+                      linearBlue: -0.0197 * r - 0.0786 * g + 1.0979 * b, opacity: opacity)
         }
     }
 
-    public var description: String { Color(self).description }
+    public var animatableData: AnimatableData {
+        get {
+            let (r, g, b) = (linearRed, linearGreen, linearBlue)
+            let scale = opacity * 128
+            let l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) * scale
+            let m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) * scale
+            let s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) * scale
+            return AnimatablePair(l, AnimatablePair(m, AnimatablePair(s, scale)))
+        }
+        set {
+            let scale = newValue.second.second.second
+            opacity = scale / 128
+            func cube(_ x: Float) -> Float { scale == 0 ? 0 : (x / scale) * (x / scale) * (x / scale) }
+            let (l, m, s) = (cube(newValue.first), cube(newValue.second.first), cube(newValue.second.second.first))
+            linearRed = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s
+            linearGreen = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s
+            linearBlue = -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s
+        }
+    }
+
+    /// The components in hexadecimal, as SwiftUI writes them.
+    public var description: String {
+        func byte(_ value: Float) -> Int32 { Int32(value * 255 + 0.5) }
+        return String(format: "#%02X%02X%02X%02X", byte(red), byte(green), byte(blue), byte(opacity))
+    }
 }
 
 #if canImport(CoreGraphics)

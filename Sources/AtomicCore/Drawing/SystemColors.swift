@@ -196,17 +196,24 @@ extension Color {
 }
 
 extension Color: CustomStringConvertible {
+    private static let named: [(name: String, color: Color)] = [
+        ("clear", .clear), ("black", .black), ("white", .white), ("red", .red), ("orange", .orange), ("yellow", .yellow),
+        ("green", .green), ("mint", .mint), ("teal", .teal), ("cyan", .cyan), ("blue", .blue), ("indigo", .indigo),
+        ("purple", .purple), ("pink", .pink), ("brown", .brown), ("gray", .gray), ("AccentColorProvider()", .accentColor),
+        ("primary", .primary), ("secondary", .secondary),
+    ]
+
+    /// The same text as SwiftUI gives, but for a color whose opacity was changed twice: only the result is kept.
     public var description: String {
-        let names: [(String, Color)] = [
-            ("clear", .clear), ("black", .black), ("white", .white), ("red", .red), ("orange", .orange), ("yellow", .yellow),
-            ("green", .green), ("mint", .mint), ("teal", .teal), ("cyan", .cyan), ("blue", .blue), ("indigo", .indigo),
-            ("purple", .purple), ("pink", .pink), ("brown", .brown), ("gray", .gray), ("accentColor", .accentColor),
-            ("primary", .primary), ("secondary", .secondary),
-        ]
-        if let name = names.first(where: { $0.1 == self })?.0 { return name }
-        let color = resolved(isDark: false)
-        func byte(_ value: Double) -> Int { Int((min(1, max(0, value)) * 255).rounded()) }
-        return String(format: "#%02X%02X%02X%02X", byte(color.red), byte(color.green), byte(color.blue), byte(color.opacity))
+        if let name = Self.named.first(where: { $0.color == self })?.name { return name }
+        for (name, color) in Self.named where dark != nil || role != nil {
+            guard color.opacity > 0, color.opacity(opacity / color.opacity) == self else { continue }
+            return "\(Int((opacity / color.opacity * 100).rounded()))% \(name)"
+        }
+        if colorSpace == .displayP3, dark == nil, role == nil {
+            return "DisplayP3(red: \(Float(red)), green: \(Float(green)), blue: \(Float(blue)), opacity: \(Float(opacity)))"
+        }
+        return Resolved(resolved(isDark: false)).description
     }
 }
 
