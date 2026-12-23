@@ -342,11 +342,11 @@ private struct RenderListBuilder {
             case let .beginShadow(radius, x, y, r, g, b, a):
                 // The shadow does not show through what casts it.
                 if opacity < 1 || state.blend != nil {
-                    commands.append(.beginLayer(opacity: opacity, bounds: isWhole ? nil : batch.area?.insetBy(-16)))
+                    commands.append(.beginLayer(opacity: opacity, bounds: batch.area?.insetBy(-16)))
                     endings.append(.endLayer)
                 }
                 let shadow = RenderShadow(offset: .init(x: x, y: y), blur: radius * 2, color: .init(red: r, green: g, blue: b, alpha: a))
-                commands.append(.beginLayer(shadow: shadow, bounds: isWhole ? nil : batch.area?.insetBy(-16)))
+                commands.append(.beginLayer(shadow: shadow, bounds: batch.area?.insetBy(-16)))
                 endings.append(.endLayer)
             case let .beginBlur(radius, _):
                 if first.opacity < 1 {
