@@ -206,7 +206,7 @@ extension LayoutEngineBox {
                 x: frame.origin.x + (vertical ? (frame.width - size.width) * factor : 0),
                 y: frame.origin.y + (vertical ? 0 : (frame.height - size.height) * factor),
                 width: size.width, height: size.height)
-            var drawing = LazyDrawing.current
+            var drawing = LazyDrawing.followed
             guard drawing.visible != nil, self.isLine else { return self.items(in: area) }
             drawing.isInLazyStack = true
             return drawing.draw { self.items(in: area) }

@@ -387,6 +387,8 @@ private func unmadeRows(_ span: LazyRowSpan, vertical: Bool) -> LayoutEngineBox 
         let length = places.end - places.lastGap
         return vertical ? LayoutSize(width: 0, height: length) : LayoutSize(width: length, height: 0)
     }, place: { frame, proposal in
+        // Where they are follows the rows that are made.
+        Graph.noteRead()
         let places = places(proposal)
         return [unmadeRowsItem(span, at: frame.origin) { offset in
             let start = places.start(of: offset), length = places.length(of: offset)

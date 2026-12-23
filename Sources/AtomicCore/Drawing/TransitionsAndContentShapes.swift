@@ -78,7 +78,8 @@ public struct ContainerRelativeShape: Shape, Equatable, Sendable {
     public init() {}
 
     public func path(in rect: LayoutRect) -> Path {
-        ContainerShape.current?.path(in: rect) ?? Path(rect)
+        Graph.noteRead()
+        return ContainerShape.current?.path(in: rect) ?? Path(rect)
     }
 }
 

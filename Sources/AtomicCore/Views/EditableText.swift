@@ -250,6 +250,8 @@ public struct _EditableText: View {
                     return LayoutSize(width: width, height: height + pitch * Double(lines - 1))
                 },
                 draw: { frame in
+                    // What it shows is scrolled apart.
+                    Graph.noteRead()
                     layOut(width: frame.width)
                     let lines = box.lines
                     let total = height + pitch * Double(lines.count - 1)

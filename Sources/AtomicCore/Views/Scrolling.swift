@@ -215,7 +215,7 @@ public struct _ScrollModifier: ViewModifier {
                     keepOffset(anchored)
                 }
                 position = clamp(position)
-                var drawing = LazyDrawing.current
+                var drawing = LazyDrawing.followed
                 drawing.scrollsVertically = vertical || !horizontal
                 drawing.visible = visible
                 // Settling on a view needs the ones further than what is shown.

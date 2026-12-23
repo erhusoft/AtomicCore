@@ -541,8 +541,9 @@ public struct _SliderTrack: View {
         return makeNodeOutputs(in: inputs.owner) {
             let track = source.value
             let thumb = track.thumb, height = track.height
-            let enabled = environment.value.isEnabled
-            let palette = _ControlPalette(environment.value.colorScheme)
+            let values = environment.value
+            let enabled = values.isEnabled
+            let palette = _ControlPalette(values.colorScheme)
             let identity = UInt64(source.id.rawValue)
             let region = HitRegion(id: identity, kind: .drag, pressing: { track.onEditingChanged($0) }, drag: { point, size in
                 let travel = max(1, size.width - thumb)
@@ -565,8 +566,8 @@ public struct _SliderTrack: View {
                             frame: LayoutPoint(x: x, y: y), size: LayoutSize(width: width, height: height),
                             version: DisplayVersion(value: 1), identity: small, payload: 4, content: content)
                     }
-                    if track.native != nil, environment.value._isInToolbar {
-                        let look = _ToolbarLook(environment.value), fade = enabled ? 1 : disabledOpacity
+                    if track.native != nil, values._isInToolbar {
+                        let look = _ToolbarLook(values), fade = enabled ? 1 : disabledOpacity
                         func shade(_ opacity: Double) -> (Double, Double) { (look.isDark ? 1 : 0, opacity * fade) }
                         let (white, filled) = shade(0.35), (_, empty) = shade(0.09), (_, ring) = shade(0.31)
                         let start = Double(frame.minX) + 2, end = Double(frame.maxX) - 2, right = knob + thumb
@@ -581,7 +582,7 @@ public struct _SliderTrack: View {
                     if var native = track.native {
                         native.value = fraction
                         let control = item(frame.origin.x, frame.origin.y, frame.width, height,
-                                           .control(native.resolved(in: environment.value)))
+                                           .control(native.resolved(in: values)))
                         return enabled ? [hitItem(region, frame: frame, identity: small), control] : [control]
                     }
                     let drawn = [

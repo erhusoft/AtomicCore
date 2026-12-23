@@ -1,3 +1,5 @@
+import AtomicGraph
+
 /// What the lazy stacks and grids of a scroll view leave out of the drawing: the views far from what the scroll view
 /// shows. They draw nothing and have not appeared.
 struct LazyDrawing: @unchecked Sendable {
@@ -6,6 +8,13 @@ struct LazyDrawing: @unchecked Sendable {
     var margin = Self.nearby
 
     @TaskLocal static var current = LazyDrawing()
+
+    /// The one in force, for what draws something else with another one or tells it something: nothing around it is kept
+    /// from one drawing to another.
+    static var followed: LazyDrawing {
+        Graph.noteRead()
+        return current
+    }
 
     /// What the innermost scroll view shows, in the coordinates being drawn, or `nil` when everything has to be drawn.
     var visible: LayoutRect?

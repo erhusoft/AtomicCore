@@ -190,8 +190,7 @@ private struct RenderListBuilder {
                 continue
             default:
                 if state.needsGroup, isDrawnInParts(content, of: item) {
-                    let around = rect.insetBy(-16)
-                    commands.append(.beginLayer(opacity: state.opacity, bounds: around))
+                    commands.append(.beginLayer(opacity: state.opacity, bounds: state.blend == nil ? nil : rect.insetBy(-16)))
                     try draw(content, of: item, in: rect)
                     commands.append(.endLayer)
                 } else {

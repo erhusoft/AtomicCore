@@ -172,6 +172,7 @@ struct _DrawingAround: ViewModifier {
             let around = value.value.around
             return child.redrawing { frame in
                 var items: [DisplayListItem] = []
+                Graph.noteRead()
                 around { items = child.items(in: frame) }
                 return items
             }

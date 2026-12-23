@@ -3,7 +3,7 @@ import Foundation
 
 /// The safe area while a node draws: `safe` is where content goes, `outer` how far a view at an edge of `safe` may
 /// reach when it ignores the safe area. See docs/DISENO-AREA-SEGURA.md.
-struct SafeAreaRegion: Sendable {
+struct SafeAreaRegion: Equatable, Sendable {
     var outer: LayoutRect
     var safe: LayoutRect
 

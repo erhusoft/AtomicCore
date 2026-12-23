@@ -25,7 +25,12 @@ public final class LifecycleMarker: Equatable, @unchecked Sendable {
         var isElement: Bool { container != nil }
 
         /// Whether there is any view. An element that stands for none does not appear.
-        var isThere: Bool { !varies || !isElement || elements.contains { $0.written?.departed == nil } }
+        var isThere: Bool {
+            guard varies, isElement else { return true }
+            // They come and go without a change of the node.
+            Graph.noteRead()
+            return elements.contains { $0.written?.departed == nil }
+        }
 
         func noteElement(in scope: LifecycleScope?, written: LifecycleScope?, order: Int) {
             container?.group?.noteElement(in: scope, written: written, order: order)

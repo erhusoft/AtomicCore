@@ -206,6 +206,8 @@ public struct _EditableLine: View {
                     let cursor = x(selection.head)
                     let total = x(characters.count) + cursorWidth
                     if line.isFocused {
+                        // It goes from where it was.
+                        Graph.noteRead()
                         line.scroll.offset = min(line.scroll.offset, cursor)
                         line.scroll.offset = max(line.scroll.offset, cursor + cursorWidth - frame.width)
                         line.scroll.offset = max(0, min(line.scroll.offset, total - frame.width))

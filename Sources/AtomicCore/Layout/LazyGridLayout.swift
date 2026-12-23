@@ -150,7 +150,7 @@ enum LazyGridLayout {
             let breadth = vertical ? frame.width : frame.height
             let solution = solve(breadth)
             var drawn: [DisplayListItem] = []
-            let drawing = LazyDrawing.current
+            let drawing = LazyDrawing.followed
             var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []
             var position = 0.0
             var offset = (breadth - solution.across) * factor

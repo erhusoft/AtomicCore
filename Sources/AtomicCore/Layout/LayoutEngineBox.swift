@@ -1,3 +1,5 @@
+import AtomicGraph
+
 /// The engine of a layout computer: a measuring function and the size cache that belongs to it [O, FASE7 §3: the cache
 /// lives in the engine instance].
 @_spi(Host) public final class LayoutEngineBox {
@@ -12,6 +14,9 @@
     /// Every size measured by a node that draws. A stack probes each child with several proposals, so a cache of a few
     /// entries would be refilled at every level and the cost would grow exponentially with the depth of the tree.
     private var measured = MeasuredSizes()
+
+    /// What it drew the last time.
+    private var drawn: Drawing?
 
     /// Where the space the node wants to its neighbours comes from.
     var spacingSource = NodeSpacingSource.unset {
@@ -209,10 +214,59 @@
 
     /// What the node draws in `frame`, in the coordinates of the frame's parent. `frame` is the region the parent
     /// decided on after measuring; a node that does not fill it draws at its origin.
+    ///
+    /// What it draws twice in the same place is kept for the next times: most of a window stays as it was when something
+    /// changes, or is only moved or faded by what is around it. The node is another one when what it shows changes.
     func items(in frame: LayoutRect) -> [DisplayListItem] {
+        guard let reads = Graph.readCount else { return drawing(in: frame) }
+        guard let last = drawn, last.frame == frame, !last.follows else {
+            let items = drawing(in: frame)
+            drawn = Drawing(frame: frame, follows: Graph.readCount != reads)
+            return items
+        }
+        let around = Kept.Around(proposal: proposal(for: frame.size))
+        if let kept = last.kept, kept.around == around {
+            return kept.items
+        }
+        guard !Kept.isKeeping else { return drawing(in: frame) }
+        let items = Kept.$isKeeping.withValue(true) { drawing(in: frame) }
+        let follows = Graph.readCount != reads
+        drawn = Drawing(frame: frame, follows: follows, kept: follows ? nil : Kept(items, around: around))
+        return items
+    }
+
+    private func drawing(in frame: LayoutRect) -> [DisplayListItem] {
         let items = draw?(frame) ?? []
         guard let notes = rare?.notes, !notes.isEmpty else { return items }
         return items + notes
+    }
+
+    /// Where a node drew the last time.
+    private struct Drawing {
+        let frame: LayoutRect
+        /// Whether it depends on something that the node does not have, and would miss its changes.
+        let follows: Bool
+        var kept: Kept?
+    }
+
+    /// What a node draws, and what it depends on besides the node and its place.
+    private final class Kept {
+        struct Around: Equatable {
+            let proposal: ProposedLayoutSize
+            let spaces = DrawingCoordinateSpaces.current
+            let region = SafeArea.region
+        }
+
+        /// Whether a node around keeps all that is drawn.
+        @TaskLocal static var isKeeping = false
+
+        let items: [DisplayListItem]
+        let around: Around
+
+        init(_ items: [DisplayListItem], around: Around) {
+            self.items = items
+            self.around = around
+        }
     }
 
     /// The size for `proposal`, from the cache when the same proposal was measured before on this engine.
@@ -235,6 +289,7 @@
         measure = newMeasure
         cache.clear()
         measured = MeasuredSizes()
+        drawn = nil
     }
 }
 

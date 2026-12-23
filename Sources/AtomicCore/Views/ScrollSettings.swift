@@ -141,7 +141,7 @@ struct _ScrollVisibilityModifier: ViewModifier {
         wrapNode(&outputs, in: inputs) { child in
             let modifier = value.value
             return child.redrawing { frame in
-                if let visible = LazyDrawing.current.visible {
+                if let visible = LazyDrawing.followed.visible {
                     let fraction = visibleFraction(of: frame, in: visible)
                     let isVisible = fraction > 0 && fraction >= modifier.threshold
                     if isVisible != last.isVisible, let host {
@@ -233,7 +233,7 @@ struct _ScrollVisibilityModifier: ViewModifier {
             }
             let rest = steps(0)
             return child.redrawing { frame in
-                let drawing = LazyDrawing.current
+                let drawing = LazyDrawing.followed
                 guard let visible = drawing.visible else { return child.items(in: frame) }
                 let progress = modifier.progress(of: frame, in: visible, scrollsVertically: drawing.scrollsVertically)
                 guard progress != 0 else {

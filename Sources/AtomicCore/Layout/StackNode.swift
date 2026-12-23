@@ -1,3 +1,4 @@
+import AtomicGraph
 import Foundation
 /// The size a container was given, and the proposal it came from.
 private struct PlacedSize: Equatable {
@@ -170,6 +171,7 @@ enum StackNode {
             var offset = 0.0
             var parts: [(LayoutEngineBox, [DisplayListItem])] = []
             let drawing = LazyDrawing.current
+            if drawing.isInLazyStack || line.present.contains(where: { $0.lazyRows != nil }) { Graph.noteRead() }
             let breadth = horizontal ? proposal.height ?? frame.height : proposal.width ?? frame.width
             var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []
             for (index, ((child, size), inset)) in zip(zip(line.present, sizes), crossInsets).enumerated() {
