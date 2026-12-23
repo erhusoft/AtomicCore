@@ -143,13 +143,12 @@ extension ForEach: RowProducingView where Content: View {
         of index: Attribute<RowIndex<Data.Element, ID, Content>>, inputs: ViewInputs, made: MadeRows<ID>? = nil
     ) -> DynamicContainer<ID> {
         let owner = inputs.owner
+        var inputs = inputs
+        // Each lazy row has its own.
+        if made != nil { inputs.rowScope = nil }
         return DynamicContainer<ID>(graph: owner.graph, parent: owner, inputs: inputs) { [weak made] id, inputs in
             var childInputs = inputs
-            if let made {
-                let memory = RowMemory.ofRow(in: inputs.rowMemory)
-                made.memories[id] = memory
-                childInputs.rowMemory = memory
-            }
+            if let made { childInputs.rowScope = made.scope(for: id, subgraph: inputs.owner) }
             let observation = BodyObservation(host: childInputs.base.host)
             let row = childInputs.owner.apply {
                 Attribute(RowContentRule(index: index, id: id, observation: observation))

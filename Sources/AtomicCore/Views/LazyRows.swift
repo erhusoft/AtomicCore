@@ -3,8 +3,9 @@ import AtomicGraph
 /// The rows of a `ForEach` in a lazy stack or grid inside a scroll view. Only those near what the scroll view shows are
 /// made; the others take the room that the ones already made take on average.
 ///
-/// A row that is far from what is shown is released, and only how long it was is kept. One that has something to
-/// remember, such as a state that changed, sleeps instead: it is there while its element is, but nothing in it is
+/// A row that is far from what is shown is released, and only how long it was is kept, along with what its views have to
+/// remember, such as a state that changed, for the row that takes its place. One with something that cannot be given to
+/// another, such as a view of the platform, sleeps instead: it is there while its element is, but nothing in it is
 /// evaluated until it is needed again.
 final class LazyRows {
     /// A row to be released.
@@ -75,19 +76,82 @@ extension ModifiedContent: _ExplicitlyIdentified where Content: _ExplicitlyIdent
 }
 
 /// Which rows of a lazy `ForEach` are made.
-final class MadeRows<ID: Hashable> {
+final class MadeRows<ID: Hashable>: Remembering {
     var ids: Set<ID> = []
     /// Those that were made and sleep now.
     var asleep: Set<ID> = []
     var lastIDs: [ID] = []
     /// What each row remembers, made or asleep.
-    var memories: [ID: RowMemory] = [:]
-    /// How long the ones that were released are, by their position among all of them; empty when there are none.
+    private var memories: [ID: RowMemory] = [:]
+    /// What the ones that were released remembered.
+    private var kept: [ID: [KeptThing]] = [:]
+    /// The last ones to be released.
+    private var leaving: Set<ID> = []
+    /// How long the ones that were released are, by their position among `measured`; empty when there are none.
     var lengths: [RowLength] = []
+    /// All the elements, as last arranged.
+    var measured: [ID] = []
     /// Where each of the rows of the container goes among all of them.
     var positions: [Int] = []
     var container: DynamicContainer<ID>?
     var revision: UInt64 = 0
+
+    /// - Parameter before: The ones there were when the row that these are in was there before.
+    init(before: MadeRows<ID>?) {
+        guard let before else { return }
+        kept = before.kept
+        lengths = before.lengths
+        measured = before.measured
+    }
+
+    /// The scope of the row of `id`, which is made in `subgraph`.
+    func scope(for id: ID, subgraph: Subgraph) -> RowScope {
+        let memory = RowMemory()
+        memories[id] = memory
+        return RowScope(memory, subgraph: subgraph, before: kept.removeValue(forKey: id) ?? [])
+    }
+
+    /// Whether the row of `id` has something that would be lost without it.
+    func needsRow(_ id: ID) -> Bool { memories[id]?.needsRow ?? true }
+
+    /// Keeps what the rows of `ids` remember, before they are released.
+    func leave(_ ids: Set<ID>) {
+        // By now nobody has what the last ones left, but for what has a use for it.
+        for id in leaving {
+            kept[id]?.removeAll { $0.thing == nil }
+            if kept[id]?.isEmpty == true { kept[id] = nil }
+        }
+        leaving = ids
+        for id in ids {
+            guard let things = memories[id]?.leave(), !things.isEmpty else { continue }
+            kept[id] = things
+        }
+    }
+
+    /// Forgets the rows that are not made nor asleep, and all there is of the elements that are gone.
+    func settle(_ elements: [ID]?) {
+        if memories.count > ids.count + asleep.count {
+            memories = memories.filter { ids.contains($0.key) || asleep.contains($0.key) }
+        }
+        if let elements, !kept.isEmpty {
+            let there = Set(elements)
+            kept = kept.filter { there.contains($0.key) }
+        }
+    }
+
+    // A lazy stack in a row of another one.
+
+    var remembersSomething: Bool {
+        kept.values.contains { $0.contains { $0.kept != nil } } || memories.values.contains { $0.remembersSomething }
+    }
+
+    var needsItsRow: Bool { memories.values.contains { $0.needsRow } }
+
+    func leaveRow() {
+        leave(Set(memories.keys))
+        memories = [:]
+        container = nil
+    }
 }
 
 /// Makes or wakes the rows that were asked for and releases the others.
@@ -121,9 +185,9 @@ private struct LazyRowsRule<ID: Hashable>: Rule {
                 for id in gone { made.container?.finishRemoval(id) }
                 made.asleep.subtract(gone)
             }
-        }
-        if made.memories.count > kept.count + made.asleep.count {
-            made.memories = made.memories.filter { made.ids.contains($0.key) || made.asleep.contains($0.key) }
+            made.settle(ids)
+        } else {
+            made.settle(nil)
         }
         made.revision &+= 1
         return made.revision
@@ -143,26 +207,27 @@ func makeLazyRowOutputs<ID: Hashable>(
     makeContainer: (MadeRows<ID>) -> DynamicContainer<ID>
 ) -> ViewOutputs {
     let owner = inputs.owner
-    let made = MadeRows<ID>()
+    let place = inputs.rowScope?.next()
+    let made = MadeRows<ID>(before: place?.before(0) as? MadeRows<ID>)
+    place?.add(made, order: 0)
     made.container = makeContainer(made)
     let revision = owner.apply { Attribute(value: 0 as UInt64) }
     let current = owner.apply { Attribute(LazyRowsRule(ids: ids, revision: revision, made: made)) }
     let weakRevision = WeakAttribute(revision)
     let lazyRows = LazyRows()
-    var lastIDs: [ID] = []
     let vertical = if case .row = arrangement { false } else { true }
 
     var outputs = makeNodeOutputs(in: owner) {
         _ = current.value
         let ids = ids()
-        if ids != lastIDs {
+        if ids != made.measured {
             if !made.lengths.isEmpty {
                 // Each length goes with its element.
                 var known: [ID: RowLength] = [:]
-                for (id, length) in zip(lastIDs, made.lengths) where length != .unknown { known[id] = length }
+                for (id, length) in zip(made.measured, made.lengths) where length != .unknown { known[id] = length }
                 made.lengths = ids.map { known[$0] ?? .unknown }
             }
-            lastIDs = ids
+            made.measured = ids
             lazyRows.generation += 1
             lazyRows.kept = []
         }
@@ -194,11 +259,12 @@ func makeLazyRowOutputs<ID: Hashable>(
                     continue
                 }
                 gone.insert(id)
-                if made.memories[id]?.remembersSomething != false { asleep.insert(id) }
+                if made.needsRow(id) { asleep.insert(id) }
                 if made.lengths.isEmpty { made.lengths = Array(repeating: .unknown, count: ids.count) }
                 made.lengths[row.position] = RowLength(breadth: row.breadth, length: vertical ? size.height : size.width, gap: row.gap)
             }
             guard !gone.isEmpty else { return }
+            made.leave(gone.subtracting(asleep))
             made.ids.subtract(gone)
             made.asleep.formUnion(asleep)
             revision.value += 1

@@ -22,10 +22,13 @@ protocol _DynamicPropertyBox {
     mutating func _updateProperty(from cached: Any)
     /// What the property keeps that a row of a lazy stack must not lose.
     var _remembered: (any Remembering)? { get }
+    /// Connects the property as `_makeProperty` does, with what one in its place had. Returns whether it can be.
+    mutating func _reconnect(_ remembered: any Remembering, in subgraph: Subgraph, host: GraphHost) -> Bool
 }
 
 extension _DynamicPropertyBox {
     var _remembered: (any Remembering)? { nil }
+    mutating func _reconnect(_ remembered: any Remembering, in subgraph: Subgraph, host: GraphHost) -> Bool { false }
 }
 
 /// Internal protocol for `DynamicProperty` boxes that also bind an environment attribute.
@@ -135,19 +138,23 @@ package enum DynamicPropertyCache {
         host: GraphHost,
         environment: Attribute<EnvironmentValues>? = nil
     ) -> Instance {
-        make(for: value, subgraph: subgraph, host: host, environment: environment, memory: nil)
+        make(for: value, subgraph: subgraph, host: host, environment: environment, place: nil, memory: nil)
     }
 
-    /// - Parameter memory: That of the row of a lazy stack that the value is in.
+    /// - Parameters:
+    ///   - place: Where the value is in a row of a lazy stack, when it is always there.
+    ///   - memory: That of the row.
     static func make<Value>(
         for value: Value,
         subgraph: Subgraph,
         host: GraphHost,
         environment: Attribute<EnvironmentValues>?,
+        place: RowPlace?,
         memory: RowMemory?
     ) -> Instance {
         let discovered = fields(for: value)
         var boxes: [Any] = []
+        var order = 0
         forEachBox(in: value, isRoot: true) { found in
             if var envBox = found as? _EnvironmentPropertyBox {
                 envBox._detachStorage()
@@ -157,8 +164,13 @@ package enum DynamicPropertyCache {
             } else {
                 var box = found
                 box._detachStorage()
-                box._makeProperty(in: subgraph, host: host)
-                if let memory, let remembered = box._remembered { memory.add(remembered) }
+                if let before = place?.before(order), box._reconnect(before, in: subgraph, host: host) {} else {
+                    box._makeProperty(in: subgraph, host: host)
+                }
+                if let remembered = box._remembered {
+                    if let place { place.add(remembered, order: order) } else { memory?.add(remembered) }
+                }
+                order += 1
                 boxes.append(box)
             }
         }

@@ -9,6 +9,11 @@ private final class BranchState {
     var generation: UInt32 = 0
     var subgraph: Subgraph?
     var outputs = ViewOutputs()
+    private var place: RowPlace?
+
+    init(place: RowPlace?) {
+        self.place = place
+    }
 
     func show(_ key: AnyHashable, inputs: ViewInputs, make: (ViewInputs) -> ViewOutputs) {
         guard self.key != key else { return }
@@ -24,8 +29,11 @@ private final class BranchState {
             inputs.owner.addChild(child)
         }
         subgraph = child
+        var childInputs = inputs.owned(by: child)
+        childInputs.rowScope = place?.scope(for: key, subgraph: child)
+        place?.forget()
         outputs = GraphHost.inScope(of: child, in: graph) {
-            make(inputs.owned(by: child))
+            make(childInputs)
         }
     }
 }
@@ -67,7 +75,7 @@ func makeBranchOutputs(
     selection: @escaping () -> AnyHashable,
     make: @escaping (AnyHashable, ViewInputs) -> ViewOutputs
 ) -> ViewOutputs {
-    let state = BranchState()
+    let state = BranchState(place: inputs.rowScope?.next())
     let empty = LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
     var outputs = ViewOutputs()
     inputs.owner.apply {

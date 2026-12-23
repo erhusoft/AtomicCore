@@ -4,9 +4,9 @@ import AtomicGraph
 public final class StoredLocation<Value> {
     private var _value: Value
     private weak var host: GraphHost?
-    private let signal: WeakAttribute<Void>
+    private var signal: WeakAttribute<Void>
     /// Weak, like `signal`: once the view's subgraph is destroyed, a write that is still on its way changes nothing.
-    private let versionAttr: WeakAttribute<UInt64>?
+    private var versionAttr: WeakAttribute<UInt64>?
     private var version: UInt64 = 0
     /// The value there was at first, once there is another one.
     private var first: Value?
@@ -26,6 +26,13 @@ public final class StoredLocation<Value> {
         self.host = host
         self.signal = signal
         self.versionAttr = versionAttr.map { WeakAttribute($0) }
+    }
+
+    /// Connects the value, with what it is now, to a view that takes the place of the one that had it.
+    func connect(host: GraphHost, signal: Attribute<Void>, versionAttr: Attribute<UInt64>) {
+        self.host = host
+        self.signal = WeakAttribute(signal)
+        self.versionAttr = WeakAttribute(versionAttr)
     }
 
     /// Reads the current value, registering a dependency on `signal` when inside a graph evaluation.
@@ -52,7 +59,7 @@ public final class StoredLocation<Value> {
         guard !compareValues(_value, newValue, options: options) else { return }
         if first == nil { first = .some(_value) }
         _value = newValue
-        host.asyncTransaction(_currentTransaction, mutation: StoredLocationWrite(location: self, signal: signal))
+        host.asyncTransaction(_currentTransaction, mutation: StoredLocationWrite(location: self))
     }
 
     fileprivate func publishWrite() {
@@ -60,6 +67,7 @@ public final class StoredLocation<Value> {
         if let attr = versionAttr?.attribute {
             attr.value = version
         }
+        signal.attribute?.invalidateValue()
     }
 }
 
@@ -74,13 +82,8 @@ extension StoredLocation: Remembering {
 
 private struct StoredLocationWrite<Value>: GraphMutation {
     weak var location: StoredLocation<Value>?
-    let signal: WeakAttribute<Void>
 
     func apply(to host: GraphHost) {
-        guard let location else { return }
-        location.publishWrite()
-        if let attr = signal.attribute {
-            attr.invalidateValue()
-        }
+        location?.publishWrite()
     }
 }

@@ -61,11 +61,15 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
         storage = Storage()
     }
 
-    mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
-        guard storage.location == nil else { return }
-        let (signal, versionAttr): (Attribute<Void>, Attribute<UInt64>) = GraphHost.inScope(of: subgraph, in: host.data.graph) {
+    private func makeSignals(in subgraph: Subgraph, host: GraphHost) -> (Attribute<Void>, Attribute<UInt64>) {
+        GraphHost.inScope(of: subgraph, in: host.data.graph) {
             (Attribute(SignalRule()), Attribute(value: 0 as UInt64))
         }
+    }
+
+    mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
+        guard storage.location == nil else { return }
+        let (signal, versionAttr) = makeSignals(in: subgraph, host: host)
         storage.location = StoredLocation(
             initialValue: _value,
             host: host,
@@ -75,6 +79,14 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
     }
 
     var _remembered: (any Remembering)? { storage.location }
+
+    mutating func _reconnect(_ remembered: any Remembering, in subgraph: Subgraph, host: GraphHost) -> Bool {
+        guard let location = remembered as? StoredLocation<Value> else { return false }
+        let (signal, versionAttr) = makeSignals(in: subgraph, host: host)
+        location.connect(host: host, signal: signal, versionAttr: versionAttr)
+        storage.location = location
+        return true
+    }
 
     mutating func _updateProperty(from cached: Any) {
         if let cachedState = cached as? State<Value> {

@@ -16,6 +16,8 @@ import AtomicGraph
     private let inputs: ViewInputs
     private let make: (ID, ViewInputs) -> ViewOutputs
     private var parentObserverID: ObserverID?
+    /// Where the elements are in a row of a lazy stack.
+    private var place: RowPlace?
 
     /// Currently active (`.inserted`) elements in presentation order [O, DISENO-C4 §2-3].
     public private(set) var items: [DynamicItem<ID>] = []
@@ -46,6 +48,7 @@ import AtomicGraph
         self.parent = parent
         self.inputs = inputs
         self.make = make
+        place = inputs.rowScope?.next()
         if parent.isValid {
             self.parentObserverID = parent.addObserver { [weak self] in
                 self?.handleParentInvalidation()
@@ -98,8 +101,10 @@ import AtomicGraph
                 if parent != parentGraph.rootSubgraph {
                     parent.addChild(child)
                 }
+                var childInputs = inputs.owned(by: child)
+                childInputs.rowScope = place?.scope(for: AnyHashable(id), subgraph: child)
                 let outputs = GraphHost.inScope(of: child, in: graph) {
-                    make(id, inputs.owned(by: child))
+                    make(id, childInputs)
                 }
                 newItems.append(DynamicItem(id: id, subgraph: child, outputs: outputs, phase: .inserted))
                 newIndexByID[id] = nextIndex
@@ -123,6 +128,7 @@ import AtomicGraph
             }
         }
 
+        place?.forget()
         items = newItems
         itemIndexByID = newIndexByID
     }

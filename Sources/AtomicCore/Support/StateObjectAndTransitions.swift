@@ -12,6 +12,8 @@ public struct StateObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPrope
         var watch: ObjectWatch?
 
         var remembersSomething: Bool { value != nil }
+
+        func leaveRow() { watch = nil }
     }
 
     private final class Storage: ComparedByContent, @unchecked Sendable {
@@ -62,6 +64,13 @@ public struct StateObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPrope
     }
 
     var _remembered: (any Remembering)? { storage.held }
+
+    mutating func _reconnect(_ remembered: any Remembering, in subgraph: Subgraph, host: GraphHost) -> Bool {
+        guard let held = remembered as? Held else { return false }
+        held.watch = ObjectWatch(in: subgraph, host: host)
+        storage.held = held
+        return true
+    }
 
     mutating func _updateProperty(from cached: Any) {
         if let cached = cached as? StateObject<ObjectType> {

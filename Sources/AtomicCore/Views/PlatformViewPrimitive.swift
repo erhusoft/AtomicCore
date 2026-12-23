@@ -43,13 +43,14 @@ open class PlatformViewHandle: Equatable, @unchecked Sendable {
 
         /// The platform's view may have anything.
         var remembersSomething: Bool { handle != nil }
+        var needsItsRow: Bool { remembersSomething }
     }
 
     nonisolated public static func _makeView(view: _GraphValue<Self>, inputs: _ViewInputs) -> _ViewOutputs {
         let source = view.value
         let environment = inputs.base.environment
         let place = Place()
-        inputs.rowMemory?.add(place)
+        inputs.rowScope?.memory.add(place)
         return makeNodeOutputs(in: inputs.owner) {
             let primitive = source.value
             let values = environment.value

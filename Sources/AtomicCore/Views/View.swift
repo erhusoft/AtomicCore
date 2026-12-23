@@ -45,7 +45,7 @@ extension View {
                     subgraph: inputs.owner,
                     environment: inputs.base.environment,
                     observation: observation,
-                    memory: inputs.rowMemory
+                    place: inputs.rowScope?.next()
                 )
             )
         }
@@ -76,8 +76,8 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
     let subgraph: Subgraph?
     let environment: Attribute<EnvironmentValues>?
     let observation: BodyObservation?
-    /// Of the row of a lazy stack that the view is in.
-    let memory: RowMemory?
+    /// Where the view is in a row of a lazy stack.
+    private var place: RowPlace?
     private var propertyCache: DynamicPropertyCache.Instance?
     private var opener: BodyOpener?
 
@@ -87,10 +87,10 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
         subgraph: Subgraph? = nil,
         environment: Attribute<EnvironmentValues>? = nil,
         observation: BodyObservation? = nil,
-        memory: RowMemory? = nil
+        place: RowPlace? = nil
     ) {
         self.observation = observation
-        self.memory = memory
+        self.place = place
         self.view = view
         self.host = host
         self.subgraph = subgraph
@@ -105,15 +105,17 @@ internal struct ViewBodyRule<V: View>: StatefulRule {
                 subgraph: subgraph,
                 host: host,
                 environment: environment,
-                memory: memory
+                place: place,
+                memory: place?.memory
             )
+            place?.forget()
         }
         propertyCache?.update(&v)
         nonisolated(unsafe) let viewCopy = v
         nonisolated(unsafe) var evaluated: V.Body!
         let obs = observation
         if opener == nil, let host, let subgraph {
-            opener = BodyOpener(host: host, owner: subgraph, environment: environment, memory: memory)
+            opener = BodyOpener(host: host, owner: subgraph, environment: environment, memory: place?.memory)
         }
         let outer = opener?.begin()
         MainActor.assumeIsolated {

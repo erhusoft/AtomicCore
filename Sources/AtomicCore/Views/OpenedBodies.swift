@@ -141,7 +141,7 @@ final class BodyOpener {
             let child = Subgraph(graph: owner.graph)
             if owner != owner.graph.rootSubgraph { owner.addChild(child) }
             found = Opened(subgraph: child, properties: GraphHost.inScope(of: child, in: owner.graph) {
-                DynamicPropertyCache.make(for: value, subgraph: child, host: host, environment: environment, memory: memory)
+                DynamicPropertyCache.make(for: value, subgraph: child, host: host, environment: environment, place: nil, memory: memory)
             })
             opened[place] = found
         }

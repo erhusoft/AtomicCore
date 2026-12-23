@@ -120,8 +120,8 @@ public struct Text: View, Equatable, Sendable {
         let environment = inputs.base.environment
         let selection = inputs.owner.apply { Attribute(value: StaticTextSelection()) }
         let weakSelection = WeakAttribute(selection)
-        let selectionMemory = inputs.rowMemory.map { _ in TextSelectionMemory(selection: weakSelection) }
-        if let selectionMemory { inputs.rowMemory?.add(selectionMemory) }
+        let selectionMemory = inputs.rowScope.map { _ in TextSelectionMemory(selection: weakSelection) }
+        if let selectionMemory { inputs.rowScope?.memory.add(selectionMemory) }
         let rendering = inputs.textRenderer
         let shownLayout = inputs.wantsTextLayouts ? ShownTextLayout(inputs) : nil
         var outputs = makeNodeOutputs(in: inputs.owner) {

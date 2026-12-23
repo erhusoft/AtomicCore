@@ -27,8 +27,8 @@ public struct ViewInputs {
     /// top of one another. Views in between, such as groups and composite views, pass it on.
     var arrangement: StackArrangement?
 
-    /// What the row of a lazy stack that this is in would lose if it were made again.
-    var rowMemory: RowMemory?
+    /// The part of a row of a lazy stack that this is in.
+    var rowScope: RowScope?
     /// Whether there is a scroll view around, which says which rows of a lazy stack are needed.
     var isInScrollView = false
     /// The size of what the container around shows, or `nil` when it is the window.
