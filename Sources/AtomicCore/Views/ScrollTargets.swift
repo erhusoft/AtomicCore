@@ -259,6 +259,10 @@ extension View {
     }
 }
 
+extension _IdentifiedContent: _VaryingView {
+    static var _varies: Bool { true }
+}
+
 /// A view that is made anew when its identifier changes.
 public struct _IdentifiedContent<Content: View, ID: Hashable>: View {
     public typealias Body = Never

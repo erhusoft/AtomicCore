@@ -10,26 +10,64 @@ private final class BranchState {
     var subgraph: Subgraph?
     var outputs = ViewOutputs()
     private var place: RowPlace?
+    private var scope: LifecycleScope?
+    private let goesFirst: Bool
+    /// Where the first alternative goes among the elements of the container.
+    private var slot: LifecycleSlot?
 
-    init(place: RowPlace?) {
+    /// An alternative that is on its way out. If it is shown again before it is over, it is still the same one.
+    private struct Leaving {
+        let key: AnyHashable
+        let subgraph: Subgraph
+        let outputs: ViewOutputs
+        let scope: LifecycleScope?
+    }
+    private var leaving: [Leaving] = []
+
+    init(place: RowPlace?, goesFirst: Bool, slot: LifecycleSlot?) {
         self.place = place
+        self.goesFirst = goesFirst
+        self.slot = slot
+    }
+
+    /// Takes the alternative there is out of the tree, and lets it go when nothing of it is on the screen.
+    private func leave(_ key: AnyHashable, in inputs: ViewInputs) {
+        scope?.hasLeft = true
+        guard let subgraph, subgraph.isValid else { return }
+        guard !goesFirst, let host = inputs.base.host, host.showsDepartures else { return subgraph.invalidate() }
+        if inputs.owner != inputs.owner.graph.rootSubgraph { inputs.owner.removeChild(subgraph) }
+        leaving.append(Leaving(key: key, subgraph: subgraph, outputs: outputs, scope: scope))
+        host.whenDeparturesEnd { [weak self] in
+            if subgraph.isValid, self?.subgraph != subgraph { subgraph.invalidate() }
+            self?.leaving.removeAll { !$0.subgraph.isValid }
+        }
+    }
+
+    /// Whether the alternative was still on its way out, and is there again.
+    private func bringBack(_ key: AnyHashable, in inputs: ViewInputs) -> Bool {
+        guard let index = leaving.firstIndex(where: { $0.key == key && $0.subgraph.isValid }) else { return false }
+        let back = leaving.remove(at: index)
+        if inputs.owner != inputs.owner.graph.rootSubgraph { inputs.owner.addChild(back.subgraph) }
+        back.scope?.hasLeft = false
+        (subgraph, outputs, scope) = (back.subgraph, back.outputs, back.scope)
+        return true
     }
 
     func show(_ key: AnyHashable, inputs: ViewInputs, make: (ViewInputs) -> ViewOutputs) {
         guard self.key != key else { return }
+        if let old = self.key { leave(old, in: inputs) }
         self.key = key
         generation &+= 1
-
-        if let subgraph, subgraph.isValid {
-            subgraph.invalidate()
-        }
+        if bringBack(key, in: inputs) { return }
         let graph = inputs.owner.graph
         let child = Subgraph(graph: graph)
         if inputs.owner != graph.rootSubgraph {
             inputs.owner.addChild(child)
         }
         subgraph = child
-        var childInputs = inputs.owned(by: child)
+        var childInputs = inputs.owned(by: child, slot: slot, goesFirst: goesFirst)
+        slot = nil
+        scope = childInputs.departing
         childInputs.rowScope = place?.scope(for: key, subgraph: child)
         place?.forget()
         outputs = GraphHost.inScope(of: child, in: graph) {
@@ -68,14 +106,16 @@ private struct BranchLayoutRule: Rule {
 /// - Parameters:
 ///   - inputs: The inputs of the branching view.
 ///   - selection: Reads the key of the alternative to show; it must register the dependency that changes it.
+///   - goesFirst: Whether an alternative is gone before the next one comes, for the views in them.
 ///   - make: Builds the outputs of an alternative, creating its attributes in the given inputs' owner.
 /// - Returns: Outputs whose values are those of the alternative currently selected.
 func makeBranchOutputs(
     inputs: ViewInputs,
     selection: @escaping () -> AnyHashable,
+    goesFirst: Bool = false,
     make: @escaping (AnyHashable, ViewInputs) -> ViewOutputs
 ) -> ViewOutputs {
-    let state = BranchState(place: inputs.rowScope?.next())
+    let state = BranchState(place: inputs.rowScope?.next(), goesFirst: goesFirst, slot: inputs.newSlot())
     let empty = LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
     var outputs = ViewOutputs()
     inputs.owner.apply {

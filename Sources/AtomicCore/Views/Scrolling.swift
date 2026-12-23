@@ -58,6 +58,7 @@ public struct _ScrollModifier: ViewModifier {
     ) -> _ViewOutputs {
         var content = inputs
         content.isInScrollView = true
+        content.container = nil
         let extent = ContainerExtent(in: inputs.owner, host: inputs.base.host)
         content.containerExtent = extent
         var outputs = body(_Graph(), content)
@@ -535,5 +536,42 @@ extension View {
         _ handler: @escaping (_ deltaX: Double, _ deltaY: Double) -> Bool
     ) -> ModifiedContent<Self, _ScrollWheelModifier> {
         modifier(_ScrollWheelModifier(handler: handler))
+    }
+}
+
+/// The content of a scroll view: several views go one after another along the axis that scrolls.
+@_spi(Host) public struct _ScrolledContent<Content: View>: View {
+    public typealias Body = Never
+
+    let isHorizontal: Bool
+    let content: Content
+
+    @_spi(Host) public init(isHorizontal: Bool, content: Content) {
+        self.isHorizontal = isHorizontal
+        self.content = content
+    }
+
+    public var body: Never {
+        fatalError("_ScrolledContent.body cannot be evaluated directly")
+    }
+
+    nonisolated public static func _makeView(view: _GraphValue<_ScrolledContent>, inputs: _ViewInputs) -> _ViewOutputs {
+        let isHorizontal = view[\.isHorizontal].value
+        let environment = inputs.base.environment
+        var content = inputs.arranged(.made { children in
+            StackNode.engine(children: children, arrangement: isHorizontal.value
+                ? .row(spacing: { nil }, alignment: { .center },
+                       mirrored: { environment.value.layoutDirection == .rightToLeft })
+                : .column(spacing: { nil }, alignment: { .center }))
+        })
+        // The only view is not an element of anything.
+        content.container = nil
+        return inputs.asOneRow(Content._makeView(view: view[\.content], inputs: content))
+    }
+
+    nonisolated public static func _makeViewList(
+        view: _GraphValue<_ScrolledContent>, inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        _ViewListOutputs()
     }
 }

@@ -168,7 +168,9 @@ public struct GeometryProxy: Sendable {
             Attribute(GeometryReaderContentRule(reader: source, placement: placement, observation: observation))
         }
         observation.attach(content)
-        var outputs = Content._makeView(view: _GraphValue(value: content), inputs: inputs)
+        var childInputs = inputs
+        childInputs.container = nil
+        var outputs = Content._makeView(view: _GraphValue(value: content), inputs: childInputs.listed())
         weak let weakHost = host
         wrapNode(&outputs, owner: inputs.owner) { child in
             LayoutEngineBox(

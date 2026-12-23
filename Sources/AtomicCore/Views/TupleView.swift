@@ -94,12 +94,17 @@ extension TupleView: _TupleViewElementProtocol {
         let elements = tupleElements(of: self)
         let fields = storedFields(of: T.self) ?? []
         // Several views where one goes are in a column, and a spacer among them knows it.
-        let inputs = inputs.arrangement == nil && elements.count > 1
+        var inputs = inputs.arrangement == nil && elements.count > 1
             ? inputs.arranged(.column(spacing: { nil }, alignment: { .center })) : inputs
+        if elements.count > 1 { inputs = inputs.listed() }
+        // Where any of the views may come and go, each is on its own.
+        let varies = elements.contains { ($0 as? any View).map { _viewVaries(type(of: $0)) } ?? false }
         let parts = elements.enumerated().compactMap { index, element in
             (element as? any View).map {
-                _makeElement(like: $0, at: index, field: fields.count == elements.count ? fields[index] : nil,
-                             of: source, inputs: inputs)
+                let inputs = varies ? inputs.asElement() : inputs
+                if !_viewVaries(type(of: $0)) { inputs.noteElement() }
+                return _makeElement(like: $0, at: index, field: fields.count == elements.count ? fields[index] : nil,
+                                    of: source, inputs: inputs)
             }
         }
         return arrangeOutputs({ parts }, as: inputs.arrangement, in: inputs.owner)

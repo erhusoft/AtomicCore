@@ -4,7 +4,57 @@ import AtomicGraph
 /// from the drawing, and that it is gone when it stops being drawn.
 public final class LifecycleMarker: Equatable, @unchecked Sendable {
     /// Created once per view, so that it tells one view from another across renders.
-    final class Identity {}
+    final class Identity {
+        private let scope: LifecycleScope?
+        private let order: Int
+        /// The container that the view is an element of, or a view around some of them.
+        private let container: LifecycleContainer?
+
+        /// The elements that the view is around, when they are several or may be none.
+        private var elements: [(scope: LifecycleScope?, written: LifecycleScope?, order: Int)] = []
+        private var varies = false
+
+        init(in inputs: ViewInputs) {
+            scope = inputs.scope
+            container = inputs.container
+            order = inputs.base.host?.nextSerial() ?? 0
+        }
+
+        /// Whether the view is an element of a container. Those hear that they appear and go away after the views that are
+        /// not, as a view around several hears of it only once.
+        var isElement: Bool { container != nil }
+
+        /// Whether there is any view. An element that stands for none does not appear.
+        var isThere: Bool { !varies || !isElement || elements.contains { $0.written?.departed == nil } }
+
+        func noteElement(in scope: LifecycleScope?, written: LifecycleScope?, order: Int) {
+            container?.group?.noteElement(in: scope, written: written, order: order)
+            if elements.count > 8, elements.count.nonzeroBitCount == 1 { elements.removeAll { $0.written?.departed != nil } }
+            elements.append((scope, written, order))
+        }
+
+        func noteVarying() {
+            varies = true
+            container?.group?.noteVarying()
+        }
+
+        /// When it hears of a change, which is noted when what is written in the container is gone over.
+        var changePlace: LifecyclePlace {
+            guard let container else { return LifecyclePlace(scope: scope, order: LifecycleOrder(major: order)) }
+            return LifecyclePlace(scope: container.written, order: LifecycleOrder(major: container.order, minor: order))
+        }
+
+        /// When it hears that it appears, which is with the first of its elements that does: the last one.
+        var appearPlace: LifecyclePlace { place(elements.last { $0.written?.departed == nil }) }
+
+        /// When it hears that it goes away, which is with the last of its elements that does: the first one.
+        var disappearPlace: LifecyclePlace { place(elements.first) }
+
+        private func place(_ element: (scope: LifecycleScope?, written: LifecycleScope?, order: Int)?) -> LifecyclePlace {
+            guard let element else { return LifecyclePlace(scope: scope, order: LifecycleOrder(major: order)) }
+            return LifecyclePlace(scope: element.scope, order: LifecycleOrder(major: element.order, minor: order))
+        }
+    }
 
     enum Event {
         case appear(() -> Void)
@@ -47,14 +97,20 @@ public struct _LifecycleModifier: ViewModifier, _AppliedOnce {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
+        // Made before what is inside, which hears of its life first.
+        let identity = LifecycleMarker.Identity(in: inputs)
+        var contentInputs = inputs
+        contentInputs.container?.group = identity
+        var outputs = body(_Graph(), contentInputs)
         let value = modifier.value
-        let identity = LifecycleMarker.Identity()
         wrapNode(&outputs, owner: inputs.owner) { child in
             let marker = LifecycleMarker(identity: identity, event: value.value.event)
             let small = displayIdentity(value.id)
+            let isChange = if case .change = marker.event { true } else { false }
             return child.redrawing { frame in
-                [DisplayListItem(
+                // An element that stands for no view does not appear.
+                guard isChange || identity.isThere else { return child.items(in: frame) }
+                return [DisplayListItem(
                     frame: frame.origin,
                     size: frame.size,
                     version: DisplayVersion(value: 1),

@@ -72,9 +72,20 @@ private final class RowsState<ID: Hashable> {
 private struct RowsRule<Element, ID: Hashable, Content: View>: Rule {
     let index: Attribute<RowIndex<Element, ID, Content>>
     let state: RowsState<ID>
+    weak var host: GraphHost?
 
     var value: UInt32 {
-        state.container?.update(ids: index.value.ids)
+        let ids = index.value.ids
+        // Those that leave with an animation may come back before it is over, and are still the same ones.
+        if let host, host.showsDepartures, host.currentChangeAnimation != nil, let container = state.container {
+            let before = container.removedItems.count
+            container.update(ids: ids, removal: .deferred)
+            if container.removedItems.count > before {
+                host.whenDeparturesEnd { [weak container] in container?.finishRemovals() }
+            }
+        } else {
+            state.container?.update(ids: ids)
+        }
         state.generation &+= 1
         return state.generation
     }
@@ -108,7 +119,7 @@ extension ForEach: RowProducingView where Content: View {
         let index = rowIndex(source: source, inputs: inputs)
         let state = RowsState<ID>()
         state.container = container(of: index, inputs: inputs)
-        let rows = owner.apply { Attribute(RowsRule(index: index, state: state)) }
+        let rows = owner.apply { Attribute(RowsRule(index: index, state: state, host: inputs.base.host)) }
         let current: () -> [ViewOutputs] = {
             _ = rows.value
             return state.container?.items.map(\.outputs) ?? []
@@ -149,6 +160,7 @@ extension ForEach: RowProducingView where Content: View {
         return DynamicContainer<ID>(graph: owner.graph, parent: owner, inputs: inputs) { [weak made] id, inputs in
             var childInputs = inputs
             if let made { childInputs.rowScope = made.scope(for: id, subgraph: inputs.owner) }
+            if !_viewVaries(Content.self) { childInputs.noteElement() }
             let observation = BodyObservation(host: childInputs.base.host)
             let row = childInputs.owner.apply {
                 Attribute(RowContentRule(index: index, id: id, observation: observation))

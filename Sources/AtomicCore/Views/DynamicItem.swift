@@ -12,6 +12,9 @@ import AtomicGraph
     /// The view outputs produced when the element was built in ``subgraph`` [O, DISENO-C3 §2, DISENO-C4 §2].
     public internal(set) var outputs: ViewOutputs
 
+    /// Where the views of the element are among those that come and go.
+    var scope: LifecycleScope?
+
     /// Current insertion/removal phase of the element [O, FASE4 §7.1, DISENO-C4 §2].
     public internal(set) var phase: DynamicItemPhase
 

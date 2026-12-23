@@ -112,7 +112,7 @@ private struct RemovalStatus: View {
         view.render()
         probe.set?(0)
         view.render()
-        #expect(log.events == ["a in", "a out", "b in", "b out", "a in"])
+        #expect(log.events == ["a in", "b in", "a out", "a in", "b out"])
     }
 
     @Test func eachRowAppearsAndDisappears() {

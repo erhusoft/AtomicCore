@@ -35,8 +35,8 @@ private extension Alignment {
         // Evaluate background view
         let bgOutputs = Background._makeView(
             view: modifier[\.background],
-            // Several views go one on top of another, on their middle. The alignment is for all of them together.
-            inputs: inputs.arranged(.layers(alignment: { .center }))
+            // The alignment is for all of them together.
+            inputs: inputs.layered()
         )
         contentOutputs[PreferenceOutputKey.self] = combinePreferences([bgOutputs, contentOutputs], in: inputs.owner)
 
@@ -95,8 +95,8 @@ private extension Alignment {
         // Evaluate overlay view
         let overlayOutputs = Overlay._makeView(
             view: modifier[\.overlay],
-            // Several views go one on top of another, on their middle. The alignment is for all of them together.
-            inputs: inputs.arranged(.layers(alignment: { .center }))
+            // The alignment is for all of them together.
+            inputs: inputs.layered()
         )
         contentOutputs[PreferenceOutputKey.self] = combinePreferences([contentOutputs, overlayOutputs], in: inputs.owner)
 
@@ -219,15 +219,23 @@ private extension Alignment {
         wrapNode(&outputs, owner: inputs.owner) { child in
             let stencil = childEngine(mask)
             let alignment = value.value.alignment
-            return child.surrounded(identity: displayIdentity(value.id)) { frame in
+            // The views of the mask hear of their life too.
+            var notes: [DisplayListItem] = []
+            let masked = child.surrounded(identity: displayIdentity(value.id)) { frame in
                 let size = stencil.size(proposing: frame.size)
-                let drawing = DisplayList(items: stencil.items(in: LayoutRect(size: size)))
+                let items = stencil.items(in: LayoutRect(size: size))
+                notes = items.filter(\.isLifecycleMarker)
+                let drawing = DisplayList(items: items)
                 let bounds = LayoutRect(
                     x: frame.origin.x + alignment.horizontal.factor * (frame.width - size.width),
                     y: frame.origin.y + alignment.vertical.factor * (frame.height - size.height),
                     width: size.width, height: size.height)
                 let commands = (try? drawing.renderDisplayList()) ?? RenderDisplayList()
                 return (.beginMask(commands), bounds)
+            }
+            return masked.redrawing { frame in
+                let items = masked.items(in: frame)
+                return notes + items
             }
         }
         return outputs

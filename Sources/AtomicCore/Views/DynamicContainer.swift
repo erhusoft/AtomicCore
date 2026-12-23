@@ -36,6 +36,9 @@ import AtomicGraph
     /// reinsertion, or invalidation [O, FASE4 §3-4, DISENO-C4 §2].
     package var onApply: ((Subgraph, AttributeFlags) -> Void)?
 
+    /// Where the first elements go among the others of the container around.
+    private var slot: LifecycleSlot?
+
     /// Creates a dynamic container whose child subgraphs hang under `parent` in the same `GraphContext` as `parent`
     /// [O, FASE4 §2, DISENO-C4 §2].
     public init(
@@ -46,7 +49,9 @@ import AtomicGraph
     ) {
         self.graph = graph
         self.parent = parent
-        self.inputs = inputs
+        self.inputs = inputs.listed()
+        slot = self.inputs.newSlot()
+        self.inputs.noteVarying()
         self.make = make
         place = inputs.rowScope?.next()
         if parent.isValid {
@@ -74,6 +79,7 @@ import AtomicGraph
     /// The same, asking `removal` how each of the elements that are gone goes.
     func update(ids: [ID], removal: (ID) -> DynamicRemoval) {
         guard parent.isValid else { return }
+        defer { slot = nil }
 
         var newItems: [DynamicItem<ID>] = []
         newItems.reserveCapacity(ids.count)
@@ -101,18 +107,21 @@ import AtomicGraph
                 if parent != parentGraph.rootSubgraph {
                     parent.addChild(child)
                 }
-                var childInputs = inputs.owned(by: child)
+                var childInputs = inputs.owned(by: child, slot: slot, isRow: true)
                 childInputs.rowScope = place?.scope(for: AnyHashable(id), subgraph: child)
                 let outputs = GraphHost.inScope(of: child, in: graph) {
                     make(id, childInputs)
                 }
-                newItems.append(DynamicItem(id: id, subgraph: child, outputs: outputs, phase: .inserted))
+                var item = DynamicItem(id: id, subgraph: child, outputs: outputs, phase: .inserted)
+                item.scope = childInputs.departing
+                newItems.append(item)
                 newIndexByID[id] = nextIndex
             }
         }
 
         // Process items that disappeared from `ids` in their previous order.
         for (oldIndex, oldItem) in items.enumerated() where !keptOldIndices[oldIndex] {
+            oldItem.scope?.hasLeft = true
             switch removal(oldItem.id) {
             case .immediate:
                 applyAndInvalidate(oldItem.subgraph)
@@ -152,6 +161,11 @@ import AtomicGraph
         guard let idx = removeDeferredItemIndex(for: id) else { return }
         let removed = removedItems.remove(at: idx)
         applyAndInvalidate(removed.subgraph)
+    }
+
+    /// Finalizes all the removals that wait.
+    func finishRemovals() {
+        for id in removedItems.reversed().map(\.id) { finishRemoval(id) }
     }
 
     /// Invalidates all inserted and deferred-removed items owned by this container (`DynamicContainerInfo.destroy()`,
@@ -197,6 +211,7 @@ import AtomicGraph
             return nil
         }
         parent.addChild(item.subgraph)
+        item.scope?.hasLeft = false
         applyFlags(GraphHost.removableFlag, to: item.subgraph)
         item.phase = .inserted
         return item

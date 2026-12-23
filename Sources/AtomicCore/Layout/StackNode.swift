@@ -118,6 +118,7 @@ enum StackNode {
         guide: GuideKey
     ) -> LayoutEngineBox {
         let present = children.filter(isPresent)
+        let absent = present.count < children.count ? children.filter { child in !present.contains { $0 === child } } : []
         // The gap after each child but the last.
         let gaps = zip(present, present.dropFirst()).map { spacing.map { Double($0) } ?? $0.spacing.distance(to: $1.spacing, horizontal: horizontal) }
         let allGaps = gaps.reduce(0, +)
@@ -213,7 +214,9 @@ enum StackNode {
                     parts.append((child, child.items(in: region)))
                 }
             }
-            return inDrawingOrder(parts) + drawing.standing(for: hidden, at: frame.origin)
+            // What takes no room may still want to hear of its life.
+            let notes = absent.flatMap { $0.items(in: LayoutRect(origin: frame.origin, size: .zero)).filter(\.isLifecycleMarker) }
+            return inDrawingOrder(parts) + notes + drawing.standing(for: hidden, at: frame.origin)
         })
         node.isLine = true
         node.firstInLine = present.first.map { $0.firstInLine ?? $0 }

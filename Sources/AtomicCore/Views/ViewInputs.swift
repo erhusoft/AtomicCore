@@ -35,6 +35,10 @@ public struct ViewInputs {
     var containerExtent: ContainerExtent?
     /// Whether a `ForEach` arranged by the enclosing container makes only the rows that are needed.
     private(set) var isLazy = false
+    /// The part of the tree that comes and goes on its own that this is in.
+    var scope: LifecycleScope?
+    /// The container this is an element of, or `nil` for the only view that goes in a place.
+    var container: LifecycleContainer?
     /// Whether the next container is one with the lazy one around it, as a section of a lazy stack is.
     private var passesLaziness = false
 
@@ -42,8 +46,28 @@ public struct ViewInputs {
     func arranged(_ arrangement: StackArrangement?) -> ViewInputs {
         var inputs = self
         inputs.arrangement = arrangement
+        inputs.container = arrangement == nil ? nil : newContainer
         inputs.isLazy = isLazy && passesLaziness
         inputs.passesLaziness = false
+        return inputs
+    }
+
+    /// These inputs for what goes behind or in front of a view: several views go one on top of another, on their middle.
+    func layered() -> ViewInputs {
+        var inputs = arranged(.layers(alignment: { .center }))
+        inputs.container = nil
+        return inputs
+    }
+
+    private var newContainer: LifecycleContainer {
+        LifecycleContainer(order: base.host?.nextSerial() ?? 0, scope: scope, written: scope)
+    }
+
+    /// These inputs for something that may stand for any number of views, which are elements even with no container.
+    func listed() -> ViewInputs {
+        guard container == nil else { return self }
+        var inputs = self
+        inputs.container = newContainer
         return inputs
     }
 
@@ -69,12 +93,56 @@ public struct ViewInputs {
         return inputs
     }
 
-    /// These inputs for a view owned by `subgraph`.
-    func owned(by subgraph: Subgraph) -> ViewInputs {
+    /// The place of what may stand for several elements, or for none, among the others of its container.
+    func newSlot() -> LifecycleSlot? {
+        container.map { LifecycleSlot(around: $0.slot, serial: base.host?.nextSerial() ?? 0) }
+    }
+
+    /// These inputs for a view owned by `subgraph`, which comes and goes on its own.
+    /// - Parameters:
+    ///   - slot: Its place, when it is made with the container.
+    ///   - isRow: Whether it is one of the elements of a `ForEach`, which goes over each when it makes it. A container
+    ///     goes over all its branches before it makes any element.
+    func owned(
+        by subgraph: Subgraph, slot: LifecycleSlot? = nil, isRow: Bool = false, goesFirst: Bool = false
+    ) -> ViewInputs {
         var inputs = self
         inputs.owner = subgraph
+        let serial = base.host?.nextSerial() ?? 0
+        guard let container else {
+            inputs.scope = LifecycleScope(parent: scope, order: LifecycleOrder(major: serial), goesFirst: goesFirst)
+            return inputs
+        }
+        inputs.container?.slot = slot
+        inputs.container?.written = LifecycleScope(
+            parent: container.written,
+            order: slot == nil || isRow ? LifecycleOrder(slot: slot, major: serial)
+                : LifecycleOrder(major: container.order, minor: serial),
+            around: container.written, goesFirst: goesFirst)
+        return inputs.asElement()
+    }
+
+    /// These inputs for one of the elements of a container that has others that come and go.
+    func asElement() -> ViewInputs {
+        guard let container else { return self }
+        var inputs = self
+        inputs.scope = LifecycleScope(
+            parent: container.scope,
+            order: LifecycleOrder(slot: container.slot, major: base.host?.nextSerial() ?? 0), around: container.written)
         return inputs
     }
+
+    /// What leaves the tree when the view made with these inputs does.
+    var departing: LifecycleScope? { container?.written ?? scope }
+
+    /// Tells the view around several elements that another one is about to be made.
+    func noteElement() {
+        guard let container, let group = container.group else { return }
+        group.noteElement(in: scope, written: container.written, order: base.host?.nextSerial() ?? 0)
+    }
+
+    /// Tells the view around several elements that there may be none.
+    func noteVarying() { container?.group?.noteVarying() }
 
     /// Creates view inputs from `base` and `owner`.
     @_spi(Host) public init(base: GraphInputs, owner: Subgraph) {

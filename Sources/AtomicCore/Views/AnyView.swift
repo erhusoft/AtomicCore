@@ -76,10 +76,16 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        inputs.noteVarying()
         return makeBranchOutputs(
             inputs: inputs,
             selection: { source.value.storage.childType },
-            make: { _, childInputs in source.value.storage.makeView(source: source, inputs: childInputs) }
+            goesFirst: true,
+            make: { _, childInputs in
+                let storage = source.value.storage
+                if !((storage.content as? any View).map { _viewVaries(type(of: $0)) } ?? false) { childInputs.noteElement() }
+                return storage.makeView(source: source, inputs: childInputs)
+            }
         )
     }
 

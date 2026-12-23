@@ -46,7 +46,7 @@ final class ObjectWatch {
         object.objectWillChange.sink { [weak self] _ in
             guard let self else { return }
             self.changes += 1
-            self.revision.set(self.changes)
+            self.revision.set(self.changes, isAboutToHappen: true)
         }
     }
     #endif

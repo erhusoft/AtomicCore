@@ -9,7 +9,11 @@ public struct Transaction: Equatable, Sendable {
     public var disablesAnimations: Bool
 
     /// The animation carried by this transaction, if any.
-    public var animation: Animation?
+    public var animation: Animation? {
+        didSet { setsAnimation = true }
+    }
+    /// Whether it says how to animate, even if it is not at all.
+    private var setsAnimation = false
 
     /// The values under `TransactionKey`s.
     var values = TransactionValues()
@@ -21,7 +25,7 @@ public struct Transaction: Equatable, Sendable {
     public mutating func addAnimationCompletion(
         criteria: AnimationCompletionCriteria = .logicallyComplete, _ completion: @escaping () -> Void
     ) {
-        completions.actions.append(completion)
+        completions.actions.append(TransactionCompletions.Action(run: completion))
     }
 
     /// Whether the change comes from something that keeps changing, such as a drag (`SwiftUI.Transaction.isContinuous`).
@@ -62,9 +66,28 @@ public struct Transaction: Equatable, Sendable {
 
 /// The completions of a transaction. They take no part in comparing transactions.
 struct TransactionCompletions: Equatable, @unchecked Sendable {
-    var actions: [() -> Void] = []
+    /// Told apart from others, as every change made in the transaction carries it and it runs once.
+    final class Action {
+        let run: () -> Void
+
+        init(run: @escaping () -> Void) { self.run = run }
+    }
+
+    var actions: [Action] = []
+
+    /// Adds those of `other` that are not here yet.
+    mutating func formUnion(_ other: TransactionCompletions) {
+        for action in other.actions where !actions.contains(where: { $0 === action }) { actions.append(action) }
+    }
 
     static func == (lhs: TransactionCompletions, rhs: TransactionCompletions) -> Bool { true }
+}
+
+extension Transaction {
+    /// Whether what is changed in both can be taken in at once.
+    func goesTogether(with other: Transaction) -> Bool {
+        self == other && setsAnimation == other.setsAnimation && completions.actions.elementsEqual(other.completions.actions, by: ===)
+    }
 }
 
 // MARK: - Global Transaction & Animation Functions
@@ -82,6 +105,7 @@ private enum TransactionContext {
 /// Executes a closure within the context of a given transaction (`SwiftUI.withTransaction`).
 public func withTransaction<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result {
     let previous = TransactionContext.current
+    GraphHost.takeInObjectWrites(before: transaction)
     TransactionContext.current = transaction
     defer {
         TransactionContext.current = previous

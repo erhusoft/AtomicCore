@@ -6,21 +6,193 @@ struct LifecycleState {
     /// The value or task id last seen.
     var value: Any?
     var task: Task<Void, Never>?
+    /// Whether there was a view, for what stays in the drawing without one.
+    var hasAppeared = false
+    /// Its place in the last drawing.
+    var position = 0
+
+    /// What has to be done when the view goes away.
+    func end() -> (() -> Void)? {
+        task?.cancel()
+        if case .disappear(let action) = marker.event { return action }
+        return nil
+    }
+}
+
+/// Something that a view has to be told.
+private struct LifecycleEvent {
+    /// Whether it is told after what is not. The elements of a container hear that they appear and go away like that.
+    let isLate: Bool
+    let place: LifecyclePlace
+    let action: () -> Void
+
+    init(isLate: Bool, place: LifecyclePlace, action: @escaping () -> Void) {
+        self.isLate = isLate
+        self.place = place
+        self.action = action
+    }
+
+    init(appearing identity: LifecycleMarker.Identity, action: @escaping () -> Void) {
+        self.init(isLate: identity.isElement, place: identity.appearPlace, action: action)
+    }
+}
+
+/// Shows the drawings of a host, with their animations.
+@_spi(Host) public struct DrawingPresentation {
+    /// Takes the drawing there is now, with the transaction its changes were made in.
+    let show: () -> Void
+    /// Whether a view that is no longer in the drawing is still on its way out.
+    let isLeaving: (ObjectIdentifier) -> Bool
+    /// The first and the last of those that are, numbered as they leave.
+    let leaving: () -> ClosedRange<Int>?
+
+    @_spi(Host) public init(
+        show: @escaping () -> Void, isLeaving: @escaping (ObjectIdentifier) -> Bool,
+        leaving: @escaping () -> ClosedRange<Int>?
+    ) {
+        self.show = show
+        self.isLeaving = isLeaving
+        self.leaving = leaving
+    }
 }
 
 extension GraphHost {
     /// Tells every view that it went away, and cancels the tasks, as when the root view leaves its window or is let go.
     /// Drawing them again makes them appear again.
     @_spi(Host) public func endLifecycle() {
-        guard !lifecycle.isEmpty else { return }
-        let ended = lifecycle.values
-        lifecycle = [:]
-        Update.begin()
-        for state in ended {
-            state.task?.cancel()
-            if case .disappear(let action) = state.marker.event { action() }
+        guard !lifecycle.isEmpty || !leaving.isEmpty else { return }
+        let ended = [Array(leaving.values), Array(lifecycle.values)].flatMap { states in
+            sorted(states.map { ($0, $0.marker.identity.disappearPlace) })
         }
+        lifecycle = [:]
+        leaving = [:]
+        Update.begin()
+        for state in ended { state.end()?() }
         Update.end()
+    }
+
+    /// All the views, in the order they hear that they go away when everything does.
+    private func sorted(_ states: [(LifecycleState, LifecyclePlace)]) -> [LifecycleState] {
+        states.sorted { one, two in
+            let (first, second) = (one.0.marker.identity.isElement, two.0.marker.identity.isElement)
+            return first == second ? one.1.isBefore(two.1) : second
+        }.map(\.0)
+    }
+
+    /// The views that went away, in the order they hear of it: element by element of the containers they were in.
+    private func inOrder(_ states: [LifecycleState]) -> [LifecycleState] {
+        guard states.count > 1 else { return states }
+        let places = states.map(\.marker.identity.disappearPlace)
+        var starts: [ObjectIdentifier: Int] = [:]
+        for (state, place) in zip(states, places) {
+            guard let element = place.element.map(ObjectIdentifier.init) else { continue }
+            starts[element] = min(starts[element] ?? .max, state.position)
+        }
+        let entries = zip(states, places).map { state, place in
+            let start = place.element.flatMap { starts[ObjectIdentifier($0)] }
+            return (state: state, place: place, start: start ?? -1)
+        }
+        let sorted = entries.sorted { one, two in
+            if one.start != two.start { return one.start < two.start }
+            return one.place.isBefore(two.place)
+        }
+        return sorted.map(\.state)
+    }
+
+    /// Works out what happened to the views since the last time: that they appeared or went away, or that a value
+    /// changed. It is told in `runLifecycleEvents()`.
+    func noteLifecycle() {
+        let markers = (readRootOutput(for: DisplayListOutputKey.self)?.items ?? []).compactMap { item in
+            if case let .lifecycle(marker)? = item.content { return marker }
+            return nil
+        }
+        var present = Set<ObjectIdentifier>()
+        var events: [LifecycleEvent] = []
+
+        for (position, marker) in markers.enumerated() {
+            let key = ObjectIdentifier(marker.identity)
+            present.insert(key)
+            // One that comes back before it is gone from the screen never left.
+            let known = lifecycle[key] ?? leaving.removeValue(forKey: key)
+            var state = known ?? LifecycleState(marker: marker)
+            state.marker = marker
+            state.position = position
+            switch marker.event {
+            case .appear(let action):
+                if known == nil { events.append(LifecycleEvent(appearing: marker.identity, action: action)) }
+            case .disappear:
+                break
+            case let .change(value, initial, isSame, action):
+                if let old = state.value, !isSame(old) {
+                    events.append(LifecycleEvent(isLate: false, place: marker.identity.changePlace) { action(old, value) })
+                }
+                let isThere = marker.identity.isThere
+                if initial, isThere, !state.hasAppeared {
+                    events.append(LifecycleEvent(appearing: marker.identity) { action(value, value) })
+                }
+                state.hasAppeared = isThere
+                state.value = value
+            case let .task(id, isSame, priority, action):
+                if state.value.map(isSame) != true {
+                    state.task?.cancel()
+                    state.task = Task(priority: priority) { @MainActor in await action.run() }
+                }
+                state.value = id
+            }
+            lifecycle[key] = state
+        }
+        if events.count > 1 { events.sort { $0.place.isBefore($1.place) } }
+
+        let someLeft = present.count < lifecycle.count
+        if someLeft || hasDepartures {
+            // Those that leave with an animation are told once it is over.
+            presentation?.show()
+            endDepartures()
+        }
+        guard someLeft else {
+            for isLate in [false, true] { lifecycleEvents += events.filter { $0.isLate == isLate }.map(\.action) }
+            return
+        }
+        var gone: [LifecycleState] = []
+        for (key, state) in lifecycle where !present.contains(key) {
+            lifecycle[key] = nil
+            if presentation?.isLeaving(key) == true { leaving[key] = state } else { gone.append(state) }
+        }
+        var first: [LifecycleEvent] = []
+        var last: [LifecycleEvent] = []
+        for state in inOrder(gone) {
+            guard let action = state.end() else { continue }
+            let identity = state.marker.identity
+            let event = LifecycleEvent(isLate: identity.isElement, place: identity.disappearPlace, action: action)
+            if event.place.goesFirst { first.append(event) } else { last.append(event) }
+        }
+        let all = first + events + last
+        for isLate in [false, true] { lifecycleEvents += all.filter { $0.isLate == isLate }.map(\.action) }
+    }
+
+    /// Runs what `noteLifecycle()` found out.
+    ///
+    /// - Returns: Whether there was anything to run.
+    @discardableResult
+    func runLifecycleEvents() -> Bool {
+        guard !lifecycleEvents.isEmpty else { return false }
+        let actions = lifecycleEvents
+        lifecycleEvents = []
+        Update.begin()
+        for action in actions { action() }
+        Update.end()
+        return true
+    }
+
+    /// Tells the views that were on their way out, and no longer are, that they went away.
+    @_spi(Host) public func finishDepartures() {
+        endDepartures()
+        guard !leaving.isEmpty else { return }
+        let gone = leaving.filter { presentation?.isLeaving($0.key) != true }
+        guard !gone.isEmpty else { return }
+        for key in gone.keys { leaving[key] = nil }
+        lifecycleEvents += inOrder(Array(gone.values)).compactMap { $0.end() }
+        runLifecycleEvents()
     }
 
     /// Tells the views in the drawing what happened to them since the last call: that they appeared or went away, that
@@ -37,52 +209,10 @@ extension GraphHost {
         // What these actions ask for waits for what they change to be drawn.
         let waiting = actionsAfterDrawing
         actionsAfterDrawing = []
-        let markers = (readRootOutput(for: DisplayListOutputKey.self)?.items ?? []).compactMap { item in
-            if case let .lifecycle(marker)? = item.content { return marker }
-            return nil
-        }
-        var present = Set<ObjectIdentifier>()
-        var actions: [() -> Void] = []
-        var gone = lifecycle
-
-        for marker in markers {
-            let key = ObjectIdentifier(marker.identity)
-            present.insert(key)
-            let known = lifecycle[key]
-            var state = known ?? LifecycleState(marker: marker)
-            state.marker = marker
-            switch marker.event {
-            case .appear(let action):
-                if known == nil { actions.append(action) }
-            case .disappear:
-                break
-            case let .change(value, initial, isSame, action):
-                if let old = state.value {
-                    if !isSame(old) { actions.append { action(old, value) } }
-                } else if initial {
-                    actions.append { action(value, value) }
-                }
-                state.value = value
-            case let .task(id, isSame, priority, action):
-                if state.value.map(isSame) != true {
-                    state.task?.cancel()
-                    state.task = Task(priority: priority) { @MainActor in await action.run() }
-                }
-                state.value = id
-            }
-            lifecycle[key] = state
-        }
-
-        for (key, state) in gone where !present.contains(key) {
-            state.task?.cancel()
-            if case .disappear(let action) = state.marker.event { actions.insert(action, at: 0) }
-            lifecycle[key] = nil
-        }
-        gone = [:]
-
-        guard !actions.isEmpty || !waiting.isEmpty else { return false }
+        noteLifecycle()
+        let ran = runLifecycleEvents()
+        guard !waiting.isEmpty else { return ran }
         Update.begin()
-        for action in actions { action() }
         for action in waiting { action() }
         Update.end()
         return true

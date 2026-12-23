@@ -40,6 +40,9 @@ import Foundation
         var start: Double
         /// How they leave, when they have a transition. Without one they fade.
         var plan: TransitionPlan?
+        /// The views that left with them and want to hear of it.
+        var views: Set<ObjectIdentifier>
+        var number: Int
     }
 
     /// A view with a transition that is on its way in.
@@ -47,6 +50,8 @@ import Foundation
         var plan: TransitionPlan
         var animation: Animation
         var start: Double
+        /// How far along it starts, when it was on its way out.
+        var from = 0.0
     }
 
     /// How an item is drawn at some instant.
@@ -66,6 +71,8 @@ import Foundation
     /// The last list, when nothing in it moved. `tracked` and `order` are made from it once something does.
     private var settled: [DisplayListItem]?
     private var ghosts: [Ghost] = []
+    /// How many times something has left.
+    private var departures = 0
     private var transitions: Set<ObjectIdentifier> = []
     private var arrivals: [ObjectIdentifier: Arrival] = [:]
     private var scopeValues: [ObjectIdentifier: AnimationScope] = [:]
@@ -82,20 +89,30 @@ import Foundation
         !ghosts.isEmpty || !arrivals.isEmpty || hasMotions
     }
 
-    /// The items to draw at `time` for the list `items`. `animation` is the one its changes were made with.
+    /// Whether a view that is no longer in the list is still on its way out.
+    @_spi(Host) public func isLeaving(_ view: ObjectIdentifier) -> Bool {
+        ghosts.contains { $0.views.contains(view) }
+    }
+
+    /// The first and the last of what is on its way out, numbered as it leaves.
+    @_spi(Host) public var leaving: ClosedRange<Int>? {
+        guard let first = ghosts.first, let last = ghosts.last else { return nil }
+        return first.number...last.number
+    }
+
     /// The items to draw at `time` for the list `items`, changed in `transaction`.
     @_spi(Host) public mutating func items(
         for items: [DisplayListItem], transaction: Transaction, at time: Double
     ) -> [DisplayListItem] {
         transactionValues = transaction.values
         defer { transactionValues = TransactionValues() }
-        completions += transaction.completions.actions
+        completions.formUnion(transaction.completions)
         let drawn = self.items(for: items, animation: transaction.animation, at: time)
         // What waited for the animations runs once nothing moves any more.
-        if !isAnimating, !waits, !completions.isEmpty {
-            let done = completions
-            completions = []
-            done.forEach { $0() }
+        if !isAnimating, !waits, !completions.actions.isEmpty {
+            let done = completions.actions
+            completions.actions = []
+            done.forEach { $0.run() }
         }
         return drawn
     }
@@ -148,7 +165,7 @@ import Foundation
                 }
             } else if hasDrawn, !carried.contains(index), isVisible(item), let animation = animations[index] {
                 entry.motion = Motion(
-                    fromRect: rect(of: item), fromContent: item.content, fromOpacity: 0,
+                    fromRect: rect(of: item), fromContent: item.content, fromOpacity: returningItems[item.identity] ?? 0,
                     animation: animation, start: time)
             }
 
@@ -274,7 +291,7 @@ import Foundation
             guard case .beginTransition(let scope)? = items[range.lowerBound].content else { continue }
             let plan = TransitionPlan(scope.transition, arriving: true)
             guard plan.changesAnything, let animation = plan.animation ?? animations[range.lowerBound] else { continue }
-            arrivals[identity] = Arrival(plan: plan, animation: animation, start: time)
+            arrivals[identity] = Arrival(plan: plan, animation: animation, start: time, from: returning[identity] ?? 0)
         }
         transitions = Set(ranges.map(\.0))
         return new
@@ -290,7 +307,7 @@ import Foundation
             if progress.isFinished {
                 arrivals[identity] = nil
             } else {
-                arrival.plan.apply(progress.value, to: &drawn, in: range, bounds: items[range.lowerBound])
+                arrival.plan.apply(arrival.from + (1 - arrival.from) * progress.value, to: &drawn, in: range, bounds: items[range.lowerBound])
             }
         }
         arrivals = arrivals.filter { transitions.contains($0.key) }
@@ -354,16 +371,26 @@ import Foundation
 
     /// Turns the items of the last list that are not in the new one into ghosts.
     private mutating func removeItems(notIn keys: Set<Key>, following new: [(Key, Animation?)], at time: Double) {
-        // A ghost whose items are back is no longer needed.
+        // A ghost whose items are back is no longer needed. They go on from where they are.
+        returning = [:]
+        returningItems = [:]
         ghosts.removeAll { ghost in
             let identities = Set(ghost.items.map(\.identity))
-            return keys.contains { identities.contains($0.identity) }
+            guard keys.contains(where: { identities.contains($0.identity) }) else { return false }
+            let left = 1 - ghost.animation.evaluate(from: 0, to: 1, initialVelocity: 0, time: time - ghost.start).value
+            if case .beginTransition(let scope)? = ghost.items.first?.content {
+                returning[ObjectIdentifier(scope.identity)] = left
+            } else {
+                for identity in identities { returningItems[identity] = ghost.opacity * left }
+            }
+            return true
         }
         let animationAfter = Dictionary(new.map { ($0.0, $0.1) }, uniquingKeysWith: { first, _ in first })
 
         let transactionAnimation = transactionAnimation
         var survivor: Key?
         var run: [DisplayListItem] = []
+        var views: Set<ObjectIdentifier> = []
         func leave(_ part: [DisplayListItem]) {
             // The animation around the place they left.
             var animation = survivor.flatMap { animationAfter[$0] ?? nil } ?? transactionAnimation
@@ -373,11 +400,16 @@ import Foundation
                 animation = plan?.animation ?? animation
             }
             guard let animation, plan?.changesAnything ?? true, part.contains(where: isVisible) else { return }
+            departures += 1
             ghosts.append(Ghost(
-                items: part, after: survivor, opacity: 1, animation: animation, start: time, plan: plan))
+                items: part, after: survivor, opacity: 1, animation: animation, start: time, plan: plan, views: views,
+                number: departures))
         }
         func finishRun() {
             defer { run = [] }
+            views = Set(run.compactMap { item in
+                if case .lifecycle(let marker)? = item.content { ObjectIdentifier(marker.identity) } else { nil }
+            })
             var items = run.filter { $0.content.map(isDrawn) ?? false }
             if !isBalanced(items) {
                 items = items.filter(isVisible)
@@ -423,11 +455,15 @@ import Foundation
         }
     }
 
+    /// How much of the views and of the items that came back while they left there still was.
+    private var returning: [ObjectIdentifier: Double] = [:]
+    private var returningItems: [UInt32: Double] = [:]
+
     private var transactionAnimation: Animation?
     /// The values under transaction keys of the change being drawn.
     private var transactionValues = TransactionValues()
     /// What to run once the animations under way are done.
-    private var completions: [() -> Void] = []
+    private var completions = TransactionCompletions()
 
     /// The drawn items of the new list with the ghosts in the places they left.
     private func merged(_ drawn: [[DisplayListItem]], keys: [Key], at time: Double) -> [DisplayListItem] {

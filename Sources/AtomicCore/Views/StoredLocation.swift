@@ -3,6 +3,9 @@ import AtomicGraph
 /// Graph-backed mutable storage for `@State` values.
 public final class StoredLocation<Value> {
     private var _value: Value
+    /// For each write that is waiting for its transaction, what there was before it. What is computed meanwhile sees the
+    /// first of them, so that every transaction goes from what the one before left.
+    private var before: [Value] = []
     private weak var host: GraphHost?
     private var signal: WeakAttribute<Void>
     /// Weak, like `signal`: once the view's subgraph is destroyed, a write that is still on its way changes nothing.
@@ -33,9 +36,11 @@ public final class StoredLocation<Value> {
         self.host = host
         self.signal = WeakAttribute(signal)
         self.versionAttr = WeakAttribute(versionAttr)
+        before = []
     }
 
-    /// Reads the current value, registering a dependency on `signal` when inside a graph evaluation.
+    /// Reads the current value, registering a dependency on `signal` when inside a graph evaluation, which sees the
+    /// value of the transaction it is for.
     public func get() -> Value {
         if host != nil {
             if let attr = signal.attribute {
@@ -44,6 +49,7 @@ public final class StoredLocation<Value> {
             if let attr = versionAttr?.attribute {
                 _ = attr.value
             }
+            if let waiting = before.first, Graph.isUpdating { return waiting }
         }
         return _value
     }
@@ -51,6 +57,12 @@ public final class StoredLocation<Value> {
     /// Stores the value, so that it is read back at once, and enqueues in `host.asyncTransaction` the invalidation of
     /// what depends on it, without calling `setNeedsUpdate`.
     public func set(_ newValue: Value) {
+        set(newValue, isAboutToHappen: false)
+    }
+
+    /// The same. `isAboutToHappen` says that it stands for something that is just about to change, which is read from
+    /// where it is: what was changed before in another transaction is taken in now, while it can be seen.
+    func set(_ newValue: Value, isAboutToHappen: Bool) {
         guard let host else {
             _value = newValue
             return
@@ -58,11 +70,13 @@ public final class StoredLocation<Value> {
         let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
         guard !compareValues(_value, newValue, options: options) else { return }
         if first == nil { first = .some(_value) }
+        before.append(_value)
         _value = newValue
-        host.asyncTransaction(_currentTransaction, mutation: StoredLocationWrite(location: self))
+        host.enqueueWrite(StoredLocationWrite(location: self), isAboutToHappen: isAboutToHappen)
     }
 
     fileprivate func publishWrite() {
+        if !before.isEmpty { before.removeFirst() }
         version &+= 1
         if let attr = versionAttr?.attribute {
             attr.value = version

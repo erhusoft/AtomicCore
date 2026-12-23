@@ -26,6 +26,8 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let inputs = inputs.listed()
+        inputs.noteVarying()
         return makeBranchOutputs(
             inputs: inputs,
             selection: {
@@ -40,6 +42,7 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
                             return nil
                         })
                     }
+                    if !_viewVaries(TrueContent.self) { childInputs.noteElement() }
                     return TrueContent._makeView(view: _GraphValue(value: content), inputs: childInputs)
                 }
                 let content = childInputs.owner.apply {
@@ -48,6 +51,7 @@ extension _ConditionalContent: View where TrueContent: View, FalseContent: View 
                         return nil
                     })
                 }
+                if !_viewVaries(FalseContent.self) { childInputs.noteElement() }
                 return FalseContent._makeView(view: _GraphValue(value: content), inputs: childInputs)
             }
         )

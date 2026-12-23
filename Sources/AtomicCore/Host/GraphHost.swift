@@ -1,4 +1,5 @@
 import AtomicGraph
+import Foundation
 
 /// The minimal host of an attribute graph (`SwiftUI.GraphHost` and `SwiftUI.GraphHost.Data` in Apple's SwiftUICore
 /// [O, FASE2 §1-4]).
@@ -154,6 +155,8 @@ import AtomicGraph
     private struct PendingTransaction {
         let transaction: Transaction
         let mutation: any GraphMutation
+        /// Whether what was written before is taken in on its own, as it was in another transaction.
+        var isApart = false
     }
 
     /// The host's underlying graph data (`GraphHost.Data`).
@@ -200,6 +203,19 @@ import AtomicGraph
     @_spi(Host) public var onUpdateCallback: (() -> Void)?
 
     private var pendingTransactions: [PendingTransaction] = []
+    /// The transaction of the last thing the program wrote, while it waits.
+    private var lastWrite: Transaction?
+    /// Whether one of those is in an object, which is read as it is and not as it was.
+    private var hasObjectWrites = false
+    /// Whether the changes are being taken in, or drawn.
+    private var isTakingIn = false
+
+    private var lastSerial = 0
+    /// A number greater than the ones given before.
+    func nextSerial() -> Int {
+        lastSerial += 1
+        return lastSerial
+    }
 
     /// A virtualized scroll view has requested a layout pass to mount newly visible content.
     @_spi(Host) public private(set) var hasPendingViewportUpdate = false
@@ -270,6 +286,8 @@ import AtomicGraph
         isInstantiated = false
         rootOutputs = ViewOutputs.Weak()
         pendingTransactions.removeAll()
+        lastWrite = nil
+        hasObjectWrites = false
         data.invalidate(
             onWillInvalidateAttribute: onWillInvalidateAttribute,
             onDidClearContext: onDidClearContext,
@@ -356,6 +374,69 @@ import AtomicGraph
         onTransactionEnqueued?()
     }
 
+    /// Enqueues what the program writes, in the transaction there is now. What it writes in different transactions is
+    /// taken in one after another, so that each goes from what the one before left and is animated its own way.
+    func enqueueWrite<M: GraphMutation>(_ mutation: M, isAboutToHappen: Bool = false) {
+        let transaction = _currentTransaction
+        var isApart = lastWrite.map { !$0.goesTogether(with: transaction) } ?? false
+        if isApart, isAboutToHappen, hasObjectWrites, takeInChanges() { isApart = false }
+        lastWrite = transaction
+        if isAboutToHappen, !hasObjectWrites {
+            hasObjectWrites = true
+            GraphHost.withObjectWrites.append(WeakHost(host: self))
+        }
+        pendingTransactions.append(
+            PendingTransaction(transaction: transaction, mutation: mutation, isApart: isApart))
+        onTransactionEnqueued?()
+    }
+
+    private struct WeakHost {
+        weak var host: GraphHost?
+    }
+
+    /// The hosts with something written in an object that is still to be taken in, for each thread.
+    private static var withObjectWrites: [WeakHost] {
+        get { Thread.current.threadDictionary["AtomicCore.objectWrites"] as? [WeakHost] ?? [] }
+        set { Thread.current.threadDictionary["AtomicCore.objectWrites"] = newValue.isEmpty ? nil : newValue }
+    }
+
+    /// Takes in what was written in objects before `transaction` starts to change them again: how they were is not
+    /// kept anywhere.
+    static func takeInObjectWrites(before transaction: Transaction) {
+        let waiting = withObjectWrites
+        guard !waiting.isEmpty else { return }
+        for case let host? in waiting.map(\.host) where host.lastWrite?.goesTogether(with: transaction) == false {
+            host.takeInChanges()
+        }
+        withObjectWrites = withObjectWrites.filter { $0.host?.hasObjectWrites == true }
+    }
+
+    /// Takes in what is waiting, and runs what has to be done about it, without drawing it on the screen.
+    ///
+    /// - Returns: Whether it could be done now.
+    @discardableResult
+    private func takeInChanges() -> Bool {
+        guard isInstantiated, !isInvalidated, !isTakingIn, !Graph.isUpdating else { return false }
+        Update.begin()
+        defer { Update.end() }
+        flushTransactions()
+        drawInBetween()
+        runLifecycleEvents()
+        return true
+    }
+
+    /// Computes what there is now, before the changes of the next transaction.
+    private func drawInBetween() {
+        let wasTakingIn = isTakingIn
+        isTakingIn = true
+        defer { isTakingIn = wasTakingIn }
+        let token = Graph.clearUpdate()
+        defer { Graph.setUpdate(token) }
+        updateOutputs(at: data.time.value)
+        noteLifecycle()
+        presentation?.show()
+    }
+
     /// Enqueues a closure-backed asynchronous transaction mutation.
     @_spi(Host) public func asyncTransaction(
         _ transaction: Transaction = Transaction(),
@@ -367,16 +448,22 @@ import AtomicGraph
     /// Applies all queued asynchronous transactions in FIFO order and advances `transactionSeed` per transaction
     /// (`GraphHost.flushTransactions()`, called in step 2 of `ViewRendererHost.render` [O, FASE2 §2.3, §3.1]).
     @_spi(Host) public func flushTransactions() {
+        let wasTakingIn = isTakingIn
+        isTakingIn = true
+        defer { isTakingIn = wasTakingIn }
         var passes = 0
         while !pendingTransactions.isEmpty && passes < 8 {
             passes += 1
             let queued = pendingTransactions
             hasPendingViewportUpdate = false
             pendingTransactions.removeAll(keepingCapacity: true)
+            lastWrite = nil
+            hasObjectWrites = false
             for entry in queued {
+                if entry.isApart, isInstantiated { drawInBetween() }
                 data.transaction.value = entry.transaction
                 changeValues = entry.transaction.values
-                changeCompletions.actions += entry.transaction.completions.actions
+                changeCompletions.formUnion(entry.transaction.completions)
                 if let animation = entry.transaction.animation, !entry.transaction.disablesAnimations {
                     changeAnimation = animation
                 }
@@ -477,6 +564,35 @@ import AtomicGraph
 
     /// The views that asked to hear about their life, see `processLifecycle()`.
     var lifecycle: [ObjectIdentifier: LifecycleState] = [:]
+    /// Those that are gone and still on their way out.
+    var leaving: [ObjectIdentifier: LifecycleState] = [:]
+    /// What waits for the views on their way out to be gone from the screen, with the last of them.
+    private var departures: [(last: Int?, action: () -> Void)] = []
+    /// Whether views that are gone may still be on the screen for a while.
+    var showsDepartures: Bool { presentation != nil }
+
+    /// Runs `action` once what goes away with the changes being taken in is not on the screen any more.
+    func whenDeparturesEnd(_ action: @escaping () -> Void) { departures.append((nil, action)) }
+
+    /// Runs what was waiting for views that are not on their way out any more. Call it after showing the drawing.
+    func endDepartures() {
+        guard !departures.isEmpty else { return }
+        let leaving = presentation?.leaving()
+        var done: [() -> Void] = []
+        departures = departures.compactMap { departure in
+            guard let leaving else { done.append(departure.action); return nil }
+            let last = departure.last ?? leaving.upperBound
+            if last < leaving.lowerBound { done.append(departure.action); return nil }
+            return (last, departure.action)
+        }
+        for action in done { action() }
+    }
+    var hasDepartures: Bool { !departures.isEmpty }
+
+    /// What has to be told to the views.
+    var lifecycleEvents: [() -> Void] = []
+    /// Who shows the drawings with their animations, if anyone.
+    @_spi(Host) public var presentation: DrawingPresentation?
 
     /// Called when something is waiting for the next render, such as a state written by a task.
     @_spi(Host) public var onTransactionEnqueued: (() -> Void)?
@@ -657,6 +773,9 @@ import AtomicGraph
 
         flushTransactions()
 
+        let wasTakingIn = isTakingIn
+        isTakingIn = true
+        defer { isTakingIn = wasTakingIn }
         let token = Graph.clearUpdate()
         defer { Graph.setUpdate(token) }
 

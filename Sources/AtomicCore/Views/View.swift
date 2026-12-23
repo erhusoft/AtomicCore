@@ -35,6 +35,8 @@ extension View {
         view: _GraphValue<Self>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
+        var inputs = inputs
+        if isWhole(Self.self) { inputs.container = nil }
         let observation = BodyObservation(host: inputs.base.host)
         let view = animated(view.value, inputs: inputs)
         let bodyAttribute = inputs.owner.apply {
@@ -163,7 +165,8 @@ public struct EmptyView: View, Equatable, Sendable {
         view: _GraphValue<EmptyView>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _ViewOutputs()
+        inputs.noteVarying()
+        return _ViewOutputs()
     }
 
     nonisolated public static func _makeViewList(
@@ -186,6 +189,8 @@ extension Optional: View where Wrapped: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
+        let inputs = inputs.listed()
+        inputs.noteVarying()
         return makeBranchOutputs(
             inputs: inputs,
             selection: { source.value == nil ? 0 : 1 },
@@ -194,6 +199,7 @@ extension Optional: View where Wrapped: View {
                 let content = childInputs.owner.apply {
                     Attribute(BranchContentRule(source: source) { $0 })
                 }
+                if !_viewVaries(Wrapped.self) { childInputs.noteElement() }
                 return Wrapped._makeView(view: _GraphValue(value: content), inputs: childInputs)
             }
         )
