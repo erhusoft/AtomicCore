@@ -52,7 +52,7 @@ struct _ContainerRelativeFrameModifier: ViewModifier {
             func inside(_ proposal: ProposedLayoutSize) -> ProposedLayoutSize {
                 ProposedLayoutSize(width: width ?? proposal.width, height: height ?? proposal.height)
             }
-            let node = LayoutEngineBox(priority: child.priority, measure: { proposal in
+            let node = LayoutEngineBox(measure: { proposal in
                 let size = child.size(inside(proposal))
                 return LayoutSize(width: width ?? size.width, height: height ?? size.height)
             }, place: { frame, proposal in

@@ -24,7 +24,7 @@ public struct _FrameLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
         let frameModifier = modifier.value
-        wrapNode(&contentOutputs, owner: inputs.owner) { child in
+        wrapNode(&contentOutputs, inputs: inputs) { child, _ in
             let fixed = frameModifier.value
             return FrameLayout.node(child: child, width: fixed.width, height: fixed.height, alignment: fixed.alignment)
         }
@@ -71,7 +71,7 @@ public struct _FlexFrameLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
         let constraints = modifier.value
-        wrapNode(&contentOutputs, owner: inputs.owner) { child in
+        wrapNode(&contentOutputs, inputs: inputs) { child, _ in
             FrameLayout.node(child: child, constraints: constraints.value)
         }
         return contentOutputs
@@ -99,7 +99,7 @@ public struct _PaddingLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var contentOutputs = body(_Graph(), inputs)
         let insetsValue = modifier[\.insets].value
-        wrapNode(&contentOutputs, owner: inputs.owner) { child in
+        wrapNode(&contentOutputs, inputs: inputs) { child, _ in
             let insets = insetsValue.value ?? EdgeInsets()
             return PaddingLayout.node(child: child, insets: LayoutInsets(
                 top: insets.top,
@@ -339,7 +339,7 @@ public struct _LayoutPriorityModifier: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, _ in
             LayoutEngineBox(
                 priority: value.value.priority,
                 measure: { child.size($0) },
@@ -372,7 +372,7 @@ public struct _HiddenModifier: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let hidden = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, _ in
             let isHidden = hidden.value.isHidden
             return child.redrawing { frame in isHidden ? child.items(in: frame).filter(\.isLifecycleMarker) : child.items(in: frame) }
         }
@@ -392,7 +392,7 @@ public struct _OffsetEffect: ViewModifier, Equatable, Sendable {
         content
     }
 
-    /// Moves what is drawn; the view keeps its place in layout.
+    /// The view is drawn, and thinks that it is, somewhere else than where layout puts it.
     nonisolated public static func _makeView(
         modifier: _GraphValue<_OffsetEffect>,
         inputs: _ViewInputs,
@@ -400,9 +400,12 @@ public struct _OffsetEffect: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let effect = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, _ in
             let offset = effect.value.offset
-            return child.redrawing { frame in child.items(in: frame).moved(x: offset.width, y: offset.height) }
+            return child.redrawing { frame in
+                child.items(in: LayoutRect(x: frame.minX + offset.width, y: frame.minY + offset.height,
+                                           width: frame.width, height: frame.height))
+            }
         }
         return outputs
     }

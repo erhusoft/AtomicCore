@@ -70,10 +70,10 @@ public struct _PositionLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let point = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, _ in
             let center = point.value.position
             // The modifier takes the whole proposal, and centers its child on the point.
-            return LayoutEngineBox(priority: child.priority, measure: { proposal in
+            let node = LayoutEngineBox(measure: { proposal in
                 let size = child.size(proposal)
                 return LayoutSize(width: proposal.width ?? size.width, height: proposal.height ?? size.height)
             }, draw: { frame in
@@ -83,6 +83,8 @@ public struct _PositionLayout: ViewModifier, Equatable, Sendable {
                     y: frame.origin.y + Double(center.y) - size.height / 2,
                     width: size.width, height: size.height))
             })
+            node.spacingSource = .standard
+            return node
         }
         return outputs
     }

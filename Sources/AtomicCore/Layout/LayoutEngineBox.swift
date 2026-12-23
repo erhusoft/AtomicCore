@@ -5,7 +5,8 @@
     private lazy var cache = ViewSizeCache()
     private var draw: ((LayoutRect) -> [DisplayListItem])?
 
-    /// The layout priority of the node among its siblings in a stack.
+    /// The layout priority of the node among its siblings in a stack. What changes the size of a view, as a padding or a
+    /// frame do, does not have the one of the view.
     let priority: Double
 
     /// Every size measured by a node that draws. A stack probes each child with several proposals, so a cache of a few
@@ -38,7 +39,6 @@
         var contentHitShapes: [_ContentShapeModifier] = []
         weak var arrangedBy: LayoutAdapter?
         var arrangedChildren: [LayoutEngineBox]?
-        var firstInLine: LayoutEngineBox?
         var lazyRows: LazyRowSpan?
         var lazyCells: [LayoutEngineBox]?
         var layoutValues = LayoutValues()
@@ -133,13 +133,12 @@
         get { rare?.gridRows }
         set { setRare(\.gridRows, newValue) }
     }
+    /// The views of a container that the node stands for, or all of them.
+    var parts: ContainerParts?
     /// Whether the node only puts its children in a line, as a `ForEach` does with its rows inside a stack.
-    var isLine = false
+    var isLine: Bool { parts?.isLine ?? false }
     /// The first view of a line, those of the lines inside it included.
-    var firstInLine: LayoutEngineBox? {
-        get { rare?.firstInLine }
-        set { setRare(\.firstInLine, newValue) }
-    }
+    var firstInLine: LayoutEngineBox? { parts?.first }
     /// The rows of a lazy `ForEach` that the node stands for.
     var lazyRows: LazyRowSpan? {
         get { rare?.lazyRows }
@@ -250,6 +249,31 @@ private struct MeasuredSizes {
         } else {
             entries[next] = (proposal, size, count)
             next = (next + 1) % Self.limit
+        }
+    }
+}
+
+/// The views that several parts of the content of a container give it, such as a `ForEach` among other views. The
+/// container takes them one by one, as if all of them were written there.
+struct ContainerParts {
+    /// Tells the container from any other, or 0 when nobody else takes its views.
+    let container: Int
+    let views: [LayoutEngineBox]
+    var isLine = false
+    /// The node of some other views in the same place.
+    let arranging: ([LayoutEngineBox]) -> LayoutEngineBox
+
+    /// The first view, those of the lines inside it included.
+    var first: LayoutEngineBox? {
+        guard isLine, let first = views.first(where: StackNode.isPresent) else { return nil }
+        return first.firstInLine ?? first
+    }
+
+    /// The views that `children` stand for in `container`.
+    static func views(of children: [LayoutEngineBox], in container: Int) -> [LayoutEngineBox] {
+        guard container != 0, children.contains(where: { $0.parts?.container == container }) else { return children }
+        return children.flatMap { child -> [LayoutEngineBox] in
+            if let parts = child.parts, parts.container == container { parts.views } else { [child] }
         }
     }
 }

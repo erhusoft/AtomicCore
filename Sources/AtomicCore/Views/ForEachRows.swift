@@ -98,7 +98,7 @@ extension ForEach: RowProducingView where Content: View {
         inputs: ViewInputs
     ) -> ViewOutputs {
         if inputs.isLazy, let arrangement { return lazyRowOutputs(source: source, arrangement: arrangement, inputs: inputs) }
-        return arrangeOutputs(rowOutputs(source: source, inputs: inputs), as: arrangement, in: inputs.owner)
+        return arrangeOutputs(rowOutputs(source: source, inputs: inputs), as: arrangement, inputs: inputs)
     }
 
     /// The only row, as it is: it is proposed what its container is.

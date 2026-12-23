@@ -21,14 +21,8 @@ public struct Spacer: View, Equatable, Sendable {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         // It takes what the stack proposes along its axis, and never less than its minimum length.
-        let horizontal: Bool?
-        switch inputs.arrangement {
-        case .row: horizontal = true
-        case .column: horizontal = false
         // Anywhere but in a stack it takes what is proposed in both axes.
-        case .custom(let adapter): horizontal = adapter.axis.map { $0 == .horizontal }
-        case .gridRow, .grid, .layers, .fitting, .cells, .made, nil: horizontal = nil
-        }
+        let horizontal = inputs.arrangement?.axis.map { $0 == .horizontal }
         let spacer = view.value
         return makeNodeOutputs(in: inputs.owner) {
             let length = spacer.value.minLength ?? 8
@@ -41,7 +35,14 @@ public struct Spacer: View, Equatable, Sendable {
                 let taken = max(length, (horizontal ? proposal.width : proposal.height) ?? length)
                 return LayoutSize(width: horizontal ? taken : 0, height: horizontal ? 0 : taken)
             }, draw: { _ in [] })
-            node.spacingSource = .made { .zero }
+            node.spacingSource = .made {
+                // There is none along it, and the one of any view at its sides.
+                switch horizontal {
+                case nil: .zero
+                case true?: NodeSpacing(leading: 0, trailing: 0)
+                case false?: NodeSpacing(top: .none, bottom: .none)
+                }
+            }
             return node
         }
     }
@@ -69,12 +70,7 @@ public struct Spacer: View, Equatable, Sendable {
         view: _GraphValue<_AxisDivider>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let vertical: Bool
-        switch inputs.arrangement {
-        case .row: vertical = true
-        case .custom(let adapter): vertical = adapter.axis == .horizontal
-        case .column, .gridRow, .grid, .layers, .fitting, .cells, .made, nil: vertical = false
-        }
+        let vertical = inputs.arrangement?.axis == .horizontal
         let source = view.value
         let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {

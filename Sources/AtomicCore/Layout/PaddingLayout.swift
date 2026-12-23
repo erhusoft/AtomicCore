@@ -23,16 +23,21 @@
                 width: max(0, frame.width - insets.horizontal),
                 height: max(0, frame.height - insets.vertical))
         }
-        let node = LayoutEngineBox(priority: child.priority, measure: { padded.size($0) }, draw: { frame in
+        let node = LayoutEngineBox(measure: { padded.size($0) }, draw: { frame in
             child.items(in: region(frame))
         })
         node.forwardGuides(of: child) { region(LayoutRect(size: $0)) }
-        var kept: Edge.Set = []
-        if insets.top == 0 { kept.insert(.top) }
-        if insets.bottom == 0 { kept.insert(.bottom) }
-        if insets.leading == 0 { kept.insert(.leading) }
-        if insets.trailing == 0 { kept.insert(.trailing) }
-        node.spacingSource = .node(child, keeping: kept)
+        node.spacingSource = .node(child, keeping: untouched(by: insets))
         return node
+    }
+
+    /// The edges where the space that the child wants is still the one around the insets.
+    static func untouched(by insets: LayoutInsets) -> Edge.Set {
+        var edges: Edge.Set = []
+        if insets.top == 0 { edges.insert(.top) }
+        if insets.bottom == 0 { edges.insert(.bottom) }
+        if insets.leading == 0 { edges.insert(.leading) }
+        if insets.trailing == 0 { edges.insert(.trailing) }
+        return edges
     }
 }

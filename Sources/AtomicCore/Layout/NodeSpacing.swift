@@ -85,9 +85,10 @@ struct NodeSpacing {
     /// That of a spacer.
     static let zero = NodeSpacing(top: .none, bottom: .none, leading: 0, trailing: 0)
 
-    /// Whether it is that of a spacer.
-    var isZero: Bool {
-        if case .none = top, case .none = bottom { leading == 0 && trailing == 0 } else { false }
+    /// Whether it is that of a spacer, along the axis of its stack or both.
+    var isOfSpacer: Bool {
+        if case .none = top, case .none = bottom { return true }
+        return leading == 0 && trailing == 0
     }
 
     static func text(_ spacing: TextSpacing?) -> NodeSpacing {

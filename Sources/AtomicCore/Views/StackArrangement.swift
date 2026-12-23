@@ -15,13 +15,27 @@ enum StackArrangement {
     /// One on top of another.
     case layers(alignment: () -> Alignment)
     /// Only the first one whose ideal size fits along the axes, or the last one.
-    case fitting(axes: () -> Axis.Set)
+    /// - Parameter around: How the container around places it, which is what a spacer or a divider inside goes by.
+    indirect case fitting(axes: () -> Axis.Set, around: StackArrangement?)
     /// The cells of a lazy grid, kept apart until the grid places them.
     case cells
     /// As a `Layout` says.
     case custom(LayoutAdapter)
     /// As a closure does with them, such as a canvas with its symbols.
     case made(([LayoutEngineBox]) -> LayoutEngineBox)
+}
+
+extension StackArrangement {
+    /// The axis along which the views are, if they are in a line.
+    var axis: Axis? {
+        switch self {
+        case .row: .horizontal
+        case .column: .vertical
+        case .custom(let adapter): adapter.axis
+        case .fitting(_, let around): around?.axis
+        case .gridRow, .grid, .layers, .cells, .made: nil
+        }
+    }
 }
 
 extension HorizontalAlignment {
@@ -50,15 +64,24 @@ extension VerticalAlignment {
 /// - Parameters:
 ///   - parts: Reads the current parts, registering the dependency that changes them.
 ///   - arrangement: Where each part goes, or `nil` for several views where one goes: they are stacked.
-///   - owner: The subgraph of the container.
+///   - inputs: Those of the content of the container, which may have more views beside these.
 func arrangeOutputs(
     _ parts: @escaping () -> [ViewOutputs],
     as arrangement: StackArrangement?,
-    in owner: Subgraph
+    inputs: ViewInputs
+) -> ViewOutputs {
+    arrangeOutputs(parts, as: arrangement, in: inputs.owner, container: inputs.containerAround)
+}
+
+func arrangeOutputs(
+    _ parts: @escaping () -> [ViewOutputs],
+    as arrangement: StackArrangement?,
+    in owner: Subgraph,
+    container: Int = 0
 ) -> ViewOutputs {
     var outputs = makeNodeOutputs(in: owner) {
         let engines = parts().map { childEngine($0[LayoutOutputKey.self]) }
-        return StackNode.engine(children: engines, arrangement: arrangement)
+        return StackNode.engine(children: engines, arrangement: arrangement, container: container)
     }
     outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: owner) {
         parts().map { $0[PreferenceOutputKey.self] }

@@ -22,10 +22,10 @@ extension _OpacityEffect {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, index in
             let opacity = min(max(value.value.opacity, 0), 1)
             // There even when nothing is faded, so that a change from or to it can be animated.
-            return surrounding(child, identity: displayIdentity(value.id)) { _ in .beginOpacity(opacity) }
+            return surrounding(child, identity: displayIdentity(value.id).copied(index)) { _ in .beginOpacity(opacity) }
         }
         return outputs
     }
@@ -40,9 +40,9 @@ extension GeometryEffect {
         var outputs = body(_Graph(), inputs)
         // What the known effects draw is animated from one drawing to the next.
         let value = Self.self is any _DrawnEffect.Type ? modifier.value : animated(modifier.value, inputs: inputs)
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, index in
             let effect = value.value
-            return surrounding(child.drawingEverything(), identity: displayIdentity(value.id)) { frame in
+            return surrounding(child.drawingEverything(), identity: displayIdentity(value.id).copied(index)) { frame in
                 .beginTransform(_viewTransform(of: effect, size: CGSize(width: frame.width, height: frame.height)))
             }
         }
@@ -94,8 +94,8 @@ extension _CompositingGroupEffect {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
         // What is inside is drawn together first, and the effects outside apply to it.
-        wrapNode(&outputs, owner: inputs.owner) { child in
-            surrounding(child, identity: displayIdentity(value.id)) { _ in .beginGroup }
+        wrapNode(&outputs, inputs: inputs) { child, index in
+            surrounding(child, identity: displayIdentity(value.id).copied(index)) { _ in .beginGroup }
         }
         return outputs
     }
@@ -110,8 +110,8 @@ extension _DrawingGroupEffect {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
         // Drawn as one layer like a compositing group; the renderer already draws every layer offscreen.
-        wrapNode(&outputs, owner: inputs.owner) { child in
-            surrounding(child, identity: displayIdentity(value.id)) { _ in .beginGroup }
+        wrapNode(&outputs, inputs: inputs) { child, index in
+            surrounding(child, identity: displayIdentity(value.id).copied(index)) { _ in .beginGroup }
         }
         return outputs
     }
@@ -136,7 +136,7 @@ public struct _ZIndexModifier: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, _ in
             let node = child.redrawing { child.items(in: $0) }
             node.zIndex = value.value.index
             return node
@@ -164,7 +164,7 @@ public struct _GridCellColumnsModifier: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, _ in
             let node = child.redrawing { child.items(in: $0) }
             node.gridColumns = max(1, value.value.count)
             return node
@@ -199,10 +199,10 @@ extension _GeometryGroupEffect {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, index in
             var group = _ViewTransform()
             group.isGeometryGroup = true
-            return surrounding(child, identity: displayIdentity(value.id)) { _ in .beginTransform(group) }
+            return surrounding(child, identity: displayIdentity(value.id).copied(index)) { _ in .beginTransform(group) }
         }
         return outputs
     }

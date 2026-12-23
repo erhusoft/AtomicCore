@@ -103,7 +103,7 @@ public struct _LifecycleModifier: ViewModifier, _AppliedOnce {
         contentInputs.container?.group = identity
         var outputs = body(_Graph(), contentInputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs, .first) { child, _ in
             let marker = LifecycleMarker(identity: identity, event: value.value.event)
             let small = displayIdentity(value.id)
             let isChange = if case .change = marker.event { true } else { false }

@@ -66,7 +66,7 @@ import Foundation
                 width: measured.width,
                 height: measured.height)
         }
-        let node = LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, place: { frame, proposal in
+        let node = LayoutEngineBox(measure: { sized.size($0) }, place: { frame, proposal in
             child.items(in: region(frame, proposal))
         })
         node.blocksStandardGuides = true
@@ -74,7 +74,7 @@ import Foundation
             region(LayoutRect(size: $0), node?.proposal(for: $0) ?? ProposedLayoutSize($0))
         }
         // A spacer in a frame is still only space.
-        node.spacingSource = .node(child, keeping: height == nil || child.spacing.isZero ? .all : .horizontal)
+        node.spacingSource = .node(child, keeping: height == nil || child.spacing.isOfSpacer ? .all : .horizontal)
         return node
     }
 
@@ -99,7 +99,7 @@ import Foundation
                 width: measured.width,
                 height: measured.height)
         }
-        let node = LayoutEngineBox(priority: child.priority, measure: { sized.size($0) }, place: { frame, proposal in
+        let node = LayoutEngineBox(measure: { sized.size($0) }, place: { frame, proposal in
             child.items(in: region(frame, proposal))
         })
         node.blocksStandardGuides = true
@@ -107,7 +107,7 @@ import Foundation
             region(LayoutRect(size: $0), node?.proposal(for: $0) ?? ProposedLayoutSize($0))
         }
         node.spacingSource = .node(child, keeping: constraints.minHeight == nil && constraints.maxHeight == nil
-                                   || child.spacing.isZero ? .all : .horizontal)
+                                   || child.spacing.isOfSpacer ? .all : .horizontal)
         return node
     }
 }

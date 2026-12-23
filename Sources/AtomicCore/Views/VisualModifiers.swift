@@ -43,7 +43,7 @@ private extension Alignment {
         // Draw the background first, in the region of the content
         let background = bgOutputs[LayoutOutputKey.self]
         let container = modifier.value
-        wrapNode(&contentOutputs, owner: inputs.owner) { content in
+        wrapNode(&contentOutputs, inputs: inputs) { content, index in
             let back = childEngine(background)
             return content.redrawing { frame in
                 let contentItems = content.items(in: frame)
@@ -51,7 +51,7 @@ private extension Alignment {
                     ? (SafeArea.region?.reaching(from: frame, edges: .all) ?? frame)
                     : frame
                 let measured = back.size(proposing: bgFrame.size)
-                var backItems = back.items(in: container.value.alignment.place(measured, in: bgFrame))
+                var backItems = back.items(in: container.value.alignment.place(measured, in: bgFrame)).copied(index)
 
                 // If background items have size 0, adopt the bounding size of content items or of the frame
                 var width = frame.width
@@ -103,11 +103,11 @@ private extension Alignment {
         // Content first, then the overlay on top of it
         let overlay = overlayOutputs[LayoutOutputKey.self]
         let container = modifier.value
-        wrapNode(&contentOutputs, owner: inputs.owner) { content in
+        wrapNode(&contentOutputs, inputs: inputs) { content, index in
             let front = childEngine(overlay)
             return content.redrawing { frame in
                 let measured = front.size(proposing: frame.size)
-                return content.items(in: frame) + front.items(in: container.value.alignment.place(measured, in: frame))
+                return content.items(in: frame) + front.items(in: container.value.alignment.place(measured, in: frame)).copied(index)
             }
         }
 

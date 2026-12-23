@@ -21,9 +21,13 @@ public struct ViewThatFits<Content: View>: View {
 
     nonisolated public static func _makeView(view: _GraphValue<Self>, inputs: _ViewInputs) -> _ViewOutputs {
         let container = view.value
-        return Content._makeView(
+        var outputs = Content._makeView(
             view: view[\.content],
-            inputs: inputs.arranged(.fitting(axes: { container.value.axes }))
+            inputs: inputs.arranged(.fitting(axes: { container.value.axes }, around: inputs.arrangement))
         )
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            LayoutEngineBox(measure: { child.size($0) }, draw: { child.items(in: $0) })
+        }
+        return outputs
     }
 }

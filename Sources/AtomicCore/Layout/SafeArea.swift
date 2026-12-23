@@ -65,16 +65,21 @@ enum SafeArea {
     /// `child` padded by `insets` that count as safe area: sized like padding, and drawn inside the insets.
     static func padding(_ child: LayoutEngineBox, by insets: LayoutInsets) -> LayoutEngineBox {
         let padded = PaddingLayout.engine(child: child, insets: insets)
-        return LayoutEngineBox(priority: child.priority, measure: { padded.size($0) }, draw: { frame in
+        let node = LayoutEngineBox(measure: { padded.size($0) }, draw: { frame in
             draw(child, in: frame, insets: insets)
         })
+        node.spacingSource = .node(child, keeping: PaddingLayout.untouched(by: insets))
+        return node
     }
 
     /// `child`, sized as it is, but drawn out into the safe area on `edges` where it lies on its edge.
     static func ignoring(_ child: LayoutEngineBox, edges: Edge.Set) -> LayoutEngineBox {
-        child.redrawing { frame in
+        let node = LayoutEngineBox(measure: { child.size($0) }, draw: { frame in
             child.items(in: region?.reaching(from: frame, edges: edges) ?? frame)
-        }
+        })
+        node.contentHitShapes = child.contentHitShapes
+        node.spacingSource = .standard
+        return node
     }
 }
 
@@ -142,7 +147,7 @@ public struct _SafeAreaInsetModifier<Content: View>: ViewModifier {
                 return (mainRect, insetRect)
             }
 
-            let node = LayoutEngineBox(priority: main.priority, measure: { proposal in
+            let node = LayoutEngineBox(measure: { proposal in
                 let (main, inset) = sizes(proposal)
                 return isVertical
                     ? LayoutSize(width: max(main.width, inset.width), height: main.height + gap + inset.height)
@@ -158,7 +163,7 @@ public struct _SafeAreaInsetModifier<Content: View>: ViewModifier {
             node.forwardGuides(of: main) { [weak node] in
                 place(LayoutRect(size: $0), node?.proposal(for: $0) ?? ProposedLayoutSize($0)).main
             }
-            node.spacingSource = .made { .line(isFirst ? [inset, main] : [main, inset], horizontal: !isVertical) }
+            node.spacingSource = .standard
             return node
         }
         return outputs

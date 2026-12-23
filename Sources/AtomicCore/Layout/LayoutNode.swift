@@ -73,6 +73,56 @@ func wrapNode(
     }, in: &outputs, owner: owner)
 }
 
+/// Which of the views of a group a modifier around it goes to.
+enum ModifiedParts {
+    case each
+    /// What only needs one of them to know that they are there.
+    case first
+}
+
+/// Replaces the node of `outputs` with one built around it. When it stands for several views of the container around, as
+/// a `Group` does, the modifier is around each of them.
+/// - Parameter wrap: Gets how many views there are before it too, to tell what it draws around each.
+func wrapNode(
+    _ outputs: inout ViewOutputs,
+    inputs: ViewInputs,
+    _ which: ModifiedParts = .each,
+    _ wrap: @escaping (LayoutEngineBox, _ index: Int) -> LayoutEngineBox
+) {
+    let child = outputs[LayoutOutputKey.self], container = inputs.containerAround
+    setNode(makeLayoutOutput(in: inputs.owner) {
+        func around(_ inner: LayoutEngineBox, _ index: Int) -> LayoutEngineBox {
+            let node = wrap(inner, index)
+            node.inheritTraits(from: inner)
+            return node
+        }
+        let inner = childEngine(child)
+        guard container != 0, let parts = inner.parts, parts.container == container, !parts.views.isEmpty else {
+            return around(inner, 0)
+        }
+        return parts.arranging(parts.views.enumerated().map { index, view in
+            which == .each || index == 0 ? around(view, index) : view
+        })
+    }, in: &outputs, owner: inputs.owner)
+}
+
+extension Array where Element == DisplayListItem {
+    /// The items of the copy number `index` of what draws them, which are not the ones of the first.
+    func copied(_ index: Int) -> [DisplayListItem] {
+        guard index > 0 else { return self }
+        return map { item in
+            var item = item
+            item.identity = item.identity.copied(index)
+            return item
+        }
+    }
+}
+
+extension UInt32 {
+    /// The identity of the copy number `index`.
+    func copied(_ index: Int) -> UInt32 { self &+ UInt32(truncatingIfNeeded: index) &* 0x9E37_79B9 }
+}
+
 extension CGFloat {
     /// The next whole number of points, but for what is lost in adding.
     var wholePoints: CGFloat { Swift.max(0, (self - 0.0001).rounded(.up)) }

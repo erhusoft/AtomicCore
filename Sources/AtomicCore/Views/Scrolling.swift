@@ -80,7 +80,8 @@ public struct _ScrollModifier: ViewModifier {
             return scroll.node(around: child.padded(by: settings.contentMargins), identity: UInt64(value.id.rawValue),
                                     request: request, settings: settings, extent: extent,
                                     report: { action in host?.asyncTransaction { _ in action() } },
-                                    indicatorThickness: values._scrollIndicatorThickness, lazyScroll: lazyScroll,
+                                    indicatorThickness: values._scrollIndicatorThickness, displayScale: values.displayScale,
+                                    lazyScroll: lazyScroll,
                                     keepOffset: { point in
                                         host?.enqueueViewportUpdate { _ in scroll.onScroll(point) }
                                     }) { geometry in
@@ -101,6 +102,7 @@ public struct _ScrollModifier: ViewModifier {
         around child: LayoutEngineBox, identity: UInt64, request: _ScrollPositionRequest?,
         settings: _ScrollSettings, extent: ContainerExtent, report: @escaping (@escaping () -> Void) -> Void,
         indicatorThickness: Double,
+        displayScale: Double,
         lazyScroll: LazyScroll, keepOffset: @escaping (LayoutPoint) -> Void,
         updateGeometry: @escaping (ScrollGeometry) -> Void
     ) -> LayoutEngineBox {
@@ -180,15 +182,19 @@ public struct _ScrollModifier: ViewModifier {
                     LayoutPoint(x: point.x.isFinite ? min(max(point.x, 0), maxX) : 0,
                                 y: point.y.isFinite ? min(max(point.y, 0), maxY) : 0)
                 }
+                /// What scrolls begins at a whole pixel.
+                func pixel(_ place: Double) -> Double {
+                    displayScale > 0 ? (place * displayScale).rounded() / displayScale : place
+                }
                 func contentFrame(at point: LayoutPoint) -> LayoutRect {
                     let spareX = max(0, frame.width - size.width), spareY = max(0, frame.height - size.height)
                     // Smaller content is in the middle of what scrolls both ways, and at the beginning of what scrolls one.
                     let anchor = settings.alignmentAnchor ?? (horizontal && vertical ? .center : nil)
                     return LayoutRect(
-                        x: horizontal ? frame.origin.x - point.x + spareX * Double(anchor?.x ?? 0)
-                            : frame.origin.x + (frame.width - bar - size.width) / 2,
-                        y: vertical ? frame.origin.y - point.y + spareY * Double(anchor?.y ?? 0)
-                            : frame.origin.y + (frame.height - bar - size.height) / 2,
+                        x: horizontal ? pixel(frame.origin.x + spareX * Double(anchor?.x ?? 0)) - point.x
+                            : pixel(frame.origin.x + (frame.width - bar - size.width) / 2),
+                        y: vertical ? pixel(frame.origin.y + spareY * Double(anchor?.y ?? 0)) - point.y
+                            : pixel(frame.origin.y + (frame.height - bar - size.height) / 2),
                         width: size.width, height: size.height)
                 }
                 var position = offset
@@ -539,15 +545,13 @@ extension View {
     }
 }
 
-/// The content of a scroll view: several views go one after another along the axis that scrolls.
+/// The content of a scroll view: several views go one above another, whatever the axis that scrolls.
 @_spi(Host) public struct _ScrolledContent<Content: View>: View {
     public typealias Body = Never
 
-    let isHorizontal: Bool
     let content: Content
 
-    @_spi(Host) public init(isHorizontal: Bool, content: Content) {
-        self.isHorizontal = isHorizontal
+    @_spi(Host) public init(content: Content) {
         self.content = content
     }
 
@@ -556,14 +560,7 @@ extension View {
     }
 
     nonisolated public static func _makeView(view: _GraphValue<_ScrolledContent>, inputs: _ViewInputs) -> _ViewOutputs {
-        let isHorizontal = view[\.isHorizontal].value
-        let environment = inputs.base.environment
-        var content = inputs.arranged(.made { children in
-            StackNode.engine(children: children, arrangement: isHorizontal.value
-                ? .row(spacing: { nil }, alignment: { .center },
-                       mirrored: { environment.value.layoutDirection == .rightToLeft })
-                : .column(spacing: { nil }, alignment: { .center }))
-        })
+        var content = inputs.arranged(.column(spacing: { nil }, alignment: { .center }))
         // The only view is not an element of anything.
         content.container = nil
         return inputs.asOneRow(Content._makeView(view: view[\.content], inputs: content))

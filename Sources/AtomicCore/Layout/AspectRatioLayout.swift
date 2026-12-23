@@ -30,10 +30,9 @@ public struct _AspectRatioLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, _ in
             let layout = value.value
             return LayoutEngineBox(
-                priority: child.priority,
                 measure: { child.size(layout.proposal(for: $0, child: child)) },
                 place: { frame, proposal in
                     let size = child.size(layout.proposal(for: proposal, child: child))

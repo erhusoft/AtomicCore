@@ -50,12 +50,55 @@ private struct GridTrack {
     }
 }
 
+/// The views of a line and what there is between them. It is worked out when it is needed: what is only a part of the
+/// content of a container is never placed on its own.
+private final class LineViews {
+    private let children: [LayoutEngineBox]
+    private let horizontal: Bool
+    private let spacing: CGFloat?
+
+    init(_ children: [LayoutEngineBox], horizontal: Bool, spacing: CGFloat?) {
+        self.children = children
+        self.horizontal = horizontal
+        self.spacing = spacing
+    }
+
+    lazy var present = children.filter(StackNode.isPresent)
+    lazy var absent = present.count < children.count ? children.filter { child in !present.contains { $0 === child } } : []
+    /// The gap after each view but the last.
+    lazy var gaps = zip(present, present.dropFirst()).map { view, next in
+        spacing.map { Double($0) } ?? view.spacing.distance(to: next.spacing, horizontal: horizontal)
+    }
+    lazy var allGaps = gaps.reduce(0, +)
+    lazy var average = gaps.isEmpty ? 0 : allGaps / Double(gaps.count)
+    lazy var prioritized = present.map { PrioritizedChild(engine: $0, priority: $0.priority) }
+}
+
 /// The node of a container: measures its children and gives each one a region.
 enum StackNode {
     /// - Parameters:
     ///   - children: The nodes of the parts, in order.
     ///   - arrangement: Where each part goes, or `nil` for several views where one goes: they are stacked.
-    static func engine(children: [LayoutEngineBox], arrangement: StackArrangement?) -> LayoutEngineBox {
+    ///   - container: Tells the container from any other, when the node may be a part of its content.
+    static func engine(children: [LayoutEngineBox], arrangement: StackArrangement?, container: Int = 0) -> LayoutEngineBox {
+        let views = ContainerParts.views(of: children, in: container)
+        let node = node(views, arrangement)
+        switch arrangement {
+        case nil, .row, .column, .gridRow, .grid, .layers, .fitting:
+            var isLine = true
+            switch arrangement {
+            case .grid, .layers, .fitting: isLine = false
+            default: break
+            }
+            node.parts = ContainerParts(container: container, views: views, isLine: isLine) {
+                engine(children: $0, arrangement: arrangement, container: container)
+            }
+        default: break
+        }
+        return node
+    }
+
+    private static func node(_ children: [LayoutEngineBox], _ arrangement: StackArrangement?) -> LayoutEngineBox {
         // Read what comes from the graph now, so that measuring and drawing only use values.
         switch arrangement {
         case nil:
@@ -77,7 +120,7 @@ enum StackNode {
             return node
         case .layers(let alignment):
             return layers(children, alignment: alignment())
-        case .fitting(let axes):
+        case .fitting(let axes, _):
             return fitting(children, axes: axes())
         case .custom(let adapter):
             return adapter.engine(children: children)
@@ -117,21 +160,14 @@ enum StackNode {
         spacing: CGFloat?,
         guide: GuideKey
     ) -> LayoutEngineBox {
-        let present = children.filter(isPresent)
-        let absent = present.count < children.count ? children.filter { child in !present.contains { $0 === child } } : []
-        // The gap after each child but the last.
-        let gaps = zip(present, present.dropFirst()).map { spacing.map { Double($0) } ?? $0.spacing.distance(to: $1.spacing, horizontal: horizontal) }
-        let allGaps = gaps.reduce(0, +)
-        let average = gaps.isEmpty ? 0 : allGaps / Double(gaps.count)
+        let line = LineViews(children, horizontal: horizontal, spacing: spacing)
 
         func main(_ size: LayoutSize) -> Double { horizontal ? size.width : size.height }
         func cross(_ size: LayoutSize) -> Double { horizontal ? size.height : size.width }
 
-        let prioritized = present.map { PrioritizedChild(engine: $0, priority: $0.priority) }
-
         /// The size of each child for a proposal of the whole line.
         func sizes(_ proposal: ProposedLayoutSize) -> [LayoutSize] {
-            let resolved = PrioritizedStack.resolve(children: prioritized, spacing: average, proposal: proposal,
+            let resolved = PrioritizedStack.resolve(children: line.prioritized, spacing: line.average, proposal: proposal,
                                                     axis: horizontal ? .horizontal : .vertical)
             return zip(resolved.widths, resolved.heights).map { length, breadth in
                 horizontal
@@ -141,21 +177,18 @@ enum StackNode {
         }
 
         /// How far across the line each child is moved so that their alignment guides meet, and the line's breadth.
-        /// A child without a cross size of its own, such as a color, is not moved unless it sets the guide itself.
         func insets(_ sizes: [LayoutSize]) -> (insets: [Double], across: Double) {
             // Where the guides of something endless meet cannot be told.
             if sizes.contains(where: { !cross($0).isFinite }) { return (sizes.map { _ in 0 }, .infinity) }
-            let guides = zip(present, sizes).map { child, size -> Double? in
-                cross(size) > 0 || child.alignmentGuides[guide] != nil ? child.dimensions(size)[guide] : nil
-            }
-            let line = guides.compactMap { $0 }.max() ?? 0
-            let insets = guides.map { $0.map { line - $0 } ?? 0 }
+            let guides = zip(line.present, sizes).map { $0.dimensions($1)[guide] }
+            let meeting = guides.max() ?? 0
+            let insets = guides.map { meeting - $0 }
             let across = zip(insets, sizes).reduce(0) { max($0, $1.0 + cross($1.1)) }
             return (insets, across)
         }
 
         func total(_ sizes: [LayoutSize]) -> LayoutSize {
-            let along = zip(present, sizes).reduce(allGaps) { $0 + main($1.1) }
+            let along = zip(line.present, sizes).reduce(line.allGaps) { $0 + main($1.1) }
             let across = insets(sizes).across
             return horizontal
                 ? LayoutSize(width: along, height: across)
@@ -168,7 +201,7 @@ enum StackNode {
         func arrange(_ size: LayoutSize, _ proposal: ProposedLayoutSize) -> (sizes: [LayoutSize], insets: [Double]) {
             placed.value(for: PlacedSize(size: size, proposal: proposal)) {
                 var proposal = proposal
-                if present.count > 1 {
+                if line.present.count > 1 {
                     if horizontal {
                         proposal.height = proposal.height ?? size.height
                     } else {
@@ -186,8 +219,8 @@ enum StackNode {
             let drawing = LazyDrawing.current
             let breadth = horizontal ? proposal.height ?? frame.height : proposal.width ?? frame.width
             var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []
-            for (index, ((child, size), inset)) in zip(zip(present, sizes), crossInsets).enumerated() {
-                let spacing = index < gaps.count ? gaps[index] : average
+            for (index, ((child, size), inset)) in zip(zip(line.present, sizes), crossInsets).enumerated() {
+                let spacing = index < line.gaps.count ? line.gaps[index] : line.average
                 let region = horizontal
                     ? LayoutRect(x: frame.origin.x + offset, y: frame.origin.y + inset,
                                  width: size.width, height: size.height)
@@ -215,30 +248,28 @@ enum StackNode {
                 }
             }
             // What takes no room may still want to hear of its life.
-            let notes = absent.flatMap { $0.items(in: LayoutRect(origin: frame.origin, size: .zero)).filter(\.isLifecycleMarker) }
+            let notes = line.absent.flatMap { $0.items(in: LayoutRect(origin: frame.origin, size: .zero)).filter(\.isLifecycleMarker) }
             return inDrawingOrder(parts) + notes + drawing.standing(for: hidden, at: frame.origin)
         })
-        node.isLine = true
-        node.firstInLine = present.first.map { $0.firstInLine ?? $0 }
         node.mergedGuides = { [weak node] key, size in
             let (sizes, crossInsets) = arrange(size, node?.proposal(for: size) ?? ProposedLayoutSize(size))
             var offset = 0.0
             var rects: [LayoutRect] = []
-            for (index, ((child, size), inset)) in zip(zip(present, sizes), crossInsets).enumerated() {
+            for (index, ((child, size), inset)) in zip(zip(line.present, sizes), crossInsets).enumerated() {
                 rects.append(horizontal ? LayoutRect(x: offset, y: inset, width: size.width, height: size.height)
                                         : LayoutRect(x: inset, y: offset, width: size.width, height: size.height))
-                offset += main(size) + (index < gaps.count ? gaps[index] : average)
+                offset += main(size) + (index < line.gaps.count ? line.gaps[index] : line.average)
             }
-            return LayoutEngineBox.merged(key, of: present, in: rects)
+            return LayoutEngineBox.merged(key, of: line.present, in: rects)
         }
-        node.spacingSource = .made { .line(present, horizontal: horizontal) }
+        node.spacingSource = .made { .line(line.present, horizontal: horizontal) }
         // The line's guide across it is where its children's guides meet; only register it as an explicit guide when
         // it is a non-geometric guide (baseline/custom) or a child actually sets an explicit guide for it.
-        if !guide.isStandardGeometric || present.contains(where: { $0.alignmentGuides[guide] != nil }) {
+        if !guide.isStandardGeometric || children.contains(where: { $0.alignmentGuides[guide] != nil }) {
             node.alignmentGuides[guide] = { [weak node] dimensions in
                 let size = LayoutSize(width: dimensions.width, height: dimensions.height)
                 let (sizes, crossInsets) = arrange(size, node?.proposal(for: size) ?? ProposedLayoutSize(size))
-                for ((child, size), inset) in zip(zip(present, sizes), crossInsets)
+                for ((child, size), inset) in zip(zip(line.present, sizes), crossInsets)
                 where cross(size) > 0 || child.alignmentGuides[guide] != nil {
                     return inset + child.dimensions(size)[guide]
                 }
@@ -391,21 +422,18 @@ enum StackNode {
         let leading = zip(children, counts).filter(\.1).map(\.0)
 
         /// Where each child goes so that the guides of all of them meet, and the size of what they cover together.
-        /// A child without a width or a height of its own is not moved along that axis.
         func arrange(_ children: [LayoutEngineBox], _ counts: [Bool], _ sizes: [LayoutSize]) -> (origins: [LayoutPoint], extent: LayoutSize) {
             let dimensions = zip(children, sizes).map { $0.dimensions($1) }
             func axis(_ length: (LayoutSize) -> Double, _ guide: GuideKey) -> (line: Double, extent: Double) {
                 let own = zip(zip(dimensions, sizes), counts).filter(\.1).map(\.0)
                 if own.contains(where: { !length($0.1).isFinite }) { return (0, .infinity) }
-                let placed = own.filter { length($0.1) > 0 }
-                let line = placed.map { $0.0[guide] }.max() ?? 0
-                let extent = placed.map { line - $0.0[guide] + length($0.1) }.max() ?? 0
+                let line = own.map { $0.0[guide] }.max() ?? 0
+                let extent = own.map { line - $0.0[guide] + length($0.1) }.max() ?? 0
                 return (line, max(extent, own.map { length($0.1) }.max() ?? 0))
             }
             let x = axis({ $0.width }, hGuide), y = axis({ $0.height }, vGuide)
-            let origins = zip(dimensions, sizes).map { dims, size in
-                LayoutPoint(x: size.width > 0 ? x.line - dims[hGuide] : 0,
-                            y: size.height > 0 ? y.line - dims[vGuide] : 0)
+            let origins = dimensions.map { dims in
+                LayoutPoint(x: x.line - dims[hGuide], y: y.line - dims[vGuide])
             }
             return (origins, LayoutSize(width: x.extent, height: y.extent))
         }

@@ -130,10 +130,10 @@ public struct _FixedSizeLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let axes = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, _ in
             let fixed = axes.value
             // Along a fixed axis the child is asked for its ideal size, whatever its parent proposes.
-            return LayoutEngineBox(priority: child.priority, measure: { proposal in
+            return LayoutEngineBox(measure: { proposal in
                 child.size(ProposedLayoutSize(
                     width: fixed.horizontal ? nil : proposal.width,
                     height: fixed.vertical ? nil : proposal.height))

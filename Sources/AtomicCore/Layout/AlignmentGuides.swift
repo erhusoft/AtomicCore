@@ -253,7 +253,7 @@ public struct _AlignmentWritingModifier: ViewModifier, @unchecked Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, inputs: inputs) { child, _ in
             let node = child.redrawing { child.items(in: $0) }
             node.alignmentGuides = child.alignmentGuides
             // It is told where the guides are without it, the one it changes among them.
