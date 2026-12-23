@@ -1,3 +1,5 @@
+import AtomicGraph
+
 /// The place of a branch or a `ForEach` among the elements of its container, for the elements it makes with it.
 final class LifecycleSlot {
     let around: LifecycleSlot?
@@ -103,53 +105,90 @@ struct LifecyclePlace {
 
 /// The type of a view that may stand for a different number of views as it changes.
 protocol _VaryingView {
-    static var _varies: Bool { get }
+    /// - Parameter alone: Whether it is where only one view goes, and not in a container.
+    static func _varies(alone: Bool) -> Bool
 }
 
 extension ForEach: _VaryingView where Content: View {
-    static var _varies: Bool { true }
+    static func _varies(alone: Bool) -> Bool { true }
 }
 
 extension Optional: _VaryingView where Wrapped: View {
-    static var _varies: Bool { true }
+    static func _varies(alone: Bool) -> Bool { true }
 }
 
 extension _ConditionalContent: _VaryingView where TrueContent: View, FalseContent: View {
-    static var _varies: Bool { true }
+    static func _varies(alone: Bool) -> Bool { true }
 }
 
 extension AnyView: _VaryingView {
-    static var _varies: Bool { true }
+    static func _varies(alone: Bool) -> Bool { !alone }
+}
+
+extension EmptyView: _VaryingView {
+    static func _varies(alone: Bool) -> Bool { true }
 }
 
 extension Group: _VaryingView where Content: View {
-    static var _varies: Bool { _viewVaries(Content.self) }
+    static func _varies(alone: Bool) -> Bool { _viewVaries(Content.self, alone: alone) }
 }
 
 extension ModifiedContent: _VaryingView where Content: View, Modifier: ViewModifier {
-    static var _varies: Bool { _viewVaries(Content.self) }
+    static func _varies(alone: Bool) -> Bool { _viewVaries(Content.self, alone: alone) }
 }
 
 extension TupleView: _VaryingView {
-    static var _varies: Bool { false }
+    static func _varies(alone: Bool) -> Bool { false }
 }
 
-private nonisolated(unsafe) var knownVarying: [ObjectIdentifier: Bool] = [:]
+private struct VaryingKey: Hashable {
+    let type: ObjectIdentifier
+    let alone: Bool
+}
+
+private nonisolated(unsafe) var knownVarying: [VaryingKey: Bool] = [:]
 
 /// Whether views of `type` may stand for a different number of views as they change, themselves or through the body of a
 /// view of the app.
-func _viewVaries(_ type: any View.Type) -> Bool {
-    let key = ObjectIdentifier(type)
+/// - Parameter alone: Whether it is where only one view goes, and not in a container: an `AnyView` is that one.
+func _viewVaries(_ type: any View.Type, alone: Bool = false) -> Bool {
+    let key = VaryingKey(type: ObjectIdentifier(type), alone: alone)
     if let known = knownVarying[key] { return known }
     // A view whose body holds itself does not go round for ever.
     knownVarying[key] = false
     func body<V: View>(of type: V.Type) -> Bool {
-        V.Body.self != Never.self && !isWhole(type) && _viewVaries(V.Body.self)
+        V.Body.self != Never.self && !isWhole(type) && _viewVaries(V.Body.self, alone: alone)
     }
-    let varies = if let varying = type as? any _VaryingView.Type { varying._varies } else { body(of: type) }
+    let varies = if let varying = type as? any _VaryingView.Type { varying._varies(alone: alone) } else { body(of: type) }
     knownVarying[key] = varies
     return varies
 }
+
+/// Whether views of `type` are several views written one after another, and not all of them may be missing.
+func _viewIsSeveral(_ type: any View.Type) -> Bool {
+    guard let several = type as? any _SeveralViews.Type else { return false }
+    let key = ObjectIdentifier(type)
+    if let known = knownSeveral[key] { return known }
+    let isSeveral = several._isAny
+    knownSeveral[key] = isSeveral
+    return isSeveral
+}
+
+private nonisolated(unsafe) var knownSeveral: [ObjectIdentifier: Bool] = [:]
+
+private protocol _SeveralViews {
+    /// Whether at least one of them is always there.
+    static var _isAny: Bool { get }
+}
+
+extension TupleView: _SeveralViews {
+    fileprivate static var _isAny: Bool {
+        storedFields(of: T.self)?.contains { ($0.type as? any View.Type).map { !_viewVaries($0) } ?? false } ?? false
+    }
+}
+
+/// A view made of another with modifiers, which is for a container what the one inside is.
+@_spi(Host) public protocol _ViewAround {}
 
 private nonisolated(unsafe) var knownWhole: [ObjectIdentifier: Bool] = [:]
 
@@ -161,6 +200,7 @@ func isWhole<V: View>(_ type: V.Type) -> Bool {
     if let known = knownWhole[key] { return known }
     let name = _typeName(type, qualified: true)
     let whole = ["AtomicCore.", "AtomicUI.", "AtomicKit."].contains(where: name.hasPrefix) && !_viewSplits(type)
+        && !(type is any _ViewAround.Type)
     knownWhole[key] = whole
     return whole
 }

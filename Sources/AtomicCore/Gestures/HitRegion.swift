@@ -314,13 +314,13 @@ func hitItem(_ region: HitRegion, frame: LayoutRect, identity: UInt32) -> Displa
 /// views inside are found first.
 func addHitRegion<Value>(
     _ outputs: inout ViewOutputs,
-    owner: Subgraph,
+    inputs: ViewInputs,
     source: Attribute<Value>,
     environment: Attribute<EnvironmentValues>,
     accessibility: ((Value, HitRegion, _ isEnabled: Bool) -> _AccessibilityScope?)? = nil,
     region: @escaping (Value, _ identity: UInt64) -> HitRegion?
 ) {
-    wrapNode(&outputs, owner: owner) { child in
+    wrapNode(&outputs, in: inputs) { child in
         let identity = UInt64(source.id.rawValue)
         guard let hit = region(source.value, identity) else { return child.redrawing { child.items(in: $0) } }
         let scope = accessibility?(source.value, hit, environment.value.isEnabled)
@@ -372,7 +372,7 @@ public struct _PressModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment,
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment,
                      accessibility: { $0.isButton ? .press($1, isEnabled: $2) : nil }) {
             HitRegion(id: $1, kind: .press, action: $0.action, pressing: $0.pressing, isCancel: $0.isCancel)
         }
@@ -395,7 +395,7 @@ public struct _ContextMenuModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let environment = inputs.base.environment
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: environment,
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: environment,
                      accessibility: { modifier, region, isEnabled in
             guard isEnabled, let present = environment.value._actionMenuPresenter else { return nil }
             var details = _AccessibilityDetails()
@@ -425,7 +425,7 @@ public struct _HoverModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
             HitRegion(id: $1, kind: .hover, hover: $0.action, hoverSpace: $0.coordinateSpace)
         }
         return outputs
@@ -465,7 +465,7 @@ public struct _TextInputModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let environment = inputs.base.environment
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: environment,
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: environment,
                      accessibility: { modifier, region, isEnabled in
             guard var details = modifier.accessibility else { return nil }
             if isEnabled { details.keyboardRegion = region.id } else {
@@ -694,7 +694,7 @@ public struct _PointerDragModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
             HitRegion(id: $1, kind: .drag, drag: $0.action, dragStart: $0.onStart,
                       usesDragTranslation: $0.usesTranslation)
         }
@@ -706,12 +706,12 @@ public struct _PointerDragModifier: ViewModifier {
 /// which regions are inside. A disabled view has none.
 private func addScopedRegion<Value>(
     _ outputs: inout ViewOutputs,
-    owner: Subgraph,
+    inputs: ViewInputs,
     source: Attribute<Value>,
     environment: Attribute<EnvironmentValues>,
     region: @escaping (Value, _ identity: UInt64) -> HitRegion?
 ) {
-    wrapNode(&outputs, owner: owner) { child in
+    wrapNode(&outputs, in: inputs) { child in
         let identity = UInt64(source.id.rawValue)
         guard environment.value.isEnabled, let start = region(source.value, identity) else {
             return child.redrawing { child.items(in: $0) }
@@ -745,7 +745,7 @@ public struct _FocusableModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let environment = inputs.base.environment
-        addScopedRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: environment) {
+        addScopedRegion(&outputs, inputs: inputs, source: modifier.value, environment: environment) {
             guard $0.isFocusable else { return nil }
             let request = environment.value.focusRequest
             let modifier = $0
@@ -785,7 +785,7 @@ public struct _KeyInputModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addScopedRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+        addScopedRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
             let region = HitRegion(id: $1, kind: .keyInput, keyInput: $0.handler)
             region.focusWithin = $0.focusWithin
             return region
@@ -803,7 +803,7 @@ private struct _WindowActivationModifier: ViewModifier {
         modifier: _GraphValue<Self>, inputs: _ViewInputs, body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addScopedRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+        addScopedRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
             // Without a value of its own it does what the views around say.
             HitRegion(id: $1, kind: $0.allows.map { .windowActivation($0) } ?? .keyInput)
         }
@@ -838,7 +838,7 @@ public struct _HelpModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let source = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let identity = UInt64(source.id.rawValue)
             let text = source.value.text
             // A disabled view still explains itself.
@@ -939,7 +939,7 @@ public struct _DragSourceModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
             HitRegion(id: $1, kind: .dragSource, dragPayload: $0.payload)
         }
         return outputs
@@ -960,7 +960,7 @@ public struct _DropTargetModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
             HitRegion(id: $1, kind: .dropTarget, dropTarget: $0.target)
         }
         return outputs
@@ -992,7 +992,7 @@ public struct _PointerCursorModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
             HitRegion(id: $1, kind: .cursor($0.cursor))
         }
         return outputs

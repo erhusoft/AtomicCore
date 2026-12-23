@@ -207,7 +207,7 @@ extension _TagTraitWritingModifier {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
         let environment = inputs.base.environment
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let node = wrapOptionNode(child, tag: AnyHashable(value.value.tag), identity: UInt64(value.id.rawValue),
                                       values: environment.value)
             node.layoutValues = child.layoutValues
@@ -232,7 +232,7 @@ struct _ImplicitTagModifier: ViewModifier {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
         let environment = inputs.base.environment
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let node = wrapOptionNode(child, tag: value.value.tag, identity: UInt64(value.id.rawValue),
                                       values: environment.value)
             node.layoutValues = child.layoutValues

@@ -33,7 +33,7 @@ extension _ClipEffect {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let clip = value.value
             let shape = clip.shape
             return child.surrounded(identity: displayIdentity(value.id),
@@ -83,7 +83,7 @@ extension _ShadowEffect {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
         let environment = inputs.base.environment
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let shadow = value.value
             let color = shadow.color.resolved(in: environment.value)
             let content = DisplayListContent.beginShadow(

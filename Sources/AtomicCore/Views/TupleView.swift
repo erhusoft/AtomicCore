@@ -110,7 +110,7 @@ extension TupleView: _TupleViewElementProtocol {
                                     of: source, inputs: inputs)
             }
         }
-        return arrangeOutputs({ parts }, as: inputs.arrangement, inputs: inputs)
+        return arrangeOutputs({ parts }, as: inputs.arrangement, inputs: inputs, areFixed: true)
     }
 }
 

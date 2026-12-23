@@ -131,7 +131,8 @@ public struct _ScrollModifier: ViewModifier {
         }
         /// The size of the content in a viewport of `width` by `height`, and the room the bar takes beside it.
         func fitted(_ width: CGFloat?, _ height: CGFloat?, within safe: LayoutInsets = .zero) -> (size: LayoutSize, bar: Double) {
-            let bar = barRoom(within: safe)
+            // The one at the side is never wider than what is offered [O: AtomicUI/Probes, `random-layout`].
+            let bar = min(barRoom(within: safe), vertical ? width ?? .infinity : .infinity)
             guard bar > 0, let length = vertical ? height : width, length.isFinite else { return (content(width, height), 0) }
             func overflows(_ size: LayoutSize) -> Bool { (vertical ? size.height : size.width) > length }
             let narrow = vertical ? content(width.map { max(0, $0 - bar) }, height) : content(width, height.map { max(0, $0 - bar) })
@@ -184,7 +185,7 @@ public struct _ScrollModifier: ViewModifier {
                 }
                 /// What scrolls begins at a whole pixel.
                 func pixel(_ place: Double) -> Double {
-                    displayScale > 0 ? (place * displayScale).rounded() / displayScale : place
+                    displayScale > 0 ? (place * displayScale + 0.5).rounded(.down) / displayScale : place
                 }
                 func contentFrame(at point: LayoutPoint) -> LayoutRect {
                     let spareX = max(0, frame.width - size.width), spareY = max(0, frame.height - size.height)
@@ -560,10 +561,9 @@ extension View {
     }
 
     nonisolated public static func _makeView(view: _GraphValue<_ScrolledContent>, inputs: _ViewInputs) -> _ViewOutputs {
-        var content = inputs.arranged(.column(spacing: { nil }, alignment: { .center }))
-        // The only view is not an element of anything.
-        content.container = nil
-        return inputs.asOneRow(Content._makeView(view: view[\.content], inputs: content))
+        inputs.asOneRow(inputs.arranging(
+            Content.self, as: .column(spacing: { nil }, alignment: { .center }), isAlone: true
+        ) { Content._makeView(view: view[\.content], inputs: $0) })
     }
 
     nonisolated public static func _makeViewList(

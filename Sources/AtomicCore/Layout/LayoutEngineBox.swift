@@ -30,8 +30,29 @@
         return spacing
     }
 
+    /// Whether there is no view here, as with an optional one that is `nil`. One that takes nothing is a view all the
+    /// same, with its place among others.
+    private(set) var isNothing = false
+
+    /// The node where there is no view.
+    /// - Parameter notes: What is still told of it, as the changes that an `onChange` sees.
+    static func nothing(noting notes: [DisplayListItem] = []) -> LayoutEngineBox {
+        let node = LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+        node.isNothing = true
+        node.spacingSource = .made { .zero }
+        if !notes.isEmpty { node.notes = notes }
+        return node
+    }
+
+    /// Items that go with those the node draws and take no room: those of the views that are not there.
+    var notes: [DisplayListItem] {
+        get { rare?.notes ?? [] }
+        set { setRare(\.notes, newValue) }
+    }
+
     /// What only a few nodes have.
     private final class Rare {
+        var notes: [DisplayListItem] = []
         var gridCells: [LayoutEngineBox]?
         var gridColumns: Int?
         var gridRowAlignment: VerticalAlignment?
@@ -105,11 +126,10 @@
 
     /// Keeps the traits `inner` set that this node, built around it, does not set itself. Alignment guides are kept as
     /// they are: a padding or a frame around the view does not move them.
-    func inheritTraits(from inner: LayoutEngineBox) {
+    /// - Parameter isContainer: Whether this is a container, and what the view says to the one it is in stays there.
+    func inheritTraits(from inner: LayoutEngineBox, isContainer: Bool = false) {
         guard inner !== self else { return }
-        if zIndex == nil { zIndex = inner.zIndex }
         if case .unset = spacingSource { spacingSource = .node(inner, keeping: .all) }
-        if let columns = inner.gridColumns, gridColumns == nil { gridColumns = columns }
         if blocksStandardGuides {
             for (key, guide) in inner.alignmentGuides where !key.isStandardGeometric && alignmentGuides[key] == nil {
                 alignmentGuides[key] = guide
@@ -120,6 +140,9 @@
             alignmentGuides.merge(inner.alignmentGuides) { own, _ in own }
         }
         if mergedGuides == nil { mergedGuides = inner.mergedGuides }
+        guard !isContainer else { return }
+        if zIndex == nil { zIndex = inner.zIndex }
+        if let columns = inner.gridColumns, gridColumns == nil { gridColumns = columns }
         if let values = inner.rare?.layoutValues, !values.isEmpty { layoutValues.merge(values) }
         if let values = inner.rare?.containerValues { containerValues = containerValues?.merging(values) ?? values }
     }
@@ -187,7 +210,9 @@
     /// What the node draws in `frame`, in the coordinates of the frame's parent. `frame` is the region the parent
     /// decided on after measuring; a node that does not fill it draws at its origin.
     func items(in frame: LayoutRect) -> [DisplayListItem] {
-        draw?(frame) ?? []
+        let items = draw?(frame) ?? []
+        guard let notes = rare?.notes, !notes.isEmpty else { return items }
+        return items + notes
     }
 
     /// The size for `proposal`, from the cache when the same proposal was measured before on this engine.
@@ -265,7 +290,7 @@ struct ContainerParts {
 
     /// The first view, those of the lines inside it included.
     var first: LayoutEngineBox? {
-        guard isLine, let first = views.first(where: StackNode.isPresent) else { return nil }
+        guard isLine, let first = views.first(where: { !$0.isNothing }) else { return nil }
         return first.firstInLine ?? first
     }
 

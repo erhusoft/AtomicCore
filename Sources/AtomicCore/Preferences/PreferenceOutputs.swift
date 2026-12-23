@@ -10,6 +10,12 @@ struct PreferenceValues {
     }
 
     private var entries: [Entry] = []
+    /// Whether it is from views that come and go, which may set other values later.
+    private(set) var mayGrow = false
+
+    init(mayGrow: Bool = false) {
+        self.mayGrow = mayGrow
+    }
 
     subscript<K: PreferenceKey>(key: K.Type) -> K.Value? {
         get {
@@ -28,6 +34,7 @@ struct PreferenceValues {
 
     /// Adds the values of a later sibling.
     mutating func combine(_ later: PreferenceValues) {
+        mayGrow = mayGrow || later.mayGrow
         for entry in later.entries {
             if let index = entries.firstIndex(where: { $0.key == entry.key }) {
                 entries[index].value = entry.reduce(entries[index].value, entry.value)
@@ -44,10 +51,11 @@ enum PreferenceOutputKey: ViewOutputKey {
 }
 
 private struct CombinedPreferencesRule: Rule {
+    let mayGrow: Bool
     let parts: () -> [Attribute<PreferenceValues>?]
 
     var value: PreferenceValues {
-        var combined = PreferenceValues()
+        var combined = PreferenceValues(mayGrow: mayGrow)
         for part in parts() {
             if let part { combined.combine(part.value) }
         }
@@ -55,19 +63,19 @@ private struct CombinedPreferencesRule: Rule {
     }
 }
 
-/// The preferences of several parts, following the parts that `parts` reads.
+/// The preferences of parts that come and go, following those that `parts` reads.
 func makeCombinedPreferences(
     in owner: Subgraph,
     parts: @escaping () -> [Attribute<PreferenceValues>?]
 ) -> Attribute<PreferenceValues> {
-    owner.apply { Attribute(CombinedPreferencesRule(parts: parts)) }
+    owner.apply { Attribute(CombinedPreferencesRule(mayGrow: true, parts: parts)) }
 }
 
 /// The preferences of a fixed set of parts, or `nil` when none of them exports any.
 func combinePreferences(_ parts: [ViewOutputs], in owner: Subgraph) -> Attribute<PreferenceValues>? {
     let exported = parts.compactMap { $0[PreferenceOutputKey.self] }
     guard exported.count > 1 else { return exported.first }
-    return makeCombinedPreferences(in: owner) { exported }
+    return owner.apply { Attribute(CombinedPreferencesRule(mayGrow: false) { exported }) }
 }
 
 private struct PreferenceUpdateRule: Rule {
@@ -81,8 +89,9 @@ private struct PreferenceUpdateRule: Rule {
     }
 }
 
-/// Calls the action of `onPreferenceChange` with the first value and with every later one that differs. Values that are
-/// not `Equatable` cannot be compared, so every evaluation reaches the action.
+/// Calls the action of `onPreferenceChange` with the first value and with every later one that differs. The usual value of
+/// the key is one only where views that come and go may set another [O: AtomicUI/Probes, `empties`].
+/// Values that are not `Equatable` cannot be compared, so every evaluation reaches the action.
 private struct PreferenceActionRule<Key: PreferenceKey>: StatefulRule {
     typealias Value = Bool
 
@@ -91,8 +100,13 @@ private struct PreferenceActionRule<Key: PreferenceKey>: StatefulRule {
     var last: Key.Value?
 
     mutating func updateValue() {
-        let next = preferences?.value[Key.self] ?? Key.defaultValue
+        let values = preferences?.value ?? PreferenceValues(), set = values[Key.self]
         let action = modifier.value.action
+        guard set != nil || last != nil || values.mayGrow else {
+            value = false
+            return
+        }
+        let next = set ?? Key.defaultValue
         if let last, isEqual(last, next) {
             value = false
             return
@@ -123,7 +137,7 @@ private func exportFrame(
             if let frame = frame.value { update(&values, frame) }
         })
     }
-    wrapNode(&outputs, owner: inputs.owner) { child in
+    wrapNode(&outputs, in: inputs) { child in
         child.redrawing { bounds in
             if last.value != bounds, let host {
                 last.value = bounds
@@ -222,6 +236,8 @@ extension _PreferenceWritingModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
+        // Where there is no view nobody says anything.
+        guard outputs[LayoutOutputKey.self] != nil else { return outputs }
         let child = outputs[PreferenceOutputKey.self]
         let written = modifier.value
         outputs[PreferenceOutputKey.self] = inputs.owner.apply {

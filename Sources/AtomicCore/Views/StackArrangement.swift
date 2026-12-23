@@ -9,9 +9,9 @@ enum StackArrangement {
     /// One above the other, with a gap, aligned across the column.
     case column(spacing: () -> CGFloat?, alignment: () -> HorizontalAlignment)
     /// The cells of a grid row, side by side until a grid places them in its columns.
-    case gridRow(spacing: () -> Double, alignment: () -> VerticalAlignment?)
+    case gridRow(alignment: () -> VerticalAlignment?)
     /// The rows of a grid, with columns as wide as their widest cell.
-    case grid(spacing: () -> CGFloat?, columnSpacing: () -> Double, alignment: () -> Alignment)
+    case grid(spacing: () -> CGFloat?, columnSpacing: () -> CGFloat?, alignment: () -> Alignment)
     /// One on top of another.
     case layers(alignment: () -> Alignment)
     /// Only the first one whose ideal size fits along the axes, or the last one.
@@ -65,25 +65,28 @@ extension VerticalAlignment {
 ///   - parts: Reads the current parts, registering the dependency that changes them.
 ///   - arrangement: Where each part goes, or `nil` for several views where one goes: they are stacked.
 ///   - inputs: Those of the content of the container, which may have more views beside these.
+///   - areFixed: Whether the parts are always the same.
 func arrangeOutputs(
     _ parts: @escaping () -> [ViewOutputs],
     as arrangement: StackArrangement?,
-    inputs: ViewInputs
+    inputs: ViewInputs,
+    areFixed: Bool = false
 ) -> ViewOutputs {
-    arrangeOutputs(parts, as: arrangement, in: inputs.owner, container: inputs.containerAround)
+    arrangeOutputs(parts, as: arrangement, in: inputs.owner, container: inputs.containerAround, areFixed: areFixed)
 }
 
 func arrangeOutputs(
     _ parts: @escaping () -> [ViewOutputs],
     as arrangement: StackArrangement?,
     in owner: Subgraph,
-    container: Int = 0
+    container: Int = 0,
+    areFixed: Bool = false
 ) -> ViewOutputs {
     var outputs = makeNodeOutputs(in: owner) {
         let engines = parts().map { childEngine($0[LayoutOutputKey.self]) }
         return StackNode.engine(children: engines, arrangement: arrangement, container: container)
     }
-    outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: owner) {
+    outputs[PreferenceOutputKey.self] = areFixed ? combinePreferences(parts(), in: owner) : makeCombinedPreferences(in: owner) {
         parts().map { $0[PreferenceOutputKey.self] }
     }
     return outputs

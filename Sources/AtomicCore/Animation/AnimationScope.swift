@@ -43,7 +43,7 @@ private func addScope(
     scope: @escaping (AnimationScope.Identity) -> AnimationScope
 ) {
     let identity = AnimationScope.Identity()
-    wrapNode(&outputs, owner: inputs.owner) { child in
+    wrapNode(&outputs, in: inputs) { child in
         let scope = scope(identity)
         return child.surrounded(identity: displayIdentity(attribute)) { (.beginAnimation(scope), $0) }
     }

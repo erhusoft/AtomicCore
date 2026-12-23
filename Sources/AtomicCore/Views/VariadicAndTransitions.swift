@@ -252,7 +252,7 @@ struct _VisualEffectModifier<Effect: VisualEffect>: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let identity = displayIdentity(value.id)
             let make = value.value.effect
             return child.redrawing { frame in

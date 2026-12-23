@@ -138,7 +138,7 @@ struct _ScrollVisibilityModifier: ViewModifier {
         let value = modifier.value
         let last = Last()
         weak let host = inputs.base.host
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let modifier = value.value
             return child.redrawing { frame in
                 if let visible = LazyDrawing.current.visible {
@@ -225,7 +225,7 @@ struct _ScrollVisibilityModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let modifier = value.value
             let identity = displayIdentity(value.id)
             func steps(_ phase: Int) -> [_VisualEffectStep] {

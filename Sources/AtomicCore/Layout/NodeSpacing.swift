@@ -37,43 +37,62 @@ struct NodeSpacing {
         case unset
         /// No space, such as a spacer or an empty text.
         case none
-        /// Text, `isAlone` when no other kind of view is beside it.
-        case text(TextSpacing, isAlone: Bool)
+        /// The side of a spacer: that of any view, but a text beside it is not as far from others as from a text.
+        case side
+        /// Text, with what is beside it.
+        case text(TextSpacing, beside: Beside)
+
+        /// What there may be beside a text.
+        enum Beside {
+            /// No other kind of view.
+            case nothing
+            /// What asks for no space, and no other view.
+            case spacer
+            case view
+        }
 
         /// The distance from the bottom of a node to the top of the next one.
         func distance(to below: Edge) -> Double {
             switch (self, below) {
             case (.none, _), (_, .none): 0
-            case (.unset, _), (_, .unset): NodeSpacing.standard
+            case (.unset, _), (_, .unset), (.side, _), (_, .side): NodeSpacing.standard
             case (.standard, .standard): NodeSpacing.standard
-            case let (.text(top, true), .text(bottom, true)): top.isSymbol ? 0 : bottom.leading
-            case let (.text(_, false), .text(bottom, true)): bottom.above
+            case let (.text(top, .nothing), .text(bottom, .nothing)): top.isSymbol ? 0 : bottom.leading
+            case let (.text(_, .view), .text(bottom, .nothing)): bottom.above
+            case (.text(_, .spacer), .text), (.text, .text(_, .spacer)): 0
             case let (.text(top, _), _): top.below
             case let (.standard, .text(bottom, _)): bottom.above
             }
         }
 
         /// The edge of nodes side by side.
-        static func union(_ edges: [Edge]) -> Edge {
+        /// - Parameter inGrid: Whether they are cells of a grid, where one that asks for no space leaves the others
+        ///   without what they do not ask for.
+        static func union(_ edges: [Edge], inGrid: Bool = false) -> Edge {
             var text: TextSpacing?
-            var isAlone = true
-            var isEmpty = true
+            var hasView = false, hasSpacer = false, hasSide = false
             var isUnset = !edges.isEmpty
             for edge in edges {
                 if case .unset = edge { continue }
                 isUnset = false
                 switch edge {
-                case .none, .unset: continue
-                case .standard: isAlone = false
-                case let .text(own, alone):
+                case .unset: continue
+                case .none: hasSpacer = true
+                case .side: hasSide = true
+                case .standard: hasView = true
+                case let .text(own, beside):
                     text = text?.union(own) ?? own
-                    if !alone { isAlone = false }
+                    switch beside {
+                    case .nothing: break
+                    case .spacer: hasSpacer = true
+                    case .view: hasView = true
+                    }
                 }
-                isEmpty = false
             }
             if isUnset { return .unset }
-            if let text { return .text(text, isAlone: isAlone) }
-            return isEmpty && !edges.isEmpty ? .none : .standard
+            if let text { return .text(text, beside: hasView ? .view : hasSpacer || hasSide ? .spacer : .nothing) }
+            if hasSide, !hasView { return .side }
+            return hasSpacer && (inGrid || !hasView) ? .none : .standard
         }
     }
 
@@ -93,7 +112,7 @@ struct NodeSpacing {
 
     static func text(_ spacing: TextSpacing?) -> NodeSpacing {
         guard let spacing else { return NodeSpacing() }
-        let edge = Edge.text(spacing, isAlone: true)
+        let edge = Edge.text(spacing, beside: .nothing)
         return NodeSpacing(top: edge, bottom: edge)
     }
 
@@ -104,18 +123,20 @@ struct NodeSpacing {
     }
 
     /// The spacing of a line of nodes.
-    static func line(_ nodes: [LayoutEngineBox], horizontal: Bool) -> NodeSpacing {
-        guard let first = nodes.first, let last = nodes.last else { return NodeSpacing() }
+    static func line(_ nodes: [LayoutEngineBox], horizontal: Bool, inGrid: Bool = false) -> NodeSpacing {
+        guard let first = nodes.first, let last = nodes.last else { return .zero }
         guard horizontal else { return NodeSpacing(top: first.spacing.top, bottom: last.spacing.bottom) }
         let all = nodes.map(\.spacing)
-        return NodeSpacing(top: .union(all.map(\.top)), bottom: .union(all.map(\.bottom)),
+        return NodeSpacing(top: .union(all.map(\.top), inGrid: inGrid), bottom: .union(all.map(\.bottom), inGrid: inGrid),
                            leading: first.spacing.leading, trailing: last.spacing.trailing)
     }
 
     /// The spacing of nodes one on top of another.
     static func layers(_ nodes: [LayoutEngineBox]) -> NodeSpacing {
+        guard !nodes.isEmpty else { return .zero }
         let all = nodes.map(\.spacing)
-        return NodeSpacing(top: .union(all.map(\.top)), bottom: .union(all.map(\.bottom)))
+        return NodeSpacing(top: .union(all.map(\.top)), bottom: .union(all.map(\.bottom)),
+                           leading: all.map(\.leading).max() ?? standard, trailing: all.map(\.trailing).max() ?? standard)
     }
 
     /// The part of this spacing that is still there after a change to the edges not in `edges`.
@@ -150,7 +171,7 @@ enum NodeSpacingSource {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let source = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             guard source.value.isOn else { return child }
             let node = LayoutEngineBox(priority: child.priority, measure: { child.size($0) }, draw: { child.items(in: $0) })
             node.contentHitShapes = child.contentHitShapes
@@ -161,7 +182,28 @@ enum NodeSpacingSource {
     }
 }
 
+/// Makes a view, without size, of what holds none, as the label of a control is.
+@_spi(Host) public struct _StandInModifier: ViewModifier {
+    @_spi(Host) public typealias Body = Never
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>, inputs: _ViewInputs, body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        wrapNode(&outputs, owner: inputs.owner) { child in
+            guard child.isNothing else { return child }
+            let node = LayoutEngineBox(measure: { _ in .zero }, draw: { child.items(in: $0) })
+            node.spacingSource = .standard
+            return node
+        }
+        return outputs
+    }
+}
+
 extension View {
+    /// This view or, if it stands for none, one without size.
+    @_spi(Host) nonisolated public func _orStandIn() -> some View { modifier(_StandInModifier()) }
+
     /// This view at the standard distance from its neighbours in a stack with no spacing of its own.
     @_spi(Host) public func _standardSpacing(_ isOn: Bool = true) -> some View {
         modifier(_StandardSpacingModifier(isOn: isOn))

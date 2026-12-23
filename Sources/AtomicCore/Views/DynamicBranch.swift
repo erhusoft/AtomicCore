@@ -116,7 +116,7 @@ func makeBranchOutputs(
     make: @escaping (AnyHashable, ViewInputs) -> ViewOutputs
 ) -> ViewOutputs {
     let state = BranchState(place: inputs.rowScope?.next(), goesFirst: goesFirst, slot: inputs.newSlot())
-    let empty = LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+    let empty = LayoutEngineBox.nothing()
     var outputs = ViewOutputs()
     inputs.owner.apply {
         let branch = Attribute(BranchRule(state: state, inputs: inputs, selection: selection, make: make))

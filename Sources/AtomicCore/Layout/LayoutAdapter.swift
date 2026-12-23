@@ -26,7 +26,7 @@ final class LayoutAdapter {
             node = StackNode.engine(children: children, arrangement: arrangement)
         } else {
             let all = children.flatMap { $0.arrangedBy === self ? $0.arrangedChildren ?? [$0] : [$0] }
-                .filter(StackNode.isPresent)
+                .filter { !$0.isNothing }
             let layout = layout()
             let base: any Layout = (layout as? AnyLayout)?.base ?? layout
             node = custom(base, children: all)
@@ -52,7 +52,7 @@ final class LayoutAdapter {
         case let stack as ZStackLayout: return .layers(alignment: { stack.alignment })
         case let stack as _ZStackLayout: return .layers(alignment: { stack.alignment })
         case let grid as GridLayout:
-            return .grid(spacing: { grid.verticalSpacing }, columnSpacing: { Double(grid.horizontalSpacing ?? 8) },
+            return .grid(spacing: { grid.verticalSpacing }, columnSpacing: { grid.horizontalSpacing },
                          alignment: { grid.alignment })
         default: return nil
         }

@@ -561,7 +561,7 @@ public struct _MenuButtonModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment,
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment,
                      accessibility: { .press($1, as: .popUpButton, isEnabled: $2) }) {
             let source = $0.source
             return HitRegion(id: $1, kind: .press, action: $0.present, pressing: $0.pressing, menu: { source.entries() })

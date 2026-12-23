@@ -379,7 +379,7 @@ public struct _ContainerValueModifier<Value>: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let source = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let node = child.redrawing { child.items(in: $0) }
             node.containerValues = child.containerValues ?? ContainerValues()
             source.value.write(into: &node.containerValues!)

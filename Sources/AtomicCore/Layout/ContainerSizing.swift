@@ -42,7 +42,7 @@ struct _ContainerRelativeFrameModifier: ViewModifier {
         let value = modifier.value
         let extent = inputs.containerExtent
         weak let host = inputs.base.host
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let modifier = value.value
             let container = extent?.value ?? host?.viewportExtent ?? .zero
             let width: CGFloat? = modifier.axes.contains(.horizontal) && container.width > 0
@@ -138,7 +138,7 @@ struct _ContainerShapeDrawingModifier<S: InsettableShape>: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let container = ContainerShape(value.value.shape)
             return child.redrawing { frame in
                 container.frame = frame
@@ -168,7 +168,7 @@ struct _DrawingAround: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let around = value.value.around
             return child.redrawing { frame in
                 var items: [DisplayListItem] = []

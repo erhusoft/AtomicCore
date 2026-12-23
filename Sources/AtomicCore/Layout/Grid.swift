@@ -36,12 +36,16 @@ public struct Grid<Content: View>: View {
             view: _GraphValue(value: content),
             inputs: inputs.arranged(.grid(
                 spacing: { grid.value.verticalSpacing },
-                columnSpacing: { grid.value.horizontalSpacing ?? 8 },
+                columnSpacing: { grid.value.horizontalSpacing },
                 alignment: { grid.value.alignment }))
         )
         // A grid inside another keeps its own columns.
-        wrapNode(&outputs, owner: inputs.owner) { child in
-            LayoutEngineBox(priority: child.priority, measure: { child.size($0) }, draw: { child.items(in: $0) })
+        wrapNode(&outputs, owner: inputs.owner, isContainer: true) { child in
+            // One with a single row still is a grid.
+            let child = child.gridRows != nil ? child : StackNode.engine(children: [child], arrangement: .grid(
+                spacing: { grid.value.verticalSpacing }, columnSpacing: { grid.value.horizontalSpacing },
+                alignment: { grid.value.alignment }))
+            return LayoutEngineBox(priority: child.priority, measure: { child.size($0) }, draw: { child.items(in: $0) })
         }
         return outputs
     }

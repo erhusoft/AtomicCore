@@ -12,7 +12,7 @@ struct _ExpandingModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let axes = value.value.axes
             let node = LayoutEngineBox(
                 priority: child.priority,
@@ -52,7 +52,7 @@ struct _FieldWidthModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let idealWidth = value.value.idealWidth
             let node = LayoutEngineBox(
                 priority: child.priority,

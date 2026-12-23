@@ -120,7 +120,7 @@ public struct _ContentShapeModifier: ViewModifier, Sendable {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let contentShape = modifier.value.value
             guard !contentShape.kind.intersection([.interaction, .hover]).isEmpty else { return child }
             let node = child.redrawing { frame in
@@ -162,9 +162,9 @@ struct ContentHitShape {
 
 /// Gives what is drawn inside a view the way its changes are shown, unless something further in gave it another.
 func markContentTransition(
-    _ outputs: inout _ViewOutputs, owner: Subgraph, _ transition: @escaping () -> ContentTransition?
+    _ outputs: inout _ViewOutputs, inputs: _ViewInputs, _ transition: @escaping () -> ContentTransition?
 ) {
-    wrapNode(&outputs, owner: owner) { child in
+    wrapNode(&outputs, in: inputs) { child in
         guard let transition = transition() else { return child }
         return child.redrawing { frame in
             child.items(in: frame).map { item in

@@ -130,6 +130,12 @@ extension DisplayListItem {
         return false
     }
 
+    /// Whether it is what sees a value change.
+    var isChangeMarker: Bool {
+        if case let .lifecycle(marker)? = content, case .change = marker.event { return true }
+        return false
+    }
+
     /// Whether it only says something to assistive technologies.
     var isAccessibilityMarker: Bool {
         switch content {

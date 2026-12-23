@@ -152,7 +152,7 @@ public struct _EnvironmentKeyWritingModifier<Value>: ViewModifier {
         )
         var outputs = body(_Graph(), childInputs)
         if Value.self == ContentTransition.self {
-            markContentTransition(&outputs, owner: inputs.owner) {
+            markContentTransition(&outputs, inputs: inputs) {
                 let modifier = modifierAttr.value
                 return modifier.keyPath == \EnvironmentValues.contentTransition ? modifier.value as? ContentTransition : nil
             }

@@ -102,7 +102,7 @@ extension _ColorMatrixModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             guard let matrix = value.value.colorMatrix, matrix != .identity else { return child }
             return child.surrounded(identity: displayIdentity(value.id)) { area in (.beginColorMatrix(matrix), area) }
         }

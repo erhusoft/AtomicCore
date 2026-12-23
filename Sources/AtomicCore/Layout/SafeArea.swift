@@ -106,11 +106,11 @@ public struct _SafeAreaInsetModifier<Content: View>: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        let insetOutputs = Content._makeView(view: modifier[\.content], inputs: inputs.arranged(nil))
+        let insetOutputs = inputs.layered(modifier[\.content])
         outputs[PreferenceOutputKey.self] = combinePreferences([outputs, insetOutputs], in: inputs.owner)
         let insetLayout = insetOutputs[LayoutOutputKey.self]
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { main in
+        wrapNode(&outputs, in: inputs) { main in
             let inset = childEngine(insetLayout)
             let modifier = value.value
             let edge = modifier.edge, isVertical = edge == .top || edge == .bottom, isFirst = edge == .top || edge == .leading

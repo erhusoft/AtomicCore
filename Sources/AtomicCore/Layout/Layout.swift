@@ -201,7 +201,7 @@ public struct LayoutContainer<L: Layout, Content: View>: View {
         )
         var outputs = contentOutputs
         // Content that is a single view is not arranged by the container yet: it is its only subview.
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, owner: inputs.owner, isContainer: true) { child in
             child.arrangedBy === adapter ? child : adapter.engine(children: [child])
         }
         return outputs

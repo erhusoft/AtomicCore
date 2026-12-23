@@ -97,7 +97,7 @@ private struct _NamedCoordinateSpaceModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let name = modifier.value.value.name
             return child.redrawing { frame in
                 var spaces = DrawingCoordinateSpaces.current

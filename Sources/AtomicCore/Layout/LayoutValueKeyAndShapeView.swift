@@ -54,7 +54,7 @@ public struct _LayoutValueModifier<K: LayoutValueKey>: ViewModifier, Equatable, 
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let node = child.redrawing { child.items(in: $0) }
             node.layoutValues = child.layoutValues
             node.layoutValues[K.self] = value.value.value

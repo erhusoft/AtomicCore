@@ -29,7 +29,7 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         // Without `.subviews` in the mask, the gestures of the views inside are not heard.
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             guard !modifier.value.value.mask.contains(.subviews) else { return child }
             return child.redrawing { frame in
                 child.items(in: frame).map { item in
@@ -41,7 +41,7 @@ public struct AddGestureModifier<G: Gesture>: ViewModifier {
             }
         }
         // Gesture declarations supply portable recognition settings.
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value,
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value,
                      environment: inputs.base.environment) { modifier, identity in
             guard modifier.mask.contains(.gesture) else { return nil }
             if let recognition = gestureRecognition(

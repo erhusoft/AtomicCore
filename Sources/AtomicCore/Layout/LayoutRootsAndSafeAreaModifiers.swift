@@ -20,7 +20,7 @@ public struct _SafeAreaIgnoringLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             SafeArea.ignoring(child, edges: value.value.edges)
         }
         return outputs
@@ -48,7 +48,7 @@ public struct _SafeAreaRegionsIgnoringLayout: ViewModifier, Equatable, Sendable 
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             // Only the container region is made here; there is no keyboard to make room for yet.
             value.value.regions.contains(.container) ? SafeArea.ignoring(child, edges: value.value.edges) : child
         }

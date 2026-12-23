@@ -160,7 +160,7 @@ public struct _FixedSizeLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let label = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let height = CGFloat(label.value.height)
             return LayoutEngineBox(priority: child.priority, measure: {
                 child.size(ProposedLayoutSize(width: $0.width, height: height))
@@ -217,7 +217,7 @@ public struct _FixedSizeLayout: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let layout = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let rule = layout.value
             let first = VerticalAlignment.firstTextBaseline.guide, last = VerticalAlignment.lastTextBaseline.guide
             func text(_ size: CGSize, _ key: GuideKey) -> CGFloat? {

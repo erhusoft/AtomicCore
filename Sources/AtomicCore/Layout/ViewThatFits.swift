@@ -25,7 +25,7 @@ public struct ViewThatFits<Content: View>: View {
             view: view[\.content],
             inputs: inputs.arranged(.fitting(axes: { container.value.axes }, around: inputs.arrangement))
         )
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, owner: inputs.owner, isContainer: true) { child in
             LayoutEngineBox(measure: { child.size($0) }, draw: { child.items(in: $0) })
         }
         return outputs

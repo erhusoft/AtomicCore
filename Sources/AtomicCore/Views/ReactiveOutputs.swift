@@ -58,7 +58,7 @@ func makeLayoutOutput(in owner: Subgraph, engine: @escaping () -> LayoutEngineBo
     owner.apply { Attribute(LayoutOutputRule(engine: engine)) }
 }
 
-/// The child's current engine, or one of zero size when there is no child.
+/// The child's current engine, or one that is nothing when there is no child.
 func childEngine(_ computer: Attribute<LayoutComputer>?) -> LayoutEngineBox {
-    computer?.value.engine ?? LayoutEngineBox { _ in LayoutSize(width: 0, height: 0) }
+    computer?.value.engine ?? .nothing()
 }

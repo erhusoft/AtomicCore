@@ -86,7 +86,7 @@ private struct _AccessibilityPresentationModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let source = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let value = source.value
             let scope = _AccessibilityScope(identity: displayIdentity(source.id), label: value.label.map { .text($0) },
                                             isHidden: value.hidden, details: value.details ?? .init(), children: value.children)
@@ -124,7 +124,7 @@ private struct _AccessibilityContentModifier<Other: View>: ViewModifier {
         var outputs = body(_Graph(), inputs)
         let source = modifier.value
         let other = Other._makeView(view: modifier[\.other], inputs: inputs.arranged(nil))[LayoutOutputKey.self]
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let hidden = childEngine(other)
             func nodes() -> [_AccessibilityNode] {
                 _AccessibilityTree(hidden.items(in: LayoutRect(size: hidden.size(.unspecified)))).nodes

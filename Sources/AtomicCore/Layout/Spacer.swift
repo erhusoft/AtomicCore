@@ -39,7 +39,7 @@ public struct Spacer: View, Equatable, Sendable {
                 // There is none along it, and the one of any view at its sides.
                 switch horizontal {
                 case nil: .zero
-                case true?: NodeSpacing(leading: 0, trailing: 0)
+                case true?: NodeSpacing(top: .side, bottom: .side, leading: 0, trailing: 0)
                 case false?: NodeSpacing(top: .none, bottom: .none)
                 }
             }
@@ -70,7 +70,7 @@ public struct Spacer: View, Equatable, Sendable {
         view: _GraphValue<_AxisDivider>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        let vertical = inputs.arrangement?.axis == .horizontal
+        let vertical = inputs.arrangement?.axis == .horizontal && !inputs.isInLazyStack
         let source = view.value
         let environment = inputs.base.environment
         return makeNodeOutputs(in: inputs.owner) {
@@ -80,9 +80,9 @@ public struct Spacer: View, Equatable, Sendable {
             return LayoutEngineBox(
                 measure: { proposal in
                     if vertical {
-                        LayoutSize(width: 1, height: proposal.height.flatMap { $0.isFinite ? $0 : nil } ?? 10)
+                        LayoutSize(width: 1, height: proposal.height ?? 10)
                     } else {
-                        LayoutSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 10, height: 1)
+                        LayoutSize(width: proposal.width ?? 10, height: 1)
                     }
                 },
                 draw: { frame in

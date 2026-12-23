@@ -185,7 +185,7 @@ public struct _AllowsHitTestingModifier: ViewModifier, Equatable, Sendable {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             guard !modifier.value.value.allowsHitTesting else { return child }
             return child.redrawing { frame in
                 child.items(in: frame).map { item in

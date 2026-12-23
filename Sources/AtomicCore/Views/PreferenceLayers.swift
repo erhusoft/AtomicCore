@@ -21,12 +21,12 @@ struct _PreferenceLayerModifier<Key: PreferenceKey, Layer: View>: ViewModifier {
         let content = inputs.owner.apply {
             Attribute(PreferenceLayerRule<Key, Layer>(modifier: value, preferences: preferences))
         }
-        let layerOutputs = Layer._makeView(view: _GraphValue(value: content), inputs: inputs.arranged(nil))
+        let layerOutputs = inputs.layered(_GraphValue(value: content))
         let isOverlay = inputs.owner.apply { value.value.isOverlay }
         outputs[PreferenceOutputKey.self] = combinePreferences(
             isOverlay ? [outputs, layerOutputs] : [layerOutputs, outputs], in: inputs.owner)
         let layer = layerOutputs[LayoutOutputKey.self]
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let engine = childEngine(layer)
             let alignment = value.value.alignment
             return child.redrawing { frame in

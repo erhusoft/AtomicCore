@@ -32,12 +32,8 @@ private extension Alignment {
         var contentOutputs = body(_Graph(), inputs)
 
         let alignment = modifier[\.alignment].value
-        // Evaluate background view
-        let bgOutputs = Background._makeView(
-            view: modifier[\.background],
-            // The alignment is for all of them together.
-            inputs: inputs.layered()
-        )
+        // The alignment is for all the views of the background together
+        let bgOutputs = inputs.layered(modifier[\.background])
         contentOutputs[PreferenceOutputKey.self] = combinePreferences([bgOutputs, contentOutputs], in: inputs.owner)
 
         // Draw the background first, in the region of the content
@@ -92,12 +88,8 @@ private extension Alignment {
         var contentOutputs = body(_Graph(), inputs)
 
         let alignment = modifier[\.alignment].value
-        // Evaluate overlay view
-        let overlayOutputs = Overlay._makeView(
-            view: modifier[\.overlay],
-            // The alignment is for all of them together.
-            inputs: inputs.layered()
-        )
+        // The alignment is for all the views of the overlay together
+        let overlayOutputs = inputs.layered(modifier[\.overlay])
         contentOutputs[PreferenceOutputKey.self] = combinePreferences([contentOutputs, overlayOutputs], in: inputs.owner)
 
         // Content first, then the overlay on top of it
@@ -216,7 +208,7 @@ private extension Alignment {
             transaction: inputs.base.transaction, host: inputs.base.host)
         let mask = Mask._makeView(view: modifier[\.mask], inputs: maskInputs)[LayoutOutputKey.self]
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let stencil = childEngine(mask)
             let alignment = value.value.alignment
             // The views of the mask hear of their life too.

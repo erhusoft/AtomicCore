@@ -24,20 +24,16 @@ public struct GridRow<Content: View>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let row = view.value
-        let content = inputs.owner.apply { Attribute(GridRowContentRule(row: row)) }
-        var outputs = Content._makeView(
-            view: _GraphValue(value: content),
-            inputs: inputs.arranged(.gridRow(spacing: { 8 }, alignment: { row.value.alignment }))
-        )
+        let content = _GraphValue(value: inputs.owner.apply { Attribute(GridRowContentRule(row: row)) })
+        // Anywhere but in a grid it is as if its views were written there.
+        guard case .grid? = inputs.arrangement else { return Content._makeView(view: content, inputs: inputs) }
+        var outputs = Content._makeView(view: content, inputs: inputs.arranged(.gridRow(alignment: { row.value.alignment })))
         // A row with a single view still is a row, with one cell.
-        wrapNode(&outputs, owner: inputs.owner) { child in
-            guard child.gridCells == nil else { return child }
-            let single = LayoutEngineBox(
-                priority: child.priority, measure: { child.size($0) }, draw: { child.items(in: $0) })
-            single.gridCells = [child]
-            single.gridRowAlignment = row.value.alignment
-            return single
-        }
+        let child = outputs[LayoutOutputKey.self]
+        setNode(makeLayoutOutput(in: inputs.owner) {
+            let node = childEngine(child)
+            return node.gridCells != nil ? node : .gridRow([node], alignment: row.value.alignment)
+        }, in: &outputs, owner: inputs.owner)
         return outputs
     }
 

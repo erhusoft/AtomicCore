@@ -71,10 +71,9 @@ enum LazyGridLayout {
     ///   - spacing: The gap between one line of cells and the next.
     ///   - alignment: Where the tracks go in the spare room across the grid, and the cells in their tracks.
     static func engine(
-        cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing given: CGFloat?, alignment: Alignment,
-        priority: Double
+        cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing given: CGFloat?, alignment: Alignment
     ) -> LayoutEngineBox {
-        let present = cells.filter(StackNode.isPresent)
+        let present = cells.filter { !$0.isNothing }
         // The cells that a lazy `ForEach` has not made are there too, `run` being the first of those they are with.
         var slots: [(cell: LayoutEngineBox, span: LazyRowSpan?, run: Int)] = []
         for cell in present {
@@ -139,7 +138,7 @@ enum LazyGridLayout {
             return Solution(tracks: tracks, lines: lines, across: across, along: along)
         }
 
-        let node = LayoutEngineBox(priority: priority, measure: { proposed in
+        let node = LayoutEngineBox(measure: { proposed in
             let offered = breadth(vertical ? proposed.width : proposed.height)
             let solution = solve(offered)
             // The grid takes the whole breadth it is offered, and places its tracks inside it.

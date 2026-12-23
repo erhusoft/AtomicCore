@@ -52,7 +52,7 @@ public struct _BlurEffect: ViewModifier, Equatable, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let blur = value.value
             guard blur.radius > 0 else { return child }
             return child.surrounded(identity: displayIdentity(value.id)) { area in

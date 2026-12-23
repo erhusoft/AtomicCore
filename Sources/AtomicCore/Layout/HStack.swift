@@ -30,11 +30,10 @@ public struct HStack<Content: View>: View {
         let spacing = view[\.spacing].value
         let alignment = view[\.alignment].value
         let environment = inputs.base.environment
-        return inputs.asOneRow(Content._makeView(
-            view: view[\.content],
-            inputs: inputs.arranged(.row(spacing: { spacing.value }, alignment: { alignment.value },
-                                         mirrored: { environment.value.layoutDirection == .rightToLeft }))
-        ))
+        return inputs.asOneRow(inputs.arranging(
+            Content.self, as: .row(spacing: { spacing.value }, alignment: { alignment.value },
+                                   mirrored: { environment.value.layoutDirection == .rightToLeft })
+        ) { Content._makeView(view: view[\.content], inputs: $0) })
     }
 
     nonisolated public static func _makeViewList(

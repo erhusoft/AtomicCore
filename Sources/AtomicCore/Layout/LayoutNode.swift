@@ -59,18 +59,34 @@ private func drawRoot(_ engine: LayoutEngineBox, in viewport: LayoutSize?, _ ins
 }
 
 /// Replaces the node of `outputs` with one built around it, as a modifier does.
+/// - Parameter isContainer: Whether it is a container that is built around its content.
 func wrapNode(
     _ outputs: inout ViewOutputs,
     owner: Subgraph,
+    isContainer: Bool = false,
     _ wrap: @escaping (LayoutEngineBox) -> LayoutEngineBox
 ) {
     let child = outputs[LayoutOutputKey.self]
     setNode(makeLayoutOutput(in: owner) {
+        func around(_ inner: LayoutEngineBox) -> LayoutEngineBox {
+            let node = wrap(inner)
+            node.inheritTraits(from: inner, isContainer: isContainer)
+            return node
+        }
         let inner = childEngine(child)
-        let node = wrap(inner)
-        node.inheritTraits(from: inner)
-        return node
+        return isContainer ? around(inner) : inner.changingCells { cell, _ in around(cell) } ?? around(inner)
     }, in: &outputs, owner: owner)
+}
+
+/// Replaces the node of `outputs` with one built around it, whatever views it stands for. What goes around a view that is
+/// not there is not there either [O: AtomicUI/Probes, `empties`].
+func wrapNode(
+    _ outputs: inout ViewOutputs,
+    in inputs: ViewInputs,
+    _ wrap: @escaping (LayoutEngineBox) -> LayoutEngineBox
+) {
+    let container = inputs.containerAround
+    wrapNode(&outputs, owner: inputs.owner) { container != 0 && $0.isNothing ? $0 : wrap($0) }
 }
 
 /// Which of the views of a group a modifier around it goes to.
@@ -92,6 +108,12 @@ func wrapNode(
     let child = outputs[LayoutOutputKey.self], container = inputs.containerAround
     setNode(makeLayoutOutput(in: inputs.owner) {
         func around(_ inner: LayoutEngineBox, _ index: Int) -> LayoutEngineBox {
+            if let row = inner.changingCells({ which == .each || $1 == 0 ? around($0, index + $1) : $0 }) { return row }
+            // A modifier on nothing is nothing among other views, though it may see a change.
+            if container != 0, inner.isNothing {
+                guard which == .first else { return inner }
+                return .nothing(noting: wrap(inner, index).items(in: LayoutRect(size: .zero)).filter(\.isChangeMarker))
+            }
             let node = wrap(inner, index)
             node.inheritTraits(from: inner)
             return node
@@ -100,10 +122,31 @@ func wrapNode(
         guard container != 0, let parts = inner.parts, parts.container == container, !parts.views.isEmpty else {
             return around(inner, 0)
         }
+        let first = parts.views.firstIndex { !$0.isNothing } ?? 0
         return parts.arranging(parts.views.enumerated().map { index, view in
-            which == .each || index == 0 ? around(view, index) : view
+            which == .each || index == first ? around(view, index) : view
         })
     }, in: &outputs, owner: inputs.owner)
+}
+
+extension LayoutEngineBox {
+    /// A row of a grid. The grid only takes its cells, which are all of the row there is.
+    static func gridRow(_ cells: [LayoutEngineBox], alignment: VerticalAlignment?) -> LayoutEngineBox {
+        let row = StackNode.engine(children: cells, arrangement: .row(spacing: { nil }, alignment: { alignment ?? .center }))
+        let present = cells.filter { !$0.isNothing }
+        row.gridCells = present
+        row.spacingSource = .made { .line(present, horizontal: true, inGrid: true) }
+        row.gridRowAlignment = alignment
+        return row
+    }
+
+    /// The row of a grid that this is with each of its cells changed, or `nil` when it is not one. What is put around a
+    /// row goes around each of its cells.
+    func changingCells(_ change: (LayoutEngineBox, _ index: Int) -> LayoutEngineBox) -> LayoutEngineBox? {
+        guard let cells = gridCells else { return nil }
+        let changed = cells.enumerated().map { change($1, $0) }
+        return zip(cells, changed).allSatisfy({ $0 === $1 }) ? self : .gridRow(changed, alignment: gridRowAlignment)
+    }
 }
 
 extension Array where Element == DisplayListItem {
@@ -131,7 +174,11 @@ extension CGFloat {
 extension LayoutEngineBox {
     /// A node that keeps the measure of `child` and changes what it draws.
     func redrawing(_ draw: @escaping (LayoutRect) -> [DisplayListItem]) -> LayoutEngineBox {
-        let node = LayoutEngineBox(priority: priority, measure: { self.size($0) }, draw: draw)
+        let node = LayoutEngineBox(priority: priority, measure: { self.size($0) }, place: { frame, proposal in
+            // A size asked for twice is answered by the node, and its view would be placed for what it was asked last.
+            _ = self.size(proposal)
+            return draw(frame)
+        })
         node.contentHitShapes = contentHitShapes
         return node
     }
@@ -148,11 +195,11 @@ extension LayoutEngineBox {
             vertical ? ProposedLayoutSize(width: breadth(proposal), height: nil)
                 : ProposedLayoutSize(width: nil, height: breadth(proposal))
         }
-        let node = LayoutEngineBox(priority: priority, measure: { proposal in
+        let node = LayoutEngineBox(measure: { proposal in
             let size = self.size(inside(proposal)), across = breadth(proposal)
             return vertical
-                ? LayoutSize(width: across.isFinite ? across : size.width, height: size.height.wholePoints)
-                : LayoutSize(width: size.width.wholePoints, height: across.isFinite ? across : size.height)
+                ? LayoutSize(width: across, height: size.height.wholePoints)
+                : LayoutSize(width: size.width.wholePoints, height: across)
         }, place: { frame, proposal in
             let size = self.size(inside(proposal))
             let area = LayoutRect(

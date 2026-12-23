@@ -169,7 +169,7 @@ public struct SafeAreaPaddingModifier: ViewModifier, Sendable {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let insets = value.value.insets
             return SafeArea.padding(child, by: LayoutInsets(
                 top: insets.top, leading: insets.leading, bottom: insets.bottom, trailing: insets.trailing))

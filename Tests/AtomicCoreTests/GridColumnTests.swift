@@ -105,7 +105,9 @@ private func width(_ string: String) -> Double {
             GridRow { Text("a"); Text("b") }
         })
         #expect(view.positions["a"]?.y == CGFloat(wholePixels(bodyLineHeight)))
-        #expect(view.positions["b"]?.x == CGFloat(width("a") + 4))
+        // What the title needs beyond the columns is shared out among them.
+        let lacking = width("a title over the whole grid") - width("a") - width("b") - 4
+        #expect(view.positions["b"]?.x == CGFloat(width("a") + lacking / 2 + 4))
     }
 
     @Test func aNarrowGridWrapsInsideItsColumns() {
@@ -115,6 +117,44 @@ private func width(_ string: String) -> Double {
         }.frame(width: 80, alignment: .topLeading))
         #expect((view.positions["next"]?.y ?? 0) > bodyLineHeight)
         #expect((view.positions["z"]?.x ?? 100) < 80)
+    }
+
+    @Test func aModifierOnARowGoesToEachOfItsCells() {
+        let view = Mounted(Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow { Text("a"); Text("b") }.padding(5)
+        })
+        #expect(view.positions["a"] == LayoutPoint(x: 5, y: 5))
+        #expect(view.positions["b"] == LayoutPoint(x: CGFloat(width("a") + 15), y: 5))
+    }
+
+    @Test func aRowOutsideOfAGridIsAGroup() {
+        let view = Mounted(VStack(alignment: .leading, spacing: 0) { GridRow { Text("a"); Text("b") } })
+        #expect(view.positions["b"]?.x == 0)
+        #expect(view.positions["b"]?.y == CGFloat(wholePixels(bodyLineHeight)))
+    }
+}
+
+/// What a view that is not there does among others [O: AtomicUI/Probes, `empties`].
+@Suite(.serialized) @MainActor
+ struct AbsentViewTests {
+    private func x<Middle: View>(@ViewBuilder _ middle: () -> Middle) -> CGFloat? {
+        Mounted(HStack(spacing: 10) { Text("a"); middle(); Text("b") }).positions["b"].map { $0.x - CGFloat(width("a")) }
+    }
+
+    @Test func itTakesNoPlaceWhateverIsAroundIt() {
+        let nothing: Int? = nil
+        #expect(x { EmptyView() } == 10)
+        #expect(x { if let nothing { Text("\(nothing)") } } == 10)
+        #expect(x { AnyView(EmptyView().padding(5)).frame(width: 30) } == 10)
+        #expect(x { EmptyView().clipShape(Circle()).shadow(radius: 3).onTapGesture {} } == 10)
+        #expect(x { EmptyView().safeAreaInset(edge: .top) { Text("c") } } == 10)
+    }
+
+    @Test func aContainerOfNoneIsThere() {
+        #expect(x { HStack {} } == 20)
+        #expect(x { ZStack { EmptyView(); EmptyView() } } == 20)
+        #expect(x { GeometryReader { _ in EmptyView() }.frame(width: 7) } == 27)
+        #expect(x { EmptyView().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in } } == 20)
     }
 }
 

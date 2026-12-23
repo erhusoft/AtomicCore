@@ -64,8 +64,11 @@ private func received<Content: View>(
         #expect(received(changingTo: [2, 2, 5]) { Text("a").preference(key: Sum.self, value: $0) } == [1, 2, 5])
     }
 
-    @Test func actionReceivesTheDefaultWhenNobodyWrites() {
-        #expect(received { _ in Text("a") } == [0])
+    @Test func actionReceivesTheDefaultWhereAViewMayWrite() {
+        #expect(received { _ in Text("a") } == [])
+        #expect(received { _ in VStack { Text("a"); Text("b") } } == [])
+        #expect(received { number in ForEach(0..<number, id: \.self) { Text("\($0)") } } == [0])
+        #expect(received { _ in VStack { AnyView(Text("a")) } } == [0])
     }
 
     @Test func siblingsAreReduced() {

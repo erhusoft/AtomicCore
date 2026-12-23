@@ -5,51 +5,6 @@ private struct PlacedSize: Equatable {
     var proposal: ProposedLayoutSize
 }
 
-/// A row or a column of a grid: it is as long as the longest of its cells.
-private struct GridTrack {
-    let cells: [LayoutEngineBox]
-    let priority: Double
-    /// How long a cell is when it is offered a length, and a breadth or none.
-    let measure: (LayoutEngineBox, _ length: CGFloat?, _ breadth: CGFloat?) -> Double
-
-    private func length(_ offered: CGFloat?) -> Double { cells.reduce(0) { max($0, measure($1, offered, nil)) } }
-
-    /// How much the cell that can grow the most grows. Among those without an end, one with a longer minimum grows less.
-    private var flexibility: (Double, Double) {
-        cells.reduce((0, 0)) { most, cell in
-            let least = measure(cell, 0, nil), top = measure(cell, .infinity, nil)
-            return max(most, top.isFinite ? (top - least, 0) : (.infinity, -least), by: <)
-        }
-    }
-
-    private func max(_ a: (Double, Double), _ b: (Double, Double), by less: ((Double, Double), (Double, Double)) -> Bool) -> (Double, Double) {
-        less(a, b) ? b : a
-    }
-
-    private func max(_ a: Double, _ b: Double) -> Double { Swift.max(a, b) }
-
-    /// Shares `room` out: first among the tracks of the highest priority, and among those first to the ones that can
-    /// grow the least. The ones that can grow the same are all offered the same.
-    static func share(_ room: CGFloat?, among tracks: [GridTrack]) -> [Double] {
-        guard let room, room.isFinite, tracks.count > 1 else { return tracks.map { $0.length(room) } }
-        let flexibility = tracks.map(\.flexibility)
-        var left = Double(room), found = tracks.map { _ in 0.0 }
-        for priority in Set(tracks.map(\.priority)).sorted(by: >) {
-            var waiting = tracks.indices.filter { tracks[$0].priority == priority }
-            while let least = waiting.map({ flexibility[$0] }).min(by: <) {
-                let offered = Swift.max(0, left / Double(waiting.count))
-                let now = waiting.filter { flexibility[$0] == least }
-                for index in now {
-                    found[index] = tracks[index].length(offered)
-                    left -= found[index]
-                }
-                waiting.removeAll { flexibility[$0] == least }
-            }
-        }
-        return found
-    }
-}
-
 /// The views of a line and what there is between them. It is worked out when it is needed: what is only a part of the
 /// content of a container is never placed on its own.
 private final class LineViews {
@@ -63,8 +18,7 @@ private final class LineViews {
         self.spacing = spacing
     }
 
-    lazy var present = children.filter(StackNode.isPresent)
-    lazy var absent = present.count < children.count ? children.filter { child in !present.contains { $0 === child } } : []
+    lazy var present = children.filter { !$0.isNothing }
     /// The gap after each view but the last.
     lazy var gaps = zip(present, present.dropFirst()).map { view, next in
         spacing.map { Double($0) } ?? view.spacing.distance(to: next.spacing, horizontal: horizontal)
@@ -82,7 +36,18 @@ enum StackNode {
     ///   - container: Tells the container from any other, when the node may be a part of its content.
     static func engine(children: [LayoutEngineBox], arrangement: StackArrangement?, container: Int = 0) -> LayoutEngineBox {
         let views = ContainerParts.views(of: children, in: container)
+        // What is only a part of the content of a container, or no container at all, is nothing without views.
+        if container != 0 || arrangement == nil, views.allSatisfy(\.isNothing) {
+            return .nothing(noting: views.flatMap(\.notes))
+        }
         let node = node(views, arrangement)
+        // The views that are not there are not placed. The parts of a grid are not either: it takes their rows.
+        let isGrid = switch arrangement {
+        case .grid, .gridRow: true
+        default: false
+        }
+        let notes = views.flatMap { $0.isNothing || isGrid ? $0.notes : [] }
+        if !notes.isEmpty { node.notes = notes }
         switch arrangement {
         case nil, .row, .column, .gridRow, .grid, .layers, .fitting:
             var isLine = true
@@ -102,19 +67,17 @@ enum StackNode {
         // Read what comes from the graph now, so that measuring and drawing only use values.
         switch arrangement {
         case nil:
-            return line(children, horizontal: false, spacing: nil, guide: HorizontalAlignment.center.guide)
+            return line(children, horizontal: false, spacing: nil, guide: HorizontalAlignment.center.guide,
+                        isContainer: children.count > 1)
         case .row(let spacing, let alignment, let mirrored):
             return line(mirrored() ? children.reversed() : children, horizontal: true, spacing: spacing(),
                         guide: alignment().guide)
         case .column(let spacing, let alignment):
             return line(children, horizontal: false, spacing: spacing(), guide: alignment().guide)
-        case .gridRow(let spacing, let alignment):
-            let row = line(children, horizontal: true, spacing: spacing(), guide: (alignment() ?? .center).guide)
-            row.gridCells = children.flatMap { $0.gridCells ?? [$0] }
-            row.gridRowAlignment = alignment()
-            return row
+        case .gridRow(let alignment):
+            return .gridRow(children.flatMap { $0.gridCells ?? [$0] }, alignment: alignment())
         case .grid(let spacing, let columnSpacing, let alignment):
-            let rows = children.flatMap { $0.gridRows ?? [$0] }.filter(isPresent)
+            let rows = children.flatMap { $0.gridRows ?? [$0] }.filter { !$0.isNothing && $0.gridCells?.isEmpty != true }
             let node = grid(rows, rowSpacing: spacing(), columnSpacing: columnSpacing(), alignment: alignment())
             node.gridRows = rows
             return node
@@ -142,23 +105,13 @@ enum StackNode {
         }.flatMap(\.element.1)
     }
 
-    /// Whether a child draws or takes room; one that does neither, like an optional view that is not there, gets no
-    /// spacing. A child that takes nothing until it is offered room, like a spacer with no minimum length, is there.
-    static func isPresent(_ child: LayoutEngineBox) -> Bool {
-        if child.lazyRows?.isMade == false { return true }
-        let size = child.size(ProposedLayoutSize.unspecified)
-        if size.width > 0 || size.height > 0 { return true }
-        let offered = child.size(ProposedLayoutSize(width: .infinity, height: .infinity))
-        if offered.width > 0 || offered.height > 0 { return true }
-        // Last, because drawing tells the views inside about a place that is not the one they will have.
-        return child.items(in: LayoutRect(size: size)).contains { $0.isDrawing }
-    }
-
+    /// - Parameter isContainer: Whether it is more than the only view in a place.
     private static func line(
         _ children: [LayoutEngineBox],
         horizontal: Bool,
         spacing: CGFloat?,
-        guide: GuideKey
+        guide: GuideKey,
+        isContainer: Bool = true
     ) -> LayoutEngineBox {
         let line = LineViews(children, horizontal: horizontal, spacing: spacing)
 
@@ -196,12 +149,12 @@ enum StackNode {
         }
 
         /// The size of each child, and how far across it is moved, in a line of `size` that was offered `proposal`.
-        /// Without a breadth on offer, several children are offered the one of the line, so that they can be as broad.
+        /// Without a breadth on offer, the children are offered the one of the line, so that they can be as broad.
         let placed = LastValue<PlacedSize, (sizes: [LayoutSize], insets: [Double])>()
         func arrange(_ size: LayoutSize, _ proposal: ProposedLayoutSize) -> (sizes: [LayoutSize], insets: [Double]) {
             placed.value(for: PlacedSize(size: size, proposal: proposal)) {
                 var proposal = proposal
-                if line.present.count > 1 {
+                if isContainer {
                     if horizontal {
                         proposal.height = proposal.height ?? size.height
                     } else {
@@ -247,9 +200,7 @@ enum StackNode {
                     parts.append((child, child.items(in: region)))
                 }
             }
-            // What takes no room may still want to hear of its life.
-            let notes = line.absent.flatMap { $0.items(in: LayoutRect(origin: frame.origin, size: .zero)).filter(\.isLifecycleMarker) }
-            return inDrawingOrder(parts) + notes + drawing.standing(for: hidden, at: frame.origin)
+            return inDrawingOrder(parts) + drawing.standing(for: hidden, at: frame.origin)
         })
         node.mergedGuides = { [weak node] key, size in
             let (sizes, crossInsets) = arrange(size, node?.proposal(for: size) ?? ProposedLayoutSize(size))
@@ -283,137 +234,24 @@ enum StackNode {
     /// whole grid.
     private static func grid(
         _ rows: [LayoutEngineBox],
-        rowSpacing given: CGFloat?,
-        columnSpacing: Double,
+        rowSpacing: CGFloat?,
+        columnSpacing: CGFloat?,
         alignment: Alignment
     ) -> LayoutEngineBox {
-        /// The column each cell of a row starts at; a cell takes as many columns as it asks for.
-        func starts(_ cells: [LayoutEngineBox]) -> [Int] {
-            var column = 0
-            return cells.map { cell in
-                defer { column += cell.gridColumnSpan }
-                return column
-            }
-        }
-        let rowStarts = rows.map { $0.gridCells.map(starts) }
-        let count = zip(rows, rowStarts).reduce(0) { result, pair in
-            guard let cells = pair.0.gridCells, let last = cells.last, let start = pair.1?.last else { return result }
-            return max(result, start + last.gridColumnSpan)
-        }
-        // The gap after each row but the last: what the cells of its columns want, or the whole rows.
-        let gaps = zip(rows, rows.dropFirst()).map { row, next -> Double in
-            if let given { return given }
-            guard let cells = row.gridCells, let others = next.gridCells, !cells.isEmpty, !others.isEmpty else {
-                return (row.gridCells ?? [row]).flatMap { cell in
-                    (next.gridCells ?? [next]).map { cell.spacing.bottom.distance(to: $0.spacing.top) }
-                }.max() ?? 0
-            }
-            return zip(cells, others).reduce(0) { max($0, $1.0.spacing.bottom.distance(to: $1.1.spacing.top)) }
-        }
-        // A column behaves as one child that is as large as its largest cell. A cell over several columns does not
-        // widen them.
-        var columnAlignments: [HorizontalAlignment?] = []
-        let columns = (0..<count).map { column in
-            let inColumn = zip(rows, rowStarts).flatMap { row, starts -> [LayoutEngineBox] in
-                guard let cells = row.gridCells, let starts else { return [] }
-                return zip(cells, starts).compactMap { cell, start in start == column ? cell : nil }
-            }
-            columnAlignments.append(inColumn.lazy.compactMap { $0.layoutValues[GridColumnAlignmentKey.self] }.first)
-            let cells = inColumn.filter {
-                $0.gridColumnSpan == 1 && !$0.layoutValues[GridCellUnsizedAxesKey.self].contains(.horizontal)
-            }
-            return GridTrack(cells: cells, priority: cells.map(\.priority).max() ?? 0) {
-                cell, width, height in cell.size(ProposedLayoutSize(width: width, height: height)).width
-            }
-        }
-
-        /// The width of `count` columns from `start`, with the spacing between them.
-        func spanWidth(_ widths: [Double], from start: Int, count: Int) -> Double {
-            let end = min(widths.count, start + count)
-            guard start < end else { return 0 }
-            return widths[start..<end].reduce(0, +) + columnSpacing * Double(end - start - 1)
-        }
-        /// Where column `index` starts, from the grid's left edge.
-        func columnOffset(_ widths: [Double], _ index: Int) -> Double {
-            widths.prefix(index).reduce(0) { $0 + $1 + columnSpacing }
-        }
-
-        struct Solution {
-            var columns: [Double]
-            var heights: [Double]
-            var size: LayoutSize
-        }
-        func solve(_ proposal: ProposedLayoutSize) -> Solution {
-            let widths = GridTrack.share(proposal.width.map { $0 - columnSpacing * Double(max(0, columns.count - 1)) }, among: columns)
-            let cellsWidth = widths.reduce(0, +) + columnSpacing * Double(max(0, widths.count - 1))
-            var width = cellsWidth
-            let tracks = zip(rows, rowStarts).map { row, starts -> GridTrack in
-                guard let cells = row.gridCells, let starts else {
-                    let unsized = row.layoutValues[GridCellUnsizedAxesKey.self]
-                    let offered = unsized.contains(.horizontal) ? cellsWidth : proposal.width
-                    if !unsized.contains(.horizontal) {
-                        width = max(width, row.size(ProposedLayoutSize(width: offered, height: proposal.height)).width)
-                    }
-                    return GridTrack(cells: [row], priority: row.priority) { row, height, _ in
-                        row.size(ProposedLayoutSize(width: offered, height: height)).height
-                    }
-                }
-                let sized = zip(cells, starts).filter { !$0.0.layoutValues[GridCellUnsizedAxesKey.self].contains(.vertical) }
-                let spans = Dictionary(sized.map {
-                    (ObjectIdentifier($0.0), spanWidth(widths, from: $0.1, count: $0.0.gridColumnSpan))
-                }, uniquingKeysWith: { first, _ in first })
-                return GridTrack(cells: sized.map(\.0), priority: max(row.priority, sized.map(\.0.priority).max() ?? 0)) { cell, height, _ in
-                    cell.size(ProposedLayoutSize(width: spans[ObjectIdentifier(cell)] ?? 0, height: height)).height
-                }
-            }
-            let heights = GridTrack.share(proposal.height.map { $0 - gaps.reduce(0, +) }, among: tracks)
-            let height = heights.reduce(0, +) + gaps.reduce(0, +)
-            return Solution(columns: widths, heights: heights, size: LayoutSize(width: width, height: height))
-        }
-
-        /// The cells, and the rows that are not made of cells, with where they go.
-        func place(in frame: LayoutRect, _ proposal: ProposedLayoutSize) -> [(node: LayoutEngineBox, rect: LayoutRect)] {
-            let solution = solve(proposal)
-            var parts: [(node: LayoutEngineBox, rect: LayoutRect)] = []
-            var y = frame.origin.y
-            for (index, ((row, starts), height)) in zip(zip(rows, rowStarts), solution.heights).enumerated() {
-                if let cells = row.gridCells, let starts {
-                    let vertical = (row.gridRowAlignment ?? alignment.vertical).factor
-                    for (cell, start) in zip(cells, starts) where start < solution.columns.count {
-                        let column = spanWidth(solution.columns, from: start, count: cell.gridColumnSpan)
-                        let size = cell.size(ProposedLayoutSize(width: column, height: height))
-                        let anchor = cell.layoutValues[GridCellAnchorKey.self]
-                        let horizontal = (columnAlignments[start] ?? alignment.horizontal).factor
-                        parts.append((cell, LayoutRect(
-                            x: frame.origin.x + columnOffset(solution.columns, start)
-                                + max(0, column - size.width) * (anchor.map { Double($0.x) } ?? horizontal),
-                            y: y + max(0, height - size.height) * (anchor.map { Double($0.y) } ?? vertical),
-                            width: size.width,
-                            height: size.height)))
-                    }
-                } else {
-                    let size = row.size(ProposedLayoutSize(width: frame.width, height: height))
-                    parts.append((row, LayoutRect(
-                        x: frame.origin.x + max(0, frame.width - size.width) * alignment.horizontal.factor,
-                        y: y, width: size.width, height: size.height)))
-                }
-                y += height + (index < gaps.count ? gaps[index] : 0)
-            }
-            return parts
-        }
-
-        let node = LayoutEngineBox(measure: { solve($0).size }, place: { frame, proposal in
-            inDrawingOrder(place(in: frame, proposal).map { ($0.node, $0.node.items(in: $0.rect)) })
+        let grid = GridNode(rows: rows, rowSpacing: rowSpacing, columnSpacing: columnSpacing, alignment: alignment)
+        let node = LayoutEngineBox(measure: { grid.size($0) }, place: { frame, proposal in
+            inDrawingOrder(grid.place(in: frame, proposal).map { ($0.node, $0.node.items(in: $0.rect)) })
         })
         node.spacingSource = .made { .line(rows, horizontal: false) }
         node.mergedGuides = { [weak node] key, size in
-            let parts = place(in: LayoutRect(size: size), node?.proposal(for: size) ?? ProposedLayoutSize(size))
+            let parts = grid.place(in: LayoutRect(size: size), node?.proposal(for: size) ?? ProposedLayoutSize(size))
             return LayoutEngineBox.merged(key, of: parts.map(\.node), in: parts.map(\.rect))
         }
         return node
     }
 
-    private static func layers(_ children: [LayoutEngineBox], alignment: Alignment) -> LayoutEngineBox {
+    private static func layers(_ all: [LayoutEngineBox], alignment: Alignment) -> LayoutEngineBox {
+        let children = all.filter { !$0.isNothing }
         let (hGuide, vGuide) = (alignment.horizontal.guide, alignment.vertical.guide)
 
         // Only the children of the highest priority make the stack larger. The others are offered its size.
@@ -438,19 +276,18 @@ enum StackNode {
             return (origins, LayoutSize(width: x.extent, height: y.extent))
         }
 
-        let placed = LastValue<PlacedSize, (sizes: [LayoutSize], origins: [LayoutPoint])>()
-        /// Several children are proposed the size of the stack, so that shapes grow to the largest of them.
-        func arranged(_ size: LayoutSize, _ given: ProposedLayoutSize) -> (sizes: [LayoutSize], origins: [LayoutPoint]) {
-            let proposal = children.count == 1 ? given : ProposedLayoutSize(size)
-            return placed.value(for: PlacedSize(size: size, proposal: proposal)) {
-                let sizes = children.map { $0.size(proposal) }
+        let placed = LastValue<LayoutSize, (sizes: [LayoutSize], origins: [LayoutPoint])>()
+        /// The children are proposed the size of the stack, so that shapes grow to the largest of them.
+        func arranged(_ size: LayoutSize) -> (sizes: [LayoutSize], origins: [LayoutPoint]) {
+            placed.value(for: size) {
+                let sizes = children.map { $0.size(ProposedLayoutSize(size)) }
                 return (sizes, arrange(children, counts, sizes).origins)
             }
         }
         let node = LayoutEngineBox(measure: { proposal in
             arrange(leading, leading.map { _ in true }, leading.map { $0.size(proposal) }).extent
-        }, place: { frame, proposal in
-            let (sizes, origins) = arranged(frame.size, proposal)
+        }, place: { frame, _ in
+            let (sizes, origins) = arranged(frame.size)
             return inDrawingOrder(zip(zip(children, sizes), origins).map { pair, origin in
                 let (child, size) = pair
                 return (child, child.items(in: LayoutRect(x: frame.origin.x + origin.x, y: frame.origin.y + origin.y,
@@ -458,8 +295,8 @@ enum StackNode {
             })
         })
         node.spacingSource = .made { .layers(children) }
-        node.mergedGuides = { [weak node] key, size in
-            let (sizes, origins) = arranged(size, node?.proposal(for: size) ?? ProposedLayoutSize(size))
+        node.mergedGuides = { key, size in
+            let (sizes, origins) = arranged(size)
             return LayoutEngineBox.merged(key, of: children, in: zip(origins, sizes).map {
                 LayoutRect(x: $0.x, y: $0.y, width: $1.width, height: $1.height)
             })

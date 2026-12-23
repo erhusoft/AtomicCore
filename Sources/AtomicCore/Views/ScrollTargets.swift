@@ -19,9 +19,7 @@ func markScrollTarget(_ child: LayoutEngineBox, id: AnyHashable, identity: UInt6
     let node = child.redrawing { frame in
         [mark.placed(in: frame)] + child.items(in: frame)
     }
-    node.gridCells = child.gridCells
     node.gridRows = child.gridRows
-    node.gridRowAlignment = child.gridRowAlignment
     return node
 }
 
@@ -48,7 +46,7 @@ public struct _VirtualScrollTargetModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let environment = inputs.base.environment
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             guard environment.value._marksScrollTargets else { return child }
             let resolve = modifier.value.value.resolve
             let id = UInt64(modifier.value.id.rawValue)
@@ -208,7 +206,7 @@ public struct _ScrollReaderModifier: ViewModifier {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
         weak let host = inputs.base.host
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let targets = value.value.targets
             return child.redrawing { frame in
                 let items = child.items(in: frame)
@@ -236,7 +234,7 @@ public struct _ScrollTargetModifier: ViewModifier {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
         let environment = inputs.base.environment
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             guard environment.value._marksScrollTargets, let id = value.value.id else { return child.redrawing { child.items(in: $0) } }
             return markScrollTarget(child, id: id, identity: UInt64(value.id.rawValue))
         }
@@ -260,7 +258,7 @@ extension View {
 }
 
 extension _IdentifiedContent: _VaryingView {
-    static var _varies: Bool { true }
+    static func _varies(alone: Bool) -> Bool { true }
 }
 
 /// A view that is made anew when its identifier changes.

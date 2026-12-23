@@ -173,7 +173,7 @@ public struct GeometryProxy: Sendable {
         var outputs = Content._makeView(view: _GraphValue(value: content), inputs: childInputs.listed())
         weak let weakHost = host
         wrapNode(&outputs, owner: inputs.owner) { child in
-            LayoutEngineBox(
+            let node = LayoutEngineBox(
                 // It takes all the space it is offered, and 10 points along a side left unspecified.
                 measure: { proposal in LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10) },
                 draw: { frame in
@@ -190,6 +190,8 @@ public struct GeometryProxy: Sendable {
                     let placed = child.size(proposing: frame.size)
                     return child.items(in: LayoutRect(origin: frame.origin, size: placed))
                 })
+            node.spacingSource = .standard
+            return node
         }
         return outputs
     }
@@ -299,7 +301,6 @@ public struct _GeometryChangeModifier<Value: Equatable>: ViewModifier {
     let transform: (GeometryProxy) -> Value
     /// The value before, or `nil` the first time, and the value now.
     let action: (Value?, Value) -> Void
-
     public func body(content: Content) -> some View {
         content
     }
@@ -309,12 +310,21 @@ public struct _GeometryChangeModifier<Value: Equatable>: ViewModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
+        // It is always a view of its own, even around none, and what the one inside says to a container stays there
+        // [O: AtomicUI/Probes, `empties` and `stacks`].
+        makeOutputs(modifier, inputs: inputs, isPart: false, body: body)
+    }
+
+    /// - Parameter isPart: Whether it is a part of another modifier, which is not a view of its own.
+    fileprivate nonisolated static func makeOutputs(
+        _ modifier: _GraphValue<Self>, inputs: _ViewInputs, isPart: Bool, body: (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let attribute = modifier.value
         let host = inputs.base.host
         let last = GeometryChangeLast<Value>()
         weak let weakHost = host
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        func around(_ child: LayoutEngineBox) -> LayoutEngineBox {
             let modifier = attribute.value
             return LayoutEngineBox(
                 priority: child.priority,
@@ -330,7 +340,27 @@ public struct _GeometryChangeModifier<Value: Equatable>: ViewModifier {
                     return child.items(in: frame)
                 })
         }
+        if isPart {
+            wrapNode(&outputs, in: inputs, around)
+        } else {
+            wrapNode(&outputs, owner: inputs.owner, isContainer: true, around)
+        }
         return outputs
+    }
+}
+
+/// What a modifier made of others hears the geometry of its view with.
+@_spi(Host) public struct _GeometryPartModifier<Value: Equatable>: ViewModifier {
+    let change: _GeometryChangeModifier<Value>
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>, inputs: _ViewInputs, body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        _GeometryChangeModifier<Value>.makeOutputs(modifier[\.change], inputs: inputs, isPart: true, body: body)
     }
 }
 
@@ -346,6 +376,13 @@ extension View {
         for type: T.Type, of transform: @escaping (GeometryProxy) -> T, action: @escaping (T) -> Void
     ) -> some View {
         modifier(_GeometryChangeModifier(transform: transform) { _, new in action(new) })
+    }
+
+    /// `onGeometryChange` for a modifier made of others, which goes on each view and leaves it as it is.
+    @_spi(Host) nonisolated public func _onGeometry<T: Equatable>(
+        for type: T.Type, of transform: @escaping (GeometryProxy) -> T, action: @escaping (T) -> Void
+    ) -> some View {
+        modifier(_GeometryPartModifier(change: _GeometryChangeModifier(transform: transform) { _, new in action(new) }))
     }
 
     /// Runs `action` with the value before and the value now each time the value `transform` reads from this view's

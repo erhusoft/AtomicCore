@@ -35,7 +35,7 @@ public struct LazyHStack<Content: View>: View {
             inputs: inputs.arrangedLazily(.row(spacing: { view.value.value.spacing }, alignment: { view.value.value.alignment }))
         )
         let stack = view.value
-        wrapNode(&outputs, owner: inputs.owner) { $0.fillingAcross(vertical: false, factor: stack.value.alignment.factor) }
+        wrapNode(&outputs, owner: inputs.owner, isContainer: true) { $0.fillingAcross(vertical: false, factor: stack.value.alignment.factor) }
         return outputs
     }
 

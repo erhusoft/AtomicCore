@@ -83,7 +83,7 @@ public struct _WindowOverlayModifier: ViewModifier, _AppliedOnce {
         let panel = Optional<Panel>._makeView(view: modifier[\.panel], inputs: inputs.arranged(nil))
         let backdrop = Backdrop._makeView(view: modifier[\.backdrop], inputs: inputs.arranged(nil))
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { source in
+        wrapNode(&outputs, in: inputs) { source in
             guard value.value.panel != nil else { return source }
             let front = childEngine(panel[LayoutOutputKey.self])
             let back = childEngine(backdrop[LayoutOutputKey.self])
@@ -122,7 +122,7 @@ public struct _BarrierModifier: ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        addHitRegion(&outputs, owner: inputs.owner, source: modifier.value, environment: inputs.base.environment) {
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
             HitRegion(id: $1, kind: .barrier, action: $0.action, cancel: $0.cancel)
         }
         return outputs
@@ -144,7 +144,7 @@ public struct _AfterPressModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let after = value.value.action
             return child.redrawing { frame in
                 child.items(in: frame).map { item in
@@ -177,7 +177,7 @@ public struct _ShortcutModifier: ViewModifier, _AppliedOnce {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let shortcut = value.value.shortcut
             return child.redrawing { frame in
                 child.items(in: frame).map { item in

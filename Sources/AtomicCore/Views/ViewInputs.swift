@@ -39,27 +39,31 @@ public struct ViewInputs {
     var scope: LifecycleScope?
     /// The container this is an element of, or `nil` for the only view that goes in a place.
     var container: LifecycleContainer?
+    /// What several views are elements of where only one goes.
+    private var soleContainer: LifecycleContainer?
     /// The branch or the row that the view made with these inputs is all of.
     var branch: LifecycleScope?
     /// Whether the next container is one with the lazy one around it, as a section of a lazy stack is.
     private var passesLaziness = false
+    /// Whether the container around is a lazy stack, in a scroll view or not.
+    private(set) var isInLazyStack = false
 
     /// These inputs for the content of a container that arranges it as `arrangement`.
     func arranged(_ arrangement: StackArrangement?) -> ViewInputs {
         var inputs = self
         inputs.arrangement = arrangement
         inputs.container = arrangement == nil ? nil : newContainer
+        inputs.soleContainer = nil
         inputs.branch = nil
         inputs.isLazy = isLazy && passesLaziness
+        inputs.isInLazyStack = false
         inputs.passesLaziness = false
         return inputs
     }
 
-    /// These inputs for what goes behind or in front of a view: several views go one on top of another, on their middle.
-    func layered() -> ViewInputs {
-        var inputs = arranged(.layers(alignment: { .center }))
-        inputs.container = nil
-        return inputs
+    /// The outputs of what goes behind, in front of or beside a view: several views go one on top of another, on their middle.
+    func layered<Layer: View>(_ layer: _GraphValue<Layer>) -> ViewOutputs {
+        arranging(Layer.self, as: .layers(alignment: { .center }), isAlone: true) { Layer._makeView(view: layer, inputs: $0) }
     }
 
     private var newContainer: LifecycleContainer {
@@ -73,8 +77,42 @@ public struct ViewInputs {
     func listed() -> ViewInputs {
         guard container == nil else { return self }
         var inputs = self
-        inputs.container = newContainer
+        inputs.container = soleContainer ?? newContainer
         return inputs
+    }
+
+    /// The outputs of a container, made of those of its content. What is always one view is left as it is, as if the
+    /// container were not there [O: AtomicUI/Probes, `stacks`]. In any other case one view, or none, is arranged as
+    /// several are: what it says of its place among others, such as its priority, is not for the container around.
+    /// - Parameters:
+    ///   - content: Makes the outputs of the content.
+    ///   - type: The type of the content.
+    ///   - isAlone: Whether a single view is not an element of anything, as the content of a scroll view is.
+    func arranging<Content: View>(
+        _ type: Content.Type, as arrangement: StackArrangement, isAlone: Bool = false, _ content: (ViewInputs) -> ViewOutputs
+    ) -> ViewOutputs {
+        var inside = arranged(arrangement)
+        let container = inside.containerAround
+        if isAlone { (inside.soleContainer, inside.container) = (inside.container, nil) }
+        var outputs = content(inside)
+        guard let child = outputs[LayoutOutputKey.self] else {
+            setNode(makeLayoutOutput(in: owner) { StackNode.engine(children: [], arrangement: arrangement) }, in: &outputs, owner: owner)
+            return outputs
+        }
+        guard !_viewIsSeveral(type) else { return outputs }
+        let varies = _viewVaries(type, alone: isAlone)
+        setNode(makeLayoutOutput(in: owner) {
+            let node = child.value.engine
+            if node.isNothing || varies && node.parts?.container != container {
+                return StackNode.engine(children: [node], arrangement: arrangement)
+            }
+            guard node.zIndex != nil || node.gridColumns != nil else { return node }
+            let single = node.redrawing { node.items(in: $0) }
+            single.inheritTraits(from: node, isContainer: true)
+            single.layoutValues = node.layoutValues
+            return single
+        }, in: &outputs, owner: owner)
+        return outputs
     }
 
     /// The outputs of a stack made with these inputs. In a lazy one it is a single row, that appears whole.
@@ -89,6 +127,7 @@ public struct ViewInputs {
     func arrangedLazily(_ arrangement: StackArrangement) -> ViewInputs {
         var inputs = arranged(arrangement)
         inputs.isLazy = isInScrollView
+        inputs.isInLazyStack = true
         return inputs
     }
 

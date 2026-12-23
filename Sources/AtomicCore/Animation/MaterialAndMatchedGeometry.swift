@@ -218,7 +218,7 @@ private struct _MatchedGeometryModifier: ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        wrapNode(&outputs, owner: inputs.owner) { child in
+        wrapNode(&outputs, in: inputs) { child in
             let scope = value.value.scope
             let marked = child.surrounded(identity: displayIdentity(value.id)) { (.beginTransform(_ViewTransform()), $0) }
             return marked.redrawing { frame in
