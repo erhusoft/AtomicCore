@@ -454,9 +454,13 @@ private func reportTargets(
 }
 
 /// Keeps a page in the hierarchy, with its state, while only the active one takes room and is drawn. Navigation is
-/// built on it.
+/// built on it: a page under another one is still there, with its tasks, and sees what changes
+/// [O: mini app with `navigationDestination(isPresented:)`].
 public struct _PageModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var isActive: Bool
+
+    /// Where the page was drawn the last time it could be seen.
+    private final class LastPlace { var frame: LayoutRect? }
 
     public func body(content: Content) -> some View {
         content
@@ -469,12 +473,20 @@ public struct _PageModifier: _RemoveGlobalActorIsolation, ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
+        let last = LastPlace()
         wrapNode(&outputs, owner: inputs.owner) { child in
             let isActive = value.value.isActive
             return LayoutEngineBox(
                 priority: child.priority,
                 measure: { isActive ? child.size($0) : .zero },
-                draw: { isActive ? child.items(in: $0) : [] })
+                draw: { frame in
+                    if isActive {
+                        last.frame = frame
+                        return child.items(in: frame)
+                    }
+                    // Where it was, so that it is not laid out again for being covered.
+                    return last.frame.map { child.items(in: $0).filter(\.isLifecycleMarker) } ?? []
+                })
         }
         return outputs
     }
