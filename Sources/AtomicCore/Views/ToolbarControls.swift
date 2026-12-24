@@ -170,7 +170,7 @@ extension EnvironmentValues {
 }
 
 /// Puts what is in a control of a window's toolbar in its bezel, which has a line around when there is a text in it.
-@_spi(Host) public struct _ToolbarBezelLayout: ViewModifier, Equatable, Sendable {
+@_spi(Host) public struct _ToolbarBezelLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     /// The room before and after the label.
     let leading: Double, trailing: Double
     let isOn: Bool, isPressed: Bool, isHovered: Bool

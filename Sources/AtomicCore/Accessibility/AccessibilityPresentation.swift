@@ -71,7 +71,7 @@ extension [DisplayListItem] {
     }
 }
 
-private struct _AccessibilityPresentationModifier: ViewModifier {
+private struct _AccessibilityPresentationModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let label: String?
     let hidden: Bool
     let details: _AccessibilityDetails?
@@ -97,7 +97,7 @@ private struct _AccessibilityPresentationModifier: ViewModifier {
 }
 
 /// Says of a view what another one, that is not seen, says or does.
-private struct _AccessibilityContentModifier<Other: View>: ViewModifier {
+private struct _AccessibilityContentModifier<Other: View>: _RemoveGlobalActorIsolation, ViewModifier {
     enum Use {
         /// Its texts are the label. A `_ownAccessibilityLabel` in them stands for the one of the view.
         case label
@@ -173,7 +173,7 @@ private struct _AccessibilityContentModifier<Other: View>: ViewModifier {
 /// A text that, in the label a view gives another, stands for the one it has.
 @_spi(Host) public let _ownAccessibilityLabel = "\u{F0A7A}"
 
-extension View {
+nonisolated extension View {
     /// Adds metadata for the platform accessibility tree.
     @_spi(Host) nonisolated public func _accessibilityPresentation(
         label: String?, hidden: Bool, details: _AccessibilityDetails? = nil, children: _AccessibilityChildren = .separate

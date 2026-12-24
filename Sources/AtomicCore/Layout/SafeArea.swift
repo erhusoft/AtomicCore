@@ -84,7 +84,7 @@ enum SafeArea {
 }
 
 /// Puts a view at an edge of another and makes room for it there in the safe area (the modifier behind `safeAreaInset`).
-public struct _SafeAreaInsetModifier<Content: View>: ViewModifier {
+public struct _SafeAreaInsetModifier<Content: View>: _RemoveGlobalActorIsolation, ViewModifier {
     public typealias Body = Never
 
     public var content: Content
@@ -170,7 +170,7 @@ public struct _SafeAreaInsetModifier<Content: View>: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Pads this view by `insets` of safe area: the content stays inside them, but a view at their edge that ignores
     /// the safe area reaches under them (`SwiftUI.View.safeAreaPadding(_:)`).
     nonisolated public func safeAreaPadding(_ insets: EdgeInsets) -> some View {

@@ -65,7 +65,7 @@ public struct _ScaledValue: Equatable, Sendable {
 // MARK: - _UnaryViewAdaptor
 
 /// An internal adaptor view wrapping a single child view into a unary view container.
-public struct _UnaryViewAdaptor<Content: View>: View, Sendable where Content: Sendable {
+public struct _UnaryViewAdaptor<Content: View>: _RemoveGlobalActorIsolation, View, Sendable where Content: Sendable {
     public var content: Content
 
     public init(content: Content) {

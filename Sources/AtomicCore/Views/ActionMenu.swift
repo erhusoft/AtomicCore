@@ -156,7 +156,7 @@ extension _MenuEntry {
 }
 
 /// Makes a view inside a menu an item of it.
-public struct _MenuItemModifier: ViewModifier {
+public struct _MenuItemModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let mark: MenuItemMark
     let action: () -> Void
 
@@ -188,7 +188,7 @@ public struct _MenuItemModifier: ViewModifier {
 }
 
 /// Makes items of the texts of a menu that are not in one, so that they carry what the views around say of an item.
-struct _LooseMenuTextModifier: ViewModifier {
+struct _LooseMenuTextModifier: _RemoveGlobalActorIsolation, ViewModifier {
     func body(content: Content) -> some View { content }
 
     nonisolated static func _makeView(
@@ -220,7 +220,7 @@ struct _LooseMenuTextModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Lets the texts inside that are items of a menu by themselves show the badge, or take the keys, of an item.
     nonisolated public func _menuItemTexts() -> some View { modifier(_LooseMenuTextModifier()) }
 
@@ -243,7 +243,7 @@ extension View {
 }
 
 /// A line between the items of a menu.
-public struct _MenuSeparator: View {
+public struct _MenuSeparator: _RemoveGlobalActorIsolation, View {
     public init() {}
 
     public var body: some View {
@@ -252,7 +252,7 @@ public struct _MenuSeparator: View {
 }
 
 /// A menu inside the menu it is in.
-public struct _Submenu<Label: View, Content: View>: View {
+public struct _Submenu<Label: View, Content: View>: _RemoveGlobalActorIsolation, View {
     @State private var source = _MenuSource()
     let details: _MenuItemDetails
     let isNamedByItems: Bool
@@ -329,7 +329,7 @@ extension _ViewInputs {
 }
 
 /// The items of a menu one after another, with a line around each section and its header over it.
-public struct _MenuLines<Content: View>: View {
+public struct _MenuLines<Content: View>: _RemoveGlobalActorIsolation, View {
     let content: Content
 
     public init(@ViewBuilder content: () -> Content) { self.content = content() }
@@ -384,7 +384,7 @@ public final class _MenuSource: _Replaceable {
 
 /// The content of a menu of a view: nothing until the menu is opened, since an app may have hundreds of menus that
 /// nobody opens. It stays until another menu is opened, so that what is chosen in it finds its state.
-public struct _MenuContent<Content: View>: View {
+public struct _MenuContent<Content: View>: _RemoveGlobalActorIsolation, View {
     let source: _MenuSource
     let content: Content
 
@@ -460,7 +460,7 @@ private enum OpenMenus {
 /// The content is drawn apart and read back in order: a press region is a button, titled by the texts inside it, or a
 /// submenu when it carries entries of its own; a thin line outside buttons is a separator, and a text outside buttons is
 /// an item that does nothing. The views of the framework say what they are with `_MenuItemModifier`.
-public struct _MenuSourceModifier: ViewModifier {
+public struct _MenuSourceModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var source: _MenuSource
 
     public func body(content: Content) -> some View {
@@ -546,7 +546,7 @@ private func menuEntries(in drawn: [DisplayListItem]) -> [_MenuEntry] {
 
 /// The modifier with which a `Menu` marks its button: pressing runs `present`, and a menu that holds it lists
 /// `source` as a submenu.
-public struct _MenuButtonModifier: ViewModifier {
+public struct _MenuButtonModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var source: _MenuSource
     public var present: () -> Void
     public var pressing: (Bool) -> Void = { _ in }
@@ -570,7 +570,7 @@ public struct _MenuButtonModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Marks this view as the button of a menu whose entries are in `source`.
     nonisolated public func _menuButton(
         _ source: _MenuSource,

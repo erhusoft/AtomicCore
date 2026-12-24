@@ -138,7 +138,7 @@ public struct GeometryProxy: Sendable {
 }
 
 /// A container view that defines its content as a function of its own size and coordinate space.
-@frozen public struct GeometryReader<Content: View>: View {
+@frozen public struct GeometryReader<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public var content: (GeometryProxy) -> Content
@@ -242,7 +242,7 @@ private final class GeometryReaderRequestedPlacement: @unchecked Sendable {
 }
 
 /// A modifier that produces an anchor value and writes it to a preference key.
-@frozen public struct _AnchorWritingModifier<AnchorValue: Sendable, Key: PreferenceKey>: ViewModifier {
+@frozen public struct _AnchorWritingModifier<AnchorValue: Sendable, Key: PreferenceKey>: _RemoveGlobalActorIsolation, ViewModifier {
     public typealias Body = Never
 
     public var anchor: Anchor<AnchorValue>.Source
@@ -259,7 +259,7 @@ private final class GeometryReaderRequestedPlacement: @unchecked Sendable {
 }
 
 /// A modifier that transforms a preference value using an anchor.
-@frozen public struct _AnchorTransformModifier<AnchorValue: Sendable, Key: PreferenceKey>: ViewModifier {
+@frozen public struct _AnchorTransformModifier<AnchorValue: Sendable, Key: PreferenceKey>: _RemoveGlobalActorIsolation, ViewModifier {
     public typealias Body = Never
 
     public var anchor: Anchor<AnchorValue>.Source
@@ -275,7 +275,7 @@ private final class GeometryReaderRequestedPlacement: @unchecked Sendable {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Writes an anchor value to the specified preference key.
     @inlinable public func transformAnchorPreference<A: Sendable, K: PreferenceKey>(
         key: K.Type = K.self,
@@ -297,7 +297,7 @@ extension View {
 
 /// Reads a value from the geometry its view is drawn with, and hears of it: first when the view is drawn, then each
 /// time the value changes (`onGeometryChange`).
-public struct _GeometryChangeModifier<Value: Equatable>: ViewModifier {
+public struct _GeometryChangeModifier<Value: Equatable>: _RemoveGlobalActorIsolation, ViewModifier {
     let transform: (GeometryProxy) -> Value
     /// The value before, or `nil` the first time, and the value now.
     let action: (Value?, Value) -> Void
@@ -350,7 +350,7 @@ public struct _GeometryChangeModifier<Value: Equatable>: ViewModifier {
 }
 
 /// What a modifier made of others hears the geometry of its view with.
-@_spi(Host) public struct _GeometryPartModifier<Value: Equatable>: ViewModifier {
+@_spi(Host) public struct _GeometryPartModifier<Value: Equatable>: _RemoveGlobalActorIsolation, ViewModifier {
     let change: _GeometryChangeModifier<Value>
 
     public func body(content: Content) -> some View {
@@ -369,7 +369,7 @@ private final class GeometryChangeLast<Value>: @unchecked Sendable {
     var value: Value?
 }
 
-extension View {
+nonisolated extension View {
     /// Runs `action` with the value `transform` reads from this view's geometry when it is first drawn and each time
     /// the value changes (`SwiftUI.View.onGeometryChange(for:of:action:)`).
     nonisolated public func onGeometryChange<T: Equatable>(

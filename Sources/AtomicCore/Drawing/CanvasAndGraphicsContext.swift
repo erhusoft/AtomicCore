@@ -1056,7 +1056,7 @@ private final class CanvasDrawing {
 /// The canvas takes all the space it is offered (10×10 when a side is unspecified)
 /// and runs its renderer again when its size or something the renderer reads changes. The renderer draws its symbols by
 /// their tags.
-public struct Canvas<Symbols: View>: View {
+public struct Canvas<Symbols: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     let draws: @Sendable (inout GraphicsContext, LayoutSize) -> Void

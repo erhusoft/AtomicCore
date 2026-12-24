@@ -3,7 +3,7 @@ import AtomicRender
 import AtomicGraph
 
 /// A 2D shape that can be used to draw paths and views (`SwiftUI.Shape` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
-public protocol Shape: Animatable, View {
+public protocol Shape: _RemoveGlobalActorIsolation, Animatable, View {
     /// Describes this shape as a path within a rectangular frame of reference.
     func path(in rect: LayoutRect) -> Path
 

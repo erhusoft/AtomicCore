@@ -3,7 +3,7 @@ import AtomicRender
 
 /// A native control filling the view's frame, as the platform draws its own controls. It takes any size it is offered,
 /// and follows the color scheme and the state of the window around it.
-@_spi(Host) public struct _NativeControlBezel: View {
+@_spi(Host) public struct _NativeControlBezel: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     @_spi(Host) public var control: RenderControl

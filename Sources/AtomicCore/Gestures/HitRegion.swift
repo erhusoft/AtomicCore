@@ -404,7 +404,7 @@ func addHitRegion<Value>(
 }
 
 /// The modifier with which controls mark the area that activates them.
-public struct _PressModifier: ViewModifier {
+public struct _PressModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var action: () -> Void
     /// Whether it cancels what is presented, so that Escape presses it there.
     public var isCancel: Bool
@@ -445,7 +445,7 @@ public struct _PressModifier: ViewModifier {
 }
 
 /// The modifier with which a view has a menu on a secondary click.
-public struct _ContextMenuModifier: ViewModifier {
+public struct _ContextMenuModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var source: _MenuSource
 
     public func body(content: Content) -> some View {
@@ -474,7 +474,7 @@ public struct _ContextMenuModifier: ViewModifier {
 }
 
 /// The modifier with which a view hears of the pointer being over it.
-public struct _HoverModifier: ViewModifier {
+public struct _HoverModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var action: (LayoutPoint?, _ changed: Bool) -> Void
     /// What the places are measured from.
     public var coordinateSpace = CoordinateSpace.local
@@ -497,7 +497,7 @@ public struct _HoverModifier: ViewModifier {
 }
 
 /// The modifier with which a view takes the keyboard.
-public struct _TextInputModifier: ViewModifier {
+public struct _TextInputModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var focus: (Bool) -> Void
     public var input: (TextInputEvent) -> Void
     public var selection: () -> String?
@@ -564,7 +564,7 @@ public struct _TextInputModifier: ViewModifier {
 }
 
 /// The track and thumb of a slider, which reports the fraction of the track that is pointed at.
-public struct _SliderTrack: View {
+public struct _SliderTrack: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public var fraction: Double
@@ -681,7 +681,7 @@ extension ModifiedContent where Modifier == _TextInputModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Gives this view the keyboard when it is pressed. Text fields are built on it.
     nonisolated public func _onTextInput(
         focus: @escaping (Bool) -> Void,
@@ -725,7 +725,7 @@ extension View {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Separates the initial press from the drag updates and final release.
     nonisolated public func _onPointerDrag(
         onStart: @escaping (LayoutPoint, LayoutSize) -> Void,
@@ -745,7 +745,7 @@ extension View {
 }
 
 /// A modifier that registers a `HitRegion` of kind `.drag` over its content.
-public struct _PointerDragModifier: ViewModifier {
+public struct _PointerDragModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var action: (LayoutPoint, LayoutSize) -> Void
     var onStart: ((LayoutPoint, LayoutSize) -> Void)? = nil
     var usesTranslation = false
@@ -789,7 +789,7 @@ private func addScopedRegion<Value>(
 }
 
 /// The modifier with which a view that is not a text input takes the keyboard.
-public struct _FocusableModifier: ViewModifier {
+public struct _FocusableModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var isFocusable: Bool
     public var focus: (Bool) -> Void
 
@@ -826,7 +826,7 @@ public struct _FocusableModifier: ViewModifier {
 }
 
 /// The modifier with which a view hears the keys of the view with the keyboard inside it.
-public struct _KeyInputModifier: ViewModifier {
+public struct _KeyInputModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var handler: (_KeyInput) -> Bool
     var focusWithin: ((Bool) -> Void)?
 
@@ -858,7 +858,7 @@ public struct _KeyInputModifier: ViewModifier {
     }
 }
 
-private struct _WindowActivationModifier: ViewModifier {
+private struct _WindowActivationModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let allows: Bool?
 
     func body(content: Content) -> some View { content }
@@ -875,7 +875,7 @@ private struct _WindowActivationModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Says whether the views inside answer to the click that brings their window to the front, which otherwise only
     /// does that (`SwiftUI.View.allowsWindowActivationEvents(_:)`).
     nonisolated public func allowsWindowActivationEvents(_ value: Bool? = true) -> some View {
@@ -884,7 +884,7 @@ extension View {
 }
 
 /// The modifier with which a view shows a text while the pointer rests on it.
-public struct _HelpModifier: ViewModifier {
+public struct _HelpModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var text: String
 
     public init(text: String) {
@@ -920,7 +920,7 @@ public struct _HelpModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Lets this view take the keyboard when it or a view inside is pressed, or when Tab reaches it, and tells
     /// `focus` when it gains or loses it. Focusable views are built on it.
     nonisolated public func _focusable(_ isFocusable: Bool = true, focus: @escaping (Bool) -> Void)
@@ -990,7 +990,7 @@ public enum _DragEvent: @unchecked Sendable {
 }
 
 /// The modifier with which a view can be dragged.
-public struct _DragSourceModifier: ViewModifier {
+public struct _DragSourceModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var payload: () -> _DragPayload?
 
     public func body(content: Content) -> some View {
@@ -1011,7 +1011,7 @@ public struct _DragSourceModifier: ViewModifier {
 }
 
 /// The modifier with which a view takes what is dropped on it.
-public struct _DropTargetModifier: ViewModifier {
+public struct _DropTargetModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var target: _DropTarget
 
     public func body(content: Content) -> some View {
@@ -1031,7 +1031,7 @@ public struct _DropTargetModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Lets this view be dragged when the pointer is pressed on it and moved; `payload` makes what it carries.
     /// Draggable views are built on it.
     nonisolated public func _onDragSource(_ payload: @escaping () -> _DragPayload?)
@@ -1045,7 +1045,7 @@ extension View {
     }
 }
 
-public struct _PointerCursorModifier: ViewModifier {
+public struct _PointerCursorModifier: _RemoveGlobalActorIsolation, ViewModifier {
     var cursor: _PointerCursor
 
     public func body(content: Content) -> some View { content }
@@ -1063,7 +1063,7 @@ public struct _PointerCursorModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     nonisolated public func _pointerCursor(_ cursor: _PointerCursor) -> ModifiedContent<Self, _PointerCursorModifier> {
         modifier(_PointerCursorModifier(cursor: cursor))
     }

@@ -7,7 +7,7 @@ import struct AppKit.NSUnderlineStyle
 import struct AtomicGraphics.CGSize
 
 /// A view that displays one or more lines of text (`SwiftUI.Text` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
-public struct Text: View, Equatable, Sendable {
+public struct Text: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     public typealias Body = Never
 
     public indirect enum Storage: Equatable, Sendable {

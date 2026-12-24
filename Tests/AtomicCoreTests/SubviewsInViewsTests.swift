@@ -36,7 +36,7 @@ extension ContainerValues {
 }
 
 /// A section for these tests, as `Section` in AtomicUI is.
-private struct TestSection<Header: View, Content: View>: View, _SectionProducing {
+private struct TestSection<Header: View, Content: View>: _RemoveGlobalActorIsolation, View, _SectionProducing {
     let header: Header
     let content: Content
     var body: some View { VStack(spacing: 0) { header; content } }

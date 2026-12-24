@@ -1,7 +1,7 @@
 import AtomicGraph
 
 /// Reads a preference of the content and puts what it makes of it behind or in front of the content.
-struct _PreferenceLayerModifier<Key: PreferenceKey, Layer: View>: ViewModifier {
+struct _PreferenceLayerModifier<Key: PreferenceKey, Layer: View>: _RemoveGlobalActorIsolation, ViewModifier {
     let alignment: Alignment
     let isOverlay: Bool
     let layer: (Key.Value) -> Layer
@@ -51,7 +51,7 @@ private struct PreferenceLayerRule<Key: PreferenceKey, Layer: View>: Rule {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Puts what `transform` makes of the value of `key` in this view over it
     /// (`SwiftUI.View.overlayPreferenceValue(_:alignment:_:)`).
     nonisolated public func overlayPreferenceValue<K: PreferenceKey, V: View>(

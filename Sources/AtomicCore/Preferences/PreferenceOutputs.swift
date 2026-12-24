@@ -286,7 +286,7 @@ extension _PreferenceActionModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Performs `action` with the value of `key` in this view's subtree, at first and whenever it changes.
     nonisolated public func onPreferenceChange<K: PreferenceKey>(
         _ key: K.Type = K.self,

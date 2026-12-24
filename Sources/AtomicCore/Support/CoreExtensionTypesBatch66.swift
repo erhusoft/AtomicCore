@@ -80,7 +80,7 @@ public struct FixedRoundedRect: Sendable, Equatable {
 // MARK: - IDView & Text Attributes
 
 /// Internal ID-tagged view (`SwiftUICore.IDView`).
-public struct IDView<Content: View, ID: Hashable>: View {
+public struct IDView<Content: View, ID: Hashable>: _RemoveGlobalActorIsolation, View {
     public var content: Content
     public var id: ID
 

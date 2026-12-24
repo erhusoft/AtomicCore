@@ -9,7 +9,7 @@ public protocol _TupleViewElementProtocol {
 }
 
 /// A view created from a tuple of view values (`SwiftUI.TupleView` in Apple's SwiftUICore).
-@frozen public struct TupleView<T>: View {
+@frozen public struct TupleView<T>: _RemoveGlobalActorIsolation, View {
     public var value: T
 
     @inlinable public init(_ value: T) {

@@ -1,7 +1,7 @@
 import AtomicGraph
 
 /// A view that overlays its subviews, aligning them in both axes (`SwiftUI.ZStack` [O, DISENO-FRONTERA §1.4, FASE7 §1]).
-public struct ZStack<Content: View>: View {
+public struct ZStack<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public var alignment: Alignment

@@ -2,7 +2,7 @@ import Foundation
 import AtomicGraph
 
 /// A view that represents a flexible space along the axis of its containing stack (`SwiftUI.Spacer` [O, DISENO-FRONTERA §1.4]).
-public struct Spacer: View, Equatable, Sendable {
+public struct Spacer: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     public typealias Body = Never
 
     /// The minimum length of this spacer along the stack's axis, or nil for default.
@@ -57,7 +57,7 @@ public struct Spacer: View, Equatable, Sendable {
 
 /// A 1-point separator line oriented across the axis of its containing stack: vertical inside a horizontal stack
 /// (`HStack`), horizontal everywhere else. Matches macOS `NSColor.separatorColor` in light and dark appearances.
-@_spi(Host) public struct _AxisDivider: View, Equatable, Sendable {
+@_spi(Host) public struct _AxisDivider: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     public typealias Body = Never
 
     @_spi(Host) public init() {}

@@ -7,7 +7,7 @@ private final class Probe {
     var other: (() -> Void)?
 }
 
-private struct Boxes: View {
+private struct Boxes: _RemoveGlobalActorIsolation, View {
     @State var moved = false
     @State var count = 0
     let probe: Probe

@@ -31,7 +31,7 @@ public struct _SplitViewPresentationPreferenceKey: PreferenceKey {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Informs the containing scene that this view hierarchy is hosted inside a navigation split view.
     public func _splitViewPresentation(sidebarWidth: CGFloat = 240, hasDetail: Bool = true) -> some View {
         preference(

@@ -49,7 +49,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Hears how the scroll views within go from resting to moving and back
     /// (`SwiftUI.View.onScrollPhaseChange(_:)`).
     nonisolated public func onScrollPhaseChange(
@@ -90,7 +90,7 @@ extension View {
     }
 }
 
-private struct _ScrollTargetVisibilityModifier: ViewModifier {
+private struct _ScrollTargetVisibilityModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let threshold: Double
     let action: ([AnyHashable]) -> Void
     @State private var observer = Holder()
@@ -119,7 +119,7 @@ func visibleFraction(of frame: LayoutRect, in visible: LayoutRect) -> Double {
     return part(width, frame.width) * part(height, frame.height)
 }
 
-struct _ScrollVisibilityModifier: ViewModifier {
+struct _ScrollVisibilityModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let threshold: Double
     let action: (Bool) -> Void
 
@@ -159,7 +159,7 @@ struct _ScrollVisibilityModifier: ViewModifier {
 // MARK: - Transitions while scrolling
 
 /// Changes how a view is drawn as it comes into and goes out of the scroll view around it.
-@_spi(Host) public struct _ScrollTransitionModifier<Effect: VisualEffect>: ViewModifier {
+@_spi(Host) public struct _ScrollTransitionModifier<Effect: VisualEffect>: _RemoveGlobalActorIsolation, ViewModifier {
     /// How a side of the scroll view changes the view.
     public struct Side {
         /// How much of the view has to be shown for it to be at rest, from 0 to 1.

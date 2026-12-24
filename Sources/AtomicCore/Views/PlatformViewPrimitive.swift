@@ -20,7 +20,7 @@ open class PlatformViewHandle: Equatable, @unchecked Sendable {
 }
 
 /// Puts a view of the platform in the view tree.
-@_spi(Host) public struct _PlatformViewPrimitive: View {
+@_spi(Host) public struct _PlatformViewPrimitive: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     let value: Any

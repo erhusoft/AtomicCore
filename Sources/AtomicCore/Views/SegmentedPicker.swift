@@ -149,7 +149,7 @@ public enum _SegmentedLayout {
 
 /// Lays the tagged options of a segmented picker over the native track the platform draws: every option
 /// centered in its own segment, over the raised or filled space the track gives it.
-public struct _SegmentedChromeModifier: ViewModifier {
+public struct _SegmentedChromeModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public func body(content: Content) -> some View {
         content
     }
@@ -345,7 +345,7 @@ private extension [DisplayListItem] {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Lays the tagged options inside over the native track of a segmented picker.
     nonisolated public func _segmentedChrome() -> some View {
         modifier(_SegmentedChromeModifier())

@@ -3,7 +3,7 @@ import Foundation
 // MARK: - _DrawingGroupEffect
 
 /// An internal view modifier rendering content into a single accelerated bitmap or layer.
-public struct _DrawingGroupEffect: ViewModifier, Equatable, Sendable {
+public struct _DrawingGroupEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var opaque: Bool
     public var colorMode: ColorRenderingMode
 
@@ -20,7 +20,7 @@ public struct _DrawingGroupEffect: ViewModifier, Equatable, Sendable {
 // MARK: - _EnabledScrollClipEffect
 
 /// An internal view modifier toggling scroll view viewport clipping.
-public struct _EnabledScrollClipEffect: ViewModifier, Equatable, Sendable {
+public struct _EnabledScrollClipEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var isEnabled: Bool
 
     public init(isEnabled: Bool = true) {
@@ -60,7 +60,7 @@ public struct _EmptyDetached: Equatable, Sendable {
 // MARK: - _DetachedView
 
 /// An internal view representing a subtree evaluated in a detached context.
-public struct _DetachedView<Content: View>: View {
+public struct _DetachedView<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Content
 
     public let content: Content

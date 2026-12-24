@@ -70,7 +70,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets the control size for this view and its child hierarchy.
     public func controlSize(_ size: ControlSize) -> some View {
         environment(\.controlSize, size)
@@ -104,7 +104,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets how prominent section headers inside are drawn (`SwiftUI.View.headerProminence(_:)`).
     nonisolated public func headerProminence(_ prominence: Prominence) -> some View {
         environment(\.headerProminence, prominence)

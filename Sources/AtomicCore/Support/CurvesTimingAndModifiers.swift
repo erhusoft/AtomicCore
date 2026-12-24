@@ -168,7 +168,7 @@ public struct _AlignmentLayout: Layout, Equatable, Sendable {
 // MARK: - _AllowsHitTestingModifier
 
 /// A view modifier controlling whether hit testing is enabled for the view.
-public struct _AllowsHitTestingModifier: ViewModifier, Equatable, Sendable {
+public struct _AllowsHitTestingModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public let allowsHitTesting: Bool
 
     public init(allowsHitTesting: Bool) {
@@ -204,7 +204,7 @@ public struct _AllowsHitTestingModifier: ViewModifier, Equatable, Sendable {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Configures whether user interactions and hit testing are allowed on this view.
     public func allowsHitTesting(_ enabled: Bool) -> ModifiedContent<Self, _AllowsHitTestingModifier> {
         modifier(_AllowsHitTestingModifier(allowsHitTesting: enabled))

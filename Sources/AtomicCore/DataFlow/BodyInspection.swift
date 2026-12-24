@@ -67,7 +67,7 @@ struct BodyInspection {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Prints what made the body that is being computed change. Call it inside `body` while debugging.
     @MainActor public static func _printChanges() { print(BodyInspection.changes(of: Self.self)) }
 
@@ -75,7 +75,7 @@ extension View {
     @MainActor public static func _logChanges() { BodyInspection.log(BodyInspection.changes(of: Self.self)) }
 }
 
-extension ViewModifier {
+nonisolated extension ViewModifier {
     /// Prints what made the body that is being computed change. Call it inside `body` while debugging.
     @MainActor public static func _printChanges() { print(BodyInspection.changes(of: Self.self)) }
 

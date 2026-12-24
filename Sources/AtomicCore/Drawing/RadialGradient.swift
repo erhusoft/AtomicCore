@@ -1,7 +1,7 @@
 import AtomicGraph
 
 /// A radial color gradient (`SwiftUI.RadialGradient`).
-public struct RadialGradient: View, ShapeStyle, Equatable, Sendable {
+public struct RadialGradient: _RemoveGlobalActorIsolation, View, ShapeStyle, Equatable, Sendable {
     public typealias Body = Never
 
     public let gradient: Gradient
@@ -62,7 +62,7 @@ public struct RadialGradient: View, ShapeStyle, Equatable, Sendable {
 
 /// An angular color gradient (`SwiftUI.AngularGradient`): its colors turn around a center, clockwise from
 /// `startAngle` to `endAngle`, where 0 points to the trailing edge.
-public struct AngularGradient: View, ShapeStyle, Equatable, Sendable {
+public struct AngularGradient: _RemoveGlobalActorIsolation, View, ShapeStyle, Equatable, Sendable {
     public typealias Body = Never
 
     public let gradient: Gradient

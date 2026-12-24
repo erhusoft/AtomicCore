@@ -3,7 +3,7 @@ import AtomicGraph
 import Foundation
 
 /// A mesh of colors: a grid of points, each with a color, that is blended between them (`SwiftUI.MeshGradient`).
-public struct MeshGradient: ShapeStyle, View, Equatable, Sendable {
+public struct MeshGradient: _RemoveGlobalActorIsolation, ShapeStyle, View, Equatable, Sendable {
     public typealias Body = Never
 
     /// A point of the grid with the handles of the curves that go through it, all in unit coordinates of the frame.

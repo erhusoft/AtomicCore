@@ -38,7 +38,7 @@ public enum ColorRenderingMode: CaseIterable, Hashable, Sendable {
     case extendedLinear
 }
 
-extension View {
+nonisolated extension View {
     /// Sets the blend mode for compositing this view with its overlapping content.
     public func blendMode(_ blendMode: BlendMode) -> some View {
         modifier(_BlendModeModifier(blendMode: blendMode))
@@ -50,7 +50,7 @@ extension View {
     }
 }
 
-private struct _BlendModeModifier: ViewModifier {
+private struct _BlendModeModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let blendMode: BlendMode
 
     func body(content: Content) -> some View {
@@ -73,7 +73,7 @@ private struct _BlendModeModifier: ViewModifier {
     }
 }
 
-private struct _ColorRenderingModeModifier: ViewModifier {
+private struct _ColorRenderingModeModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let mode: ColorRenderingMode
 
     func body(content: Content) -> some View {

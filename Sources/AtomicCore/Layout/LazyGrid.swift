@@ -2,7 +2,7 @@ import Foundation
 import AtomicGraph
 
 /// A container view that arranges its child views in a grid that grows vertically, creating items only as needed (`SwiftUI.LazyVGrid`).
-public struct LazyVGrid<Content: View>: View {
+public struct LazyVGrid<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public let columns: [GridItem]
@@ -63,7 +63,7 @@ private struct LazyVGridContentRule<Content: View>: Rule {
 }
 
 /// A container view that arranges its child views in a grid that grows horizontally, creating items only as needed (`SwiftUI.LazyHGrid`).
-public struct LazyHGrid<Content: View>: View {
+public struct LazyHGrid<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public let rows: [GridItem]

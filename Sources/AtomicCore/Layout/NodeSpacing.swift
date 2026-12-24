@@ -160,7 +160,7 @@ enum NodeSpacingSource {
 }
 
 /// Makes a view keep the standard distance to its neighbours, as controls do whatever they are made of.
-@_spi(Host) public struct _StandardSpacingModifier: ViewModifier {
+@_spi(Host) public struct _StandardSpacingModifier: _RemoveGlobalActorIsolation, ViewModifier {
     @_spi(Host) public typealias Body = Never
     var isOn = true
 
@@ -183,7 +183,7 @@ enum NodeSpacingSource {
 }
 
 /// Makes a view, without size, of what holds none, as the label of a control is.
-@_spi(Host) public struct _StandInModifier: ViewModifier {
+@_spi(Host) public struct _StandInModifier: _RemoveGlobalActorIsolation, ViewModifier {
     @_spi(Host) public typealias Body = Never
 
     nonisolated public static func _makeView(
@@ -200,7 +200,7 @@ enum NodeSpacingSource {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// This view or, if it stands for none, one without size.
     @_spi(Host) nonisolated public func _orStandIn() -> some View { modifier(_StandInModifier()) }
 

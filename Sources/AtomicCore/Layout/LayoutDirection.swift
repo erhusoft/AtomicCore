@@ -106,14 +106,14 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets the layout direction behavior for this view.
     public func layoutDirectionBehavior(_ behavior: LayoutDirectionBehavior) -> some View {
         modifier(_LayoutDirectionBehaviorModifier(behavior: behavior))
     }
 }
 
-private struct _LayoutDirectionBehaviorModifier: ViewModifier {
+private struct _LayoutDirectionBehaviorModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let behavior: LayoutDirectionBehavior
 
     func body(content: Content) -> some View {

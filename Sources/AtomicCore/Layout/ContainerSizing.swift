@@ -24,7 +24,7 @@ import Foundation
 }
 
 /// Gives its content a size that follows the one of the container around it (`containerRelativeFrame`).
-struct _ContainerRelativeFrameModifier: ViewModifier {
+struct _ContainerRelativeFrameModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let axes: Axis.Set
     let alignment: Alignment
     let length: (Double, Axis) -> Double
@@ -69,7 +69,7 @@ struct _ContainerRelativeFrameModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Makes this view as large as the container around it along `axes`: the scroll view, or the window
     /// (`SwiftUI.View.containerRelativeFrame(_:alignment:)`).
     nonisolated public func containerRelativeFrame(_ axes: Axis.Set, alignment: Alignment = .center) -> some View {
@@ -124,7 +124,7 @@ final class ContainerShape: @unchecked Sendable {
     @TaskLocal static var current: ContainerShape?
 }
 
-struct _ContainerShapeDrawingModifier<S: InsettableShape>: ViewModifier {
+struct _ContainerShapeDrawingModifier<S: InsettableShape>: _RemoveGlobalActorIsolation, ViewModifier {
     let shape: S
 
     func body(content: Content) -> some View {
@@ -149,7 +149,7 @@ struct _ContainerShapeDrawingModifier<S: InsettableShape>: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Gives `ContainerRelativeShape` its shape in this view: `shape`, with corners that follow how far in it is drawn
     /// (`SwiftUI.View.containerShape(_:)`).
     nonisolated public func containerShape<T: InsettableShape>(_ shape: T) -> some View {
@@ -158,7 +158,7 @@ extension View {
 }
 
 /// Draws a view inside of `around`, which sets what its shapes look at.
-struct _DrawingAround: ViewModifier {
+struct _DrawingAround: _RemoveGlobalActorIsolation, ViewModifier {
     let around: ((() -> Void) -> Void)
 
     func body(content: Content) -> some View { content }
@@ -181,7 +181,7 @@ struct _DrawingAround: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     @_spi(Host) nonisolated public func _drawing(_ around: @escaping (() -> Void) -> Void) -> some View {
         modifier(_DrawingAround(around: around))
     }

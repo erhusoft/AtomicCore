@@ -1,7 +1,7 @@
 #if canImport(Combine)
 import Combine
 
-extension View {
+nonisolated extension View {
     /// Runs `action` with each value that `publisher` sends while this view is shown (`SwiftUI.View.onReceive(_:perform:)`).
     public func onReceive<P: Publisher>(_ publisher: P, perform action: @escaping (P.Output) -> Void) -> some View
     where P.Failure == Never {
@@ -10,7 +10,7 @@ extension View {
 }
 
 /// Keeps one subscription to a publisher for as long as its view is shown.
-struct _OnReceiveView<Content: View, P: Publisher>: View where P.Failure == Never {
+struct _OnReceiveView<Content: View, P: Publisher>: _RemoveGlobalActorIsolation, View where P.Failure == Never {
     let content: Content
     let publisher: P
     let action: (P.Output) -> Void

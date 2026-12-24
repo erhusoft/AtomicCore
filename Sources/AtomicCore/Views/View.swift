@@ -1,7 +1,7 @@
 import AtomicGraph
 
 /// A piece of user interface (`SwiftUI.View` protocol in Apple's SwiftUICore [O, DISENO-FRONTERA §1.4, §3]).
-public protocol View {
+@MainActor @preconcurrency public protocol View {
     /// The type of view representing the body of this view.
     associatedtype Body: View
 
@@ -21,7 +21,7 @@ public protocol View {
     ) -> _ViewListOutputs
 }
 
-extension View {
+nonisolated extension View {
     /// Default implementation for `_makeView` that evaluates `body` inside the graph and delegates to `Body._makeView`.
     nonisolated public static func _makeView(
         view: _GraphValue<Self>,
@@ -152,7 +152,7 @@ extension Never: View {
 }
 
 /// A view that displays nothing (`SwiftUI.EmptyView` [O, DISENO-FRONTERA §1.4, FASE2 §1.2, FASE3 §1.1]).
-public struct EmptyView: View, Equatable, Sendable {
+public struct EmptyView: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     public typealias Body = Never
 
     /// Creates an empty view.

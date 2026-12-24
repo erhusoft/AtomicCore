@@ -372,7 +372,7 @@ extension Shape where Self == ContainerRelativeShape {
 // MARK: - _InsettableBackgroundShapeModifier
 
 /// An internal view modifier applying an insettable shape background with style.
-public struct _InsettableBackgroundShapeModifier<S: InsettableShape, Style: ShapeStyle>: ViewModifier, Sendable where S: Sendable, Style: Sendable {
+public struct _InsettableBackgroundShapeModifier<S: InsettableShape, Style: ShapeStyle>: _RemoveGlobalActorIsolation, ViewModifier, Sendable where S: Sendable, Style: Sendable {
     public var shape: S
     public var style: Style
 

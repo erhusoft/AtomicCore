@@ -8,7 +8,7 @@ private final class Probe {
     var bumpRow: [String: () -> Void] = [:]
 }
 
-private struct Listing<Content: View>: View {
+private struct Listing<Content: View>: _RemoveGlobalActorIsolation, View {
     @State var values: [String]
     @State var suffix = ""
     let probe: Probe

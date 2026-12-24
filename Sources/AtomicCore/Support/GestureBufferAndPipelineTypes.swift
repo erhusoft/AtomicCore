@@ -44,7 +44,7 @@ public struct _DynamicPropertyBuffer: Equatable, Sendable {
 // MARK: - _CALayerView
 
 /// An internal view modifier rendering content via CoreAnimation or layer backend adaptors.
-public struct _CALayerView: ViewModifier, Equatable, Sendable {
+public struct _CALayerView: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public init() {}
 
     public func body(content: Content) -> some View {

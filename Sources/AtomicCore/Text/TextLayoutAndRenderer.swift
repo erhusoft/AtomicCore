@@ -284,7 +284,7 @@ final class TextRendererSource {
 }
 
 /// Draws the texts inside with `renderer` (`SwiftUI._TextRendererViewModifier`).
-@frozen public struct _TextRendererViewModifier<Renderer: TextRenderer>: ViewModifier {
+@frozen public struct _TextRendererViewModifier<Renderer: TextRenderer>: _RemoveGlobalActorIsolation, ViewModifier {
     public typealias Body = Never
     @usableFromInline var renderer: Renderer
 
@@ -305,7 +305,7 @@ final class TextRendererSource {
 @available(*, unavailable)
 extension _TextRendererViewModifier: Sendable {}
 
-extension View {
+nonisolated extension View {
     /// Draws the texts of this view with `renderer` (`SwiftUI.View.textRenderer(_:)`).
     nonisolated public func textRenderer<T: TextRenderer>(_ renderer: T) -> some View {
         modifier(_TextRendererViewModifier(renderer: renderer))

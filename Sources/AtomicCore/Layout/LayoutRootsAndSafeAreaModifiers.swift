@@ -4,7 +4,7 @@ import Foundation
 // MARK: - _SafeAreaIgnoringLayout
 
 /// An internal view modifier configuring safe area edge insets ignoring behavior.
-public struct _SafeAreaIgnoringLayout: ViewModifier, Equatable, Sendable {
+public struct _SafeAreaIgnoringLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public typealias Body = Never
 
     public var edges: Edge.Set
@@ -30,7 +30,7 @@ public struct _SafeAreaIgnoringLayout: ViewModifier, Equatable, Sendable {
 // MARK: - _SafeAreaRegionsIgnoringLayout
 
 /// An internal view modifier configuring safe area regions and edges to ignore.
-public struct _SafeAreaRegionsIgnoringLayout: ViewModifier, Equatable, Sendable {
+public struct _SafeAreaRegionsIgnoringLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var regions: SafeAreaRegions
     public var edges: Edge.Set
 
@@ -59,7 +59,7 @@ public struct _SafeAreaRegionsIgnoringLayout: ViewModifier, Equatable, Sendable 
 // MARK: - _ScrollLayout
 
 /// An internal view modifier configuring scroll axis layouts.
-public struct _ScrollLayout: ViewModifier, Equatable, Sendable {
+public struct _ScrollLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var axes: Axis.Set
 
     public init(axes: Axis.Set = .vertical) {
@@ -74,7 +74,7 @@ public struct _ScrollLayout: ViewModifier, Equatable, Sendable {
 // MARK: - _LayoutRoot
 
 /// An internal view modifier marking the root of a layout evaluation hierarchy.
-public struct _LayoutRoot: ViewModifier, Equatable, Sendable {
+public struct _LayoutRoot: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public init() {}
 
     public func body(content: Content) -> some View {
@@ -115,7 +115,7 @@ public struct _LayoutTraits: Equatable, Sendable {
 // MARK: - _TagTraitWritingModifier
 
 /// An internal view modifier writing tag values to layout trait storage.
-public struct _TagTraitWritingModifier<V: Hashable & Sendable>: ViewModifier, Equatable, Sendable {
+public struct _TagTraitWritingModifier<V: Hashable & Sendable>: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var tag: V
     /// Whether the tag stands for the optional of its type too.
     public var includeOptional: Bool
@@ -130,7 +130,7 @@ public struct _TagTraitWritingModifier<V: Hashable & Sendable>: ViewModifier, Eq
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Binds a tag to the view, for use with selection-based controls like `Picker`.
     public func tag<V: Hashable & Sendable>(_ tag: V) -> ModifiedContent<Self, _TagTraitWritingModifier<V>> {
         modifier(_TagTraitWritingModifier(tag: tag))
@@ -140,7 +140,7 @@ extension View {
 // MARK: - _ValueActionModifier
 
 /// An internal view modifier performing an action when a value changes or is emitted.
-public struct _ValueActionModifier<Value: Sendable>: ViewModifier, _AppliedOnce {
+public struct _ValueActionModifier<Value: Sendable>: _RemoveGlobalActorIsolation, ViewModifier, _AppliedOnce {
     public var value: Value
     public var action: (Value) -> Void
 
@@ -163,7 +163,7 @@ extension _ValueActionModifier: @unchecked Sendable {}
 // MARK: - _ValueTransactionModifier
 
 /// An internal view modifier applying transaction mutations conditioned on a value.
-public struct _ValueTransactionModifier<Value: Sendable>: ViewModifier {
+public struct _ValueTransactionModifier<Value: Sendable>: _RemoveGlobalActorIsolation, ViewModifier {
     public var value: Value
     public var transform: (Value, inout Transaction) -> Void
 

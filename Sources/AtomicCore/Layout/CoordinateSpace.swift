@@ -86,7 +86,7 @@ struct DrawingCoordinateSpaces: Equatable, @unchecked Sendable {
     @TaskLocal static var current = DrawingCoordinateSpaces()
 }
 
-private struct _NamedCoordinateSpaceModifier: ViewModifier {
+private struct _NamedCoordinateSpaceModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let name: AnyHashable
 
     func body(content: Content) -> some View { content }
@@ -109,7 +109,7 @@ private struct _NamedCoordinateSpaceModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     @_spi(Host) nonisolated public func _assignCoordinateSpace(name: AnyHashable) -> some View {
         modifier(_NamedCoordinateSpaceModifier(name: name))
     }

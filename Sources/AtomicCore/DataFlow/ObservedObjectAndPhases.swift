@@ -150,7 +150,7 @@ public struct ConcentricRectangle: Shape, Equatable, Sendable {
 /// Without a trigger it goes round the phases for as long as it is shown. With one it stays in the first phase and,
 /// each time the trigger changes, goes through the others once and back to the first. Each phase is reached with the
 /// animation `animation` gives for it, and the next one starts when that animation ends.
-public struct PhaseAnimator<Phase: Equatable, Content: View>: View {
+public struct PhaseAnimator<Phase: Equatable, Content: View>: _RemoveGlobalActorIsolation, View {
     private let phases: [Phase]
     private let trigger: _PhaseTrigger?
     private let content: (Phase) -> Content
@@ -198,7 +198,7 @@ struct _PhaseTrigger: Equatable {
 }
 
 /// Holds the current phase and moves it on from a task.
-private struct _PhaseRunner<Phase: Equatable, Content: View>: View {
+private struct _PhaseRunner<Phase: Equatable, Content: View>: _RemoveGlobalActorIsolation, View {
     let phases: [Phase]
     let trigger: _PhaseTrigger?
     let content: (Phase) -> Content
@@ -248,7 +248,7 @@ private final class _PhaseRunStart {
     var hasAppeared = false
 }
 
-extension View {
+nonisolated extension View {
     /// Goes round `phases` for as long as this view is shown, handing each one to `content` with this view
     /// (`SwiftUI.View.phaseAnimator(_:content:animation:)`).
     nonisolated public func phaseAnimator<Phase: Equatable>(

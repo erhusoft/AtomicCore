@@ -51,7 +51,7 @@ public struct _ControlPalette: Sendable {
 }
 
 /// Builds a view with the colors of the color scheme around it.
-public struct _WithControlPalette<Content: View>: View {
+public struct _WithControlPalette<Content: View>: _RemoveGlobalActorIsolation, View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\._tint) private var tint
     @Environment(\._systemAccent) private var accent
@@ -91,7 +91,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets the color that controls inside this view use to stand out, such as an on switch or a progress bar; `nil`
     /// goes back to the system color (`SwiftUI.View.tint(_:)`).
     nonisolated public func tint(_ tint: Color?) -> some View {

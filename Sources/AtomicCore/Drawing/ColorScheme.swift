@@ -40,7 +40,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets the color scheme for this view and its child hierarchy.
     public func colorScheme(_ colorScheme: ColorScheme) -> some View {
         environment(\.colorScheme, colorScheme)
@@ -55,7 +55,7 @@ extension View {
     }
 }
 
-private struct _PreferredColorSchemeModifier: ViewModifier {
+private struct _PreferredColorSchemeModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let colorScheme: ColorScheme?
 
     func body(content: Content) -> some View {

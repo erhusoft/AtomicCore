@@ -36,7 +36,7 @@ private extension DisplayListContent? {
     }
 }
 
-public struct _VirtualScrollTargetModifier: ViewModifier {
+public struct _VirtualScrollTargetModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let resolve: (AnyHashable) -> LayoutRect?
 
     public func body(content: Content) -> some View { content }
@@ -63,7 +63,7 @@ public struct _VirtualScrollTargetModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     @_spi(Host) nonisolated public func _virtualScrollTargets(
         _ resolve: @escaping (AnyHashable) -> LayoutRect?
     ) -> ModifiedContent<Self, _VirtualScrollTargetModifier> {
@@ -191,7 +191,7 @@ public final class _ScrollTargets {
 }
 
 /// Keeps what is drawn inside, for `_ScrollTargets`.
-public struct _ScrollReaderModifier: ViewModifier {
+public struct _ScrollReaderModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var targets: _ScrollTargets
 
     public func body(content: Content) -> some View {
@@ -219,7 +219,7 @@ public struct _ScrollReaderModifier: ViewModifier {
 }
 
 /// Marks a view as the place to scroll to for an identifier.
-public struct _ScrollTargetModifier: ViewModifier {
+public struct _ScrollTargetModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var id: AnyHashable?
 
     public func body(content: Content) -> some View {
@@ -242,7 +242,7 @@ public struct _ScrollTargetModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     nonisolated public func _scrollReader(_ targets: _ScrollTargets) -> ModifiedContent<Self, _ScrollReaderModifier> {
         modifier(_ScrollReaderModifier(targets: targets))
     }
@@ -262,7 +262,7 @@ extension _IdentifiedContent: _VaryingView {
 }
 
 /// A view that is made anew when its identifier changes.
-public struct _IdentifiedContent<Content: View, ID: Hashable>: View {
+public struct _IdentifiedContent<Content: View, ID: Hashable>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     var content: Content

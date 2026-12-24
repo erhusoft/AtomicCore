@@ -42,7 +42,7 @@ public struct Gradient: Equatable, Hashable, Sendable {
 }
 
 /// A linear color gradient (`SwiftUI.LinearGradient`).
-public struct LinearGradient: View, ShapeStyle, Equatable, Sendable {
+public struct LinearGradient: _RemoveGlobalActorIsolation, View, ShapeStyle, Equatable, Sendable {
     public typealias Body = Never
 
     public let gradient: Gradient

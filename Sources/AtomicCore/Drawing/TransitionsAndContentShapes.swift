@@ -83,7 +83,7 @@ public struct ContainerRelativeShape: Shape, Equatable, Sendable {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Defines the shape of this view for hit-testing and pointer interactions.
     public func contentShape<S: Shape>(_ shape: S, eoFill: Bool = false) -> some View {
         modifier(_ContentShapeModifier(shape: AnyShape(shape), eoFill: eoFill, kind: .interaction))
@@ -100,7 +100,7 @@ extension View {
     }
 }
 
-public struct _ContentShapeModifier: ViewModifier, Sendable {
+public struct _ContentShapeModifier: _RemoveGlobalActorIsolation, ViewModifier, Sendable {
     public let shape: AnyShape
     public let eoFill: Bool
     public let kind: ContentShapeKinds

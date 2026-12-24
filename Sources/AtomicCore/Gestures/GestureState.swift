@@ -57,7 +57,7 @@ extension GestureState where Value: ExpressibleByNilLiteral {
 }
 
 /// A gesture that sets some state while it is under way (`SwiftUI.GestureStateGesture`).
-public struct GestureStateGesture<Base: Gesture, State>: Gesture {
+public struct GestureStateGesture<Base: Gesture, State>: _RemoveGlobalActorIsolation, Gesture {
     public typealias Value = Base.Value
     public typealias Body = Never
 
@@ -95,7 +95,7 @@ extension GestureStateGesture: GestureRecognitionWrapper {
     }
 }
 
-extension Gesture {
+nonisolated extension Gesture {
     /// Sets `state` with `body` each time this gesture changes, and puts it back when it ends
     /// (`SwiftUI.Gesture.updating(_:body:)`).
     public func updating<State>(

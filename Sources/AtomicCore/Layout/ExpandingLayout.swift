@@ -1,7 +1,7 @@
 import AtomicGraph
 
 /// A view as large as what it is offered, whatever it holds, and with no size of its own when it is offered none.
-struct _ExpandingModifier: ViewModifier {
+struct _ExpandingModifier: _RemoveGlobalActorIsolation, ViewModifier {
     /// The sides where it does so. In the others it is as large as what it holds.
     let axes: Axis.Set
 
@@ -33,7 +33,7 @@ struct _ExpandingModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Takes all the room it is offered in `axes`, without measuring what it holds, and none when it is offered none.
     @_spi(Host) public func _expanding(_ axes: Axis.Set = [.horizontal, .vertical]) -> some View {
         modifier(_ExpandingModifier(axes: axes))
@@ -41,7 +41,7 @@ extension View {
 }
 
 /// A field: it is never wider than what it is offered, even with less than what its border takes.
-struct _FieldWidthModifier: ViewModifier {
+struct _FieldWidthModifier: _RemoveGlobalActorIsolation, ViewModifier {
     /// How wide it is when it is offered no width, if not as much as what it holds.
     let idealWidth: CGFloat?
 
@@ -69,7 +69,7 @@ struct _FieldWidthModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Lets a field be narrower than its border.
     @_spi(Host) public func _fieldWidth(ideal: CGFloat? = nil) -> some View {
         modifier(_FieldWidthModifier(idealWidth: ideal))

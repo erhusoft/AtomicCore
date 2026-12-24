@@ -67,7 +67,7 @@ public struct Capsule: Shape, Equatable, Sendable {
 }
 
 /// A view that displays a filled shape (`SwiftUI._ShapeView`).
-public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
+public struct _ShapeView<Content: Shape, Style: ShapeStyle>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public var shape: Content
@@ -117,7 +117,7 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: View {
 }
 
 /// A view that displays a stroked shape (`SwiftUI.StrokeShapeView`).
-public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: View>: View {
+public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public var shape: Content
@@ -165,7 +165,7 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: Vie
 }
 
 /// A view that displays a shape stroked inside its border (`SwiftUI.StrokeBorderShapeView`).
-public struct StrokeBorderShapeView<Content: InsettableShape, Style: ShapeStyle, Background: View>: View {
+public struct StrokeBorderShapeView<Content: InsettableShape, Style: ShapeStyle, Background: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public var shape: Content
@@ -282,7 +282,7 @@ private func makeShapeOutputs<Background: View>(
     return _BackgroundModifier<Background>._makeView(modifier: background[\._asBackground], inputs: inputs) { shape($1) }
 }
 
-private extension View {
+nonisolated private extension View {
     var _asBackground: _BackgroundModifier<Self> { _BackgroundModifier(background: self) }
 }
 

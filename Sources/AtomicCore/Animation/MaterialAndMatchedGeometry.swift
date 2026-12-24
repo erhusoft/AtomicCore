@@ -118,7 +118,7 @@ public struct AnimationState<Value: VectorArithmetic>: @unchecked Sendable {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Synchronizes the geometry of this view with another view sharing the same identifier.
     public func matchedGeometryEffect<ID: Hashable>(
         id: ID,
@@ -146,7 +146,7 @@ extension EnvironmentValues {
 }
 
 /// Tells the views over a material which one it is. For other styles it does nothing at all.
-struct _BackgroundMaterialModifier<Style: ShapeStyle>: ViewModifier {
+struct _BackgroundMaterialModifier<Style: ShapeStyle>: _RemoveGlobalActorIsolation, ViewModifier {
     let style: Style
 
     func body(content: Content) -> some View { content }
@@ -206,7 +206,7 @@ struct MatchedGeometryScope {
     }
 }
 
-private struct _MatchedGeometryModifier: ViewModifier {
+private struct _MatchedGeometryModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let scope: MatchedGeometryScope
 
     func body(content: Content) -> some View { content }

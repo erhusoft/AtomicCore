@@ -35,7 +35,7 @@ public final class _ImageData: Equatable, Sendable {
 }
 
 /// A view that displays an image (`SwiftUI.Image`).
-public struct Image: View, Equatable, Sendable {
+public struct Image: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     /// What an image set among letters takes from around them.
     struct Surroundings: Equatable, Sendable {
         var scale = 1.0
@@ -542,7 +542,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets how large the symbols in this view are for their font (`SwiftUI.View.imageScale(_:)`).
     nonisolated public func imageScale(_ scale: Image.Scale) -> some View { environment(\.imageScale, scale) }
 }

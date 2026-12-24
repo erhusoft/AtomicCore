@@ -1,6 +1,6 @@
 import Foundation
 
-extension View {
+nonisolated extension View {
     /// Layers the given view behind this view.
     @inlinable public func background<Background: View>(_ background: Background, alignment: Alignment = .center) -> ModifiedContent<Self, _BackgroundModifier<Background>> {
         modifier(_BackgroundModifier(background: background, alignment: alignment))

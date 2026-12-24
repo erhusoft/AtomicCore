@@ -42,7 +42,7 @@ public struct _AnyAnimatableData: VectorArithmetic, Sendable {
 // MARK: - _BackgroundPreferenceModifier
 
 /// An internal view modifier producing background views based on preference values.
-public struct _BackgroundPreferenceModifier<Key: PreferenceKey, BackgroundContent: View>: ViewModifier, Sendable where BackgroundContent: Sendable {
+public struct _BackgroundPreferenceModifier<Key: PreferenceKey, BackgroundContent: View>: _RemoveGlobalActorIsolation, ViewModifier, Sendable where BackgroundContent: Sendable {
     /// The type is all there is to a key, so it needs no storage.
     public var key: Key.Type { Key.self }
     public var content: BackgroundContent
@@ -59,7 +59,7 @@ public struct _BackgroundPreferenceModifier<Key: PreferenceKey, BackgroundConten
 // MARK: - _BindingActionModifier
 
 /// An internal view modifier executing an action on binding state changes.
-public struct _BindingActionModifier: ViewModifier, _AppliedOnce, Sendable {
+public struct _BindingActionModifier: _RemoveGlobalActorIsolation, ViewModifier, _AppliedOnce, Sendable {
     public var action: @Sendable () -> Void
 
     public init(action: @escaping @Sendable () -> Void) {
@@ -74,7 +74,7 @@ public struct _BindingActionModifier: ViewModifier, _AppliedOnce, Sendable {
 // MARK: - _DelayedPreferenceView
 
 /// An internal view wrapping content whose preference propagation is delayed.
-public struct _DelayedPreferenceView<Content: View>: View {
+public struct _DelayedPreferenceView<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Content
 
     public let content: Content

@@ -18,7 +18,7 @@ extension _ShapeStyle_ShapeType: Equatable {}
 // MARK: - _OverlayStyleModifier
 
 /// An internal view modifier applying an overlay style with an alignment.
-public struct _OverlayStyleModifier<Style: ShapeStyle>: ViewModifier, Sendable where Style: Sendable {
+public struct _OverlayStyleModifier<Style: ShapeStyle>: _RemoveGlobalActorIsolation, ViewModifier, Sendable where Style: Sendable {
     public var style: Style
     public var alignment: Alignment
 
@@ -37,7 +37,7 @@ extension _OverlayStyleModifier: Equatable where Style: Equatable {}
 // MARK: - _ScrollClipEffect
 
 /// An internal view modifier clipping scroll view content.
-public struct _ScrollClipEffect: ViewModifier, Equatable, Sendable {
+public struct _ScrollClipEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public init() {}
 
     public func body(content: Content) -> some View {
@@ -48,7 +48,7 @@ public struct _ScrollClipEffect: ViewModifier, Equatable, Sendable {
 // MARK: - _MatchedGeometryEffect
 
 /// An internal view modifier defining matched geometry transition parameters.
-public struct _MatchedGeometryEffect<ID: Hashable & Sendable>: ViewModifier, Equatable, Sendable {
+public struct _MatchedGeometryEffect<ID: Hashable & Sendable>: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var id: ID
     public var namespace: String
 

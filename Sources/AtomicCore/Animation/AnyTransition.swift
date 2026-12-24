@@ -89,7 +89,7 @@ public struct AnyTransition: Equatable, Sendable {
 }
 
 /// A transition between two modifiers of the same type.
-struct ModifierTransition<Modifier: ViewModifier>: Transition, @unchecked Sendable {
+struct ModifierTransition<Modifier: ViewModifier>: _RemoveGlobalActorIsolation, Transition, @unchecked Sendable {
     let active: Modifier
     let identity: Modifier
 
@@ -108,7 +108,7 @@ public struct TransitionTraitKey: PreferenceKey {
 }
 
 /// A modifier that writes transition traits to a view.
-public struct _TransitionModifier: ViewModifier {
+public struct _TransitionModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public let transition: AnyTransition
 
     public init(transition: AnyTransition) {
@@ -121,7 +121,7 @@ public struct _TransitionModifier: ViewModifier {
 }
 
 /// A modifier that applies an animation when a monitored value changes (`SwiftUI._ValueAnimationModifier`).
-public struct _ValueAnimationModifier<Value: Equatable>: ViewModifier {
+public struct _ValueAnimationModifier<Value: Equatable>: _RemoveGlobalActorIsolation, ViewModifier {
     public let animation: Animation?
     public let value: Value
 
@@ -135,7 +135,7 @@ public struct _ValueAnimationModifier<Value: Equatable>: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Associates a transition with the view.
     public func transition(_ t: AnyTransition) -> ModifiedContent<Self, _TransitionModifier> {
         modifier(_TransitionModifier(transition: t))

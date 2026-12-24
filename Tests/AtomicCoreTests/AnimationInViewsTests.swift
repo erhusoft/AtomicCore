@@ -8,7 +8,7 @@ private final class Probe {
 }
 
 /// A box that comes and goes with `transition`, below a box that stays.
-private struct Appearing: View {
+private struct Appearing: _RemoveGlobalActorIsolation, View {
     @State var shown = false
     let probe: Probe
     let transition: AnyTransition
@@ -153,7 +153,7 @@ private final class ClockProbe {
     var turn: (() -> Void)?
 }
 
-private struct Clock<S: Shape>: View {
+private struct Clock<S: Shape>: _RemoveGlobalActorIsolation, View {
     @State var turned = false
     let probe: ClockProbe
     let shape: (Bool) -> S

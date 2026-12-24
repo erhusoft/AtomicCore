@@ -12,7 +12,7 @@ private final class Probe {
     var set: ((Int) -> Void)?
 }
 
-private struct Driven<Content: View>: View {
+private struct Driven<Content: View>: _RemoveGlobalActorIsolation, View {
     @State var number = 1
     let probe: Probe
     let content: (Int) -> Content

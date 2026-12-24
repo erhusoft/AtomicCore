@@ -77,7 +77,7 @@ public struct _Transition_ContentTransition: Sendable {
 }
 
 /// A protocol that defines a custom view transition with lifecycle phases.
-public protocol Transition {
+@MainActor @preconcurrency public protocol Transition {
     associatedtype Body: View
 
     typealias Content = PlaceholderContentView<Self>
@@ -89,7 +89,7 @@ public protocol Transition {
     @MainActor func _makeContentTransition(transition: inout _Transition_ContentTransition)
 }
 
-extension Transition {
+nonisolated extension Transition {
     @MainActor @preconcurrency public static var properties: TransitionProperties {
         TransitionProperties()
     }
@@ -228,7 +228,7 @@ extension VisualEffect {
     public func transformEffect(_ transform: ProjectionTransform) -> _VisualEffectChain { adding(.transform(transform)) }
 }
 
-extension View {
+nonisolated extension View {
     /// Applies the effect that `effect` makes from where and how big the view is drawn
     /// (`SwiftUI.View.visualEffect(_:)`). It changes what is drawn, not the layout.
     nonisolated public func visualEffect(
@@ -238,7 +238,7 @@ extension View {
     }
 }
 
-struct _VisualEffectModifier<Effect: VisualEffect>: ViewModifier {
+struct _VisualEffectModifier<Effect: VisualEffect>: _RemoveGlobalActorIsolation, ViewModifier {
     let effect: @Sendable (EmptyVisualEffect, GeometryProxy) -> Effect
 
     func body(content: Content) -> some View {
@@ -319,7 +319,7 @@ public enum _VariadicView {
     public typealias MultiViewRoot = _VariadicView_MultiViewRoot
 
     /// A tree representation of variadic views with a root controller.
-    public struct Tree<Root: _VariadicView_Root, Content>: View {
+    public struct Tree<Root: _VariadicView_Root, Content>: _RemoveGlobalActorIsolation, View {
         public typealias Body = Never
 
         public var root: Root
@@ -358,7 +358,7 @@ extension _VariadicView_Root {
 }
 
 /// A variadic view root that produces views.
-public protocol _VariadicView_ViewRoot: _VariadicView_Root {
+@MainActor @preconcurrency public protocol _VariadicView_ViewRoot: _VariadicView_Root {
     associatedtype Body: View = Never
 
     @ViewBuilder
@@ -378,7 +378,7 @@ public protocol _VariadicView_ViewRoot: _VariadicView_Root {
     ) -> _ViewListOutputs
 }
 
-extension _VariadicView_ViewRoot {
+nonisolated extension _VariadicView_ViewRoot {
     public static func _makeView(
         root: _GraphValue<Self>,
         inputs: _ViewInputs,
@@ -396,7 +396,7 @@ extension _VariadicView_ViewRoot {
     }
 }
 
-extension _VariadicView_ViewRoot where Self.Body == Never {
+nonisolated extension _VariadicView_ViewRoot where Self.Body == Never {
     @MainActor @preconcurrency
     public func body(children: _VariadicView.Children) -> Never {
         fatalError("Primitive _VariadicView_ViewRoot cannot evaluate body directly")
@@ -410,7 +410,7 @@ public protocol _VariadicView_UnaryViewRoot: _VariadicView_ViewRoot {}
 public protocol _VariadicView_MultiViewRoot: _VariadicView_ViewRoot {}
 
 /// A collection representing the children of a variadic view container.
-public struct _VariadicView_Children: RandomAccessCollection, View {
+public struct _VariadicView_Children: _RemoveGlobalActorIsolation, RandomAccessCollection, View {
     public typealias Element = AnyView
     public typealias Body = Never
 

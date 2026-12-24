@@ -50,7 +50,7 @@ internal final class AnyViewStorage<V: View>: AnyViewStorageBase {
 }
 
 /// A type-erased view (`SwiftUI.AnyView` in Apple's SwiftUICore).
-@frozen public struct AnyView: View {
+@frozen public struct AnyView: _RemoveGlobalActorIsolation, View {
     @usableFromInline
     internal var storage: AnyViewStorageBase
 

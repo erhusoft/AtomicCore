@@ -4,7 +4,7 @@ import Foundation
 // MARK: - _IgnoredByLayoutEffect
 
 /// An internal view modifier allowing a view to be ignored by its parent layout.
-public struct _IgnoredByLayoutEffect: ViewModifier, Equatable, Sendable {
+public struct _IgnoredByLayoutEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public init() {}
 
     public func body(content: Content) -> some View {
@@ -22,7 +22,7 @@ public struct _ImplicitShapeStyle: ShapeStyle, Equatable, Sendable {
 // MARK: - _InsetViewModifier
 
 /// An internal view modifier applying edge insets.
-public struct _InsetViewModifier: ViewModifier, Equatable, Sendable {
+public struct _InsetViewModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var insets: EdgeInsets
 
     public init(insets: EdgeInsets) {
@@ -37,7 +37,7 @@ public struct _InsetViewModifier: ViewModifier, Equatable, Sendable {
 // MARK: - _MaskAlignmentEffect
 
 /// An internal view modifier aligning a mask relative to content.
-public struct _MaskAlignmentEffect: ViewModifier, Equatable, Sendable {
+public struct _MaskAlignmentEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var alignment: Alignment
 
     public init(alignment: Alignment) {
@@ -52,7 +52,7 @@ public struct _MaskAlignmentEffect: ViewModifier, Equatable, Sendable {
 // MARK: - _PositionLayout
 
 /// An internal view modifier positioning content at absolute coordinates.
-public struct _PositionLayout: ViewModifier, Equatable, Sendable {
+public struct _PositionLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var position: CGPoint
 
     public init(position: CGPoint) {

@@ -71,7 +71,7 @@ public struct EllipticalGradient: ShapeStyle, Sendable {
 }
 
 /// A view that represents a shape filled with a specific shape style (`SwiftUI.FillShapeView`).
-public struct FillShapeView<Content: Shape, Style: ShapeStyle, Background: View>: View {
+public struct FillShapeView<Content: Shape, Style: ShapeStyle, Background: View>: _RemoveGlobalActorIsolation, View {
     public var shape: Content
     public var style: Style
     public var fillStyle: FillStyle

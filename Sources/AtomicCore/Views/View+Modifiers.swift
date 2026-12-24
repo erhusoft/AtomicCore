@@ -2,7 +2,7 @@ import Foundation
 import AtomicGraph
 
 /// A modifier that positions this view within an invisible frame with the specified size (`SwiftUI._FrameLayout` [O, FASE7 §1]).
-public struct _FrameLayout: ViewModifier, Equatable, Sendable {
+public struct _FrameLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var width: CGFloat?
     public var height: CGFloat?
     public var alignment: Alignment
@@ -33,7 +33,7 @@ public struct _FrameLayout: ViewModifier, Equatable, Sendable {
 }
 
 /// A modifier that positions this view within an invisible frame with constraints (`SwiftUI._FlexFrameLayout` [O, FASE7 §1]).
-public struct _FlexFrameLayout: ViewModifier, Equatable, Sendable {
+public struct _FlexFrameLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var minWidth: CGFloat?
     public var idealWidth: CGFloat?
     public var maxWidth: CGFloat?
@@ -79,7 +79,7 @@ public struct _FlexFrameLayout: ViewModifier, Equatable, Sendable {
 }
 
 /// A modifier that pads this view using the specified edge insets (`SwiftUI._PaddingLayout` [O, FASE7 §1]).
-public struct _PaddingLayout: ViewModifier, Equatable, Sendable {
+public struct _PaddingLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var edges: Edge.Set
     public var insets: EdgeInsets?
 
@@ -113,7 +113,7 @@ public struct _PaddingLayout: ViewModifier, Equatable, Sendable {
 }
 
 /// A modifier that sets an environment value for a key path (`SwiftUI._EnvironmentKeyWritingModifier` [O, FASE5 §1]).
-public struct _EnvironmentKeyWritingModifier<Value>: ViewModifier {
+public struct _EnvironmentKeyWritingModifier<Value>: _RemoveGlobalActorIsolation, ViewModifier {
     public var keyPath: WritableKeyPath<EnvironmentValues, Value>
     public var value: Value
 
@@ -162,7 +162,7 @@ public struct _EnvironmentKeyWritingModifier<Value>: ViewModifier {
 }
 
 /// A modifier that sets a preference value (`SwiftUI._PreferenceWritingModifier` [O, FASE6 §1]).
-public struct _PreferenceWritingModifier<K: PreferenceKey>: ViewModifier {
+public struct _PreferenceWritingModifier<K: PreferenceKey>: _RemoveGlobalActorIsolation, ViewModifier {
     public var key: K.Type
     public var value: K.Value
 
@@ -177,7 +177,7 @@ public struct _PreferenceWritingModifier<K: PreferenceKey>: ViewModifier {
 }
 
 /// A modifier that applies an animation to the child view (`SwiftUI._AnimationModifier` [O, FASE9 §1]).
-public struct _AnimationModifier: ViewModifier, Equatable, Sendable {
+public struct _AnimationModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var animation: Animation?
 
     public init(animation: Animation?) {
@@ -191,7 +191,7 @@ public struct _AnimationModifier: ViewModifier, Equatable, Sendable {
 
 // MARK: - View Extension
 
-extension View {
+nonisolated extension View {
     /// Positions this view within an invisible frame with the specified size (`SwiftUI.View.frame(width:height:alignment:)`).
     @inlinable nonisolated public func frame(
         width: CGFloat? = nil,
@@ -321,7 +321,7 @@ extension View {
 }
 
 /// The priority of a view among its siblings when a stack shares out its space.
-public struct _LayoutPriorityModifier: ViewModifier, Equatable, Sendable {
+public struct _LayoutPriorityModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var priority: Double
 
     public init(priority: Double) {
@@ -353,7 +353,7 @@ public struct _LayoutPriorityModifier: ViewModifier, Equatable, Sendable {
 public typealias _OpacityModifier = _OpacityEffect
 
 /// A modifier that hides a view (`SwiftUI._HiddenModifier`).
-public struct _HiddenModifier: ViewModifier, Equatable, Sendable {
+public struct _HiddenModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var isHidden: Bool
 
     public init(isHidden: Bool = true) {
@@ -381,7 +381,7 @@ public struct _HiddenModifier: ViewModifier, Equatable, Sendable {
 }
 
 /// A modifier that offsets a view (`SwiftUI._OffsetEffect`).
-public struct _OffsetEffect: ViewModifier, Equatable, Sendable {
+public struct _OffsetEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var offset: LayoutSize
 
     public init(offset: LayoutSize) {

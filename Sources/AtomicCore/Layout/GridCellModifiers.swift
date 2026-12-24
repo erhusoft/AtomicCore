@@ -12,7 +12,7 @@ enum GridColumnAlignmentKey: LayoutValueKey {
     static var defaultValue: HorizontalAlignment? { nil }
 }
 
-extension View {
+nonisolated extension View {
     /// Places this view in its grid cell at `anchor`, whatever the grid's alignment
     /// (`SwiftUI.View.gridCellAnchor(_:)`).
     nonisolated public func gridCellAnchor(_ anchor: UnitPoint) -> some View {

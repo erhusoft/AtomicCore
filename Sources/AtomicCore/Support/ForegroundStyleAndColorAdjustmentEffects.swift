@@ -3,7 +3,7 @@ import Foundation
 // MARK: - _ForegroundStyleModifier
 
 /// An internal view modifier applying a single primary foreground style.
-public struct _ForegroundStyleModifier<Style: ShapeStyle>: ViewModifier, Sendable where Style: Sendable {
+public struct _ForegroundStyleModifier<Style: ShapeStyle>: _RemoveGlobalActorIsolation, ViewModifier, Sendable where Style: Sendable {
     public var style: Style
 
     public init(style: Style) {
@@ -20,7 +20,7 @@ extension _ForegroundStyleModifier: Equatable where Style: Equatable {}
 // MARK: - _ForegroundStyleModifier2
 
 /// An internal view modifier applying primary and secondary foreground styles.
-public struct _ForegroundStyleModifier2<Primary: ShapeStyle, Secondary: ShapeStyle>: ViewModifier, Sendable where Primary: Sendable, Secondary: Sendable {
+public struct _ForegroundStyleModifier2<Primary: ShapeStyle, Secondary: ShapeStyle>: _RemoveGlobalActorIsolation, ViewModifier, Sendable where Primary: Sendable, Secondary: Sendable {
     public var primary: Primary
     public var secondary: Secondary
 
@@ -39,7 +39,7 @@ extension _ForegroundStyleModifier2: Equatable where Primary: Equatable, Seconda
 // MARK: - _ForegroundStyleModifier3
 
 /// An internal view modifier applying primary, secondary, and tertiary foreground styles.
-public struct _ForegroundStyleModifier3<Primary: ShapeStyle, Secondary: ShapeStyle, Tertiary: ShapeStyle>: ViewModifier, Sendable where Primary: Sendable, Secondary: Sendable, Tertiary: Sendable {
+public struct _ForegroundStyleModifier3<Primary: ShapeStyle, Secondary: ShapeStyle, Tertiary: ShapeStyle>: _RemoveGlobalActorIsolation, ViewModifier, Sendable where Primary: Sendable, Secondary: Sendable, Tertiary: Sendable {
     public var primary: Primary
     public var secondary: Secondary
     public var tertiary: Tertiary
@@ -60,7 +60,7 @@ extension _ForegroundStyleModifier3: Equatable where Primary: Equatable, Seconda
 // MARK: - _ForegroundLayerViewModifier
 
 /// An internal view modifier marking content as a foreground layer.
-public struct _ForegroundLayerViewModifier: ViewModifier, Equatable, Sendable {
+public struct _ForegroundLayerViewModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public init() {}
 
     public func body(content: Content) -> some View {

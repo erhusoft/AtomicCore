@@ -169,7 +169,7 @@ extension Layout {
 }
 
 /// A view container that arranges its content using a custom `Layout`.
-public struct LayoutContainer<L: Layout, Content: View>: View {
+public struct LayoutContainer<L: Layout, Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public let layout: L

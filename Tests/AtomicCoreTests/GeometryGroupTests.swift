@@ -6,7 +6,7 @@ private final class Probe {
     var move: (() -> Void)?
 }
 
-private struct Panel: View {
+private struct Panel: _RemoveGlobalActorIsolation, View {
     @State var moved = false
     let probe: Probe
     let grouped: Bool

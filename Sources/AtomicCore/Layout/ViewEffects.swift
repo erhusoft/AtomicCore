@@ -118,7 +118,7 @@ extension _DrawingGroupEffect {
 }
 
 /// Sets where a view is drawn among its siblings (`zIndex`).
-public struct _ZIndexModifier: ViewModifier, Equatable, Sendable {
+public struct _ZIndexModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var index: Double
 
     public init(index: Double) {
@@ -146,7 +146,7 @@ public struct _ZIndexModifier: ViewModifier, Equatable, Sendable {
 }
 
 /// Makes a grid cell take several columns (`gridCellColumns`).
-public struct _GridCellColumnsModifier: ViewModifier, Equatable, Sendable {
+public struct _GridCellColumnsModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var count: Int
 
     public init(count: Int) {
@@ -173,7 +173,7 @@ public struct _GridCellColumnsModifier: ViewModifier, Equatable, Sendable {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Draws this view and what is inside it as one layer before the effects applied after it, such as opacity
     /// (`SwiftUI.View.compositingGroup()`).
     nonisolated public func compositingGroup() -> some View {
@@ -208,7 +208,7 @@ extension _GeometryGroupEffect {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Makes the views inside take their place within this view as it is drawn, so while it moves with an animation,
     /// a view that appears inside or does not move on its own moves with it (`SwiftUI.View.geometryGroup()`).
     nonisolated public func geometryGroup() -> some View {

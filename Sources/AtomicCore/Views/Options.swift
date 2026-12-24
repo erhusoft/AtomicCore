@@ -220,7 +220,7 @@ extension _TagTraitWritingModifier {
 }
 
 /// The tag a `ForEach` gives a view that has none of its own.
-struct _ImplicitTagModifier: ViewModifier {
+struct _ImplicitTagModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let tag: AnyHashable
 
     func body(content: Content) -> some View { content }
@@ -245,7 +245,7 @@ struct _ImplicitTagModifier: ViewModifier {
 
 /// Draws, in place of the options it is applied to, a button with the title of the selected one that opens a menu of
 /// all of them. The titles are the texts each tagged option draws.
-public struct _OptionMenuModifier: ViewModifier {
+public struct _OptionMenuModifier: _RemoveGlobalActorIsolation, ViewModifier {
     /// Whether only the title chosen is drawn, with room after it for an arrow that others draw.
     var isPlain = false
 
@@ -409,7 +409,7 @@ public struct _OptionMenuModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Makes the tagged views inside part of `selection`.
     nonisolated public func _optionSelection(_ selection: _OptionSelection) -> some View {
         environment(\._optionSelection, selection)

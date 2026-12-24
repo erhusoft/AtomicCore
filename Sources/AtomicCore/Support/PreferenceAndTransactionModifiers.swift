@@ -3,7 +3,7 @@ import Foundation
 // MARK: - _OverlayPreferenceModifier
 
 /// An internal view modifier producing overlay views based on preference values.
-public struct _OverlayPreferenceModifier<Key: PreferenceKey, OverlayContent: View>: ViewModifier {
+public struct _OverlayPreferenceModifier<Key: PreferenceKey, OverlayContent: View>: _RemoveGlobalActorIsolation, ViewModifier {
     public var key: Key.Type
     public var alignment: Alignment
     public var transform: (Key.Value) -> OverlayContent
@@ -24,7 +24,7 @@ extension _OverlayPreferenceModifier: @unchecked Sendable {}
 // MARK: - _PreferenceActionModifier
 
 /// An internal view modifier invoking an action whenever a preference value updates.
-public struct _PreferenceActionModifier<Key: PreferenceKey>: ViewModifier, _AppliedOnce {
+public struct _PreferenceActionModifier<Key: PreferenceKey>: _RemoveGlobalActorIsolation, ViewModifier, _AppliedOnce {
     public var key: Key.Type
     public var action: (Key.Value) -> Void
 
@@ -43,7 +43,7 @@ extension _PreferenceActionModifier: @unchecked Sendable {}
 // MARK: - _PreferenceReadingView
 
 /// An internal view reading a preference value and producing content.
-public struct _PreferenceReadingView<Key: PreferenceKey, Content: View>: View {
+public struct _PreferenceReadingView<Key: PreferenceKey, Content: View>: _RemoveGlobalActorIsolation, View {
     public var key: Key.Type
     public var content: (Key.Value) -> Content
 
@@ -62,7 +62,7 @@ extension _PreferenceReadingView: @unchecked Sendable {}
 // MARK: - _PreferenceTransformModifier
 
 /// An internal view modifier transforming an existing preference value.
-public struct _PreferenceTransformModifier<Key: PreferenceKey>: ViewModifier {
+public struct _PreferenceTransformModifier<Key: PreferenceKey>: _RemoveGlobalActorIsolation, ViewModifier {
     public var key: Key.Type
     public var transform: (inout Key.Value) -> Void
 
@@ -94,7 +94,7 @@ extension _PreferenceValue: Equatable where Key.Value: Equatable {}
 // MARK: - _PushPopTransactionModifier
 
 /// An internal view modifier scoped to pushing and restoring transaction state.
-public struct _PushPopTransactionModifier: ViewModifier {
+public struct _PushPopTransactionModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var transform: (inout Transaction) -> Void
 
     public init(transform: @escaping (inout Transaction) -> Void) {

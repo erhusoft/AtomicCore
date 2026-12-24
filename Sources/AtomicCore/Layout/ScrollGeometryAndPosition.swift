@@ -239,7 +239,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Calls the action with the value `transform` makes of the geometry of the scroll view, twice the same one at first,
     /// and each time the value changes (`SwiftUI.View.onScrollGeometryChange(for:of:action:)`).
     public func onScrollGeometryChange<T: Equatable>(
@@ -266,7 +266,7 @@ private final class PreviousScrollGeometry<Value> {
     var value: Value?
 }
 
-private struct _ScrollGeometryModifier<Value: Equatable>: ViewModifier {
+private struct _ScrollGeometryModifier<Value: Equatable>: _RemoveGlobalActorIsolation, ViewModifier {
     let transform: (ScrollGeometry) -> Value
     let action: (Value, Value) -> Void
     var affectsLayout = false

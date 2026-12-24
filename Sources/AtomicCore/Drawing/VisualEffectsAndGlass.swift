@@ -154,7 +154,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets a foreground style for this view and its child hierarchy.
     public func foregroundStyle<S: ShapeStyle>(_ style: S) -> some View {
         transformEnvironment(\._foregroundStyle) { $0 = AnyShapeStyle(style).inheriting($0).withoutForeground($0) }

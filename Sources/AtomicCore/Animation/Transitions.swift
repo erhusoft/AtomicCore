@@ -124,7 +124,7 @@ public struct _TransitionEdgeShift: GeometryEffect, Equatable {
 }
 
 /// Applies an `AnyTransition` as it looks in one phase.
-public struct _AppliedTransition: ViewModifier {
+public struct _AppliedTransition: _RemoveGlobalActorIsolation, ViewModifier {
     let transition: AnyTransition
     let phase: TransitionPhase
 
@@ -234,7 +234,7 @@ extension Edge {
 
 // MARK: - Using transitions
 
-extension Transition {
+nonisolated extension Transition {
     /// This transition with `animation`.
     public func animation(_ animation: Animation?) -> some Transition {
         ErasedTransition(transition: AnyTransition(self).animation(animation))
@@ -252,7 +252,7 @@ extension Transition {
 }
 
 /// A transition made from the ones it combines.
-struct ErasedTransition: Transition {
+struct ErasedTransition: _RemoveGlobalActorIsolation, Transition {
     let transition: AnyTransition
 
     func body(content: Content, phase: TransitionPhase) -> some View {
@@ -275,39 +275,39 @@ extension AnyTransition {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Has the view come and go as `transition` says (`SwiftUI.View.transition(_:)`).
     nonisolated public func transition<T: Transition>(_ transition: T) -> ModifiedContent<Self, _TransitionModifier> {
         self.transition(AnyTransition(transition))
     }
 }
 
-extension Transition where Self == OpacityTransition {
+nonisolated extension Transition where Self == OpacityTransition {
     /// Fades the view in and out.
     public static var opacity: OpacityTransition { OpacityTransition() }
 }
 
-extension Transition where Self == IdentityTransition {
+nonisolated extension Transition where Self == IdentityTransition {
     /// Shows and hides the view at once.
     public static var identity: IdentityTransition { IdentityTransition() }
 }
 
-extension Transition where Self == MoveTransition {
+nonisolated extension Transition where Self == MoveTransition {
     /// Moves the view in from and out to `edge`.
     public static func move(edge: Edge) -> MoveTransition { MoveTransition(edge: edge) }
 }
 
-extension Transition where Self == SlideTransition {
+nonisolated extension Transition where Self == SlideTransition {
     /// Slides the view in from the leading edge and out by the trailing one.
     public static var slide: SlideTransition { SlideTransition() }
 }
 
-extension Transition where Self == PushTransition {
+nonisolated extension Transition where Self == PushTransition {
     /// Pushes the view in from `edge`.
     public static func push(from edge: Edge) -> PushTransition { PushTransition(edge: edge) }
 }
 
-extension Transition where Self == ScaleTransition {
+nonisolated extension Transition where Self == ScaleTransition {
     /// Scales the view from nothing.
     public static var scale: ScaleTransition { ScaleTransition(0) }
 
@@ -317,7 +317,7 @@ extension Transition where Self == ScaleTransition {
     }
 }
 
-extension Transition where Self == OffsetTransition {
+nonisolated extension Transition where Self == OffsetTransition {
     /// Moves the view in from and out to `offset` points away.
     public static func offset(_ offset: CGSize) -> OffsetTransition { OffsetTransition(offset) }
 
@@ -325,7 +325,7 @@ extension Transition where Self == OffsetTransition {
     public static func offset(x: CGFloat = 0, y: CGFloat = 0) -> OffsetTransition { OffsetTransition(x: x, y: y) }
 }
 
-extension Transition where Self == BlurReplaceTransition {
+nonisolated extension Transition where Self == BlurReplaceTransition {
     /// Blurs and fades the view in and out.
     public static var blurReplace: BlurReplaceTransition { BlurReplaceTransition(configuration: .downUp) }
 

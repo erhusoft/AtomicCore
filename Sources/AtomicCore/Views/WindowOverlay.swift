@@ -41,7 +41,7 @@ extension Array where Element == DisplayListItem {
 }
 
 /// Takes its content out of the layout and draws it over the window.
-public struct _WindowOverlayModifier: ViewModifier, _AppliedOnce {
+public struct _WindowOverlayModifier: _RemoveGlobalActorIsolation, ViewModifier, _AppliedOnce {
     public func body(content: Content) -> some View {
         content
     }
@@ -66,7 +66,7 @@ public struct _WindowOverlayModifier: ViewModifier, _AppliedOnce {
 }
 
 /// Adds an overlay whose position depends on the source frame and the available window space.
-@_spi(Host) public struct _AnchoredWindowOverlay<Panel: View, Backdrop: View>: ViewModifier, _AppliedOnce {
+@_spi(Host) public struct _AnchoredWindowOverlay<Panel: View, Backdrop: View>: _RemoveGlobalActorIsolation, ViewModifier, _AppliedOnce {
     let panel: Panel?
     let backdrop: Backdrop
     let position: (LayoutRect, LayoutSize, LayoutSize) -> LayoutPoint
@@ -108,7 +108,7 @@ public struct _WindowOverlayModifier: ViewModifier, _AppliedOnce {
 }
 
 /// Keeps the pointer and the keyboard from everything drawn before its view.
-public struct _BarrierModifier: ViewModifier {
+public struct _BarrierModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var action: () -> Void
     public var cancel: (() -> Void)?
 
@@ -130,7 +130,7 @@ public struct _BarrierModifier: ViewModifier {
 }
 
 /// Runs something more after any button inside is pressed, as the buttons of an alert close it.
-public struct _AfterPressModifier: ViewModifier {
+public struct _AfterPressModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var action: () -> Void
 
     public func body(content: Content) -> some View {
@@ -163,7 +163,7 @@ public struct _AfterPressModifier: ViewModifier {
 }
 
 /// Gives the buttons inside a shortcut. The first one drawn is the one it presses.
-public struct _ShortcutModifier: ViewModifier, _AppliedOnce {
+public struct _ShortcutModifier: _RemoveGlobalActorIsolation, ViewModifier, _AppliedOnce {
     public var shortcut: _KeyShortcut?
 
     public func body(content: Content) -> some View {
@@ -194,7 +194,7 @@ public struct _ShortcutModifier: ViewModifier, _AppliedOnce {
     }
 }
 
-extension View {
+nonisolated extension View {
     nonisolated public func _keyShortcut(_ shortcut: _KeyShortcut?) -> ModifiedContent<Self, _ShortcutModifier> {
         modifier(_ShortcutModifier(shortcut: shortcut))
     }

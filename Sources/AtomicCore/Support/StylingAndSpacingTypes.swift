@@ -93,7 +93,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets the texts inside in `language` (`SwiftUI.View.typesettingLanguage(_:isEnabled:)`).
     nonisolated public func typesettingLanguage(_ language: TypesettingLanguage, isEnabled: Bool = true) -> some View {
         transformEnvironment(\.typesettingLanguage) { if isEnabled { $0 = language } }

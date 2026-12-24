@@ -153,7 +153,7 @@ public struct TagValueTraitKey<V: Sendable>: _ViewTraitKey {
 }
 
 /// Safe area padding view modifier (`SwiftUICore.SafeAreaPaddingModifier`).
-public struct SafeAreaPaddingModifier: ViewModifier, Sendable {
+public struct SafeAreaPaddingModifier: _RemoveGlobalActorIsolation, ViewModifier, Sendable {
     public typealias Body = Never
 
     public var insets: EdgeInsets

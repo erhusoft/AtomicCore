@@ -175,7 +175,7 @@ public protocol EnvironmentalModifier: ViewModifier where Self.Body == Never {
     associatedtype ResolvedModifier: ViewModifier
 
     /// Resolves this modifier into a concrete modifier instance in the given environment.
-    func resolve(in environment: EnvironmentValues) -> Self.ResolvedModifier
+    nonisolated func resolve(in environment: EnvironmentValues) -> Self.ResolvedModifier
 
     /// Whether this modifier requires main thread execution.
     static var _requiresMainThread: Bool { get }
@@ -184,7 +184,7 @@ public protocol EnvironmentalModifier: ViewModifier where Self.Body == Never {
     static var _tracksEnvironmentDependencies: Bool { get }
 }
 
-extension EnvironmentalModifier {
+nonisolated extension EnvironmentalModifier {
     public static var _requiresMainThread: Bool { true }
     public static var _tracksEnvironmentDependencies: Bool { true }
 

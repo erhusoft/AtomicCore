@@ -2,7 +2,7 @@ import Foundation
 import AtomicGraph
 
 /// A container view that arranges other views in a two-dimensional grid (`SwiftUI.Grid`).
-public struct Grid<Content: View>: View {
+public struct Grid<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public let alignment: Alignment

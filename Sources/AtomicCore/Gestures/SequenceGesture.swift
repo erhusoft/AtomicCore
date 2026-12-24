@@ -1,5 +1,5 @@
 /// A gesture that waits for another one to end before it begins (`SwiftUI.SequenceGesture`).
-public struct SequenceGesture<First: Gesture, Second: Gesture>: Gesture {
+public struct SequenceGesture<First: Gesture, Second: Gesture>: _RemoveGlobalActorIsolation, Gesture {
     public enum Value {
         /// The first one is under way.
         case first(First.Value)
@@ -73,7 +73,7 @@ private extension GesturePointerEvent {
 }
 
 /// A gesture that is recognized only while some keys are held (`SwiftUI._ModifiersGesture`).
-public struct _ModifiersGesture<Base: Gesture>: Gesture {
+public struct _ModifiersGesture<Base: Gesture>: _RemoveGlobalActorIsolation, Gesture {
     public typealias Value = Base.Value
     public typealias Body = Never
 
@@ -101,7 +101,7 @@ extension _ModifiersGesture: GestureRecognitionWrapper {
     }
 }
 
-extension Gesture {
+nonisolated extension Gesture {
     /// Begins `other` once this gesture ends (`SwiftUI.Gesture.sequenced(before:)`).
     public func sequenced<Other: Gesture>(before other: Other) -> SequenceGesture<Self, Other> { SequenceGesture(self, other) }
 

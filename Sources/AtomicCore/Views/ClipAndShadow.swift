@@ -78,7 +78,7 @@ extension _ClipEffect {
 }
 
 /// Cuts a view to its frame, also for the pointer, as the views of the platform that hold others do.
-public struct _ContainerClipModifier: ViewModifier {
+public struct _ContainerClipModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public func body(content: Content) -> some View { content }
 
     nonisolated public static func _makeView(
@@ -93,7 +93,7 @@ public struct _ContainerClipModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Cuts the view to its frame, where neither the eye nor the pointer finds the rest.
     nonisolated public func _clippedContainer() -> some View { modifier(_ContainerClipModifier()) }
 }
@@ -124,7 +124,7 @@ extension _ShadowEffect {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Rounds the corners of this view.
     nonisolated public func cornerRadius(_ radius: Double) -> some View {
         cornerRadius(radius, antialiased: true)

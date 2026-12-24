@@ -13,7 +13,7 @@ private extension Alignment {
 }
 
 /// A modifier that layers a secondary view behind a primary view.
-@frozen public struct _BackgroundModifier<Background: View>: ViewModifier {
+@frozen public struct _BackgroundModifier<Background: View>: _RemoveGlobalActorIsolation, ViewModifier {
     public typealias Body = Never
 
     public var background: Background
@@ -68,7 +68,7 @@ private extension Alignment {
 }
 
 /// A modifier that layers a secondary view in front of a primary view.
-@frozen public struct _OverlayModifier<Overlay: View>: ViewModifier {
+@frozen public struct _OverlayModifier<Overlay: View>: _RemoveGlobalActorIsolation, ViewModifier {
     public typealias Body = Never
 
     public var overlay: Overlay
@@ -106,7 +106,7 @@ private extension Alignment {
 }
 
 /// A modifier that paints a shape style behind a view within a shape.
-@frozen public struct _BackgroundShapeModifier<Style: ShapeStyle, Bounds: Shape>: ViewModifier {
+@frozen public struct _BackgroundShapeModifier<Style: ShapeStyle, Bounds: Shape>: _RemoveGlobalActorIsolation, ViewModifier {
     public var style: Style
     public var shape: Bounds
     public var fillStyle: FillStyle
@@ -123,7 +123,7 @@ private extension Alignment {
 }
 
 /// A modifier that paints a shape style in front of a view within a shape.
-@frozen public struct _OverlayShapeModifier<Style: ShapeStyle, Bounds: Shape>: ViewModifier {
+@frozen public struct _OverlayShapeModifier<Style: ShapeStyle, Bounds: Shape>: _RemoveGlobalActorIsolation, ViewModifier {
     public var style: Style
     public var shape: Bounds
     public var fillStyle: FillStyle
@@ -140,7 +140,7 @@ private extension Alignment {
 }
 
 /// A modifier that changes the opacity of a view.
-@frozen public struct _OpacityEffect: ViewModifier, Equatable, Animatable {
+@frozen public struct _OpacityEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Animatable {
     public typealias Body = Never
 
     public var opacity: Double
@@ -160,7 +160,7 @@ private extension Alignment {
 }
 
 /// A modifier that clips a view to a shape.
-@frozen public struct _ClipEffect<ClipShape: Shape>: ViewModifier, Animatable {
+@frozen public struct _ClipEffect<ClipShape: Shape>: _RemoveGlobalActorIsolation, ViewModifier, Animatable {
     public typealias Body = Never
 
     public var shape: ClipShape
@@ -178,7 +178,7 @@ private extension Alignment {
 }
 
 /// A modifier that masks a view using another view.
-@frozen public struct _MaskEffect<Mask: View>: ViewModifier {
+@frozen public struct _MaskEffect<Mask: View>: _RemoveGlobalActorIsolation, ViewModifier {
     public typealias Body = Never
 
     public var mask: Mask
@@ -233,7 +233,7 @@ private extension Alignment {
 }
 
 /// A modifier that adds a drop or inner shadow to a view.
-@frozen public struct _ShadowEffect: ViewModifier, Equatable {
+@frozen public struct _ShadowEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable {
     public typealias Body = Never
 
     public var color: Color
@@ -338,7 +338,7 @@ extension EnvironmentValues {
     @_spi(Host) public var _hasForegroundStyle: Bool { explicitForegroundStyle != nil }
 }
 
-extension View {
+nonisolated extension View {
     /// The label of a control, which is fainter when the control is disabled.
     @_spi(Host) nonisolated public func _controlLabel() -> some View {
         transformEnvironment(\.self) { $0._dimControlLabel() }

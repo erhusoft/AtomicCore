@@ -6,7 +6,7 @@ private final class Probe {
     var toggle: (() -> Void)?
 }
 
-private struct Appearing: View {
+private struct Appearing: _RemoveGlobalActorIsolation, View {
     @State var shown = false
     let probe: Probe
     let transition: AnyTransition

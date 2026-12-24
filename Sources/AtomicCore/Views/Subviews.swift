@@ -167,7 +167,7 @@ extension AnyView: _SubviewsProducing {
 // MARK: - Subviews
 
 /// One subview of some content, which can be drawn on its own (`SwiftUI.Subview`).
-public struct Subview: View, Identifiable {
+public struct Subview: _RemoveGlobalActorIsolation, View, Identifiable {
     /// The identity of a subview: where it is in the content, and the `ForEach` identifiers on the way.
     public struct ID: Hashable, @unchecked Sendable {
         let path: [AnyHashable]
@@ -196,7 +196,7 @@ extension Subview: _SubviewsProducing {
 }
 
 /// The subviews of some content, in order (`SwiftUI.SubviewsCollection`). It is a view that draws them all.
-public struct SubviewsCollection: RandomAccessCollection, View {
+public struct SubviewsCollection: _RemoveGlobalActorIsolation, RandomAccessCollection, View {
     public typealias Element = Subview
     public typealias Index = Int
     public typealias SubSequence = SubviewsCollectionSlice
@@ -226,7 +226,7 @@ extension SubviewsCollection: _SubviewsProducing {
 }
 
 /// Some of the subviews of some content (`SwiftUI.SubviewsCollectionSlice`). It is a view that draws them.
-public struct SubviewsCollectionSlice: RandomAccessCollection, View {
+public struct SubviewsCollectionSlice: _RemoveGlobalActorIsolation, RandomAccessCollection, View {
     public typealias Element = Subview
     public typealias Index = Int
     public typealias SubSequence = SubviewsCollectionSlice
@@ -284,7 +284,7 @@ public struct SectionCollection: RandomAccessCollection {
 // MARK: - Groups and ForEach over subviews
 
 /// The view that `Group(subviews:transform:)` builds (`SwiftUI.GroupElementsOfContent`).
-public struct GroupElementsOfContent<Subviews: View, Content: View>: View {
+public struct GroupElementsOfContent<Subviews: View, Content: View>: _RemoveGlobalActorIsolation, View {
     let subviews: Subviews
     let transform: (SubviewsCollection) -> Content
 
@@ -294,7 +294,7 @@ public struct GroupElementsOfContent<Subviews: View, Content: View>: View {
 }
 
 /// The view that `Group(sections:transform:)` builds (`SwiftUI.GroupSectionsOfContent`).
-public struct GroupSectionsOfContent<Sections: View, Content: View>: View {
+public struct GroupSectionsOfContent<Sections: View, Content: View>: _RemoveGlobalActorIsolation, View {
     let sections: Sections
     let transform: (SectionCollection) -> Content
 
@@ -366,7 +366,7 @@ extension ForEach where Content: View {
 // MARK: - Container values
 
 /// Sets a value that containers read from the subviews of their content (`SwiftUI.View.containerValue(_:_:)`).
-public struct _ContainerValueModifier<Value>: ViewModifier {
+public struct _ContainerValueModifier<Value>: _RemoveGlobalActorIsolation, ViewModifier {
     let keyPath: WritableKeyPath<ContainerValues, Value>
     let value: Value
 
@@ -441,7 +441,7 @@ extension ModifiedContent: _SubviewsProducing where Content: View, Modifier: Vie
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets the container value at `keyPath` for the subviews of this view (`SwiftUI.View.containerValue(_:_:)`).
     nonisolated public func containerValue<V>(_ keyPath: WritableKeyPath<ContainerValues, V>, _ value: V)
         -> ModifiedContent<Self, _ContainerValueModifier<V>> {

@@ -8,7 +8,7 @@ private final class Log {
 
 private enum Outer { case plain, high, simultaneous }
 
-private struct Nested: View {
+private struct Nested: _RemoveGlobalActorIsolation, View {
     let log: Log
     let outer: Outer
 

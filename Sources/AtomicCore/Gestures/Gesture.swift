@@ -1,5 +1,5 @@
 /// The declaration of a gesture that recognizes sequences of pointer events.
-public protocol Gesture<Value> {
+@MainActor @preconcurrency public protocol Gesture<Value> {
     /// The type representing the gesture's current or final value.
     associatedtype Value
 
@@ -19,11 +19,11 @@ extension Never: Gesture {
     public static func _value(ofBody value: Never) -> Never {}
 }
 
-extension Gesture where Value == Body.Value {
+nonisolated extension Gesture where Value == Body.Value {
     public static func _value(ofBody value: Body.Value) -> Value { value }
 }
 
-extension Gesture where Body == Never {
+nonisolated extension Gesture where Body == Never {
     /// Never-conforming default body implementation.
     public var body: Never {
         fatalError("Gesture with Never Body cannot evaluate body directly")
@@ -32,7 +32,7 @@ extension Gesture where Body == Never {
     public static func _value(ofBody value: Never) -> Value {}
 }
 
-extension Gesture {
+nonisolated extension Gesture {
     /// Combines two gestures to recognize simultaneously.
     public func simultaneously<Other: Gesture>(with other: Other) -> SimultaneousGesture<Self, Other> {
         SimultaneousGesture(self, other)
@@ -60,7 +60,7 @@ extension Gesture {
 }
 
 /// A gesture that combines two gestures, recognizing both simultaneously.
-public struct SimultaneousGesture<First: Gesture, Second: Gesture>: Gesture {
+public struct SimultaneousGesture<First: Gesture, Second: Gesture>: _RemoveGlobalActorIsolation, Gesture {
     /// What each gesture gave, for those that have been recognized (`SwiftUI.SimultaneousGesture.Value`).
     public struct Value {
         public var first: First.Value?
@@ -83,7 +83,7 @@ public struct SimultaneousGesture<First: Gesture, Second: Gesture>: Gesture {
 }
 
 /// A gesture that combines two gestures exclusively, giving priority to the first gesture.
-public struct ExclusiveGesture<First: Gesture, Second: Gesture>: Gesture {
+public struct ExclusiveGesture<First: Gesture, Second: Gesture>: _RemoveGlobalActorIsolation, Gesture {
     public enum Value {
         case first(First.Value)
         case second(Second.Value)
@@ -105,7 +105,7 @@ extension SimultaneousGesture.Value: Hashable where First.Value: Hashable, Secon
 extension ExclusiveGesture.Value: Equatable where First.Value: Equatable, Second.Value: Equatable {}
 extension ExclusiveGesture.Value: Hashable where First.Value: Hashable, Second.Value: Hashable {}
 
-public struct _MapGesture<Wrapped: Gesture, Value>: Gesture {
+public struct _MapGesture<Wrapped: Gesture, Value>: _RemoveGlobalActorIsolation, Gesture {
     public typealias Body = Never
 
     public var gesture: Wrapped
@@ -120,7 +120,7 @@ public struct _MapGesture<Wrapped: Gesture, Value>: Gesture {
 }
 
 /// A gesture that invokes a closure when its value changes.
-public struct _ChangedGesture<Wrapped: Gesture>: Gesture where Wrapped.Value: Equatable {
+public struct _ChangedGesture<Wrapped: Gesture>: _RemoveGlobalActorIsolation, Gesture where Wrapped.Value: Equatable {
     public typealias Value = Wrapped.Value
     public typealias Body = Never
 
@@ -134,7 +134,7 @@ public struct _ChangedGesture<Wrapped: Gesture>: Gesture where Wrapped.Value: Eq
 }
 
 /// A gesture that invokes a closure when the gesture ends.
-public struct _EndedGesture<Wrapped: Gesture>: Gesture {
+public struct _EndedGesture<Wrapped: Gesture>: _RemoveGlobalActorIsolation, Gesture {
     public typealias Value = Wrapped.Value
     public typealias Body = Never
 
@@ -148,7 +148,7 @@ public struct _EndedGesture<Wrapped: Gesture>: Gesture {
 }
 
 /// A gesture that recognizes one or more taps.
-public struct TapGesture: Gesture {
+public struct TapGesture: _RemoveGlobalActorIsolation, Gesture {
     public typealias Value = ()
     public typealias Body = Never
 
@@ -162,7 +162,7 @@ public struct TapGesture: Gesture {
 }
 
 /// A type-erased gesture.
-public struct AnyGesture<Value>: Gesture {
+public struct AnyGesture<Value>: _RemoveGlobalActorIsolation, Gesture {
     public typealias Body = Never
 
     let makeRecognition: (Bool) -> _GestureRecognition<Value>?

@@ -106,7 +106,7 @@ public final class _TextBox: _Replaceable {
 }
 
 /// The characters of a text input of several lines, wrapped to its width, with their cursor and selection.
-public struct _EditableText: View {
+public struct _EditableText: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     var text: String

@@ -89,7 +89,7 @@ extension _AnimationModifier {
 }
 
 /// Changes the transaction of the changes to what it surrounds that come with another value.
-struct _ValueTransactionScopeModifier<Value: Equatable>: ViewModifier {
+struct _ValueTransactionScopeModifier<Value: Equatable>: _RemoveGlobalActorIsolation, ViewModifier {
     let value: Value
     let transform: (inout Transaction) -> Void
 
@@ -119,7 +119,7 @@ struct _ValueTransactionScopeModifier<Value: Equatable>: ViewModifier {
 }
 
 /// Surrounds what a closure puts on a view, or the view inside, for `transaction(_:body:)`.
-struct _ScopedTransactionModifier: ViewModifier {
+struct _ScopedTransactionModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let transform: ((inout Transaction) -> Void)?
 
     func body(content: Content) -> some View {
@@ -150,7 +150,7 @@ struct _ScopedTransactionModifier: ViewModifier {
 }
 
 /// A modifier that changes the transaction of the changes to what it surrounds (`SwiftUI._TransactionModifier`).
-public struct _TransactionModifier: ViewModifier {
+public struct _TransactionModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var transform: (inout Transaction) -> Void
 
     public init(transform: @escaping (inout Transaction) -> Void) {
@@ -182,7 +182,7 @@ public struct _TransactionModifier: ViewModifier {
 
 extension _TransactionModifier: @unchecked Sendable {}
 
-extension View {
+nonisolated extension View {
     /// Changes the transaction of the changes to this view, for instance to take the animation away with
     /// `{ $0.animation = nil }` (`SwiftUI.View.transaction(_:)`).
     nonisolated public func transaction(_ transform: @escaping (inout Transaction) -> Void)

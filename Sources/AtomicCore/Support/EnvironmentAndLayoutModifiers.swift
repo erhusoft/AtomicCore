@@ -5,7 +5,7 @@ import AtomicGraph
 
 /// A modifier that changes an environment value from the one set further out
 /// (`SwiftUI._EnvironmentKeyTransformModifier`).
-public struct _EnvironmentKeyTransformModifier<Value>: ViewModifier {
+public struct _EnvironmentKeyTransformModifier<Value>: _RemoveGlobalActorIsolation, ViewModifier {
     public var keyPath: WritableKeyPath<EnvironmentValues, Value>
     public var transform: (inout Value) -> Void
 
@@ -46,7 +46,7 @@ public struct _EnvironmentKeyTransformModifier<Value>: ViewModifier {
 
 extension _EnvironmentKeyTransformModifier: @unchecked Sendable {}
 
-extension View {
+nonisolated extension View {
     /// Changes the environment value of `keyPath` that this view and its descendants read, starting from the value set
     /// further out (`SwiftUI.View.transformEnvironment(_:transform:)`).
     nonisolated public func transformEnvironment<V>(
@@ -61,7 +61,7 @@ extension View {
 
 /// An internal view modifier applying background styling from environment values: it draws the environment's
 /// background style behind the content, or the window's color when there is none.
-public struct _EnvironmentBackgroundStyleModifier: ViewModifier, Equatable, Sendable {
+public struct _EnvironmentBackgroundStyleModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public init() {}
 
     public func body(content: Content) -> some View {
@@ -70,7 +70,7 @@ public struct _EnvironmentBackgroundStyleModifier: ViewModifier, Equatable, Send
 }
 
 /// Reads the background style where the background is drawn.
-private struct BackgroundFromEnvironment: ViewModifier {
+private struct BackgroundFromEnvironment: _RemoveGlobalActorIsolation, ViewModifier {
     func body(content: Content) -> some View {
         content.background(Rectangle().fill(BackgroundStyle()))
     }
@@ -88,7 +88,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets the style that `background()` draws for the views inside (`SwiftUI.View.backgroundStyle(_:)`).
     nonisolated public func backgroundStyle<S: ShapeStyle>(_ style: S) -> some View {
         environment(\.backgroundStyle, AnyShapeStyle(style))
@@ -110,7 +110,7 @@ extension View {
 // MARK: - _FixedSizeLayout
 
 /// An internal view modifier giving content its ideal size along specified dimensions.
-public struct _FixedSizeLayout: ViewModifier, Equatable, Sendable {
+public struct _FixedSizeLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var horizontal: Bool
     public var vertical: Bool
 
@@ -146,7 +146,7 @@ public struct _FixedSizeLayout: ViewModifier, Equatable, Sendable {
 // MARK: - _LabelHeightLayout
 
 /// Offers the label of a control the height of the control, however much there is: its texts take one line.
-@_spi(Host) public struct _LabelHeightLayout: ViewModifier, Equatable, Sendable {
+@_spi(Host) public struct _LabelHeightLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     let height: Double
 
     public init(_ height: Double) { self.height = height }
@@ -176,7 +176,7 @@ public struct _FixedSizeLayout: ViewModifier, Equatable, Sendable {
 ///
 /// The bezel has one height for each size of controls, and the text of its label one place in it. It grows for a label
 /// that does not fit, which goes then in the middle [O, measured with labels of texts, symbols, and shapes].
-@_spi(Host) public struct _PushButtonLabelLayout: ViewModifier, Equatable, Sendable {
+@_spi(Host) public struct _PushButtonLabelLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     /// The least height of the bezel.
     let height: CGFloat
     /// The room at the sides of the label, and above and below it.
@@ -266,7 +266,7 @@ public struct _FixedSizeLayout: ViewModifier, Equatable, Sendable {
 // MARK: - _ForegroundColorModifier
 
 /// An internal view modifier assigning foreground color styling.
-public struct _ForegroundColorModifier: ViewModifier, Equatable, Sendable {
+public struct _ForegroundColorModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var color: Color?
 
     public init(color: Color?) {
@@ -281,7 +281,7 @@ public struct _ForegroundColorModifier: ViewModifier, Equatable, Sendable {
 // MARK: - _ForegroundLayerColorMatrixEffect
 
 /// An internal view modifier applying a color matrix to foreground layers.
-public struct _ForegroundLayerColorMatrixEffect: ViewModifier, Equatable, Sendable {
+public struct _ForegroundLayerColorMatrixEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var matrix: _ColorMatrix
 
     public init(matrix: _ColorMatrix) {

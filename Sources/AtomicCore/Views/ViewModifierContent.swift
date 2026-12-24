@@ -1,7 +1,7 @@
 import AtomicGraph
 
 /// A view that wraps a modifier's content (`SwiftUI._ViewModifier_Content` in Apple's SwiftUICore).
-@frozen public struct _ViewModifier_Content<Modifier: ViewModifier>: View {
+@frozen public struct _ViewModifier_Content<Modifier: ViewModifier>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     @usableFromInline

@@ -1,7 +1,7 @@
 import AtomicGraph
 
 /// A color representation in RGBA (`SwiftUI.Color` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
-public struct Color: View, ShapeStyle, Equatable, Hashable, Sendable {
+public struct Color: _RemoveGlobalActorIsolation, View, ShapeStyle, Equatable, Hashable, Sendable {
     public typealias Body = Never
 
     public enum RGBColorSpace: Equatable, Hashable, Sendable {

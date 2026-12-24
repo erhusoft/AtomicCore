@@ -247,7 +247,7 @@ public struct _GestureRecognition<Value> {
     }
 }
 
-public protocol _GestureRecognitionProviding<Value>: Gesture {
+public protocol _GestureRecognitionProviding<Value>: _RemoveGlobalActorIsolation, Gesture {
     var _gestureRecognition: _GestureRecognition<Value>? { get }
 }
 
@@ -277,7 +277,7 @@ private func bodyRecognition<G: Gesture>(for gesture: G) -> _GestureRecognition<
     guard let source = gestureRecognition(for: gesture.body) else { return nil }
     return _GestureRecognition(inputs: source.inputs) {
         let machine = source.make()
-        return GestureMachine { machine.step($0)?.map(G._value(ofBody:)) }
+        return GestureMachine { machine.step($0)?.map { onMain({ G._value(ofBody: $0) }, $0) } }
     }
 }
 

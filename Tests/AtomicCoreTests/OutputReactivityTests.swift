@@ -7,7 +7,7 @@ private final class Probe {
 }
 
 /// Builds `content` from a flag that starts false and that `probe.change` sets to true.
-private struct Stateful<Content: View>: View {
+private struct Stateful<Content: View>: _RemoveGlobalActorIsolation, View {
     @State var changed = false
     let probe: Probe
     let content: (Bool) -> Content

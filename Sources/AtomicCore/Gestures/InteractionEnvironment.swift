@@ -87,7 +87,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Stops this view and the ones inside from answering to the user.
     public func disabled(_ disabled: Bool) -> some View {
         environment(\.disabling, disabled)._accessibility { if disabled { $0.isDisabled = true } }

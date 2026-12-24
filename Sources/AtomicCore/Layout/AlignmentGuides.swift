@@ -238,7 +238,7 @@ extension LayoutEngineBox {
 }
 
 /// Sets an alignment guide of a view (`SwiftUI._AlignmentWritingModifier`).
-public struct _AlignmentWritingModifier: ViewModifier, @unchecked Sendable {
+public struct _AlignmentWritingModifier: _RemoveGlobalActorIsolation, ViewModifier, @unchecked Sendable {
     let key: GuideKey
     let computeValue: (ViewDimensions) -> CGFloat
 
@@ -265,7 +265,7 @@ public struct _AlignmentWritingModifier: ViewModifier, @unchecked Sendable {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets where the view's `g` guide is, so that a stack aligns it there (`SwiftUI.View.alignmentGuide(_:computeValue:)`).
     nonisolated public func alignmentGuide(
         _ g: HorizontalAlignment,

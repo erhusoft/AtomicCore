@@ -3,7 +3,7 @@ import Foundation
 // MARK: - _ContainerShapeModifier
 
 /// An internal view modifier configuring a custom shape for container-level clipping or styling.
-public struct _ContainerShapeModifier<S: Shape>: ViewModifier, Sendable where S: Sendable {
+public struct _ContainerShapeModifier<S: Shape>: _RemoveGlobalActorIsolation, ViewModifier, Sendable where S: Sendable {
     public var shape: S
 
     public init(shape: S) {
@@ -18,7 +18,7 @@ public struct _ContainerShapeModifier<S: Shape>: ViewModifier, Sendable where S:
 // MARK: - _ContainerRoundedRectangularShapeModifier
 
 /// An internal view modifier configuring a rounded rectangular container shape.
-public struct _ContainerRoundedRectangularShapeModifier: ViewModifier, Sendable {
+public struct _ContainerRoundedRectangularShapeModifier: _RemoveGlobalActorIsolation, ViewModifier, Sendable {
     public var shape: RoundedRectangle
 
     public init(shape: RoundedRectangle) {
@@ -33,7 +33,7 @@ public struct _ContainerRoundedRectangularShapeModifier: ViewModifier, Sendable 
 // MARK: - _ContainerValueWritingModifier
 
 /// An internal view modifier attaching values to container child view records.
-public struct _ContainerValueWritingModifier<Key, Value: Sendable>: ViewModifier, Sendable {
+public struct _ContainerValueWritingModifier<Key, Value: Sendable>: _RemoveGlobalActorIsolation, ViewModifier, Sendable {
     public var key: Key.Type
     public var value: Value
 
@@ -50,7 +50,7 @@ public struct _ContainerValueWritingModifier<Key, Value: Sendable>: ViewModifier
 // MARK: - _ContentShapeKindModifier
 
 /// An internal view modifier defining hit-testing and drag-and-drop shape kinds.
-public struct _ContentShapeKindModifier<S: Shape>: ViewModifier, Sendable where S: Sendable {
+public struct _ContentShapeKindModifier<S: Shape>: _RemoveGlobalActorIsolation, ViewModifier, Sendable where S: Sendable {
     public var shape: S
     public var eoFill: Bool
 

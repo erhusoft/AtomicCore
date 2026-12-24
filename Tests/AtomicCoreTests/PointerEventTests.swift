@@ -223,7 +223,7 @@ private func offset(_ point: LayoutPoint, by dx: Double) -> LayoutPoint {
     }
 }
 
-private struct HeldGesture: Gesture, _LongPressProviding {
+private struct HeldGesture: _RemoveGlobalActorIsolation, Gesture, _LongPressProviding {
     typealias Value = Bool
     typealias Body = Never
     let _longPress: _LongPressSettings

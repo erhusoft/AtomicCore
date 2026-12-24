@@ -1,7 +1,7 @@
 import AtomicGraph
 
 /// A container that presents a single row of views within a grid (`SwiftUI.GridRow`).
-public struct GridRow<Content: View>: View {
+public struct GridRow<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public let alignment: VerticalAlignment?

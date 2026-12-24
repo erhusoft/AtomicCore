@@ -129,7 +129,7 @@ public final class _LineScroll: _Replaceable {
 }
 
 /// The characters of a text input, on one line, with their cursor and selection.
-public struct _EditableLine: View {
+public struct _EditableLine: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     var text: String

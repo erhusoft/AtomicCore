@@ -295,7 +295,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Applies or removes bold styling from text in this view.
     nonisolated public func bold(_ isActive: Bool = true) -> some View {
         environment(\.textBold, isActive).environment(\._isBoldInside, true)
@@ -395,7 +395,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Lets the texts within shrink, down to `factor` of their size, before they are truncated
     /// (`SwiftUI.View.minimumScaleFactor(_:)`).
     nonisolated public func minimumScaleFactor(_ factor: Double) -> some View {

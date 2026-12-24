@@ -157,7 +157,7 @@ import struct AtomicGraphics.CGAffineTransform
 }
 
 /// An effect that shifts the hue of colors rendered by a view.
-@frozen public struct _HueRotationEffect: ViewModifier, Equatable, Animatable {
+@frozen public struct _HueRotationEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Animatable {
     public typealias Body = Never
 
     public var angle: Angle

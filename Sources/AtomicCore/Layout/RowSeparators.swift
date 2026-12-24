@@ -17,7 +17,7 @@ extension HorizontalAlignment {
 
 /// Draws a line over the bottom of a row, or its top, from `leading` to `trailing` points inside of its sides unless the
 /// row has guides that say where it starts or ends.
-public struct _RowLineModifier<Line: View>: ViewModifier {
+public struct _RowLineModifier<Line: View>: _RemoveGlobalActorIsolation, ViewModifier {
     let line: Line
     let isTop: Bool
     let leading: Double
@@ -53,7 +53,7 @@ public struct _RowLineModifier<Line: View>: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Draws the line of a list at an edge of this row.
     nonisolated public func _rowLine<Line: View>(
         isTop: Bool = false, leading: Double, trailing: Double, @ViewBuilder _ line: () -> Line
@@ -64,7 +64,7 @@ extension View {
 
 /// Gives a row of a list the whole width and a height in whole points, as the tables of the Mac do. What is lower stays
 /// in the middle.
-public struct _RowHeightModifier: ViewModifier {
+public struct _RowHeightModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let minimum: Double
 
     public func body(content: Content) -> some View { content }
@@ -100,7 +100,7 @@ public struct _RowHeightModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Takes the whole width, and a height in whole points of at least `minimum`.
     nonisolated public func _rowHeight(minimum: Double) -> some View { modifier(_RowHeightModifier(minimum: minimum)) }
 }

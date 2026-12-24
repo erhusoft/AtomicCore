@@ -1,6 +1,6 @@
 /// Wrappers can preserve the native fast path for a stand-alone tap or press, while still
 /// exposing a recognizer for that same gesture when it is nested in a composition.
-protocol GestureRecognitionWrapper<Value>: Gesture {
+protocol GestureRecognitionWrapper<Value>: _RemoveGlobalActorIsolation, Gesture {
     func recognition(includeLegacy: Bool) -> _GestureRecognition<Value>?
 }
 

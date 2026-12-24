@@ -6,7 +6,7 @@ private final class Probe {
     var move: (() -> Void)?
 }
 
-private struct Boxes: View {
+private struct Boxes: _RemoveGlobalActorIsolation, View {
     @State var moved = false
     let probe: Probe
     let transform: (inout Transaction) -> Void

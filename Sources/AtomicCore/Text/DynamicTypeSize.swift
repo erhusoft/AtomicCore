@@ -85,7 +85,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets the dynamic type size for this view and its child hierarchy.
     public func dynamicTypeSize(_ size: DynamicTypeSize) -> some View {
         environment(\.dynamicTypeSize, size)
@@ -109,7 +109,7 @@ private struct AnyRangeExpression<Bound: Comparable>: @unchecked Sendable {
     }
 }
 
-private struct _DynamicTypeSizeRangeModifier: ViewModifier {
+private struct _DynamicTypeSizeRangeModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let range: AnyRangeExpression<DynamicTypeSize>
     @Environment(\.dynamicTypeSize) private var currentSize: DynamicTypeSize
 

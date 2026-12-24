@@ -88,7 +88,7 @@ public struct _ColorMatrix: Equatable, Hashable, Sendable {
 }
 
 /// A modifier whose effect is a color matrix over the whole view.
-protocol _ColorMatrixModifier: ViewModifier {
+protocol _ColorMatrixModifier: _RemoveGlobalActorIsolation, ViewModifier {
     /// The matrix, or `nil` when the modifier leaves the colors as they are.
     var colorMatrix: _ColorMatrix? { get }
 }
@@ -110,7 +110,7 @@ extension _ColorMatrixModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Makes this view gray by `amount`, from 0 (as is) to 1 (fully gray) (`SwiftUI.View.grayscale(_:)`).
     nonisolated public func grayscale(_ amount: Double) -> some View { modifier(_GrayscaleEffect(amount: amount)) }
 
@@ -153,7 +153,7 @@ public struct _ColorMatrixEffect: _ColorMatrixModifier, Equatable, Sendable {
 // MARK: - _ColorMonochromeEffect
 
 /// An internal view modifier applying monochrome tinting.
-public struct _ColorMonochromeEffect: ViewModifier, Equatable, Sendable {
+public struct _ColorMonochromeEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var amount: Double
     public var color: Color
 
@@ -185,7 +185,7 @@ public struct _ColorMultiplyEffect: _ColorMatrixModifier, Equatable, Sendable {
 // MARK: - _CompositingGroupEffect
 
 /// An internal view modifier rendering content into an offscreen buffer before compositing.
-public struct _CompositingGroupEffect: ViewModifier, Equatable, Sendable {
+public struct _CompositingGroupEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public init() {}
 
     public func body(content: Content) -> some View {

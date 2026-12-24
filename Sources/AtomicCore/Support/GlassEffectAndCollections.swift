@@ -6,7 +6,7 @@ import typealias AtomicGraphics.CGFloat
 /// Groups views drawn with glass so they can blend and morph together (`SwiftUI.GlassEffectContainer`).
 ///
 /// The content is laid out as it is; the glass shapes inside are drawn each on its own, without blending.
-public struct GlassEffectContainer<Content: View>: View {
+public struct GlassEffectContainer<Content: View>: _RemoveGlobalActorIsolation, View {
     private var graphicsSpacing: AtomicGraphics.CGFloat?
     public var content: Content
 
@@ -40,7 +40,7 @@ public struct GlassEffectTransition: Sendable, Equatable {
 }
 
 /// Draws a glass surface behind the content, in a shape.
-struct GlassEffectModifier<S: Shape>: ViewModifier {
+struct GlassEffectModifier<S: Shape>: _RemoveGlobalActorIsolation, ViewModifier {
     var glass: Glass
     var shape: S
     @Environment(\.colorScheme) private var scheme
@@ -72,7 +72,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Draws Liquid Glass behind this view, in `shape` (`SwiftUI.View.glassEffect(_:in:)`). The glass is a
     /// translucent fill with a light edge; it does not blur or refract what is behind it.
     nonisolated public func glassEffect(_ glass: Glass = .regular, in shape: some Shape = DefaultGlassEffectShape()) -> some View {
@@ -101,7 +101,7 @@ extension View {
 // MARK: - DebugReplaceableView
 
 /// A view wrapper allowing debug inspection and view replacement (`SwiftUI.DebugReplaceableView`).
-public struct DebugReplaceableView<Content: View>: View {
+public struct DebugReplaceableView<Content: View>: _RemoveGlobalActorIsolation, View {
     public let content: Content
     public let identifier: String
 

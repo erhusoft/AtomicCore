@@ -28,7 +28,7 @@ extension EnvironmentValues {
 
 /// Shows the part of its content that fits, moved by what has been scrolled. `ScrollView` is built on it and owns the
 /// position.
-public struct _ScrollModifier: ViewModifier {
+public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var axes: Axis.Set
     public var showsIndicators: Bool
     /// How far the content has been scrolled from its beginning.
@@ -455,7 +455,7 @@ private func reportTargets(
 
 /// Keeps a page in the hierarchy, with its state, while only the active one takes room and is drawn. Navigation is
 /// built on it.
-public struct _PageModifier: ViewModifier {
+public struct _PageModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var isActive: Bool
 
     public func body(content: Content) -> some View {
@@ -484,7 +484,7 @@ public struct _PageModifier: ViewModifier {
     _ proposed: LayoutPoint, _ movement: LayoutPoint, _ geometry: ScrollGeometry, _ targets: [LayoutRect]
 ) -> LayoutPoint
 
-extension View {
+nonisolated extension View {
     nonisolated public func _scrollable(
         _ axes: Axis.Set, showsIndicators: Bool, offset: LayoutPoint, isDisabled: Bool = false,
         indicatorAxes: Axis.Set = [.horizontal, .vertical], onScroll: @escaping (LayoutPoint) -> Void
@@ -509,7 +509,7 @@ extension View {
 
 /// Hands the wheel and trackpad scrolling over its view to `handler`, which says whether it used it; what it does not
 /// use goes on to the views around it, such as the scroll view that holds this one.
-public struct _ScrollWheelModifier: ViewModifier {
+public struct _ScrollWheelModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var handler: (_ deltaX: Double, _ deltaY: Double) -> Bool
 
     public func body(content: Content) -> some View {
@@ -538,7 +538,7 @@ public struct _ScrollWheelModifier: ViewModifier {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Hands the scrolling over this view to `handler`, which returns whether it used it.
     nonisolated public func _onScrollWheel(
         _ handler: @escaping (_ deltaX: Double, _ deltaY: Double) -> Bool
@@ -548,7 +548,7 @@ extension View {
 }
 
 /// The content of a scroll view: several views go one above another, whatever the axis that scrolls.
-@_spi(Host) public struct _ScrolledContent<Content: View>: View {
+@_spi(Host) public struct _ScrolledContent<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     let content: Content

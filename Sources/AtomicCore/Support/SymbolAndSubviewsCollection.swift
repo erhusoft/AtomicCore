@@ -44,7 +44,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets how the symbols inside this view color their layers (`SwiftUI.View.symbolRenderingMode(_:)`).
     nonisolated public func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> some View {
         environment(\.symbolRenderingMode, mode)
@@ -105,7 +105,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Fills the layers of the symbols inside as `mode` says (`SwiftUI.View.symbolColorRenderingMode(_:)`).
     nonisolated public func symbolColorRenderingMode(_ mode: SymbolColorRenderingMode?) -> some View {
         environment(\.symbolColorRenderingMode, mode)

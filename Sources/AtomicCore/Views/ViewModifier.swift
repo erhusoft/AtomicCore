@@ -2,7 +2,7 @@ import AtomicGraph
 
 /// A modifier that you apply to a view or another view modifier, producing a different version of the original value
 /// (`SwiftUI.ViewModifier` in Apple's SwiftUICore).
-public protocol ViewModifier {
+@MainActor @preconcurrency public protocol ViewModifier {
     /// The type of view representing the body of this view modifier.
     associatedtype Body: View
 
@@ -27,7 +27,7 @@ public protocol ViewModifier {
     ) -> _ViewListOutputs
 }
 
-extension ViewModifier {
+nonisolated extension ViewModifier {
     /// Default implementation for `_makeView` that evaluates `body(content:)` inside the graph. The modified content
     /// is built wherever the body places its `content`.
     nonisolated public static func _makeView(
@@ -109,11 +109,13 @@ private struct ModifierBodyRule<Modifier: ViewModifier>: StatefulRule {
             place?.forget()
         }
         propertyCache?.update(&current)
-        value = observation.track(modifier, propertyCache) { current.body(content: _ViewModifier_Content<Modifier>()) }
+        value = observation.track(modifier, propertyCache) {
+            onMain({ $0.body(content: _ViewModifier_Content<Modifier>()) }, current)
+        }
     }
 }
 
-extension ViewModifier where Self.Body == Never {
+nonisolated extension ViewModifier where Self.Body == Never {
     /// A primitive modifier without graph code of its own leaves its content as it is.
     nonisolated public static func _makeView(
         modifier: _GraphValue<Self>,
@@ -130,7 +132,7 @@ extension ViewModifier where Self.Body == Never {
 }
 
 /// An empty modifier that returns content unaltered (`SwiftUI.EmptyModifier` in Apple's SwiftUICore).
-@frozen public struct EmptyModifier: ViewModifier {
+@frozen public struct EmptyModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public static let identity = EmptyModifier()
 
     public typealias Body = Never
@@ -155,7 +157,7 @@ extension ViewModifier where Self.Body == Never {
 }
 
 /// A modifier whose changes, but not those of the view it is on, happen in a transaction of their own.
-struct _ModifierInTransaction<Base: ViewModifier>: ViewModifier {
+struct _ModifierInTransaction<Base: ViewModifier>: _RemoveGlobalActorIsolation, ViewModifier {
     let base: Base
     let transform: (inout Transaction) -> Void
 
@@ -164,7 +166,7 @@ struct _ModifierInTransaction<Base: ViewModifier>: ViewModifier {
     }
 }
 
-extension ViewModifier {
+nonisolated extension ViewModifier {
     /// This modifier and then `modifier` (`SwiftUI.ViewModifier.concat(_:)`).
     @inlinable nonisolated public func concat<T>(_ modifier: T) -> ModifiedContent<Self, T> {
         ModifiedContent(content: self, modifier: modifier)

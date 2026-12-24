@@ -204,7 +204,7 @@ extension Environment {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Supplies an `@Observable` object to this view and its descendants.
     public func environment<T: AnyObject>(_ object: T?) -> some View {
         modifier(_EnvironmentKeyWritingModifier(

@@ -36,7 +36,7 @@ public struct LayoutValues: @unchecked Sendable {
 }
 
 /// A view modifier that attaches a layout value to a view.
-public struct _LayoutValueModifier<K: LayoutValueKey>: ViewModifier, Equatable, @unchecked Sendable where K.Value: Equatable {
+public struct _LayoutValueModifier<K: LayoutValueKey>: _RemoveGlobalActorIsolation, ViewModifier, Equatable, @unchecked Sendable where K.Value: Equatable {
     public var value: K.Value
 
     public init(value: K.Value) {
@@ -68,7 +68,7 @@ public struct _LayoutValueModifier<K: LayoutValueKey>: ViewModifier, Equatable, 
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Associates a custom layout value with this view for parent layout containers to read.
     public func layoutValue<K: LayoutValueKey>(key: K.Type, value: K.Value) -> some View where K.Value: Equatable {
         modifier(_LayoutValueModifier<K>(value: value))
@@ -91,7 +91,7 @@ extension StrokeShapeView: ShapeView {}
 extension StrokeBorderShapeView: ShapeView {}
 extension FillShapeView: ShapeView {}
 
-extension ShapeView {
+nonisolated extension ShapeView {
     /// Fills the shape over what this view draws (`SwiftUI.ShapeView.fill(_:style:)`).
     nonisolated public func fill<S: ShapeStyle>(_ content: S = .foreground, style: FillStyle = FillStyle())
         -> FillShapeView<Content, S, Self> {
@@ -110,7 +110,7 @@ extension ShapeView {
     }
 }
 
-extension ShapeView where Content: InsettableShape {
+nonisolated extension ShapeView where Content: InsettableShape {
     /// Draws a line inside the edge of the shape over what this view draws
     /// (`SwiftUI.ShapeView.strokeBorder(_:style:antialiased:)`).
     nonisolated public func strokeBorder<S: ShapeStyle>(_ content: S = .foreground, style: StrokeStyle, antialiased: Bool = true)

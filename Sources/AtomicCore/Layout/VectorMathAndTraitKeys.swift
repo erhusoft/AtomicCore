@@ -90,7 +90,7 @@ public protocol _ViewTraitKey {
 
 /// A view modifier that writes a view trait value into the view outputs.
 @frozen
-public struct _TraitWritingModifier<Trait: _ViewTraitKey>: ViewModifier {
+public struct _TraitWritingModifier<Trait: _ViewTraitKey>: _RemoveGlobalActorIsolation, ViewModifier {
     public typealias Body = Never
 
     /// The trait value being assigned.
@@ -104,7 +104,7 @@ public struct _TraitWritingModifier<Trait: _ViewTraitKey>: ViewModifier {
 
 /// A view modifier that conditionally writes a view trait value.
 @frozen
-public struct _ConditionalTraitWritingModifier<Trait: _ViewTraitKey>: ViewModifier {
+public struct _ConditionalTraitWritingModifier<Trait: _ViewTraitKey>: _RemoveGlobalActorIsolation, ViewModifier {
     public typealias Body = Never
 
     /// The trait value being assigned.
@@ -120,7 +120,7 @@ public struct _ConditionalTraitWritingModifier<Trait: _ViewTraitKey>: ViewModifi
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Sets a view trait for the receiver view.
     @inlinable
     public func _trait<K: _ViewTraitKey>(_ key: K.Type, _ value: K.Value) -> some View {

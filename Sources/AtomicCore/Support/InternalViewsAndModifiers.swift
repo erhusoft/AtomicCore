@@ -3,7 +3,7 @@ import Foundation
 // MARK: - _AnimationView
 
 /// An internal container view associating content with an explicit animation transaction.
-public struct _AnimationView<Content: View>: View {
+public struct _AnimationView<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Content
 
     public let content: Content
@@ -22,7 +22,7 @@ public struct _AnimationView<Content: View>: View {
 // MARK: - _AppearanceActionModifier
 
 /// An internal modifier that triggers closures when a view appears or disappears.
-public struct _AppearanceActionModifier: ViewModifier, _AppliedOnce, Sendable {
+public struct _AppearanceActionModifier: _RemoveGlobalActorIsolation, ViewModifier, _AppliedOnce, Sendable {
     public var appear: (@Sendable () -> Void)?
     public var disappear: (@Sendable () -> Void)?
 
@@ -53,7 +53,7 @@ public struct _BackdropEffectPlaceholder: Equatable, Sendable {
 // MARK: - _BackgroundStyleModifier
 
 /// An internal view modifier configuring a specific background style in the environment.
-public struct _BackgroundStyleModifier<Style: ShapeStyle>: ViewModifier, Sendable where Style: Sendable {
+public struct _BackgroundStyleModifier<Style: ShapeStyle>: _RemoveGlobalActorIsolation, ViewModifier, Sendable where Style: Sendable {
     public var style: Style
 
     public init(style: Style) {

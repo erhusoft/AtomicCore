@@ -4,7 +4,7 @@ import AtomicGraph
 ///
 /// A view fits when its ideal size is not larger than the size proposed, along the axes asked for. When none does, the
 /// last one is shown.
-public struct ViewThatFits<Content: View>: View {
+public struct ViewThatFits<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     var axes: Axis.Set

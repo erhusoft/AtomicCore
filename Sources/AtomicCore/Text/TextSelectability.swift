@@ -50,7 +50,7 @@ extension EnvironmentValues {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Configures the selectability of text within this view hierarchy.
     public func textSelection<S: TextSelectability>(_ selectability: S) -> some View {
         environment(\.textSelectability, selectability)

@@ -2,7 +2,7 @@ import Foundation
 import AtomicGraph
 
 /// A view that arranges its subviews in a vertical line (`SwiftUI.VStack` [O, DISENO-FRONTERA §1.4, FASE7 §1]).
-public struct VStack<Content: View>: View {
+public struct VStack<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public var alignment: HorizontalAlignment

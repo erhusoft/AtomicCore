@@ -2,7 +2,7 @@ import Foundation
 import AtomicGraph
 
 /// A view that arranges its children in a line that grows horizontally, creating items only as needed (`SwiftUI.LazyHStack`).
-public struct LazyHStack<Content: View>: View {
+public struct LazyHStack<Content: View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public let alignment: VerticalAlignment

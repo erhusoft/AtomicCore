@@ -1,7 +1,7 @@
 import AtomicGraph
 
 /// A view modifier that attaches a gesture to a view.
-public struct AddGestureModifier<G: Gesture>: ViewModifier {
+public struct AddGestureModifier<G: Gesture>: _RemoveGlobalActorIsolation, ViewModifier {
     public var gesture: G
     public var mask: GestureMask
     /// How the gesture competes with the gestures of the views inside.
@@ -89,7 +89,7 @@ extension HitRegion {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Attaches a gesture to the view with the specified mask.
     public func gesture<G: Gesture>(_ gesture: G, including mask: GestureMask = .all) -> ModifiedContent<Self, AddGestureModifier<G>> {
         modifier(AddGestureModifier(gesture: gesture, mask: mask))

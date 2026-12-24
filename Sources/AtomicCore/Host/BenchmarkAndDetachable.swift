@@ -93,7 +93,7 @@ public struct _FormatSpecValue<T: CVarArg & Equatable>: _FormatSpecifiable {
 // MARK: - _RemoveGlobalActorIsolation
 
 /// Protocol marker to disable global actor isolation on certain internal views/nodes (`SwiftUI._RemoveGlobalActorIsolation`).
-public protocol _RemoveGlobalActorIsolation {}
+@_marker @_ImpossibleActor public protocol _RemoveGlobalActorIsolation {}
 
 // MARK: - _GraphInputs & _GraphInputsModifier
 

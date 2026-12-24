@@ -458,7 +458,7 @@ public struct KeyframeTimeline<Value>: @unchecked Sendable {
 /// Without a trigger the keyframes start again from `initialValue` each time they end, for as long as the view is
 /// shown, unless `repeating` is false. With a trigger the view shows `initialValue` and, each time the trigger
 /// changes, plays the keyframes from the value it shows and keeps their last value.
-public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: View where KeyframePath.Value == Value {
+public struct KeyframeAnimator<Value, KeyframePath: Keyframes, Content: View>: _RemoveGlobalActorIsolation, View where KeyframePath.Value == Value {
     public let initialValue: Value
     public let repeating: Bool
     private let trigger: _PhaseTrigger?
@@ -504,7 +504,7 @@ private final class _KeyframeClock<Value> {
 }
 
 /// Plays the keyframes from a task, one value a frame.
-private struct _KeyframeRunner<Value, KeyframePath: Keyframes, Content: View>: View where KeyframePath.Value == Value {
+private struct _KeyframeRunner<Value, KeyframePath: Keyframes, Content: View>: _RemoveGlobalActorIsolation, View where KeyframePath.Value == Value {
     let initialValue: Value
     let repeating: Bool
     let trigger: _PhaseTrigger?
@@ -546,7 +546,7 @@ private struct _KeyframeRunner<Value, KeyframePath: Keyframes, Content: View>: V
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Plays keyframes over and over, handing their value to `content` with this view
     /// (`SwiftUI.View.keyframeAnimator(initialValue:repeating:content:keyframes:)`).
     nonisolated public func keyframeAnimator<Value>(

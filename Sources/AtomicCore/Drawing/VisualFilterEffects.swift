@@ -4,7 +4,7 @@ import Foundation
 // MARK: - _BlendModeEffect
 
 /// An internal view modifier applying a layer blend mode.
-public struct _BlendModeEffect: ViewModifier, Equatable, Sendable {
+public struct _BlendModeEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var blendMode: BlendMode
 
     public init(blendMode: BlendMode) {
@@ -34,7 +34,7 @@ public struct _BlendModeShapeStyle<Style: ShapeStyle>: ShapeStyle, Sendable wher
 /// A modifier that applies a Gaussian blur to a view (`SwiftUI._BlurEffect`).
 ///
 /// The view is drawn apart and blurred as a whole; a radius of zero or less leaves it as it is.
-public struct _BlurEffect: ViewModifier, Equatable, Sendable {
+public struct _BlurEffect: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public typealias Body = Never
 
     public var radius: CGFloat
@@ -63,7 +63,7 @@ public struct _BlurEffect: ViewModifier, Equatable, Sendable {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Blurs this view by `radius` points. An opaque blur keeps the view's edges from fading.
     nonisolated public func blur(radius: CGFloat, opaque: Bool = false) -> some View {
         modifier(_BlurEffect(radius: radius, opaque: opaque))

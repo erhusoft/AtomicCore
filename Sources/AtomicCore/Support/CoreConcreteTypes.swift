@@ -25,7 +25,7 @@ open class AnyLocation<Value>: AnyLocationBase {
 // MARK: - _ImpossibleActor
 
 /// An internal actor sentinel used for unreachable actor contexts (`SwiftUI._ImpossibleActor`).
-public actor _ImpossibleActor {
+@globalActor public actor _ImpossibleActor {
     public static let shared = _ImpossibleActor()
     private init() {}
 

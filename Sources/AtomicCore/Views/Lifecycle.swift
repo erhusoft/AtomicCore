@@ -90,7 +90,7 @@ struct TaskAction: @unchecked Sendable {
 }
 
 /// The modifier behind `onAppear`, `onDisappear`, `onChange` and `task`.
-public struct _LifecycleModifier: ViewModifier, _AppliedOnce {
+public struct _LifecycleModifier: _RemoveGlobalActorIsolation, ViewModifier, _AppliedOnce {
     let event: LifecycleMarker.Event
 
     public func body(content: Content) -> some View {
@@ -165,7 +165,7 @@ extension DisplayListItem {
     }
 }
 
-extension View {
+nonisolated extension View {
     private nonisolated func lifecycle(_ event: LifecycleMarker.Event) -> ModifiedContent<Self, _LifecycleModifier> {
         modifier(_LifecycleModifier(event: event))
     }

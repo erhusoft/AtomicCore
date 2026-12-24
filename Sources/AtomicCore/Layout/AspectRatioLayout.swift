@@ -10,7 +10,7 @@ public enum ContentMode: Hashable, CaseIterable, Sendable {
 }
 
 /// A layout modifier that constrains the view's dimensions to an aspect ratio (`SwiftUI._AspectRatioLayout`).
-public struct _AspectRatioLayout: ViewModifier, Equatable, Sendable {
+public struct _AspectRatioLayout: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
     public var aspectRatio: CGFloat?
     public var contentMode: ContentMode
 
@@ -86,7 +86,7 @@ public struct ImagePaint: ShapeStyle, Equatable, Sendable {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Constrains this view's dimensions to the specified aspect ratio.
     public func aspectRatio(_ ratio: CGFloat? = nil, contentMode: ContentMode) -> ModifiedContent<Self, _AspectRatioLayout> {
         modifier(_AspectRatioLayout(aspectRatio: ratio, contentMode: contentMode))

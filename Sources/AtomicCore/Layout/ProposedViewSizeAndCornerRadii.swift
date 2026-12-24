@@ -64,7 +64,7 @@ public struct PushTransition: Equatable, Sendable {
 ///
 /// It shows the view it stands for when it was made with one, such as the view a `phaseAnimator(_:content:animation:)`
 /// hands to its content, and nothing otherwise.
-public struct PlaceholderContentView<V>: View {
+public struct PlaceholderContentView<V>: _RemoveGlobalActorIsolation, View {
     private let content: AnyView?
 
     public init() {

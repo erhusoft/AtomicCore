@@ -250,7 +250,7 @@ extension Shader {
 }
 
 /// A view modifier that applies a shader filter effect.
-public struct _ShaderFilterEffect: ViewModifier, Sendable, Equatable {
+public struct _ShaderFilterEffect: _RemoveGlobalActorIsolation, ViewModifier, Sendable, Equatable {
     public enum EffectKind: Equatable, Sendable {
         case colorEffect(Shader, isEnabled: Bool)
         case distortionEffect(Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue, isEnabled: Bool)
@@ -301,7 +301,7 @@ public struct _ShaderFilterEffect: ViewModifier, Sendable, Equatable {
     }
 }
 
-extension View {
+nonisolated extension View {
     /// Applies a pixel color shader effect to this view.
     public func colorEffect(_ shader: Shader, isEnabled: Bool = true) -> some View {
         modifier(_ShaderFilterEffect(effect: .colorEffect(shader, isEnabled: isEnabled)))

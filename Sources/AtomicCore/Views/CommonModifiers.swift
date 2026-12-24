@@ -3,7 +3,7 @@ import Foundation
 
 // MARK: - Styles as layers
 
-extension View {
+nonisolated extension View {
     /// Fills the area over this view with `style` (`SwiftUI.View.overlay(_:ignoresSafeAreaEdges:)`).
     @_disfavoredOverload
     nonisolated public func overlay<S: ShapeStyle>(_ style: S, ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
@@ -40,13 +40,13 @@ extension View {
     nonisolated public func interactionActivityTrackingTag(_ tag: String) -> some View { self }
 }
 
-extension View where Self: Equatable {
+nonisolated extension View where Self: Equatable {
     /// Does not make the body of this view again while it is equal to the last one (`SwiftUI.View.equatable()`).
     nonisolated public func equatable() -> EquatableView<Self> { EquatableView(content: self) }
 }
 
 /// A view that is not made again while its content is equal to the last one (`SwiftUI.EquatableView`).
-public struct EquatableView<Content: Equatable & View>: View {
+public struct EquatableView<Content: Equatable & View>: _RemoveGlobalActorIsolation, View {
     public typealias Body = Never
 
     public var content: Content
@@ -85,7 +85,7 @@ private struct EqualContentRule<Content: Equatable & View>: StatefulRule {
     }
 }
 
-private struct _FlipForRTLEffect: ViewModifier {
+private struct _FlipForRTLEffect: _RemoveGlobalActorIsolation, ViewModifier {
     let isEnabled: Bool
     @Environment(\.layoutDirection) private var direction
 
@@ -112,7 +112,7 @@ private struct _FlipForRTLEffect: ViewModifier {
 
 // MARK: - Gestures
 
-extension View {
+nonisolated extension View {
     /// Attaches `gesture`, heard only while `isEnabled` (`SwiftUI.View.gesture(_:isEnabled:)`).
     nonisolated public func gesture<T: Gesture>(_ gesture: T, isEnabled: Bool) -> some View {
         modifier(AddGestureModifier(gesture: gesture, mask: isEnabled ? .all : .subviews))
@@ -148,7 +148,7 @@ extension View {
 
 // MARK: - Animations and transactions
 
-extension View {
+nonisolated extension View {
     /// Changes the transaction of the changes to this view that come with another `value`
     /// (`SwiftUI.View.transaction(value:_:)`).
     nonisolated public func transaction<V: Equatable>(

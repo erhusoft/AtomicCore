@@ -105,7 +105,7 @@ import struct AtomicGraphics.CGAffineTransform
 }
 
 /// An effect that produces a projection transform applied to a view geometry.
-public protocol GeometryEffect: Animatable, ViewModifier where Self.Body == Never {
+public protocol GeometryEffect: _RemoveGlobalActorIsolation, Animatable, ViewModifier where Self.Body == Never {
     func effectValue(size: CGSize) -> ProjectionTransform
     static var _affectsLayout: Bool { get }
 }
