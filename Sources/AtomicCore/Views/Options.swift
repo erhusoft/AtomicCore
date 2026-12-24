@@ -134,7 +134,6 @@ func wrapOptionNode(
             var option = hitItem(region, frame: frame, identity: small)
             option.allowsHitTesting = values.isEnabled
             var items: [DisplayListItem] = []
-            if values.isEnabled { items.append(hitItem(hover, frame: frame, identity: small &+ 1)) }
             let pressed = selection.pressed == tag
             if appearance != .segmentedNative, appearance != .radio || !drawsNativeRadio, pressed || selection.hovered == tag {
                 let dark = values.colorScheme == .dark
@@ -161,9 +160,11 @@ func wrapOptionNode(
                 }
                 #endif
             }
-            return inside(option, items + child.items(in: LayoutRect(
+            items += child.items(in: LayoutRect(
                 x: frame.origin.x + leading, y: frame.origin.y + vertical,
-                width: frame.width - leading - trailing, height: frame.height - vertical * 2)))
+                width: frame.width - leading - trailing, height: frame.height - vertical * 2))
+            if values.isEnabled { items = inside(hitItem(hover, frame: frame, identity: small &+ 1), items) }
+            return inside(option, items)
                 .described(by: scope, in: frame)
         })
     if appearance == .radio { node.spacingSource = .node(child, keeping: .all) }
@@ -398,7 +399,7 @@ public struct _OptionMenuModifier: ViewModifier {
                         host?.setNeedsUpdate()
                     })
                     return described(inside(hitItem(region, frame: frame, identity: small),
-                                            [hitItem(hover, frame: frame, identity: small &+ 1)] + drawn), opening: region)
+                                            inside(hitItem(hover, frame: frame, identity: small &+ 1), drawn)), opening: region)
                 })
             node.setBaseline(top: titleTop(),
                              of: Text(verbatim: "Ag").font(.system(size: metrics.fontSize)), in: values)

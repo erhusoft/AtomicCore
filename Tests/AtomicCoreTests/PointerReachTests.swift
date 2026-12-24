@@ -67,6 +67,36 @@ struct PointerReachTests {
         } == "behind")
     }
 
+    /// Who hears that the pointer is in the middle, of a view behind and what is in front.
+    private func hovered<Front: View>(@ViewBuilder _ front: (@escaping (LayoutPoint?, Bool) -> Void) -> Front) -> String {
+        var heard: [String] = []
+        let front = front { point, _ in if point != nil { heard.append("front") } }
+        let view = ZStack {
+            Color(red: 0.5, green: 0.5, blue: 0.5)._onHover { point, _ in if point != nil { heard.append("behind") } }
+            front
+        }.frame(width: 100, height: 100)
+        let host = GraphHost(sharedGraph: Graph())
+        func mount<V: View>(_ view: V) {
+            host.onInstantiateOutputs = { h in _ = h.makeRootView(view) { value, inputs in V._makeView(view: value, inputs: inputs) } }
+        }
+        mount(view)
+        host.instantiateIfNeeded()
+        host.render(at: Time(seconds: 0)) { _ in }
+        _ = host.send(hoverAt: LayoutPoint(x: 50, y: 50))
+        return heard.joined(separator: " ")
+    }
+
+    @Test func thePointerIsOnlyOverWhatIsInFront() {
+        #expect(hovered { _ in Color.clear } == "behind")
+        #expect(hovered { _ in red } == "")
+        #expect(hovered { _ in red.opacity(0.5) } == "")
+        #expect(hovered { _ in red.allowsHitTesting(false) } == "behind")
+        #expect(hovered { _ in VStack(spacing: 40) { red; red } } == "behind")
+        // What follows the pointer does in all of its frame, whatever it draws.
+        #expect(hovered { front in Color.clear._onHover(perform: front) } == "front")
+        #expect(hovered { front in ZStack { red._onHover { _, _ in }; red }._onHover(perform: front) } == "front")
+    }
+
     @Test func somethingFaintLeavesTheTapToWhatIsBehind() {
         #expect(tapped { front in red.onTapGesture(perform: front).opacity(0.5) } == "behind")
         #expect(tapped { front in red.onTapGesture(perform: front).opacity(0.51) } == "front")

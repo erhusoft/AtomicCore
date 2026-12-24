@@ -495,8 +495,9 @@ extension GraphHost {
     private func updateHover(moved: Bool) -> Bool {
         guard pointerState.hoverPoint != nil || !pointerState.hovered.isEmpty else { return false }
         let regions = hitRegions()
-        let inside = pointerState.hoverPoint.map { point in
-            regions.filter { $0.region.kind == .hover && $0.visible(point) }
+        let inside: [PlacedRegion] = pointerState.hoverPoint.map { point in
+            let under = regions.filter { $0.region.kind == .hover && $0.visible(point) }
+            return under.isEmpty ? [] : under.filter(reach(at: point, isHovering: true).reaches)
         } ?? []
         var calls: [() -> Void] = []
         for old in pointerState.hovered where !inside.contains(where: { $0.region.id == old.id }) {
@@ -902,8 +903,8 @@ extension GraphHost {
         return regions
     }
 
-    private func reach(at point: LayoutPoint) -> PointerReach {
-        PointerReach(at: point, in: readRootOutput(for: DisplayListOutputKey.self)?.items ?? [])
+    private func reach(at point: LayoutPoint, isHovering: Bool = false) -> PointerReach {
+        PointerReach(at: point, in: readRootOutput(for: DisplayListOutputKey.self)?.items ?? [], isHovering: isHovering)
     }
 
     /// The regions that a press at `point` goes to, back to front. What a barrier covers hears nothing, and neither does what

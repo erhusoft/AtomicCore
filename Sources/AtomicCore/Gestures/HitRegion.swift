@@ -319,7 +319,7 @@ extension HitRegion {
     /// Whether it matters what is inside of it, and a `scopeEnd` follows it.
     var isClosed: Bool {
         switch kind {
-        case .recognizedGesture, .contextMenu, .keyInput, .windowActivation, .disabled: true
+        case .recognizedGesture, .contextMenu, .hover, .keyInput, .windowActivation, .disabled: true
         default: takesPresses
         }
     }

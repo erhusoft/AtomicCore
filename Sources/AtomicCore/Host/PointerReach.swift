@@ -1,6 +1,6 @@
 import struct AtomicGraphics.CGPoint
 
-/// What a press at a point reaches.
+/// What a press at a point reaches, or the pointer that is over it.
 ///
 /// As in SwiftUI, it goes to what is drawn in front at the point, whether that does something with it or not. Only what is
 /// around that hears it, or what is in front of it: what is behind does not.
@@ -31,11 +31,11 @@ struct PointerReach {
     private let front: Drawing?
     private let point: LayoutPoint
 
-    init(at point: LayoutPoint, in items: [DisplayListItem]) {
+    init(at point: LayoutPoint, in items: [DisplayListItem], isHovering: Bool = false) {
         self.point = point
         var drawings: [Drawing] = []
         // The regions that have begun, and where those that have ended did.
-        var open: [(id: UInt64, start: Int)] = [], ends: [Int: Int] = [:]
+        var open: [(id: UInt64, start: Int, hears: Bool)] = [], ends: [Int: Int] = [:]
         // The content shapes around what is drawn, and whether the point is in each: outside of them nothing is there.
         var shapes: [(id: UInt64, isInside: Bool)] = []
         walk(items) { index, item, space in
@@ -57,9 +57,11 @@ struct PointerReach {
                     guard isThere() else { return }
                 default:
                     guard region.isClosed else { return }
-                    open.append((region.id, index))
-                    // A control is there in all of its frame.
-                    guard region.takesPresses || region.kind == .disabled, !region.needsContent, isThere() else { return }
+                    let isHover = region.kind == .hover
+                    open.append((region.id, index, !isHover || isHovering))
+                    // A control is there in all of its frame, and so is what follows the pointer.
+                    guard isHover ? isHovering : region.takesPresses || region.kind == .disabled, !region.needsContent, isThere()
+                    else { return }
                 }
             } else {
                 guard item.isDrawn(at: space.fromDrawing.projected(point)) else { return }
@@ -68,7 +70,7 @@ struct PointerReach {
             var isPlatformView = false
             if case .platformView? = item.content { isPlatformView = true }
             drawings.append(Drawing(index: index, identity: item.identity, isPlatformView: isPlatformView,
-                                    regions: open.map(\.start), fades: space.fades))
+                                    regions: open.filter(\.hears).map(\.start), fades: isHovering ? [] : space.fades))
         }
         for index in drawings.indices {
             // Those without an end have nothing inside.
