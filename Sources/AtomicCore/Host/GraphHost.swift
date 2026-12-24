@@ -152,6 +152,12 @@ import Foundation
     /// (`AGGraphSetFlags(..., #1)` in 37 sites [O, FASE3 §3]).
     @_spi(Host) public static let updateOutputsFlag = AttributeFlags(rawValue: 0x1)
 
+    /// The mark of what the root draws, which is worked out after everything else that is marked.
+    @_spi(Host) public static let drawingFlag = AttributeFlags(rawValue: 0x8)
+
+    /// The marks of everything but the drawing.
+    private static let allButDrawing = AttributeFlags.all.subtracting(drawingFlag)
+
     private struct PendingTransaction {
         let transaction: Transaction
         let mutation: any GraphMutation
@@ -514,11 +520,26 @@ import Foundation
     /// (`ViewGraph.updateOutputs(at:)` `0x1e7a36e9c` -> `beginNextUpdate(at:)` + `updateOutputs(async: false)`
     /// `0x1e7a3cf18` [O, FASE2 §3.2]).
     @_spi(Host) public func updateOutputs(at time: Time) {
+        updateAllButDrawing(at: time)
+        updateDrawing()
+    }
+
+    private func updateAllButDrawing(at time: Time) {
         beginNextUpdate(at: time)
         instantiateIfNeeded()
         let nextUpdateSeed = data.updateSeed.value.advancing()
         data.updateSeed.value = nextUpdateSeed
-        data.globalSubgraph.update(flags: .all)
+        data.globalSubgraph.update(flags: Self.allButDrawing)
+    }
+
+    /// Works out the drawing, once all the rest is. SwiftUI does it in this order too.
+    private func updateDrawing() {
+        let subgraph = data.globalSubgraph
+        while subgraph.isDirty(flags: Self.drawingFlag) {
+            subgraph.update(flags: Self.drawingFlag)
+            // The views that are made as others are placed, such as rows, have outputs of their own.
+            subgraph.update(flags: Self.allButDrawing)
+        }
     }
 
     /// Reads a root output `WeakAttribute` (`AGGraphGetWeakValue`, called at the end of `ViewRendererHost.render` closure #2
@@ -721,7 +742,8 @@ import Foundation
 
     /// Builds the root view input (`External<V>`) and its outputs inside `data.rootSubgraph` following the FASE4 §3
     /// owner-scope pattern (`GraphHost.inScope`), marks all returned output attributes with ``updateOutputsFlag``
-    /// (`0x1`, `AGGraphSetFlags(#1)` [O, FASE3 §3]), and stores weak references in ``rootOutputs``
+    /// (`0x1`, `AGGraphSetFlags(#1)` [O, FASE3 §3]), and the one that is drawn with ``drawingFlag``, and stores weak
+    /// references in ``rootOutputs``
     /// (`AGCreateWeakAttribute` [O, FASE2 §4, DISENO-C3 §2]).
     @discardableResult
     @_spi(Host) public func makeRootView<V>(
@@ -748,8 +770,9 @@ import Foundation
                     in: rootSubgraph, layout: layout, viewport: viewport, origin: origin, safeArea: safeArea,
                     drawsHidden: drawsHidden, record: lazyRecord)
             }
+            let drawing = outputs[DisplayListOutputKey.self]?.erased
             for attribute in outputs.all {
-                attribute.flags = GraphHost.updateOutputsFlag
+                attribute.flags = attribute == drawing ? GraphHost.drawingFlag : GraphHost.updateOutputsFlag
             }
             self.rootOutputs = outputs.mapToWeak()
             return outputs
@@ -764,7 +787,8 @@ import Foundation
     /// 4. `updateGraph()`: `Update.dispatchActions()`, `updateOutputs(at:)`, `Update.dispatchActions()`; if a dispatched
     ///    continuation action (`continueTransaction`) dirtied the subgraph (`AGSubgraphIsDirty` / `needsTransaction`),
     ///    repeats `updateOutputs(at:)` and `Update.dispatchActions()` (bounded iterative loop, [?] exact retry cap in Apple),
-    ///    then reads the root output via `readOutputs` (`AGGraphGetWeakValue` [O, FASE2 §3.1]).
+    ///    then works out the drawing and reads the root output via `readOutputs` (`AGGraphGetWeakValue`
+    ///    [O, FASE2 §3.1]).
     /// 5. `AGGraphSetUpdate(token)`
     /// 6. `Update.end()`
     @discardableResult
@@ -784,15 +808,22 @@ import Foundation
         defer { Graph.setUpdate(token) }
 
         Update.dispatchActions()
-        updateOutputs(at: time)
+        updateAllButDrawing(at: time)
         Update.dispatchActions()
 
-        var retries = 0
+        var retries = 0, drawings = 0
         let maxRetries = 8
-        while needsTransaction && retries < maxRetries {
-            retries += 1
-            flushTransactions()
-            updateOutputs(at: time)
+        while needsTransaction {
+            if data.globalSubgraph.isDirty(flags: Self.allButDrawing) {
+                guard retries < maxRetries else { break }
+                retries += 1
+                flushTransactions()
+                updateAllButDrawing(at: time)
+            } else {
+                guard drawings <= maxRetries else { break }
+                drawings += 1
+                updateDrawing()
+            }
             Update.dispatchActions()
         }
 
@@ -814,7 +845,8 @@ import Foundation
         body(self)
         let nextUpdateSeed = data.updateSeed.value.advancing()
         data.updateSeed.value = nextUpdateSeed
-        data.globalSubgraph.update(flags: .all)
+        data.globalSubgraph.update(flags: Self.allButDrawing)
+        updateDrawing()
     }
 
     /// Reads a root output attribute inside the `ClearUpdate` / `SetUpdate` outer render bracket after flushing queued
