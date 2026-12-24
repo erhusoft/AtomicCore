@@ -7,14 +7,27 @@
     }
 
     private var used: [ObjectIdentifier: TrackedEntry] = [:]
+    /// The tracker of the values that were not written, for a copy that was given some of its own.
+    private let base: PropertyListTracker?
+    /// The keys of the values that the copy was given, which say nothing of the ones around.
+    private let written: Set<ObjectIdentifier>
 
     /// Creates an empty tracker.
-    public init() {}
+    public init() { (base, written) = (nil, []) }
+
+    private init(base: PropertyListTracker, written: Set<ObjectIdentifier>) { (self.base, self.written) = (base, written) }
+
+    /// The tracker of a copy that is given a value for `key`: reading it there is not reading the one around.
+    func writing<K: EnvironmentKey>(_ key: K.Type) -> PropertyListTracker {
+        let id = ObjectIdentifier(key)
+        return written.contains(id) ? self : PropertyListTracker(base: base ?? self, written: written.union([id]))
+    }
 
     /// Reads `key` from `list` and records the observed value for future `hasDifferentUsedValues(_:)` checks
     /// (`PropertyList.Tracker.value(_:for:)` [O, FASE5 §1 #10, §3]).
     public func value<K: EnvironmentKey>(for key: K.Type, in list: PropertyList) -> K.Value {
         let id = ObjectIdentifier(key)
+        if let base { return written.contains(id) ? list[key] : base.value(for: key, in: list) }
         if let existing = used[id], let typed = existing.value as? K.Value {
             return typed
         }

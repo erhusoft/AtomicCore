@@ -589,7 +589,8 @@ public struct GraphicsContext: @unchecked Sendable {
                 Gradient.Stop(color: $0.color.opacity(opacity), location: $0.location)
             }
         }
-        var color = environment.foregroundStyle.color ?? Color(red: 0, green: 0, blue: 0)
+        // What is not used of the environment is not read: another value there would draw the canvas again.
+        var color = Color(red: 0, green: 0, blue: 0)
         var gradient: DisplayListContent?
         switch shading.kind {
         case .palette, .image:
@@ -601,7 +602,9 @@ public struct GraphicsContext: @unchecked Sendable {
             if let value = style.color { color = value }
             gradient = style.gradient(over: bounds.size)?.mappingStops { faded(Gradient(stops: $0)) }
         case .foreground:
-            gradient = environment.foregroundStyle.gradient(over: bounds.size)
+            let style = environment.foregroundStyle
+            if let value = style.color { color = value }
+            gradient = style.gradient(over: bounds.size)
         case let .linear(value, start, end):
             let (sx, sy) = unit(start), (ex, ey) = unit(end)
             var stops = faded(value)
@@ -730,8 +733,15 @@ public struct GraphicsContext: @unchecked Sendable {
                                     width: symbol.size.width, height: symbol.size.height))
     }
 
-    /// Draws a view of the canvas laid out in `rect`.
+    /// Draws a view of the canvas over all of `rect`, larger or smaller than it is.
     public mutating func draw(_ symbol: ResolvedSymbol, in rect: LayoutRect) {
+        let size = symbol.size
+        guard rect.size == size || size.width <= 0 || size.height <= 0 else {
+            var scaled = self
+            scaled.translateBy(x: rect.origin.x, y: rect.origin.y)
+            scaled.scaleBy(x: rect.width / size.width, y: rect.height / size.height)
+            return scaled.draw(symbol, in: LayoutRect(origin: .zero, size: size))
+        }
         record(placed(symbol.node.items(in: rect).filter { $0.isDrawing || $0.isEffect }), opacityLayer: true)
     }
 
@@ -745,10 +755,12 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// Text with this context's font and colors, measured with its environment.
     public func resolve(_ text: Text) -> ResolvedText {
-        ResolvedText(text: text.inheriting(font: environment._textFont, color: environment.foregroundStyle.firstColor).styled(in: environment),
-                     measurer: environment.textMeasurer, shading: .foreground,
-                     gradient: text.modifiers.contains { $0.foregroundColor != nil || $0.foregroundStyle != nil } ? nil
-                         : environment.foregroundStyle.textGradient)
+        // A text with a font or a color of its own does not read the ones around.
+        let hasFont = text.modifiers.contains { $0.font != nil }
+        let hasColor = text.modifiers.contains { $0.foregroundColor != nil || $0.foregroundStyle != nil }
+        let style = hasColor ? nil : environment.foregroundStyle
+        return ResolvedText(text: text.inheriting(font: hasFont ? nil : environment._textFont, color: style?.firstColor).styled(in: environment),
+                            measurer: environment.textMeasurer, shading: .foreground, gradient: style?.textGradient)
     }
 
     /// Draws text so that its `anchor` point sits on `point`.
@@ -975,10 +987,9 @@ private extension LayoutRect {
     }
 }
 
-/// What a canvas last drew. It is in an attribute of its own, so that it is drawn again when something the renderer read
-/// changes, and only then.
+/// The drawing of a canvas, kept while neither its size nor what it reads changes.
 private final class CanvasDrawing {
-    /// A canvas with its environment and its symbols, told apart from those that take its place.
+    /// A canvas with its symbols and what it reads around it, told apart from those that take its place.
     final class Version {}
 
     private struct Drawn: Rule {
@@ -987,14 +998,44 @@ private final class CanvasDrawing {
         var value: DrawnPicture { observation.track(draw) }
     }
 
+    /// Changes when a value of the environment that was read does, and not with any other.
+    private struct Reading: Rule {
+        let environment: Attribute<EnvironmentValues>
+        let drawing: CanvasDrawing
+
+        var value: Int {
+            drawing.around = environment.value
+            if drawing.tracker.hasDifferentUsedValues(drawing.around.propertyList) { drawing.reading += 1 }
+            return drawing.reading
+        }
+    }
+
     private let owner: Subgraph
     private weak var host: GraphHost?
     private var last: (version: Version, size: LayoutSize, subgraph: Subgraph, drawn: Attribute<DrawnPicture>)?
+    /// The environment there is, and what was read of it to draw.
+    private var around = EnvironmentValues()
+    private let tracker = PropertyListTracker()
+    private var reading = 0
 
     init(owner: Subgraph, host: GraphHost?) {
         self.owner = owner
         self.host = host
     }
+
+    /// What tells that something the canvas read of `environment` is another.
+    func makeReading(of environment: Attribute<EnvironmentValues>) -> Attribute<Int> {
+        owner.apply { Attribute(Reading(environment: environment, drawing: self)) }
+    }
+
+    /// The environment to draw in, which notes what is read of it.
+    func environment() -> EnvironmentValues {
+        tracker.reset()
+        return around.withTracker(tracker)
+    }
+
+    /// `point` on a whole pixel of the screen.
+    func onPixels(_ point: LayoutPoint) -> LayoutPoint { around.onPixels(point) }
 
     func picture(of version: Version, in size: LayoutSize, draw: @escaping () -> DrawnPicture) -> DrawnPicture {
         if let last, last.version === version, last.size == size, last.subgraph.isValid { return last.drawn.value }
@@ -1051,11 +1092,15 @@ public struct Canvas<Symbols: View>: View {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         let source = view.value
-        let environment = inputs.base.environment
         let drawing = CanvasDrawing(owner: inputs.owner, host: inputs.base.host)
-        func node(_ symbols: [AnyHashable: LayoutEngineBox]) -> LayoutEngineBox {
+        let reading = drawing.makeReading(of: inputs.base.environment)
+        func node(_ symbols: [LayoutEngineBox]) -> LayoutEngineBox {
             let canvas = source.value
-            let values = environment.value
+            _ = reading.value
+            var tagged: [AnyHashable: LayoutEngineBox] = [:]
+            for symbol in symbols {
+                if let tag = symbol.layoutValues[NodeTag.self], tagged[tag] == nil { tagged[tag] = symbol }
+            }
             let identity = displayIdentity(source.id)
             let version = CanvasDrawing.Version()
             return LayoutEngineBox(
@@ -1063,30 +1108,44 @@ public struct Canvas<Symbols: View>: View {
                     LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10)
                 },
                 draw: { frame in
-                    let size = frame.size
-                    func draw(in size: LayoutSize) -> [DisplayListItem] {
+                    func draw(in size: LayoutSize, _ values: EnvironmentValues) -> [DisplayListItem] {
                         var context = GraphicsContext(environment: values)
-                        context.symbols = symbols
+                        context.symbols = tagged
                         if canvas.isOpaque {
                             context.fill(Path(LayoutRect(origin: .zero, size: size)), with: .color(.black))
                         }
                         canvas.draws(&context, size)
                         return context.finish()
                     }
-                    let picture = drawing.picture(of: version, in: size) { DrawnPicture(items: draw(in: size), redraw: draw) }
+                    let size = frame.size
+                    let picture = drawing.picture(of: version, in: size) {
+                        let values = drawing.environment()
+                        // How large the pixels are is in all that is drawn.
+                        _ = values.displayScale
+                        return DrawnPicture(items: draw(in: size, values)) { draw(in: $0, values) }
+                    }
                     // Its corner goes to a whole pixel, and what is drawn stays where it is from there.
-                    return [DisplayListItem(frame: values.onPixels(frame.origin), size: size, version: DisplayVersion(value: 1),
+                    return [DisplayListItem(frame: drawing.onPixels(frame.origin), size: size, version: DisplayVersion(value: 1),
                                             identity: identity, payload: 6, content: .picture(picture), isPlacedExactly: true)]
                 })
         }
-        guard Symbols.self != EmptyView.self else { return makeNodeOutputs(in: inputs.owner) { node([:]) } }
-        return Symbols._makeView(view: view[\.symbols], inputs: inputs.arranged(.made { children in
-            var tagged: [AnyHashable: LayoutEngineBox] = [:]
-            for child in children {
-                if let tag = child.layoutValues[NodeTag.self], tagged[tag] == nil { tagged[tag] = child }
-            }
-            return node(tagged)
-        }))
+        guard Symbols.self != EmptyView.self else { return makeNodeOutputs(in: inputs.owner) { node([]) } }
+        /// The canvas with its symbols, which may be in parts.
+        func arranged(_ parts: [LayoutEngineBox]) -> LayoutEngineBox {
+            let symbols = parts.flatMap { $0.arrangedBy === drawing ? $0.arrangedChildren ?? [] : [$0] }.filter { !$0.isNothing }
+            let canvas = node(symbols)
+            (canvas.arrangedBy, canvas.arrangedChildren) = (drawing, symbols)
+            return canvas
+        }
+        var outputs = Symbols._makeView(view: view[\.symbols], inputs: inputs.arranged(.made(arranged)))
+        // A single symbol, or none, is not arranged yet.
+        let symbols = outputs[LayoutOutputKey.self]
+        setNode(makeLayoutOutput(in: inputs.owner) {
+            let child = symbols?.value.engine
+            if let child, child.arrangedBy === drawing { return child }
+            return arranged(child.map { [$0] } ?? [])
+        }, in: &outputs, owner: inputs.owner)
+        return outputs
     }
 }
 extension Canvas where Symbols == EmptyView {

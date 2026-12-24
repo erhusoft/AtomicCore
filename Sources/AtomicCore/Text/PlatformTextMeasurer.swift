@@ -157,6 +157,7 @@ public struct DirectWriteTextMeasurer: PlatformTextMeasurer {
 extension EnvironmentValues {
     private struct TextMeasurerKey: EnvironmentKey {
         static let defaultValue: any PlatformTextMeasurer = DefaultTextMeasurer()
+        static func _valuesEqual(_ lhs: any PlatformTextMeasurer, _ rhs: any PlatformTextMeasurer) -> Bool { isSameTool(lhs, rhs) }
     }
 
     /// How text is measured. A host that draws with real fonts sets the measurer that matches its drawing.

@@ -63,7 +63,7 @@ import AtomicGraph
         var gridRowAlignment: VerticalAlignment?
         var gridRows: [LayoutEngineBox]?
         var contentHitShapes: [_ContentShapeModifier] = []
-        weak var arrangedBy: LayoutAdapter?
+        weak var arrangedBy: AnyObject?
         var arrangedChildren: [LayoutEngineBox]?
         var lazyRows: LazyRowSpan?
         var lazyCells: [LayoutEngineBox]?
@@ -118,7 +118,7 @@ import AtomicGraph
         set { setRare(\.containerValues, newValue) }
     }
     /// The layout container whose content this node arranges, if any.
-    var arrangedBy: LayoutAdapter? {
+    var arrangedBy: AnyObject? {
         get { rare?.arrangedBy }
         set { setRare(\.arrangedBy, newValue) }
     }

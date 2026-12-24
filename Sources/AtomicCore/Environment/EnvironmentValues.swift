@@ -42,8 +42,8 @@ public struct EnvironmentValues: Equatable {
 
     /// Display scale (`DisplayScaleKey` in `CAHostingLayer.updateEnvironment` [O, FASE5 §2]).
     public var displayScale: Double {
-        get { plist[DisplayScaleKey.self] }
-        set { plist[DisplayScaleKey.self] = newValue }
+        get { self[DisplayScaleKey.self] }
+        set { self[DisplayScaleKey.self] = newValue }
     }
 
     /// How many points a pixel of the screen takes (`SwiftUI.EnvironmentValues.pixelLength`).
@@ -57,7 +57,10 @@ public struct EnvironmentValues: Equatable {
             }
             return plist[key]
         }
-        set { plist[key] = newValue }
+        set {
+            plist[key] = newValue
+            if let tracker { self.tracker = tracker.writing(key) }
+        }
     }
 
     /// Exposes the underlying `PropertyList` for `PropertyListTracker` and `ChildEnvironment`.

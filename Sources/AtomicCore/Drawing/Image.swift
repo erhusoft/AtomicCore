@@ -616,6 +616,7 @@ private struct UnknownImages: PlatformImageProvider {
 extension EnvironmentValues {
     private struct ImageProviderKey: EnvironmentKey {
         static let defaultValue: any PlatformImageProvider = UnknownImages()
+        static func _valuesEqual(_ lhs: any PlatformImageProvider, _ rhs: any PlatformImageProvider) -> Bool { isSameTool(lhs, rhs) }
     }
 
     /// Where the sizes of images come from. A host that draws them sets the provider that matches its drawing.

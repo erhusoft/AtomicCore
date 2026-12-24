@@ -1,3 +1,5 @@
+import AtomicGraph
+
 /// A key for accessing values in an ``EnvironmentValues`` container (`SwiftUI.EnvironmentKey`, 307 symbols
 /// [O, DISENO-FRONTERA §2, FASE5 §1 #7-8]).
 public protocol EnvironmentKey {
@@ -22,15 +24,18 @@ extension EnvironmentKey where Value: Equatable {
 }
 
 extension EnvironmentKey {
-    /// Fallback equality for non-`Equatable` values: compares raw bytes if POD, otherwise `false` [?].
+    /// Equality of values that are not `Equatable`: of what they are made of, and of objects whether they are the same one.
     public static func _valuesEqual(_ lhs: Self.Value, _ rhs: Self.Value) -> Bool {
-        if _isPOD(Value.self) {
-            return withUnsafeBytes(of: lhs) { lBytes in
-                withUnsafeBytes(of: rhs) { rBytes in
-                    lBytes.elementsEqual(rBytes)
-                }
-            }
-        }
-        return false
+        compareValues(lhs, rhs, options: ComparisonOptions(mode: .equatableAlways))
     }
+}
+
+/// Whether what a host gives to work with, kept as a protocol, is the same thing. Compared as the protocol there would be
+/// bytes around it that say nothing.
+func isSameTool(_ lhs: Any, _ rhs: Any) -> Bool {
+    func isSame<Tool>(_ tool: Tool) -> Bool {
+        guard type(of: rhs) == Tool.self, let other = rhs as? Tool else { return false }
+        return MemoryLayout<Tool>.size == 0 || compareValues(tool, other, options: ComparisonOptions(mode: .equatableAlways))
+    }
+    return _openExistential(lhs, do: isSame)
 }
