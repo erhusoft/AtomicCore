@@ -137,6 +137,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     var hoverSpace = CoordinateSpace.local
     /// Whether the state tied to a text input asks for the keyboard, or `nil` when there is none.
     let wantsFocus: Bool?
+    let sharedFocus: SharedFocusRequest?
     /// Hears a key, and returns whether it took it.
     let keyInput: (_KeyInput) -> Bool
     /// What a drag from it carries, or `nil` when there is nothing to drag.
@@ -167,6 +168,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         focus: @escaping (Bool) -> Void = { _ in },
         input: @escaping (TextInputEvent) -> Void = { _ in },
         wantsFocus: Bool? = nil,
+        sharedFocus: SharedFocusRequest? = nil,
         scroll: @escaping (Double, Double) -> Bool = { _, _ in false },
         wheel: ((Double, Double, _ScrollWheelPhase) -> Bool)? = nil,
         tag: AnyHashable? = nil,
@@ -207,6 +209,7 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         self.wheel = wheel
         self.tag = tag
         self.wantsFocus = wantsFocus
+        self.sharedFocus = sharedFocus
         self.id = id
         self.kind = kind
         self.action = action
@@ -555,6 +558,7 @@ public struct _TextInputModifier: _RemoveGlobalActorIsolation, ViewModifier {
                     if event == .submit, let submit, !modifier.takesReturn { submit.run(trigger) }
                 },
                 wantsFocus: request?.get(),
+                sharedFocus: request?.shared,
                 selection: modifier.selection,
                 selectsAll: modifier.selectsAll,
                 takesReturn: modifier.takesReturn || submit != nil)
@@ -819,7 +823,8 @@ public struct _FocusableModifier: _RemoveGlobalActorIsolation, ViewModifier {
                     request?.set(focused)
                     modifier.focus(focused)
                 },
-                wantsFocus: request?.get())
+                wantsFocus: request?.get(),
+                sharedFocus: request?.shared)
         }
         return outputs
     }

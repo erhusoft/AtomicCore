@@ -19,26 +19,60 @@ final class SubmitHandler {
     }
 }
 
+/// The state that several inputs are tied to, each by a value of its own.
+public struct _SharedFocus {
+    let id: ObjectIdentifier
+    /// Whether it has the value of some input, that may not be there.
+    let hasValue: () -> Bool
+    /// Changes each time the state is written.
+    let version: () -> Int
+    let clear: () -> Void
+
+    public init(id: ObjectIdentifier, hasValue: @escaping () -> Bool, version: @escaping () -> Int, clear: @escaping () -> Void) {
+        self.id = id
+        self.hasValue = hasValue
+        self.version = version
+        self.clear = clear
+    }
+}
+
+/// What a state shared by several inputs asked for when one of them was drawn.
+struct SharedFocusRequest {
+    let state: _SharedFocus
+    let hasValue: Bool
+    let version: Int
+    /// Gives the state the value of the input.
+    let point: () -> Void
+}
+
 /// State that says whether a text input has to have the keyboard.
 final class FocusRequest {
     let get: () -> Bool
     let set: (Bool) -> Void
     /// What asks for the keyboard to start with, which counts together with a state set further in.
     let standard: FocusRequest?
+    let state: _SharedFocus?
 
-    init(get: @escaping () -> Bool, set: @escaping (Bool) -> Void, standard: FocusRequest? = nil) {
+    init(get: @escaping () -> Bool, set: @escaping (Bool) -> Void, standard: FocusRequest? = nil, state: _SharedFocus? = nil) {
+        self.state = state
         self.get = get
         self.set = set
         self.standard = standard
     }
 
+    var shared: SharedFocusRequest? {
+        state.map { state in
+            SharedFocusRequest(state: state, hasValue: state.hasValue(), version: state.version()) { [set] in set(true) }
+        }
+    }
+
     /// This one and `other` at once.
     func and(_ other: FocusRequest?, standard: FocusRequest?) -> FocusRequest {
-        guard let other else { return FocusRequest(get: get, set: set, standard: standard) }
+        guard let other else { return FocusRequest(get: get, set: set, standard: standard, state: state) }
         return FocusRequest(get: { [get] in other.get() || get() }, set: { [set] in
             set($0)
             other.set($0)
-        }, standard: standard)
+        }, standard: standard, state: state ?? other.state)
     }
 }
 
@@ -117,9 +151,9 @@ nonisolated extension View {
     public func _submitsSearch() -> some View { environment(\._submitTrigger, 2) }
 
     /// Ties the keyboard of the text inputs inside to some state, both ways. Focus modifiers are built on it.
-    public func _focusRequest(get: @escaping () -> Bool, set: @escaping (Bool) -> Void) -> some View {
+    public func _focusRequest(get: @escaping () -> Bool, set: @escaping (Bool) -> Void, state: _SharedFocus? = nil) -> some View {
         transformEnvironment(\.focusRequest) {
-            $0 = FocusRequest(get: get, set: set).and($0?.standard, standard: $0?.standard)
+            $0 = FocusRequest(get: get, set: set, state: state).and($0?.standard, standard: $0?.standard)
         }
     }
 

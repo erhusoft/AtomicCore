@@ -813,8 +813,18 @@ extension GraphHost {
             fields.last { $0.id == focused.id }
                 ?? (regions.contains { $0.region.hidesKeyboardOwner?(focused.id) == true } ? focused : nil)
         }
+        // The states that were given a value no input here has. They go back to telling which one has the keyboard.
+        var strays: [ObjectIdentifier: SharedFocusRequest] = [:]
+        if target == nil || fields.contains(where: { $0.id == target?.id }) {
+            for field in fields { if let shared = field.sharedFocus, shared.hasValue { strays[shared.state.id] = shared } }
+            for field in fields where field.wantsFocus == true { field.sharedFocus.map { strays[$0.state.id] = nil } }
+        }
         var requested: [UInt64: Bool] = [:]
         for field in fields {
+            if let id = field.sharedFocus?.state.id, strays[id] != nil {
+                requested[field.id] = field.id == target?.id
+                continue
+            }
             guard let wants = field.wantsFocus else { continue }
             requested[field.id] = wants
             guard wants != pointerState.requested[field.id] else { continue }
@@ -825,7 +835,16 @@ extension GraphHost {
             }
         }
         pointerState.requested = requested
-        return setFocus(target, among: regions)
+        let moved = setFocus(target, among: regions)
+        // One written again since it was drawn will be asked again.
+        let left = strays.values.filter { $0.state.version() == $0.version }
+        guard !left.isEmpty else { return moved }
+        Update.begin()
+        for stray in left {
+            if let target, let shared = target.sharedFocus, shared.state.id == stray.state.id { shared.point() } else { stray.state.clear() }
+        }
+        Update.end()
+        return true
     }
 
     /// The region that has the keyboard, by its identity.

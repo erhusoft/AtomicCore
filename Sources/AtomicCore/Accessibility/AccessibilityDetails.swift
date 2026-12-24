@@ -163,6 +163,28 @@ import Foundation
     }
 }
 
+/// What assistive technologies read and change of a text that is typed: what is selected of it and where its lines
+/// begin, in characters.
+@_spi(Host) public struct _AccessibilityText {
+    /// The text as it is shown: a password is as many bullets.
+    @_spi(Host) public var text: () -> String
+    @_spi(Host) public var selection: () -> Range<Int>
+    @_spi(Host) public var select: (Range<Int>) -> Void
+    /// Types over what is selected.
+    @_spi(Host) public var replaceSelection: (String) -> Void
+    @_spi(Host) public var lineStarts: () -> [Int]
+
+    @_spi(Host) public init(text: @escaping () -> String, selection: @escaping () -> Range<Int>,
+                            select: @escaping (Range<Int>) -> Void, replaceSelection: @escaping (String) -> Void,
+                            lineStarts: @escaping () -> [Int] = { [0] }) {
+        self.text = text
+        self.selection = selection
+        self.select = select
+        self.replaceSelection = replaceSelection
+        self.lineStarts = lineStarts
+    }
+}
+
 /// Where in a view, or in its window, assistive technologies click.
 @_spi(Host) public enum _AccessibilityPoint: Equatable {
     case unit(UnitPoint)
@@ -196,6 +218,7 @@ import Foundation
     @_spi(Host) public var isDisabled: Bool?
     /// Types a value over the one there is.
     @_spi(Host) public var setValue: ((String) -> Void)?
+    @_spi(Host) public var text: _AccessibilityText?
     /// The region that takes the keyboard for it.
     @_spi(Host) public var keyboardRegion: UInt64?
     @_spi(Host) public var links: [_AccessibilityLink] = []
@@ -247,6 +270,7 @@ import Foundation
         result.placeholder = placeholder ?? inner.placeholder
         result.isDisabled = isDisabled ?? inner.isDisabled
         result.setValue = setValue ?? inner.setValue
+        result.text = text ?? inner.text
         result.keyboardRegion = keyboardRegion ?? inner.keyboardRegion
         result.links = inner.links + links
         result.rotors = inner.rotors + rotors
@@ -268,7 +292,7 @@ import Foundation
 
     /// What answers may have kept something of the view as it was, so details with it are always new.
     private var answers: Bool {
-        !actions.isEmpty || adjust != nil || setValue != nil || !rotors.isEmpty || !focus.isEmpty || scroll != nil || zoom != nil
+        !actions.isEmpty || adjust != nil || setValue != nil || text != nil || !rotors.isEmpty || !focus.isEmpty || scroll != nil || zoom != nil
     }
 
     @_spi(Host) public static func == (lhs: Self, rhs: Self) -> Bool {

@@ -52,6 +52,8 @@ public func _wrappedLines(_ characters: [Character], width: Double,
 public final class _TextBox: _Replaceable {
     var characters: [Character] = []
     var lines: [_TextLine] = []
+    /// The character each line begins with.
+    public var lineStarts: [Int] { lines.isEmpty ? [0] : lines.map(\.range.lowerBound) }
     var width = -1.0
     var font = ""
     var x: (_ offset: Int, _ line: Int) -> Double = { _, _ in 0 }
