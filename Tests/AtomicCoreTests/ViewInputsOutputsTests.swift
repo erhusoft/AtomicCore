@@ -22,6 +22,46 @@ extension GraphHostTests {
         var runs = 0
     }
 
+    private enum OutputKeyA: ViewOutputKey { typealias Value = Int }
+    private enum OutputKeyB: ViewOutputKey { typealias Value = Int }
+    private enum OutputKeyC: ViewOutputKey { typealias Value = Int }
+    private enum OutputKeyD: ViewOutputKey { typealias Value = Int }
+    private enum OutputKeyE: ViewOutputKey { typealias Value = Int }
+    private enum OutputKeyF: ViewOutputKey { typealias Value = Int }
+
+    /// The order in which the root outputs are marked is the one that an update goes by.
+    @Test func theOutputsAreInTheOrderInWhichTheyWereSet() {
+        let graph = Graph()
+        defer { withExtendedLifetime(graph) {} }
+        let subgraph = Subgraph(graph: graph)
+        let made = subgraph.apply { (0..<8).map { Attribute(value: $0) } }
+        var outputs = ViewOutputs()
+        #expect(outputs.all.isEmpty)
+        outputs[OutputKeyD.self] = made[0]
+        outputs[OutputKeyA.self] = made[1]
+        outputs[OutputKeyF.self] = made[2]
+        outputs[OutputKeyB.self] = made[3]
+        outputs[OutputKeyE.self] = made[4]
+        outputs[OutputKeyC.self] = made[5]
+        #expect(outputs.all == made[0..<6].map(\.erased))
+
+        // Another attribute for a key goes where the one before was.
+        outputs[OutputKeyF.self] = made[6]
+        #expect(outputs[OutputKeyF.self] == made[6])
+        #expect(outputs.all == [0, 1, 6, 3, 4, 5].map { made[$0].erased })
+
+        // One that was taken out goes last if it is set again.
+        outputs[OutputKeyA.self] = nil
+        outputs[OutputKeyA.self] = nil
+        #expect(outputs[OutputKeyA.self] == nil)
+        #expect(outputs.all == [0, 6, 3, 4, 5].map { made[$0].erased })
+        outputs[OutputKeyA.self] = made[7]
+        #expect(outputs.all == [0, 6, 3, 4, 5, 7].map { made[$0].erased })
+
+        let weak = outputs.mapToWeak()
+        #expect(weak[OutputKeyD.self]?.attribute == made[0] && weak[OutputKeyA.self]?.attribute == made[7])
+    }
+
     @Test func step1GraphInputsViewInputsAndGraphValueShareHostAttributesAndRestoreCurrentSubgraph() {
         let sharedGraph = Graph()
         let outerSubgraph = Subgraph(graph: sharedGraph)

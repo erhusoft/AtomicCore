@@ -26,12 +26,14 @@ public struct ViewOutputs {
     }
 
     private struct Entry {
+        let key: ObjectIdentifier
         let erased: AnyAttribute
         let typed: Any
         let makeWeak: () -> Any
     }
 
-    private var entries: [ObjectIdentifier: Entry] = [:]
+    /// In the order in which they were set. There are too few of them to look them up in another way.
+    private var entries: [Entry] = []
 
     /// Creates an empty `ViewOutputs` container.
     @_spi(Host) public init() {}
@@ -39,32 +41,39 @@ public struct ViewOutputs {
     /// Accesses the output attribute for `key`, or `nil` if not present [?, DISENO-C3 §2].
     @_spi(Host) public subscript<K: ViewOutputKey>(key: K.Type) -> Attribute<K.Value>? {
         get {
-            entries[ObjectIdentifier(key)]?.typed as? Attribute<K.Value>
+            let id = ObjectIdentifier(key)
+            return entries.first { $0.key == id }?.typed as? Attribute<K.Value>
         }
         set {
             let id = ObjectIdentifier(key)
-            if let attribute = newValue {
-                entries[id] = Entry(
-                    erased: attribute.erased,
-                    typed: attribute,
-                    makeWeak: { WeakAttribute(attribute) }
-                )
-            } else {
-                entries.removeValue(forKey: id)
+            let place = entries.firstIndex { $0.key == id }
+            guard let attribute = newValue else {
+                if let place { entries.remove(at: place) }
+                return
             }
+            let entry = Entry(
+                key: id,
+                erased: attribute.erased,
+                typed: attribute,
+                makeWeak: { WeakAttribute(attribute) }
+            )
+            if let place { entries[place] = entry } else { entries.append(entry) }
         }
     }
 
-    /// All stored output attributes as type-erased `AnyAttribute` handles.
+    /// All stored output attributes as type-erased `AnyAttribute` handles, in the order in which they were set.
+    ///
+    /// The host marks them in this order, and an update goes by the order of the marks, so it has to be the same each time
+    /// that the program runs.
     @_spi(Host) public var all: [AnyAttribute] {
-        entries.values.map(\.erased)
+        entries.map(\.erased)
     }
 
     /// Converts all stored output attributes into `WeakAttribute` handles (`AGCreateWeakAttribute` [O, DISENO-C3 §2]).
     @_spi(Host) public func mapToWeak() -> Weak {
         var weakStorage: [ObjectIdentifier: Any] = [:]
-        for (id, entry) in entries {
-            weakStorage[id] = entry.makeWeak()
+        for entry in entries {
+            weakStorage[entry.key] = entry.makeWeak()
         }
         return Weak(storage: weakStorage)
     }
