@@ -5,10 +5,11 @@ import AtomicGraph
 @propertyWrapper public struct Environment<Value>: DynamicProperty, _EnvironmentPropertyBox {
     private final class Storage: ComparedByContent {
         /// A property tells itself apart once it is in the view tree.
-        var comparedContent: Any? { valueAttr?.id }
+        var comparedContent: Any? { valueAttr?.weakId }
 
         var environmentAttr: Attribute<EnvironmentValues>?
-        var valueAttr: Attribute<Value>?
+        /// Gone with the view, while an action of the program may still read the property.
+        var valueAttr: WeakAttribute<Value>?
         var tracker = PropertyListTracker()
         var cachedValue: Value?
         var hasCached = false
@@ -31,7 +32,9 @@ import AtomicGraph
         }
         // The graph is used from one thread. An action of the program may run in another.
         if storage.thread?.isElsewhere == true, let value = storage.cachedValue { return value }
-        return valueAttr.value
+        if let attribute = valueAttr.attribute { return attribute.value }
+        // The view is gone. What it had last stays, as in SwiftUI.
+        return storage.cachedValue ?? EnvironmentValues()[keyPath: keyPath]
     }
 
     mutating func _makeEnvironmentProperty(environment: Attribute<EnvironmentValues>?) {
@@ -107,7 +110,7 @@ import AtomicGraph
             // change accepted by compareValues while cutting unchanged cached values.
             return Attribute(KeyPathEnvironmentRule(envAttr: envAttr, keyPath: keyPath, storage: storage))
         }
-        storage.valueAttr = derived
+        storage.valueAttr = WeakAttribute(derived)
     }
 
     /// Which values of the whole environment are read is not known until they are.
@@ -123,10 +126,9 @@ import AtomicGraph
             storage.thread = cachedEnv.storage.thread
             // Key-path EnvironmentBox<Value> updates eagerly before View.body runs
             // (matching _DynamicPropertyBuffer.update -> EnvironmentBox.update in SwiftUICore 15.8.3),
-            // whereas @Environment(\.self) (FullEnvironmentBox) preserves its tracked snapshot lazily.
-            if Value.self != EnvironmentValues.self, let valueAttr = storage.valueAttr {
-                storage.cachedValue = valueAttr.value
-            }
+            // whereas @Environment(\.self) (FullEnvironmentBox) preserves its tracked snapshot, which only changes with the
+            // values that are read from it: evaluated here so that there is one once the view is gone.
+            if let value = storage.valueAttr?.attribute?.value { storage.cachedValue = value }
         }
     }
 }

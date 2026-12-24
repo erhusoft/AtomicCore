@@ -9,8 +9,18 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
         var comparedContent: Any? { watch }
 
         var environment: Attribute<EnvironmentValues>?
-        var object: Attribute<Reference>?
+        /// Gone with the view, while an action of the program may still read the property.
+        var object: WeakAttribute<Reference>?
+        /// The object the view had last.
+        var last: ObjectType?
         var watch: ObjectWatch?
+
+        var current: ObjectType? {
+            guard let object else { return environment?.value.environmentObject(for: ObjectType.self) }
+            guard let attribute = object.attribute else { return last }
+            last = attribute.value.object
+            return last
+        }
     }
 
     private struct Reference: Equatable {
@@ -32,8 +42,7 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
     public init() {}
 
     public var wrappedValue: ObjectType {
-        guard let object = storage.object?.value.object ?? storage.environment?.value.environmentObject(for: ObjectType.self)
-        else {
+        guard let object = storage.current else {
             fatalError("No ObservableObject of type \(ObjectType.self) found in environment. A View.environmentObject(_:) modifier is missing on an ancestor.")
         }
         storage.watch?.read(object)
@@ -58,7 +67,7 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
         }
         if storage.object == nil, let environment = storage.environment {
             storage.object = GraphHost.inScope(of: subgraph, in: host.data.graph) {
-                Attribute(ObjectRule(environment: environment))
+                WeakAttribute(Attribute(ObjectRule(environment: environment)))
             }
         }
     }
@@ -70,7 +79,8 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
             storage.environment = cached.storage.environment
             storage.object = cached.storage.object
             storage.watch = cached.storage.watch
-            if let object = storage.object?.value.object { storage.watch?.read(object) }
+            storage.last = cached.storage.last
+            if let object = storage.current { storage.watch?.read(object) }
         }
     }
 }
