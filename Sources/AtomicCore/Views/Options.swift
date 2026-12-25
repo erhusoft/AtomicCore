@@ -254,6 +254,18 @@ struct _ImplicitTagModifier: _RemoveGlobalActorIsolation, ViewModifier {
     }
 }
 
+private struct HidesMenuIndicatorKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Whether the buttons that open a menu have no arrow.
+    @_spi(Host) public var _hidesMenuIndicator: Bool {
+        get { self[HidesMenuIndicatorKey.self] }
+        set { self[HidesMenuIndicatorKey.self] = newValue }
+    }
+}
+
 /// Draws, in place of the options it is applied to, a button with the title of the selected one that opens a menu of
 /// all of them. The titles are the texts each tagged option draws.
 public struct _OptionMenuModifier: _RemoveGlobalActorIsolation, ViewModifier {
@@ -294,6 +306,8 @@ public struct _OptionMenuModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 (metrics.height, metrics.titleInset) = (toolbar.height, toolbar.menuPadding)
                 metrics.chevronSpace = toolbar.menuGap + toolbar.menuArrow.width + toolbar.menuEnd
             }
+            let hasArrow = isPlain || toolbar != nil || !values._hidesMenuIndicator
+            if !hasArrow { metrics.chevronSpace = metrics.titleInset }
             let font = Font.resolve(.system(size: metrics.fontSize))
             /// The options the content draws, with their titles.
             func options() -> [(region: HitRegion, title: String)] {
@@ -363,10 +377,19 @@ public struct _OptionMenuModifier: _RemoveGlobalActorIsolation, ViewModifier {
                         return look.bezel(in: frame, fill: look.fill(isPressed: isPressed, isHovered: isHovered), hasLine: true,
                                           radius: toolbar.radius, identity: small) + [name, mark]
                     }
-                    let bezel = RenderControl(.popupButton, size: values.controlSize.renderSizeCore,
+                    var bezel = RenderControl(.popupButton, size: values.controlSize.renderSizeCore,
                                               isPressed: isPressed, isEnabled: enabled).resolved(in: values)
+                    bezel.showsIndicator = hasArrow
+                    // AppKit draws the border of the ones with no arrow a little out of the place of the others.
+                    let (inset, drop): (Double, Double) = switch values.controlSize {
+                    case _ where hasArrow: (0, 0)
+                    case .mini: (4, -1)
+                    case .small: (1, 1)
+                    case .regular: (0, -1)
+                    case .large, .extraLarge: (2, 0)
+                    }
                     var drawn = isPlain ? []
-                        : [item(frame.origin.x, frame.origin.y, frame.width, frame.height, .control(bezel))]
+                        : [item(frame.origin.x + inset, frame.origin.y + drop, frame.width - 2 * inset, frame.height, .control(bezel))]
                     if enabled, isHovered, !isPressed, !isPlain, toolbar == nil {
                         let shade: Double = dark ? 1 : 0
                         drawn.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .roundedRect(
