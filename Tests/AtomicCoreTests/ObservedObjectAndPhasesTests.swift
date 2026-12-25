@@ -1,6 +1,6 @@
 import Testing
 import Foundation
-@testable import AtomicCore
+@_spi(Host) @testable import AtomicCore
 
 private final class CounterModel: @unchecked Sendable {
     var count: Int = 0
@@ -26,7 +26,7 @@ struct ObservedObjectAndPhasesTests {
 
         var env = EnvironmentValues()
         let url = URL(string: "https://apple.com")!
-        let result = env.openURL(url)
+        let result = env.openURL.result(of: url)
         #expect(result == .systemAction)
         #expect(result.urlForSystem(opening: url) == url)
         #expect(OpenURLAction.Result.handled.urlForSystem(opening: url) == nil)

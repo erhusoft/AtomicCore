@@ -93,7 +93,8 @@ public struct OpenURLAction: Sendable {
         self.handler = handler
     }
 
-    public func callAsFunction(_ url: URL) -> Result {
+    /// What the action says of `url`. Opening it when the system should is up to who asks, as this module has no way to.
+    @_spi(Host) public func result(of url: URL) -> Result {
         handler(url)
     }
 }
