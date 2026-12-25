@@ -72,6 +72,29 @@ private final class Mounted {
         }
     }
 
+    /// Who hears of a change and makes another one has it drawn at once, and not what there was in between.
+    @Test func whatIsHeardIsInTheSameDrawing() {
+        let notes = Notes()
+        let mounted = Mounted(Changing(notes: notes) { Heard(notes: notes, value: $0) })
+        #expect(notes.taken() == ["drawn 0"])
+        notes.set?(3)
+        mounted.render()
+        // The second one is heard because of the first.
+        #expect(notes.taken() == ["drawn 113"] && !mounted.host.hasPendingTransactions)
+        notes.set?(4)
+        mounted.render()
+        #expect(notes.taken() == ["drawn 114"])
+    }
+
+    /// One that never settles is drawn all the same, and does not keep the program waiting.
+    @Test func whatNeverSettlesIsDrawn() {
+        let notes = Notes()
+        let mounted = Mounted(Changing(notes: notes) { _ in Endless(notes: notes) })
+        #expect(notes.taken().count == 1)
+        mounted.render()
+        #expect(notes.taken().count == 1)
+    }
+
     /// The rows that are made as the rest is placed are told of in the same update.
     @Test func theRowsMadeInTheDrawingAreUpToDate() {
         let notes = Notes()
@@ -111,5 +134,36 @@ private final class Mounted {
         mounted.host.flushTransactions()
         mounted.host.updateOutputs(at: Time(seconds: 9))
         #expect(notes.taken() == ["drawn 2"] && !mounted.host.needsTransaction)
+    }
+}
+
+private struct Heard: _RemoveGlobalActorIsolation, View {
+    @State var first = 0
+    @State var second = 0
+    let notes: Notes
+    let value: Int
+
+    var body: some View {
+        Drawn(notes: notes, value: value + first + second)
+            .preference(key: Told.self, value: value)
+            .onPreferenceChange(Told.self) { first = $0 == 0 ? 0 : 10 }
+            .preference(key: ToldToo.self, value: first)
+            .onPreferenceChange(ToldToo.self) { second = $0 * 10 }
+    }
+}
+
+private struct ToldToo: PreferenceKey {
+    static let defaultValue = 0
+    static func reduce(value: inout Int, nextValue: () -> Int) { value += nextValue() }
+}
+
+private struct Endless: _RemoveGlobalActorIsolation, View {
+    @State var count = 0
+    let notes: Notes
+
+    var body: some View {
+        Drawn(notes: notes, value: count)
+            .preference(key: Told.self, value: count)
+            .onPreferenceChange(Told.self) { count = $0 + 1 }
     }
 }

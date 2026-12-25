@@ -785,7 +785,8 @@ import Foundation
     /// 2. `flushTransactions()`
     /// 3. `AGGraphClearUpdate()`
     /// 4. `updateGraph()`: `Update.dispatchActions()`, `updateOutputs(at:)`, `Update.dispatchActions()`; if a dispatched
-    ///    continuation action (`continueTransaction`) dirtied the subgraph (`AGSubgraphIsDirty` / `needsTransaction`),
+    ///    continuation action (`continueTransaction`) dirtied the subgraph (`AGSubgraphIsDirty` / `needsTransaction`), or
+    ///    an action wrote a state,
     ///    repeats `updateOutputs(at:)` and `Update.dispatchActions()` (bounded iterative loop, [?] exact retry cap in Apple),
     ///    then works out the drawing and reads the root output via `readOutputs` (`AGGraphGetWeakValue`
     ///    [O, FASE2 §3.1]).
@@ -813,16 +814,18 @@ import Foundation
 
         var retries = 0, drawings = 0
         let maxRetries = 8
-        while needsTransaction {
-            if data.globalSubgraph.isDirty(flags: Self.allButDrawing) {
-                guard retries < maxRetries else { break }
+        while true {
+            let isBehind = data.globalSubgraph.isDirty(flags: Self.allButDrawing)
+            // What those actions wrote is in the first drawing. What is written because of it waits for the next one.
+            if retries < maxRetries, isBehind || (drawings == 0 && hasPendingTransactions) {
                 retries += 1
                 flushTransactions()
                 updateAllButDrawing(at: time)
-            } else {
-                guard drawings <= maxRetries else { break }
+            } else if !isBehind, drawings <= maxRetries, data.globalSubgraph.isDirty(flags: Self.drawingFlag) {
                 drawings += 1
                 updateDrawing()
+            } else {
+                break
             }
             Update.dispatchActions()
         }
