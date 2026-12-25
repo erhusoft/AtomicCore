@@ -222,6 +222,7 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 var drawing = LazyDrawing.followed
                 drawing.scrollsVertically = vertical || !horizontal
                 drawing.visible = visible
+                drawing.pinningArea = frame
                 // Settling on a view needs the ones further than what is shown.
                 drawing.margin = settle == nil ? LazyDrawing.nearby
                     : max(LazyDrawing.nearby, horizontal ? frame.width : 0, vertical ? frame.height : 0)

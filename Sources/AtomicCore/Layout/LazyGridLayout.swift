@@ -69,9 +69,11 @@ enum LazyGridLayout {
     ///   - cells: The views of the grid, in order.
     ///   - vertical: Whether the grid grows downwards, with `items` as its columns.
     ///   - spacing: The gap between one line of cells and the next.
+    ///   - pinned: The headers or footers that stay in sight.
     ///   - alignment: Where the tracks go in the spare room across the grid, and the cells in their tracks.
     static func engine(
-        cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing given: CGFloat?, alignment: Alignment
+        cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing given: CGFloat?,
+        pinned: PinnedScrollableViews, alignment: Alignment
     ) -> LayoutEngineBox {
         let present = cells.filter { !$0.isNothing }
         // The cells that a lazy `ForEach` has not made are there too, `run` being the first of those they are with.
@@ -84,7 +86,7 @@ enum LazyGridLayout {
             for _ in span.positions { slots.append((cell, span, first)) }
         }
         // Without a spacing the lines are as far apart as their cells want, the same distance for all of them.
-        let spacing = given.map { Double($0) } ?? gap(in: present, items: items, vertical: vertical)
+        let spacing = given.map { Double($0) } ?? gap(in: present.filter { $0.sectionPart == nil }, items: items, vertical: vertical)
         let factor = vertical ? alignment.horizontal.factor : alignment.vertical.factor
 
         func across(_ size: LayoutSize) -> Double { vertical ? size.width : size.height }
@@ -95,6 +97,8 @@ enum LazyGridLayout {
 
         struct Solution {
             var tracks: [Track]
+            /// Where each slot is: in which line and in which track, or in none when it has the line for itself.
+            var places: [(line: Int, track: Int?)]
             /// The length of each line of cells along the grid.
             var lines: [Double]
             var across: Double
@@ -108,34 +112,42 @@ enum LazyGridLayout {
         }
         func solve(_ available: Double) -> Solution {
             let tracks = tracks(items, alignment: alignment, available: available)
-            var lines: [Double] = []
+            let across = tracks.reduce(0) { $0 + $1.length } + tracks.dropLast().reduce(0) { $0 + $1.gap }
+            var lines: [Double] = [], places: [(line: Int, track: Int?)] = []
             if !tracks.isEmpty {
+                places.reserveCapacity(slots.count)
                 // A line with no cell made is as long as the others are on average.
                 var unmade: [Int] = []
                 var hasMade = false
+                var column = 0, isWide = false
                 for (index, slot) in slots.enumerated() {
-                    let column = index % tracks.count
+                    // Each section begins a line, and its header and its footer have one of their own.
+                    let isNewSection = index > 0 && slots[index - 1].cell.section != slot.cell.section
+                    let wasWide = isWide
+                    isWide = slot.cell.sectionPart != nil
+                    column = index == 0 || isNewSection || wasWide || isWide || column == tracks.count - 1 ? 0 : column + 1
                     if column == 0 {
+                        if index > 0, !hasMade { unmade.append(lines.count - 1) }
                         lines.append(0)
                         hasMade = false
                     }
-                    let breadth = tracks[column].length
+                    places.append((lines.count - 1, isWide ? nil : column))
+                    let breadth = isWide ? max(available, across) : tracks[column].length
                     let length = slot.span?.isMade != false ? along(slot.cell.size(proposal(breadth)))
                         : slot.span?.knownLength(of: index - slot.run, breadth: breadth)
                     if let length {
                         hasMade = true
                         lines[lines.count - 1] = max(lines[lines.count - 1], length)
                     }
-                    if !hasMade, column == tracks.count - 1 || index == slots.count - 1 { unmade.append(lines.count - 1) }
                 }
+                if !slots.isEmpty, !hasMade { unmade.append(lines.count - 1) }
                 if !unmade.isEmpty, lines.count > unmade.count {
                     let average = lines.reduce(0, +) / Double(lines.count - unmade.count)
                     for line in unmade { lines[line] = average }
                 }
             }
-            let across = tracks.reduce(0) { $0 + $1.length } + tracks.dropLast().reduce(0) { $0 + $1.gap }
             let along = CGFloat(lines.reduce(0, +) + spacing * Double(max(0, lines.count - 1))).wholePoints
-            return Solution(tracks: tracks, lines: lines, across: across, along: along)
+            return Solution(tracks: tracks, places: places, lines: lines, across: across, along: along)
         }
 
         let node = LayoutEngineBox(measure: { proposed in
@@ -152,24 +164,36 @@ enum LazyGridLayout {
             var drawn: [DisplayListItem] = []
             let drawing = LazyDrawing.followed
             var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []
-            var position = 0.0
-            var offset = (breadth - solution.across) * factor
+            let whole = max(breadth, solution.across), first = (breadth - solution.across) * factor
+            var starts: [Double] = [], columns: [Double] = [], next = 0.0
+            for line in solution.lines {
+                starts.append(next)
+                next += line + spacing
+            }
+            next = first
+            for track in solution.tracks {
+                columns.append(next)
+                next += track.length + track.gap
+            }
+            var pins: PinnedSections?, stuck: [DisplayListItem] = []
+            if !pinned.isEmpty, !solution.tracks.isEmpty, let area = drawing.pinningArea {
+                let origin = vertical ? frame.origin.y : frame.origin.x
+                pins = PinnedSections(zip(slots, solution.places).map { slot, place in
+                    (slot.cell, origin + starts[place.line], origin + starts[place.line] + solution.lines[place.line])
+                }, pinned, seen: vertical ? (area.minY, area.maxY) : (area.minX, area.maxX))
+            }
             // Where each slot is, for the cells that are not made.
             var frames: [LayoutRect] = []
             for (index, (cell, span, run)) in slots.enumerated() where !solution.tracks.isEmpty {
-                let column = index % solution.tracks.count
-                if column == 0, index > 0 {
-                    position += solution.lines[index / solution.tracks.count - 1] + spacing
-                    offset = (breadth - solution.across) * factor
-                }
-                let track = solution.tracks[column]
-                let length = solution.lines[index / solution.tracks.count]
+                let line = solution.places[index].line, column = solution.places[index].track
+                let track = column.map { solution.tracks[$0] } ?? Track(length: whole, gap: 0, alignment: alignment)
+                let length = solution.lines[line], offset = column.map { columns[$0] } ?? 0
+                let position = starts[line] + (pins?.shifts[index] ?? 0)
                 let corner = LayoutPoint(x: frame.origin.x + (vertical ? offset : position),
                                          y: frame.origin.y + (vertical ? position : offset))
                 let slot = vertical
                     ? LayoutSize(width: track.length, height: length)
                     : LayoutSize(width: length, height: track.length)
-                offset += track.length + track.gap
                 let place = LayoutRect(origin: corner, size: slot)
                 if let span {
                     drawing.scroll?.place(span.isMade ? span : span.row(index - run), in: place, breadth: track.length,
@@ -191,13 +215,15 @@ enum LazyGridLayout {
                     y: corner.y + (slot.height - size.height) * track.alignment.vertical.factor,
                     width: size.width,
                     height: size.height)
-                if drawing.hides(region) {
+                if pins?.shifts[index] != nil {
+                    stuck += cell.items(in: region)
+                } else if drawing.hides(region) {
                     hidden.append((cell, region))
                 } else {
                     drawn += cell.items(in: region)
                 }
             }
-            return drawn + drawing.standing(for: hidden, at: frame.origin)
+            return drawn + stuck + drawing.standing(for: hidden, at: frame.origin)
         })
         node.spacingSource = .standard
         return node

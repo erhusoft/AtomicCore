@@ -73,6 +73,10 @@ public struct ViewInputs {
     /// Tells the container around from any other, or 0 when there is none or it does not make all its views at once.
     var containerAround: Int { isLazy ? 0 : container?.order ?? 0 }
 
+    /// Tells the container around, lazy or not, from any other, or 0 when there is none: a modifier on several of its
+    /// views goes around each.
+    var modifiedContainer: Int { container?.order ?? 0 }
+
     /// These inputs for something that may stand for any number of views, which are elements even with no container.
     func listed() -> ViewInputs {
         guard container == nil else { return self }

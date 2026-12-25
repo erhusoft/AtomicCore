@@ -24,6 +24,9 @@ final class LazyRows {
     fileprivate var findRow: (AnyHashable, Range<Int>) -> Int? = { _, _ in nil }
     /// The rows that are far and are not released, because one of their views has the keyboard.
     fileprivate var kept: Set<Int> = []
+    /// The rows with what is around each of them, by position, when there is something.
+    fileprivate var modified: [Int: Weak] = [:]
+    fileprivate struct Weak { weak var node: LayoutEngineBox? }
     /// How many of the first rows are never released: they say how long the others may be, and how far apart.
     var leading = 1
 
@@ -216,6 +219,7 @@ func makeLazyRowOutputs<ID: Hashable>(
     let weakRevision = WeakAttribute(revision)
     let lazyRows = LazyRows()
     let vertical = if case .row = arrangement { false } else { true }
+    let container = inputs.modifiedContainer
 
     var outputs = makeNodeOutputs(in: owner) {
         _ = current.value
@@ -252,7 +256,7 @@ func makeLazyRowOutputs<ID: Hashable>(
             var gone: Set<ID> = [], asleep: Set<ID> = []
             for row in released where ids.indices.contains(row.position) {
                 let id = ids[row.position]
-                guard let engine = engines[row.position], made.ids.contains(id) else { continue }
+                guard let engine = lazyRows.modified[row.position]?.node ?? engines[row.position], made.ids.contains(id) else { continue }
                 let size = engine.size(proposal(row.breadth, vertical: vertical))
                 guard !engine.hasKeyboard(focused, size: size) else {
                     lazyRows.kept.insert(row.position)
@@ -269,31 +273,46 @@ func makeLazyRowOutputs<ID: Hashable>(
             made.asleep.formUnion(asleep)
             revision.value += 1
         }
-        let estimate = RowEstimate(rows, lengths: made.lengths, vertical: vertical)
-        let own = rows.first?.spacing ?? NodeSpacing()
-        let given: CGFloat? = switch arrangement {
-        case .row(let spacing, _, _): spacing()
-        case .column(let spacing, _): spacing()
-        default: 0
+        lazyRows.modified = [:]
+
+        /// The rows, and the room of those that are not made.
+        func arrange(_ rows: [LayoutEngineBox]) -> LayoutEngineBox {
+            let estimate = RowEstimate(rows, lengths: made.lengths, vertical: vertical)
+            let own = rows.first?.spacing ?? NodeSpacing()
+            let given: CGFloat? = switch arrangement {
+            case .row(let spacing, _, _): spacing()
+            case .column(let spacing, _): spacing()
+            default: 0
+            }
+            let spacing = given.map { Double($0) } ?? own.distance(to: own, horizontal: !vertical)
+            var children: [LayoutEngineBox] = []
+            var next = 0
+            func leaveOut(until end: Int) {
+                guard end > next else { return }
+                let unmade = UnmadeRows(lengths: made.lengths.isEmpty ? [] : Array(made.lengths[next..<end]), count: end - next,
+                                        estimate: estimate, spacing: spacing, isSpacingGiven: given != nil)
+                let room = unmadeRows(LazyRowSpan(rows: lazyRows, positions: next..<end, unmade: unmade), vertical: vertical)
+                room.spacingSource = rows.first.map { .node($0, keeping: .all) } ?? .standard
+                if let first = rows.first { room.inheritMarks(from: first) }
+                children.append(room)
+            }
+            for (position, row) in zip(positions, rows) {
+                leaveOut(until: position)
+                row.lazyRows = LazyRowSpan(rows: lazyRows, positions: position..<(position + 1))
+                children.append(row)
+                next = position + 1
+            }
+            leaveOut(until: ids.count)
+            let node = StackNode.engine(children: children, arrangement: arrangement)
+            node.parts = ContainerParts(container: 0, modified: container, views: children, isLine: node.isLine) { views in
+                // Each row has something more around it now, and those that are not made will.
+                let rows = zip(children, views).filter { $0.0.lazyRows?.isMade == true }.map(\.1)
+                lazyRows.modified = Dictionary(zip(positions, rows.map { LazyRows.Weak(node: $0) }), uniquingKeysWith: { first, _ in first })
+                return arrange(rows)
+            }
+            return node
         }
-        let spacing = given.map { Double($0) } ?? own.distance(to: own, horizontal: !vertical)
-        var children: [LayoutEngineBox] = []
-        var next = 0
-        func leaveOut(until end: Int) {
-            guard end > next else { return }
-            let unmade = UnmadeRows(lengths: made.lengths.isEmpty ? [] : Array(made.lengths[next..<end]), count: end - next,
-                                    estimate: estimate, spacing: spacing, isSpacingGiven: given != nil)
-            children.append(unmadeRows(LazyRowSpan(rows: lazyRows, positions: next..<end, unmade: unmade), vertical: vertical))
-            children.last?.spacingSource = rows.first.map { .node($0, keeping: .all) } ?? .standard
-        }
-        for (position, row) in zip(made.positions, rows) {
-            leaveOut(until: position)
-            row.lazyRows = LazyRowSpan(rows: lazyRows, positions: position..<(position + 1))
-            children.append(row)
-            next = position + 1
-        }
-        leaveOut(until: ids.count)
-        return StackNode.engine(children: children, arrangement: arrangement)
+        return arrange(rows)
     }
     outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: owner) {
         _ = current.value

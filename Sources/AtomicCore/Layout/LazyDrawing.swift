@@ -18,6 +18,10 @@ struct LazyDrawing: @unchecked Sendable {
 
     /// What the innermost scroll view shows, in the coordinates being drawn, or `nil` when everything has to be drawn.
     var visible: LayoutRect?
+    /// Where the innermost scroll view shows what is in no safe area: what is pinned stays inside.
+    var pinningArea: LayoutRect?
+    /// What the lazy stack being drawn keeps in sight.
+    var pinned: PinnedScrollableViews = []
     /// Whether the line being drawn is the content of a lazy stack.
     var isInLazyStack = false
     /// Whether the innermost scroll view scrolls up and down.

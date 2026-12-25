@@ -175,7 +175,7 @@ extension ForEach: RowProducingView where Content: View {
                     result = wrapOptionNode(result, tag: AnyHashable(id), identity: UInt64(row.id.rawValue), values: values)
                 }
                 if values._marksScrollTargets {
-                    result = markScrollTarget(result, id: AnyHashable(id), identity: UInt64(row.id.rawValue))
+                    result = result.changingFirst { markScrollTarget($0, id: AnyHashable(id), identity: UInt64(row.id.rawValue)) }
                 }
                 return result
             }

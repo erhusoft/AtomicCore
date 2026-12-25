@@ -41,7 +41,7 @@ public struct LazyVGrid<Content: View>: _RemoveGlobalActorIsolation, View {
         wrapNode(&outputs, owner: inputs.owner, isContainer: true) { child in
             LazyGridLayout.engine(
                 cells: child.lazyCells ?? [child], items: grid.value.columns, vertical: true,
-                spacing: grid.value.spacing, alignment: Alignment(horizontal: grid.value.alignment, vertical: .center))
+                spacing: grid.value.spacing, pinned: grid.value.pinnedViews, alignment: Alignment(horizontal: grid.value.alignment, vertical: .center))
         }
         return outputs
     }
@@ -102,7 +102,7 @@ public struct LazyHGrid<Content: View>: _RemoveGlobalActorIsolation, View {
         wrapNode(&outputs, owner: inputs.owner, isContainer: true) { child in
             LazyGridLayout.engine(
                 cells: child.lazyCells ?? [child], items: grid.value.rows, vertical: false,
-                spacing: grid.value.spacing, alignment: Alignment(horizontal: .center, vertical: grid.value.alignment))
+                spacing: grid.value.spacing, pinned: grid.value.pinnedViews, alignment: Alignment(horizontal: .center, vertical: grid.value.alignment))
         }
         return outputs
     }

@@ -35,7 +35,10 @@ enum StackNode {
     ///   - children: The nodes of the parts, in order.
     ///   - arrangement: Where each part goes, or `nil` for several views where one goes: they are stacked.
     ///   - container: Tells the container from any other, when the node may be a part of its content.
-    static func engine(children: [LayoutEngineBox], arrangement: StackArrangement?, container: Int = 0) -> LayoutEngineBox {
+    ///   - modified: Tells it even when it takes the node whole, for the modifiers around it.
+    static func engine(
+        children: [LayoutEngineBox], arrangement: StackArrangement?, container: Int = 0, modified: Int = 0
+    ) -> LayoutEngineBox {
         let views = ContainerParts.views(of: children, in: container)
         // What is only a part of the content of a container, or no container at all, is nothing without views.
         if container != 0 || arrangement == nil, views.allSatisfy(\.isNothing) {
@@ -50,14 +53,14 @@ enum StackNode {
         let notes = views.flatMap { $0.isNothing || isGrid ? $0.notes : [] }
         if !notes.isEmpty { node.notes = notes }
         switch arrangement {
-        case nil, .row, .column, .gridRow, .grid, .layers, .fitting:
+        case nil, .row, .column, .gridRow, .grid, .layers, .fitting, .cells:
             var isLine = true
             switch arrangement {
-            case .grid, .layers, .fitting: isLine = false
+            case .grid, .layers, .fitting, .cells: isLine = false
             default: break
             }
-            node.parts = ContainerParts(container: container, views: views, isLine: isLine) {
-                engine(children: $0, arrangement: arrangement, container: container)
+            node.parts = ContainerParts(container: container, modified: modified, views: views, isLine: isLine) {
+                engine(children: $0, arrangement: arrangement, container: container, modified: modified)
             }
         default: break
         }
@@ -174,8 +177,28 @@ enum StackNode {
             if drawing.isInLazyStack || line.present.contains(where: { $0.lazyRows != nil }) { Graph.noteRead() }
             let breadth = horizontal ? proposal.height ?? frame.height : proposal.width ?? frame.width
             var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []
+            func gap(_ index: Int) -> Double { index < line.gaps.count ? line.gaps[index] : line.average }
+            var pins: PinnedSections?, pinned: [(LayoutEngineBox, [DisplayListItem])] = []
+            if drawing.isInLazyStack, !drawing.pinned.isEmpty, let area = drawing.pinningArea {
+                var start = horizontal ? frame.origin.x : frame.origin.y
+                pins = PinnedSections(zip(line.present, sizes).enumerated().map { index, view in
+                    defer { start += main(view.1) + gap(index) }
+                    return (view.0, start, start + main(view.1))
+                }, drawing.pinned, seen: horizontal ? (area.minX, area.maxX) : (area.minY, area.maxY))
+            }
             for (index, ((child, size), inset)) in zip(zip(line.present, sizes), crossInsets).enumerated() {
-                let spacing = index < line.gaps.count ? line.gaps[index] : line.average
+                let spacing = gap(index)
+                if let shift = pins?.shifts[index] {
+                    // Over what goes by, and as something that is not in the line.
+                    let along = offset + shift
+                    var inside = drawing
+                    inside.isInLazyStack = false
+                    pinned.append((child, inside.draw { child.items(in: horizontal
+                        ? LayoutRect(x: frame.origin.x + along, y: frame.origin.y + inset, width: size.width, height: size.height)
+                        : LayoutRect(x: frame.origin.x + inset, y: frame.origin.y + along, width: size.width, height: size.height)) }))
+                    offset += main(size) + spacing
+                    continue
+                }
                 let region = horizontal
                     ? LayoutRect(x: frame.origin.x + offset, y: frame.origin.y + inset,
                                  width: size.width, height: size.height)
@@ -202,7 +225,7 @@ enum StackNode {
                     parts.append((child, child.items(in: region)))
                 }
             }
-            return inDrawingOrder(parts) + drawing.standing(for: hidden, at: frame.origin)
+            return inDrawingOrder(parts) + inDrawingOrder(pinned) + drawing.standing(for: hidden, at: frame.origin)
         })
         node.mergedGuides = { [weak node] key, size in
             let (sizes, crossInsets) = arrange(size, node?.proposal(for: size) ?? ProposedLayoutSize(size))

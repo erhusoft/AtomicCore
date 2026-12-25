@@ -105,7 +105,7 @@ func wrapNode(
     _ which: ModifiedParts = .each,
     _ wrap: @escaping (LayoutEngineBox, _ index: Int) -> LayoutEngineBox
 ) {
-    let child = outputs[LayoutOutputKey.self], container = inputs.containerAround
+    let child = outputs[LayoutOutputKey.self], container = inputs.modifiedContainer
     setNode(makeLayoutOutput(in: inputs.owner) {
         func around(_ inner: LayoutEngineBox, _ index: Int) -> LayoutEngineBox {
             if let row = inner.changingCells({ which == .each || $1 == 0 ? around($0, index + $1) : $0 }) { return row }
@@ -118,14 +118,24 @@ func wrapNode(
             node.inheritTraits(from: inner)
             return node
         }
-        let inner = childEngine(child)
-        guard container != 0, let parts = inner.parts, parts.container == container, !parts.views.isEmpty else {
-            return around(inner, 0)
+        /// Around each of the views that `inner` stands for, `before` being how many there are before them.
+        func aroundEach(_ inner: LayoutEngineBox, _ before: Int) -> (node: LayoutEngineBox, count: Int) {
+            guard container != 0, let parts = inner.parts, parts.modified == container, !parts.views.isEmpty else {
+                return (around(inner, before), 1)
+            }
+            let first = parts.views.firstIndex { !$0.isNothing } ?? 0
+            var count = 0
+            let views = parts.views.enumerated().map { index, view in
+                guard which == .each || index == first else { return view }
+                let (node, more) = aroundEach(view, before + count)
+                count += more
+                return node
+            }
+            let node = parts.arranging(views)
+            node.inheritMarks(from: inner)
+            return (node, count)
         }
-        let first = parts.views.firstIndex { !$0.isNothing } ?? 0
-        return parts.arranging(parts.views.enumerated().map { index, view in
-            which == .each || index == first ? around(view, index) : view
-        })
+        return aroundEach(childEngine(child), 0).node
     }, in: &outputs, owner: inputs.owner)
 }
 
@@ -138,6 +148,22 @@ extension LayoutEngineBox {
         row.spacingSource = .made { .line(present, horizontal: true, inGrid: true) }
         row.gridRowAlignment = alignment
         return row
+    }
+
+    /// The node with its first view changed, when it stands for several of them, which go on being for the container
+    /// around; or all of it changed.
+    func changingFirst(_ change: (LayoutEngineBox) -> LayoutEngineBox) -> LayoutEngineBox {
+        guard let parts, parts.views.count > 1, let first = parts.views.firstIndex(where: { !$0.isNothing }) else {
+            return change(self)
+        }
+        var views = parts.views
+        let inner = views[first]
+        views[first] = inner.changingFirst(change)
+        views[first].lazyRows = inner.lazyRows
+        views[first].inheritTraits(from: inner)
+        let node = parts.arranging(views)
+        node.notes = notes
+        return node
     }
 
     /// The row of a grid that this is with each of its cells changed, or `nil` when it is not one. What is put around a
@@ -185,7 +211,7 @@ extension LayoutEngineBox {
 
     /// A lazy stack around the line of its children, as SwiftUI sizes it: they are as long as they like, it takes the
     /// whole breadth it is offered or, with none on offer, the one of its first view, and it is whole points long.
-    func fillingAcross(vertical: Bool, factor: Double) -> LayoutEngineBox {
+    func fillingAcross(vertical: Bool, factor: Double, pinned: PinnedScrollableViews) -> LayoutEngineBox {
         func breadth(_ proposal: ProposedLayoutSize) -> CGFloat {
             if let offered = vertical ? proposal.width : proposal.height { return offered }
             let first = (firstInLine ?? self).size(.unspecified)
@@ -209,6 +235,7 @@ extension LayoutEngineBox {
             var drawing = LazyDrawing.followed
             guard drawing.visible != nil, self.isLine else { return self.items(in: area) }
             drawing.isInLazyStack = true
+            drawing.pinned = pinned
             return drawing.draw { self.items(in: area) }
         })
         node.spacingSource = .standard

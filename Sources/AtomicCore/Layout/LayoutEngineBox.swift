@@ -69,6 +69,8 @@ import AtomicGraph
         var lazyCells: [LayoutEngineBox]?
         var layoutValues = LayoutValues()
         var containerValues: ContainerValues?
+        var section: Int?
+        var sectionPart: SectionPart?
     }
     private var rare: Rare?
 
@@ -149,8 +151,16 @@ import AtomicGraph
         if zIndex == nil { zIndex = inner.zIndex }
         if let columns = inner.gridColumns, gridColumns == nil { gridColumns = columns }
         if let values = inner.rare?.layoutValues, !values.isEmpty { layoutValues.merge(values) }
+        inheritMarks(from: inner)
         if let values = inner.rare?.containerValues { containerValues = containerValues?.merging(values) ?? values }
     }
+
+    /// Takes what is known of the place of `inner` in its section.
+    func inheritMarks(from inner: LayoutEngineBox) {
+        if let section = inner.section, self.section == nil { self.section = section }
+        if let part = inner.sectionPart, sectionPart == nil { sectionPart = part }
+    }
+
     /// The vertical alignment a grid row asked for.
     var gridRowAlignment: VerticalAlignment? {
         get { rare?.gridRowAlignment }
@@ -171,6 +181,16 @@ import AtomicGraph
     var lazyRows: LazyRowSpan? {
         get { rare?.lazyRows }
         set { setRare(\.lazyRows, newValue) }
+    }
+    /// The section the node is in, for a lazy container, which tells it from the others next to it.
+    var section: Int? {
+        get { rare?.section }
+        set { setRare(\.section, newValue) }
+    }
+    /// Which part of its section the node is; `nil` for its content.
+    var sectionPart: SectionPart? {
+        get { rare?.sectionPart }
+        set { setRare(\.sectionPart, newValue) }
     }
     /// The cells of a lazy grid being built in parts.
     var lazyCells: [LayoutEngineBox]? {
@@ -338,6 +358,9 @@ private struct MeasuredSizes {
 struct ContainerParts {
     /// Tells the container from any other, or 0 when nobody else takes its views.
     let container: Int
+    /// Tells the container whose views these are, though it may take them as they come, as the lazy ones do. A modifier
+    /// around the node goes around each of them.
+    var modified = 0
     let views: [LayoutEngineBox]
     var isLine = false
     /// The node of some other views in the same place.

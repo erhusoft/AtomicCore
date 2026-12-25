@@ -72,7 +72,8 @@ func arrangeOutputs(
     inputs: ViewInputs,
     areFixed: Bool = false
 ) -> ViewOutputs {
-    arrangeOutputs(parts, as: arrangement, in: inputs.owner, container: inputs.containerAround, areFixed: areFixed)
+    arrangeOutputs(parts, as: arrangement, in: inputs.owner, container: inputs.containerAround, modified: inputs.modifiedContainer,
+                   areFixed: areFixed)
 }
 
 func arrangeOutputs(
@@ -80,11 +81,12 @@ func arrangeOutputs(
     as arrangement: StackArrangement?,
     in owner: Subgraph,
     container: Int = 0,
+    modified: Int = 0,
     areFixed: Bool = false
 ) -> ViewOutputs {
     var outputs = makeNodeOutputs(in: owner) {
         let engines = parts().map { childEngine($0[LayoutOutputKey.self]) }
-        return StackNode.engine(children: engines, arrangement: arrangement, container: container)
+        return StackNode.engine(children: engines, arrangement: arrangement, container: container, modified: modified)
     }
     outputs[PreferenceOutputKey.self] = areFixed ? combinePreferences(parts(), in: owner) : makeCombinedPreferences(in: owner) {
         parts().map { $0[PreferenceOutputKey.self] }
