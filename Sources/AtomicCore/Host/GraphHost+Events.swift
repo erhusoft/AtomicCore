@@ -52,11 +52,43 @@ struct PointerState {
     /// How many times in a row drawing alone has changed them.
     var hoverChanges = 0
     /// The view the pointer went down on that can be dragged, and where.
-    var dragSource: (region: HitRegion, origin: LayoutPoint)?
+    var dragSource: DragSource?
     /// What is being dragged from it, once the pointer has moved far enough.
     var dragging: _DragPayload?
+    /// Whether the platform has just taken the drag that began.
+    var isCarried = false
     /// The drop target under a drag that accepts it.
     var dropOver: HitRegion?
+}
+
+/// A press that may become a drag.
+struct DragSource {
+    let region: HitRegion
+    let origin: LayoutPoint
+    let time: Double
+    /// How far the pointer goes before it is a drag, and how long it may be still for any movement to be one.
+    let travel: Double
+    var patience = Double.infinity
+
+    /// The numbers are those of SwiftUI on a Mac [O].
+    init?(_ region: HitRegion, pressing pressed: HitRegion, at origin: LayoutPoint, time: Double) {
+        self.region = region
+        self.origin = origin
+        self.time = time
+        switch pressed.kind {
+        case .dragSource: travel = 1
+        // A row of a list is chosen by a press. What is a control is for nothing else.
+        case .press where !pressed.isControl: travel = 5
+        // It is still a tap for a while.
+        case .tap: (travel, patience) = (44, 0.75)
+        default: return nil
+        }
+    }
+
+    func isDrag(to point: LayoutPoint, at time: Double) -> Bool {
+        let distance = origin.squaredDistance(to: point)
+        return distance >= travel * travel || distance >= 1 && time - self.time >= patience
+    }
 }
 
 extension GraphHost {
@@ -68,6 +100,12 @@ extension GraphHost {
     @_spi(Host) public func send(_ event: PointerEvent) -> Bool {
         let regions = hitRegions()
         let native = sendLegacyPointer(event, regions: regions)
+        if pointerState.isCarried {
+            // Nothing here hears where the pointer is released.
+            pointerState.isCarried = false
+            _ = cancelGestureInteractions()
+            return true
+        }
         return sendGesturePointer(event, regions: regions) || native
     }
 
@@ -147,12 +185,10 @@ extension GraphHost {
                     told = true
                 }
                 switch hit.region.kind {
-                case .dragSource:
-                    pointerState.dragSource = (hit.region, point)
-                case .press, .option, .tap:
-                    // A button or a tap inside what can be dragged: a click is its own, and moving away starts the drag.
+                case .dragSource, .press, .tap:
+                    // A press inside what can be dragged is its own until it moves away.
                     if let source = reachable.last(where: { $0.region.kind == .dragSource }) {
-                        pointerState.dragSource = (source.region, point)
+                        pointerState.dragSource = DragSource(source.region, pressing: hit.region, at: point, time: time)
                     }
                 default: break
                 }
@@ -172,10 +208,9 @@ extension GraphHost {
         case let .move(point, time):
             if let source = pointerState.dragSource {
                 if pointerState.dragging == nil {
-                    let dx = point.x - source.origin.x, dy = point.y - source.origin.y
                     // A press that hardly moves is not a drag.
-                    guard dx * dx + dy * dy > 9 else { return false }
-                    guard let payload = source.region.dragPayload() else {
+                    guard source.isDrag(to: point, at: time) else { return false }
+                    guard let payload = source.region.dragPayload(), !payload.items.isEmpty else {
                         pointerState.dragSource = nil
                         return false
                     }
@@ -184,6 +219,14 @@ extension GraphHost {
                     _ = hold(false)
                     pointerState.held = nil
                     pointerState.pressed = nil
+                    if let beginDrag, let placed = regions.last(where: { $0.region.id == source.region.id && $0.region.kind == .dragSource }),
+                       beginDrag(session(carrying: payload, from: placed)) {
+                        pointerState.dragSource = nil
+                        pointerState.dragging = nil
+                        pointerState.dragTranslation = nil
+                        pointerState.isCarried = true
+                        return true
+                    }
                 }
                 if let payload = pointerState.dragging {
                     _ = dragOver(payload, at: point, in: regions)
@@ -752,10 +795,27 @@ extension GraphHost {
         }
     }
 
+    /// Whether some view takes what is dropped on it.
+    @_spi(Host) public var hasDropTargets: Bool { hitRegions().contains { $0.region.kind == .dropTarget } }
+
     /// The type identifiers that the drop targets take from other apps, each once.
     @_spi(Host) public func acceptedDropTypes() -> [String] {
         var seen = Set<String>()
         return hitRegions().flatMap { $0.region.dropTarget?.types ?? [] }.filter { seen.insert($0).inserted }
+    }
+
+    /// The drag of `payload` from the view of `source`.
+    private func session(carrying payload: _DragPayload, from source: PlacedRegion) -> _DragSession {
+        let list = readRootOutput(for: DisplayListOutputKey.self)?.items ?? []
+        let bounds = LayoutRect(origin: source.item.frame, size: source.item.size)
+        let toDrawing = source.space.fromDrawing.inverted()
+        let corners = [(bounds.minX, bounds.minY), (bounds.maxX, bounds.minY), (bounds.minX, bounds.maxY), (bounds.maxX, bounds.maxY)]
+            .map { toDrawing.projected(LayoutPoint(x: $0.0, y: $0.1)) }
+        let x = corners.map(\.x), y = corners.map(\.y)
+        let first = source.index + 1, end = source.end ?? first
+        return _DragSession(
+            payload: payload, frame: LayoutRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!),
+            items: end <= list.count && first < end ? Array(list[first..<end]) : [], bounds: bounds, preview: source.region.dragPreview())
     }
 
     /// Finds the front drop target under `point` that accepts `payload`, tells the one it leaves and the one it
@@ -843,8 +903,9 @@ extension GraphHost {
         for scope in openScopes(before: index, in: regions).reversed() {
             if case .windowActivation(let allows) = scope.kind { return allows }
         }
-        // Controls do, unlike the gestures of an app and the rows of a list.
+        // Controls do, and what can be dragged, unlike the gestures of an app and the rows of a list.
         let region = regions[index].region
+        if regions.contains(where: { $0.region.kind == .dragSource && reach.reaches($0) }) { return true }
         return region.isControl || region.kind == .option || region.kind == .textInput && !region.takesReturn
     }
 

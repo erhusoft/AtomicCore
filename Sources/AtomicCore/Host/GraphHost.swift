@@ -620,6 +620,9 @@ import Foundation
 
     /// What has to be told to the views.
     var lifecycleEvents: [() -> Void] = []
+    /// Carries on the drags that begin here, as those of the system do, and returns whether it did. Then the host hears no
+    /// more of the pointer until the next press, and of the drag, when it is over a view here, by `send(drag:)`.
+    @_spi(Host) public var beginDrag: ((_DragSession) -> Bool)?
     /// Who shows the drawings with their animations, if anyone.
     @_spi(Host) public var presentation: DrawingPresentation?
 

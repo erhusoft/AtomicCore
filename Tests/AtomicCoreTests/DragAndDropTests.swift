@@ -74,11 +74,11 @@ private func target(_ name: String, _ log: Log, takes: Set<String> = ["card"], t
             }
             box()._onDropTarget(target("bin", log))
         })
-        view.drag([(10, 10), (11, 11), (10, 10)])
+        view.drag([(10, 10), (10.5, 10.5), (10, 10)])
         #expect(log.events.isEmpty)
     }
 
-    @Test func aButtonThatCanBeDraggedIsPressedByAClickAndDraggedByAMove() {
+    @Test func aButtonInsideOfWhatCanBeDraggedIsNotDragged() {
         let log = Log()
         let view = Mounted(VStack(spacing: 0) {
             box().modifier(_PressModifier(action: { log.events.append("pressed") },
@@ -90,11 +90,55 @@ private func target(_ name: String, _ log: Log, takes: Set<String> = ["card"], t
         #expect(log.events == ["down", "up", "pressed"])
         log.events = []
         view.drag([(10, 10), (10, 30), (10, 60)])
-        #expect(log.events == ["down", "up", "bin in", "bin got card at 10,20", "bin out"])
+        #expect(log.events == ["down", "up"])
+    }
+
+    @Test func aRowThatIsPressedIsDraggedOnceThePointerMovesAway() {
+        let log = Log()
+        let view = Mounted(VStack(spacing: 0) {
+            box().modifier(_PressModifier(action: { log.events.append("pressed") }, isButton: false))
+                ._onDragSource { _DragPayload(items: ["card"]) }
+            box()._onDropTarget(target("bin", log))
+        })
+        view.drag([(10, 10), (13, 10)])
+        #expect(log.events == ["pressed"])
+        log.events = []
+        view.drag([(10, 10), (10, 30), (10, 60)])
+        #expect(log.events == ["bin in", "bin got card at 10,20", "bin out"])
         log.events = []
         // Back where it started, the drag is still not a click.
         view.drag([(10, 10), (10, 30), (10, 10)])
-        #expect(log.events == ["down", "up"])
+        #expect(log.events.isEmpty)
+    }
+
+    @Test func aTapIsDraggedOnceItIsFarOrHeld() {
+        let log = Log()
+        let view = Mounted(HStack(spacing: 0) {
+            box().onTapGesture { log.events.append("tapped") }._onDragSource { _DragPayload(items: ["card"]) }
+            box()._onDropTarget(target("bin", log))
+        })
+        view.drag([(80, 10), (110, 10)])
+        #expect(log.events.isEmpty)
+        view.drag([(80, 10), (130, 10)])
+        #expect(log.events == ["bin in", "bin got card at 30,10", "bin out"])
+    }
+
+    @Test func thePlatformTakesTheDragWithWhatItsViewDraws() throws {
+        let log = Log()
+        let view = Mounted(VStack(alignment: .leading, spacing: 0) {
+            box(50)._onDragSource { _DragPayload(items: ["card"]) }.opacity(0.5).scaleEffect(2, anchor: .topLeading).offset(x: 10)
+            box()._onDropTarget(target("bin", log))
+        })
+        var taken: _DragSession?
+        view.host.beginDrag = { taken = $0; return true }
+        view.drag([(20, 10), (20, 30), (20, 60)])
+        let drag = try #require(taken)
+        #expect(drag.payload.items.first as? String == "card" && drag.preview == nil)
+        #expect(drag.frame == LayoutRect(x: 10, y: 0, width: 100, height: 80))
+        #expect(drag.bounds.size == LayoutSize(width: 50, height: 40))
+        #expect(!drag.items.isEmpty && !drag.items.contains { if case .beginOpacity? = $0.content { true } else { false } })
+        // It is no longer for the host to drop it.
+        #expect(log.events.isEmpty)
     }
 
     @Test func onlyATargetThatAcceptsThePayloadTakesIt() {

@@ -153,6 +153,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let keyInput: (_KeyInput) -> Bool
     /// What a drag from it carries, or `nil` when there is nothing to drag.
     let dragPayload: () -> _DragPayload?
+    /// What is seen of a drag from it instead of its view, if anything, and the environment it is in.
+    var dragPreview: () -> (view: AnyView, environment: EnvironmentValues)? = { nil }
     /// What a drop target does with what is dragged over it.
     let dropTarget: _DropTarget?
     /// For a tap, the ways it can end, the one it prefers first. Empty for one that ends after its count with `action`.
@@ -983,6 +985,18 @@ public struct _DragPayload: @unchecked Sendable {
     }
 }
 
+/// A drag that begins, for the platform to carry it on with what is seen of it.
+@_spi(Host) public struct _DragSession {
+    public let payload: _DragPayload
+    /// What the dragged view takes of the drawing.
+    public let frame: LayoutRect
+    /// What the view draws, without what is around it, and where it was laid out.
+    public let items: [DisplayListItem]
+    public let bounds: LayoutRect
+    /// What is seen instead of the view, and the environment it is in.
+    public let preview: (view: AnyView, environment: EnvironmentValues)?
+}
+
 /// What a drop target does with what is dragged over it.
 public struct _DropTarget: @unchecked Sendable {
     /// The type identifiers it takes from other apps.
@@ -1020,6 +1034,8 @@ public enum _DragEvent: @unchecked Sendable {
 /// The modifier with which a view can be dragged.
 public struct _DragSourceModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var payload: () -> _DragPayload?
+    /// What follows the pointer instead of the view.
+    public var preview: AnyView?
 
     public func body(content: Content) -> some View {
         content
@@ -1031,8 +1047,11 @@ public struct _DragSourceModifier: _RemoveGlobalActorIsolation, ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
+        let environment = WeakAttribute(inputs.base.environment)
         addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
-            HitRegion(id: $1, kind: .dragSource, dragPayload: $0.payload)
+            let region = HitRegion(id: $1, kind: .dragSource, dragPayload: $0.payload)
+            if let preview = $0.preview { region.dragPreview = { environment.attribute.map { (preview, $0.value) } } }
+            return region
         }
         return outputs
     }
@@ -1061,10 +1080,10 @@ public struct _DropTargetModifier: _RemoveGlobalActorIsolation, ViewModifier {
 
 nonisolated extension View {
     /// Lets this view be dragged when the pointer is pressed on it and moved; `payload` makes what it carries.
-    /// Draggable views are built on it.
-    nonisolated public func _onDragSource(_ payload: @escaping () -> _DragPayload?)
+    /// Draggable views are built on it. The view itself follows the pointer, unless there is a `preview`.
+    nonisolated public func _onDragSource(preview: AnyView? = nil, _ payload: @escaping () -> _DragPayload?)
         -> ModifiedContent<Self, _DragSourceModifier> {
-        modifier(_DragSourceModifier(payload: payload))
+        modifier(_DragSourceModifier(payload: payload, preview: preview))
     }
 
     /// Lets this view take what is dropped on it. Drop destinations are built on it.
