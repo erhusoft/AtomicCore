@@ -3,7 +3,13 @@ import Foundation
 import struct AtomicGraphics.CGPoint
 
 /// Whether a scroll event is a complete wheel step or part of a trackpad gesture.
-@_spi(Host) public enum _ScrollWheelPhase { case discrete, active, ended }
+/// What a movement of the wheel is part of: nothing, the lines of a wheel with notches, given as those of a scroll view, the fingers on a trackpad, which leave it at `ended`, or what is
+/// left of the movement once they left.
+@_spi(Host) public enum _ScrollWheelPhase {
+    case discrete, lines, active, ended, momentum, momentumEnded
+
+    var isMoving: Bool { self == .active || self == .momentum }
+}
 
 /// What a secondary click asks for.
 @_spi(Host) public enum SecondaryClick {
@@ -617,12 +623,35 @@ extension GraphHost {
         send(scrollAt: point, deltaX: deltaX, deltaY: deltaY, phase: .discrete)
     }
 
-    @_spi(Host) public func send(scrollAt point: LayoutPoint, deltaX: Double, deltaY: Double, phase: _ScrollWheelPhase) -> Bool {
-        for hit in hitRegions().reversed() where hit.region.kind == .scroll && hit.visible(point) {
+    @_spi(Host) public func send(scrollAt point: LayoutPoint, deltaX: Double, deltaY: Double, phase: _ScrollWheelPhase, time: Double? = nil) -> Bool {
+        var deltaX = deltaX, deltaY = deltaY
+        if phase.isMoving, time != nil {
+            // The fingers scroll one way at a time, the one they move more along.
+            if abs(deltaY) >= abs(deltaX) { deltaX = 0 } else { deltaY = 0 }
+        }
+        let given = phase, phase = given == .lines ? .discrete : given
+        let regions = hitRegions()
+        if let time, phase != .discrete, let held = regions.last(where: { $0.region.kind == .scroll && $0.region.holdsWheel() }) {
             Update.begin()
-            let moved = hit.region.wheel?(deltaX, deltaY, phase) ?? hit.region.scroll(deltaX, deltaY)
+            defer { Update.end() }
+            _ = held.region.overscroll?(deltaX, deltaY, phase, time)
+            return true
+        }
+        for hit in regions.reversed() where hit.region.kind == .scroll && hit.visible(point) {
+            Update.begin()
+            if phase == .ended || phase == .discrete, let time { hit.region.followWheel(0, 0, phase, time) }
+            let moved = hit.region.wheel?(deltaX, deltaY, given) ?? hit.region.scroll(deltaX, deltaY)
+            if moved, let time { hit.region.followWheel(deltaX, deltaY, phase, time) }
             Update.end()
             if moved { return true }
+        }
+        guard let time, phase != .discrete else { return false }
+        // Nothing has more to show. The outermost one that scrolls that way goes past its end, if it does.
+        for hit in regions where hit.region.kind == .scroll && hit.visible(point) {
+            Update.begin()
+            let taken = hit.region.overscroll?(deltaX, deltaY, phase, time)
+            Update.end()
+            if let taken { return taken }
         }
         return false
     }

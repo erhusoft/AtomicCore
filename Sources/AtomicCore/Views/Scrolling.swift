@@ -46,6 +46,8 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
     /// The room a scroll bar takes beside the content.
     var gutter = 0.0
     var isDark = false
+    /// The axes along which the content goes past its ends, when the trackpad pulls it.
+    var bounceAxes: Axis.Set = []
 
     public func body(content: Content) -> some View {
         content
@@ -187,7 +189,9 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 func pixel(_ place: Double) -> Double {
                     displayScale > 0 ? (place * displayScale + 0.5).rounded(.down) / displayScale : place
                 }
-                func contentFrame(at point: LayoutPoint) -> LayoutRect {
+                let stretch = lazyScroll.stretch(displayScale: displayScale)
+                func contentFrame(at position: LayoutPoint) -> LayoutRect {
+                    let point = LayoutPoint(x: position.x + stretch.x, y: position.y + stretch.y)
                     let spareX = max(0, frame.width - size.width), spareY = max(0, frame.height - size.height)
                     // Smaller content is in the middle of what scrolls both ways, and at the beginning of what scrolls one.
                     let anchor = settings.alignmentAnchor ?? (horizontal && vertical ? .center : nil)
@@ -267,7 +271,7 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 let x = position.x, y = position.y
                 let current = position
                 let geometry = ScrollGeometry(
-                    graphicsContentOffset: .init(x: x, y: y),
+                    graphicsContentOffset: .init(x: x + stretch.x, y: y + stretch.y),
                     graphicsContentSize: .init(width: size.width, height: size.height),
                     graphicsContainerSize: .init(width: frame.width, height: frame.height))
                 var shownGeometry = geometry
@@ -277,7 +281,7 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                     let across = margins.leading + margins.trailing, down = margins.top + margins.bottom
                     let container = CGSize(width: max(0, frame.width - across), height: max(0, frame.height - down))
                     shownGeometry.contentInsets = insets
-                    shownGeometry.graphicsContentOffset = .init(x: x - insets.leading, y: y - insets.top)
+                    shownGeometry.graphicsContentOffset = .init(x: x + stretch.x - insets.leading, y: y + stretch.y - insets.top)
                     shownGeometry.graphicsContentSize = .init(width: size.width - across, height: size.height - down)
                     shownGeometry.graphicsContainerSize = container
                     shownGeometry.visibleSize = CGSize(width: container.width + insets.leading + insets.trailing,
@@ -306,11 +310,12 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 }
                 func scroll(_ deltaX: Double, _ deltaY: Double, phase: _ScrollWheelPhase, fromWheel: Bool) -> Bool {
                     guard !isDisabled else { return false }
-                    if fromWheel { enter(phase == .active ? .interacting : phase == .discrete ? .animating : .idle) }
-                    defer { if fromWheel, phase == .discrete { enter(.idle) } }
+                    if fromWheel { enter(phase == .active || phase == .discrete && lazyScroll.willRest ? .interacting : phase == .momentum || lazyScroll.willRest ? .decelerating
+                                        : phase == .discrete ? .animating : .idle) }
+                    defer { if fromWheel, phase == .discrete, !lazyScroll.willRest { enter(.idle) } }
                     let proposed = clamp(LayoutPoint(x: x - deltaX, y: y - deltaY))
                     let next: LayoutPoint
-                    if fromWheel, phase != .active, let settle {
+                    if fromWheel, !phase.isMoving, let settle {
                         next = clamp(settle(proposed, LayoutPoint(x: -deltaX, y: -deltaY), geometry, targets))
                     } else {
                         next = proposed
@@ -324,9 +329,79 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 }
                 let wheel = HitRegion(id: identity, kind: .scroll,
                     scroll: { scroll($0, $1, phase: .discrete, fromWheel: false) },
-                    wheel: { scroll($0, $1, phase: $2, fromWheel: true) })
+                    wheel: { deltaX, deltaY, phase in
+                        guard phase == .lines else { return scroll(deltaX, deltaY, phase: phase, fromWheel: true) }
+                        let scale = settings.wheelLine / _ScrollSettings.wheelLine
+                        return scroll(deltaX * scale, deltaY * scale, phase: .discrete, fromWheel: true)
+                    })
                 wheel.covered = LayoutInsets(top: safe.top, leading: safe.leading, bottom: safe.bottom + taken.height,
                                              trailing: safe.trailing + taken.width)
+                wheel.followWheel = { [weak lazyScroll] deltaX, deltaY, phase, time in
+                    guard let lazyScroll else { return }
+                    if phase.isMoving { lazyScroll.bounce.follow(LayoutPoint(x: -deltaX, y: -deltaY), at: time) }
+                    // Fingers that leave it as it moves throw it: what is left of the movement comes next, if anything.
+                    if phase == .discrete { lazyScroll.wasWheeled = deltaX != 0 || deltaY != 0 }
+                    // A wheel does not say when it stops.
+                    let isThrown = phase == .momentum || phase == .discrete || phase == .ended && lazyScroll.bounce.velocity(at: time) != .zero
+                    lazyScroll.rest(at: isThrown ? time + 0.1 : nil)
+                }
+                wheel.holdsWheel = { [weak lazyScroll] in lazyScroll?.bounce.holdsWheel == true }
+                wheel.overscroll = { [weak lazyScroll] deltaX, deltaY, phase, time in
+                    guard let lazyScroll, !isDisabled else { return nil }
+                    let movement = LayoutPoint(x: horizontal ? -deltaX : 0, y: vertical ? -deltaY : 0)
+                    switch phase {
+                    case .discrete, .lines:
+                        return nil
+                    case .active, .momentum:
+                        guard movement != .zero else { return nil }
+                        let isPast = lazyScroll.bounce.isStretched(along: movement)
+                        // Pulled along one axis, it can still scroll along the other.
+                        if lazyScroll.bounce.holdsWheel, !isPast, phase == .active, scroll(deltaX, deltaY, phase: phase, fromWheel: true) {
+                            lazyScroll.bounce.follow(movement, at: time)
+                            return true
+                        }
+                        guard isPast || bounceAxes.contains(movement.y != 0 ? .vertical : .horizontal) else { return false }
+                        if phase == .momentum {
+                            if !lazyScroll.bounce.holdsWheel {
+                                lazyScroll.bounce.follow(movement, at: time)
+                                lazyScroll.bounce.release(velocity: lazyScroll.bounce.velocity(at: time), at: time)
+                            }
+                        } else {
+                            lazyScroll.bounce.grab(at: time)
+                            lazyScroll.bounce.follow(movement, at: time)
+                            lazyScroll.bounce.pull(movement)
+                            enter(.interacting)
+                        }
+                        lazyScroll.bounceChanged()
+                        return true
+                    case .ended:
+                        guard !lazyScroll.bounce.isGoingBack else { return true }
+                        let velocity = lazyScroll.bounce.velocity(at: time)
+                        /// The speed that takes it past an end where it already is.
+                        func outward(_ speed: Double, _ place: Double, _ limit: Double, _ axis: Axis.Set) -> Double {
+                            guard bounceAxes.contains(axis) else { return 0 }
+                            return place <= 0 && speed < 0 || place >= limit && speed > 0 ? speed : 0
+                        }
+                        let isHeld = lazyScroll.bounce.holdsWheel
+                        lazyScroll.bounce.release(velocity: LayoutPoint(
+                            x: horizontal ? outward(velocity.x, x, maxX, .horizontal) : 0,
+                            y: vertical ? outward(velocity.y, y, maxY, .vertical) : 0), at: time)
+                        if velocity != .zero { enter(.decelerating) }
+                        // Held, but by less than what can be seen.
+                        if isHeld, !lazyScroll.bounce.isGoingBack { enter(.idle) }
+                        lazyScroll.bounceChanged()
+                        return isHeld || lazyScroll.bounce.isGoingBack ? true : nil
+                    case .momentumEnded:
+                        let isHeld = lazyScroll.bounce.holdsWheel
+                        lazyScroll.bounce.endMomentum()
+                        return isHeld ? true : nil
+                    }
+                }
+                if shown != nil { lazyScroll.onRest = { [weak lazyScroll] in
+                    if lazyScroll?.wasWheeled == true { enter(.decelerating) }
+                    lazyScroll?.wasWheeled = false
+                    enter(.idle)
+                } }
                 wheel.isMoving = { [weak lazyScroll] in lazyScroll?.isMoving == true }
                 let small = displayIdentity(identity)
                 func item(_ rect: LayoutRect, _ content: DisplayListContent) -> DisplayListItem {
@@ -357,6 +432,7 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                         let region = HitRegion(id: thumbId, kind: .drag, drag: { point, _ in
                             let next = clamp(move(bar.position(at: bar.isVertical ? point.y : point.x)))
                             guard next != current else { return }
+                            lazyScroll.bounce.cancel()
                             onScroll(next)
                             if let binding = request?.position, !binding.wrappedValue.isPositionedByUser {
                                 binding.wrappedValue = .positionedByUser
@@ -369,7 +445,7 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 if showsAcross {
                     let track = LayoutRect(x: reached.maxX - edges.trailing - gap - breadth, y: frame.minY + edges.top, width: breadth,
                                            height: max(0, frame.height - edges.top - edges.bottom))
-                    add(ScrollBar(isVertical: true, track: track, proportion: (frame.height + along.vertical) / (size.height + along.vertical), position: y / maxY,
+                    add(ScrollBar(isVertical: true, track: track, proportion: (frame.height - abs(stretch.y) + along.vertical) / (size.height + along.vertical), position: y / maxY,
                                   hasTrack: gutter > 0, showsTrack: !settings.hidesBarStrip, isDark: isDark), 1) { LayoutPoint(x: x, y: $0 * maxY) }
                 }
                 if showsAcross && showsAlong && gutter > 0 && !settings.hidesBarStrip {
@@ -379,7 +455,7 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 if showsAlong {
                     let track = LayoutRect(x: frame.minX + edges.leading, y: reached.maxY - edges.bottom - gap - breadth,
                                            width: max(0, frame.width - edges.leading - edges.trailing), height: breadth)
-                    add(ScrollBar(isVertical: false, track: track, proportion: (frame.width + along.horizontal) / (size.width + along.horizontal), position: x / maxX,
+                    add(ScrollBar(isVertical: false, track: track, proportion: (frame.width - abs(stretch.x) + along.horizontal) / (size.width + along.horizontal), position: x / maxX,
                                   hasTrack: gutter > 0, showsTrack: !settings.hidesBarStrip, isDark: isDark), 2) { LayoutPoint(x: $0 * maxX, y: y) }
                 }
                 var details = _AccessibilityDetails()
@@ -507,11 +583,11 @@ nonisolated extension View {
 
     @_spi(Host) nonisolated public func _scrollable(
         _ axes: Axis.Set, showsIndicators: Bool, position: Binding<LayoutPoint>, isDisabled: Bool,
-        indicatorAxes: Axis.Set, hasBar: Bool = true, settle: _ScrollTargetResolver?
+        indicatorAxes: Axis.Set, hasBar: Bool = true, bounceAxes: Axis.Set = [], settle: _ScrollTargetResolver?
     ) -> ModifiedContent<Self, _ScrollModifier> {
         modifier(_ScrollModifier(axes: axes, showsIndicators: showsIndicators, offset: .zero,
                                  onScroll: { position.wrappedValue = $0 }, isDisabled: isDisabled,
-                                 indicatorAxes: indicatorAxes, settle: settle, position: position, hasBar: hasBar))
+                                 indicatorAxes: indicatorAxes, settle: settle, position: position, hasBar: hasBar, bounceAxes: bounceAxes))
     }
 
     nonisolated public func _page(isActive: Bool) -> ModifiedContent<Self, _PageModifier> {

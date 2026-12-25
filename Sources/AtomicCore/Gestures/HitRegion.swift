@@ -102,6 +102,13 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     /// Scrolls by the movement of the content, and returns whether it could.
     let scroll: (Double, Double) -> Bool
     let wheel: ((Double, Double, _ScrollWheelPhase) -> Bool)?
+    /// Pulls its content past its ends, at a time: `nil` when it does not scroll that way, and `false` when it does but
+    /// stops at its ends.
+    var overscroll: ((Double, Double, _ScrollWheelPhase, Double) -> Bool?)?
+    /// Whether its content is past its ends, so that the trackpad is for it.
+    var holdsWheel: () -> Bool = { false }
+    /// Hears each movement of the wheel or the trackpad that it took, and when.
+    var followWheel: (Double, Double, _ScrollWheelPhase, Double) -> Void = { _, _, _, _ in }
     /// Hears whether the keyboard is inside the view, whichever view there has it.
     var focusWithin: ((Bool) -> Void)?
     /// Whether a scroll view is on its way to where it was asked to go.

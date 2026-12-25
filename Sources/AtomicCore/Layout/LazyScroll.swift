@@ -190,6 +190,47 @@ final class LazyScroll {
         }
     }
 
+    // MARK: - Past the ends
+
+    var bounce = ScrollBounce()
+    /// When it is at rest, if nothing else moves it.
+    private var restTime: Double?
+    /// Whether it is a wheel that moved it.
+    var wasWheeled = false
+    var willRest: Bool { restTime != nil }
+    /// Hears that it is at rest.
+    var onRest: () -> Void = {}
+
+    /// How far past its ends the content is now.
+    func stretch(displayScale: Double) -> LayoutPoint {
+        bounce.stretch(at: host?.animationTime, displayScale: displayScale)
+    }
+
+    /// Draws it again, and goes on for as long as it moves by itself.
+    func bounceChanged() {
+        if bounce.isGoingBack { host?.keepMoving(self) }
+        _ = step()
+    }
+
+    /// Is at rest at `time`, unless it moves before.
+    func rest(at time: Double?) {
+        restTime = time
+        if time != nil { host?.keepMoving(self) }
+    }
+
+    private func settle() {
+        guard let now = host?.animationTime else { return }
+        if bounce.settle(at: now) {
+            host?.stopMoving(self)
+            onRest()
+        }
+        if let restTime, now >= restTime, !bounce.isGoingBack {
+            self.restTime = nil
+            host?.stopMoving(self)
+            onRest()
+        }
+    }
+
     // MARK: - Animation
 
     var isMoving: Bool { motion != nil }
@@ -207,7 +248,7 @@ final class LazyScroll {
             }
         }
         guard let motion else {
-            host.stopMoving(self)
+            if !bounce.isGoingBack, restTime == nil { host.stopMoving(self) }
             return target
         }
         let progress = motion.animation.evaluate(from: 0, to: 1, initialVelocity: 0, time: now - motion.start)
@@ -225,6 +266,7 @@ final class LazyScroll {
     func step() -> Bool {
         guard let tick = frameTick.attribute else { return false }
         tick.value &+= 1
+        settle()
         return true
     }
 }

@@ -20,6 +20,9 @@ import Foundation
     public var sizeChangesAnchor: UnitPoint?
     /// Where content smaller than the scroll view goes.
     public var alignmentAnchor: UnitPoint?
+    /// How far each line of a wheel with notches goes: a row, where there are rows.
+    public var wheelLine = Self.wheelLine
+    public static let wheelLine = 10.0
     var phaseObservers: [(ScrollPhase, ScrollPhase, ScrollGeometry) -> Void] = []
     var visibilityObservers: [ScrollTargetVisibilityObserver] = []
 
