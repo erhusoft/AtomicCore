@@ -272,7 +272,7 @@ import Foundation
             switch item.content {
             case .beginTransition(let scope)?:
                 open.append((ObjectIdentifier(scope.identity), index))
-            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?:
+            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginFilter?, .beginGroup?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?:
                 open.append((nil, index))
             case .endEffect?:
                 if let (identity, start) = open.popLast(), let identity {
@@ -360,7 +360,7 @@ import Foundation
                 } else {
                     open.append(applies ? scope.animation : around)
                 }
-            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginOpacity?, .beginScale?, .beginTransform?, .beginTransition?:
+            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginFilter?, .beginGroup?, .beginOpacity?, .beginScale?, .beginTransform?, .beginTransition?:
                 open.append(around)
             case .endEffect?:
                 if open.count > 1 { open.removeLast() }
@@ -514,7 +514,7 @@ import Foundation
             case .beginTransform(let transform)? where transform.isGeometryGroup:
                 let drawnAt = drawn[index].first?.frame ?? item.frame
                 displacement.append((drawnAt.x - item.frame.x, drawnAt.y - item.frame.y))
-            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginOpacity?, .beginScale?,
+            case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginFilter?, .beginGroup?, .beginOpacity?, .beginScale?,
                  .beginTransform?, .beginAnimation?, .beginTransition?:
                 displacement.append(current)
             case .endEffect?:
@@ -622,7 +622,7 @@ import Foundation
         // Markers and regions are made anew on every render, and are not seen. How much an effect does is.
         switch new.content {
         case .picture?: if case .picture? = old.content { return false } else { return true }
-        case .beginOpacity?, .beginTransform?, .beginBlur?, .beginColorMatrix?: return old.content != new.content
+        case .beginOpacity?, .beginTransform?, .beginBlur?, .beginColorMatrix?, .beginFilter?: return old.content != new.content
         default: return isVisible(new) ? old.content != new.content : false
         }
     }
@@ -644,7 +644,7 @@ import Foundation
 
     private func isBegin(_ item: DisplayListItem) -> Bool {
         switch item.content {
-        case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?: true
+        case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginFilter?, .beginGroup?, .beginOpacity?, .beginScale?, .beginTransform?, .beginAnimation?, .beginTransition?: true
         default: false
         }
     }

@@ -135,7 +135,7 @@ private extension DisplayListItem {
         case .path(_, _, _, _, let alpha, let isStroke, let width, let elements)?:
             let path = Path(elements), corner = path.boundingRect.origin
             return isIn(path.offsetBy(dx: frame.minX - corner.x, dy: frame.minY - corner.y), alpha, line: isStroke ? line(width) : nil)
-        case .text?, .glyphs?, .image?, .symbol?, .encodedImage?, .linearGradient?, .radialGradient?, .conicGradient?, .control?,
+        case .text?, .glyphs?, .image?, .symbol?, .encodedImage?, .linearGradient?, .radialGradient?, .conicGradient?, .shaderPaint?, .control?,
              .platformView?, .picture?:
             return frame.holds(point)
         default: return false

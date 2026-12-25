@@ -348,7 +348,11 @@ nonisolated extension View {
 extension [DisplayListItem] {
     /// These items with their colors made fainter.
     func faded(by opacity: Double) -> [DisplayListItem] {
-        guard opacity < 1.0 else { return self }
+        opacity < 1.0 ? repainted(by: opacity) : self
+    }
+
+    /// These items with the opacity of their colors multiplied by `opacity`.
+    func repainted(by opacity: Double) -> [DisplayListItem] {
         var faded: [DisplayListItem] = []
         faded.reserveCapacity(count)
         for var item in self {
@@ -378,7 +382,7 @@ extension [DisplayListItem] {
             case .symbol(let name, let size, let r, let g, let b, let a, let mode)? where mode != .multicolor:
                 item.content = .symbol(name: name, pointSize: size, red: r, green: g, blue: b, alpha: a * opacity, mode: mode)
                 if let palette = item.imageStyle?.palette { item.imageStyle?.palette = palette.map { $0.opacity(opacity) } }
-            case .symbol?, .image?, .encodedImage?, .picture?, .linearGradient?, .radialGradient?, .conicGradient?:
+            case .symbol?, .image?, .encodedImage?, .picture?, .linearGradient?, .radialGradient?, .conicGradient?, .shaderPaint?:
                 // What brings its own colors goes fainter as a whole.
                 func marker(_ content: DisplayListContent) -> DisplayListItem {
                     var marker = DisplayListItem(frame: item.frame, size: item.size, version: item.version, identity: item.identity,

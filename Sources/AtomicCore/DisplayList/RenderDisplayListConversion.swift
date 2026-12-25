@@ -85,6 +85,20 @@ struct RenderListBuilder {
         var area: RenderRect?
     }
 
+    /// Where the effects that `unit` goes through find what is inside of them, each in its own coordinates.
+    private func areas(along unit: Unit) -> [RenderRect?] {
+        var area = unit.area
+        return unit.path.map { index in
+            guard let content = items[index].content, let around = area else { return nil }
+            if let transform = transform(content, of: items[index], rect(of: items[index])) {
+                area = around.applying(transform.inverted)
+            } else {
+                area = around.insetBy(content.reach)
+            }
+            return area
+        }
+    }
+
     let items: [DisplayListItem]
     let pixelScale: Double?
     /// Where the corner of a picture is, when the items are what it is made of. They go exactly where they say from there.
@@ -157,7 +171,7 @@ struct RenderListBuilder {
             case .beginColorMatrix where try !state.needsGroup && !isBlended(inside: index):
                 // All together or one by one come out the same.
                 break
-            case .beginShadow, .beginBlur, .beginColorMatrix:
+            case .beginShadow, .beginBlur, .beginColorMatrix, .beginFilter:
                 let end = try end(of: index)
                 try addEach(in: index + 1..<end, content, rect, state)
                 next = range.index(next, offsetBy: end - index)
@@ -271,7 +285,7 @@ struct RenderListBuilder {
         while other < end {
             switch items[other].content {
             case .beginBlend(let mode)? where mode != .normal: return true
-            case .beginGroup?, .beginShadow?, .beginBlur?, .beginColorMatrix?: other = try self.end(of: other)
+            case .beginGroup?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginFilter?: other = try self.end(of: other)
             default: break
             }
             other += 1
@@ -320,6 +334,9 @@ struct RenderListBuilder {
         case let .beginColorMatrix(matrix):
             commands.append(.beginColorMatrix(RenderColorMatrix(matrix), bounds: bounds))
             return .endColorMatrix
+        case let .beginFilter(filter, isPlaced):
+            commands.append(.beginFilter(filter.over(rect, isPlaced: isPlaced), bounds: bounds))
+            return .endFilter
         case let .beginTransform(transform):
             if let matrix = transform.projective, !matrix.isAffine {
                 let affine = RenderTransform(a: matrix.m11, b: matrix.m12, c: matrix.m21, d: matrix.m22,
@@ -368,7 +385,8 @@ struct RenderListBuilder {
         var batches: [(units: Range<Int>, area: RenderRect?)] = []
         for index in units.indices {
             let area = units[index].area.map { $0.insetBy(-reach) }
-            if let last = batches.last, let area, let all = last.area, units[index].opacity == units[index - 1].opacity,
+            // A function is called for all the place of each view.
+            if !effect.isShader, let last = batches.last, let area, let all = last.area, units[index].opacity == units[index - 1].opacity,
                !all.meets(area) || !units[last.units].contains(where: { $0.area!.insetBy(-reach).meets(area) }) {
                 batches[batches.count - 1] = (last.units.lowerBound..<index + 1, all.union(area))
             } else {
@@ -404,6 +422,13 @@ struct RenderListBuilder {
                 }
                 commands.append(.beginColorMatrix(RenderColorMatrix(matrix), bounds: isWhole ? all : batch.area ?? all))
                 endings.append(.endColorMatrix)
+            case let .beginFilter(filter, isPlaced):
+                if first.opacity < 1 {
+                    commands += [.save, .opacity(opacity)]
+                    endings.append(.restore)
+                }
+                commands.append(.beginFilter(filter.over(rect, isPlaced: isPlaced), bounds: first.area ?? all))
+                endings.append(.endFilter)
             default:
                 break
             }
@@ -412,9 +437,11 @@ struct RenderListBuilder {
             } else {
                 for unit in units[batch.units] {
                     var open: [RenderCommand] = []
-                    for index in unit.path {
+                    for (index, area) in zip(unit.path, areas(along: unit)) {
                         let item = items[index]
-                        if let content = item.content, let end = self.open(content, of: item, self.rect(of: item), bounds: all) { open.append(end) }
+                        guard let content = item.content else { continue }
+                        let bounds = content.isShader ? area ?? all : all
+                        if let end = self.open(content, of: item, self.rect(of: item), bounds: bounds) { open.append(end) }
                     }
                     try add(unit.range, in: State())
                     commands += open.reversed()
@@ -523,6 +550,12 @@ struct RenderListBuilder {
             painted = RenderRect(x: rect.x + ink.minX * rect.width, y: rect.y + ink.minY * rect.height,
                                  width: ink.width * rect.width, height: ink.height * rect.height)
         }
+        // A function is over whole points.
+        if case .shaderPaint(_, isPlaced: false)? = item.foregroundGradient, painted != rect {
+            let left = (painted.x - rect.x).rounded(.down), top = (painted.y - rect.y).rounded(.down)
+            painted = RenderRect(x: rect.x + left, y: rect.y + top, width: (painted.x + painted.width - rect.x).rounded(.up) - left,
+                                 height: (painted.y + painted.height - rect.y).rounded(.up) - top)
+        }
         let foreground = item.foregroundGradient?.gradientPaint(in: painted)
         func fill(_ path: RenderPath, _ r: Double, _ g: Double, _ b: Double, _ a: Double) {
             commands.append(.fill(path, paint: foreground ?? .color(color(r, g, b, a)),
@@ -606,7 +639,7 @@ struct RenderListBuilder {
                 item.imageStyle?.apply(to: &image)
                 commands.append(.image(image, in: rect))
             }
-        case .linearGradient, .radialGradient, .conicGradient:
+        case .linearGradient, .radialGradient, .conicGradient, .shaderPaint:
             if case let .linearGradient(_, _, _, _, count, values) = content, count != values.count {
                 throw DisplayListConversionError.incompleteGradient
             }
@@ -655,7 +688,7 @@ private struct VisibleArea {
             guard isOutside(0), let area = (try? picture.area()).flatMap({ $0 }) else { return true }
             return !isOutside(area.movedBy(rect.x, rect.y), Self.reach)
         case .fillRect, .roundedRect, .ellipse, .capsule, .text, .image, .symbol, .control, .encodedImage,
-             .linearGradient, .radialGradient, .conicGradient:
+             .linearGradient, .radialGradient, .conicGradient, .shaderPaint:
             return !isOutside(Self.reach)
         case .strokeRect(_, _, _, _, let width), .strokeRoundedRect(_, _, _, _, _, let width),
              .strokeEllipse(_, _, _, _, let width):
@@ -682,11 +715,18 @@ extension DisplayListContent {
     /// Whether an `endEffect` closes it.
     var opensEffect: Bool {
         switch self {
-        case .beginClip, .beginMask, .beginBlend, .beginShadow, .beginBlur, .beginColorMatrix, .beginOpacity, .beginGroup, .beginScale,
+        case .beginClip, .beginMask, .beginBlend, .beginShadow, .beginBlur, .beginColorMatrix, .beginFilter, .beginOpacity, .beginGroup, .beginScale,
              .beginTransform, .beginAnimation, .beginTransition: true
         default: false
         }
     }
+
+    /// Whether it calls a function of the app for the place of what is inside.
+    fileprivate var isShader: Bool {
+        if case .beginFilter(let filter, _) = self, filter.shader != nil { true } else { false }
+    }
+
+    var isSymbol: Bool { if case .symbol = self { true } else { false } }
 
     fileprivate var isMask: Bool { if case .beginMask = self { true } else { false } }
 
@@ -695,6 +735,7 @@ extension DisplayListContent {
         switch self {
         case let .beginShadow(radius, x, y, _, _, _, _): radius * 3 + max(abs(x), abs(y))
         case let .beginBlur(radius, _): radius * 3
+        case let .beginFilter(filter, _): filter.reach
         default: 0
         }
     }
@@ -718,7 +759,41 @@ private extension RenderColorMatrix {
     }
 }
 
+extension RenderFilter {
+    var shader: RenderShader? {
+        switch self {
+        case let .color(shader), let .distortion(shader, _), let .layer(shader, _): shader
+        default: nil
+        }
+    }
+
+    /// The filter with its function over `rect`, or placed from its corner.
+    fileprivate func over(_ rect: RenderRect, isPlaced: Bool) -> RenderFilter {
+        switch self {
+        case let .color(shader): .color(shader.over(rect, isPlaced: isPlaced))
+        case let .distortion(shader, reach): .distortion(shader.over(rect, isPlaced: isPlaced), reach: reach)
+        case let .layer(shader, reach): .layer(shader.over(rect, isPlaced: isPlaced), reach: reach)
+        default: self
+        }
+    }
+}
+
+private extension RenderShader {
+    func over(_ rect: RenderRect, isPlaced: Bool) -> RenderShader {
+        guard isPlaced else { return over(rect) }
+        var shader = self
+        shader.place = place.concatenating(RenderTransform(tx: rect.x, ty: rect.y))
+        return shader
+    }
+}
+
 private extension RenderTransform {
+    /// The one that undoes this one, which has to resize by something.
+    var inverted: RenderTransform {
+        let size = a * d - b * c
+        return RenderTransform(a: d / size, b: -b / size, c: -c / size, d: a / size, tx: (c * ty - d * tx) / size, ty: (b * tx - a * ty) / size)
+    }
+
     /// How much longer it makes things, at most.
     var scale: Double { max((a * a + b * b).squareRoot(), (c * c + d * d).squareRoot()) }
 
@@ -817,6 +892,7 @@ extension DisplayListContent {
             .radialGradient(stops: stops(values), center: placed(cx, cy), startRadius: start, endRadius: end, heightScale: tall)
         case let .conicGradient(cx, cy, angle, values) where !values.isEmpty:
             .conicGradient(stops: stops(values), center: placed(cx, cy), angle: angle)
+        case let .shaderPaint(shader, isPlaced): .shader(shader.over(rect, isPlaced: isPlaced))
         default: nil
         }
     }
@@ -838,7 +914,12 @@ extension AnyShapeStyle {
     }
 
     /// Its color, or the first one of its gradient where that cannot be drawn.
-    var firstColor: Color? { color ?? gradient?.gradientStops?.first?.color }
+    var firstColor: Color? {
+        if let color { return color }
+        // It is the function that says the color.
+        if case .shaderPaint? = gradient { return Color(red: 0, green: 0, blue: 0) }
+        return gradient?.gradientStops?.first?.color
+    }
 }
 
 /// The text the renderer draws for a text item set with `style`.

@@ -970,7 +970,7 @@ func walk(_ items: [DisplayListItem], _ visit: (_ index: Int, DisplayListItem, P
         case .beginTransform(let transform)?:
             let matrix = transform.matrix(origin: item.frame, size: item.size)
             space.fromDrawing = space.fromDrawing.concatenating(matrix.inverted())
-        case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginScale?, .beginAnimation?, .beginTransition?:
+        case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginFilter?, .beginGroup?, .beginScale?, .beginAnimation?, .beginTransition?:
             break
         case .endEffect?:
             if open.count > 1 { open.removeLast() }

@@ -224,7 +224,7 @@ struct _ScrollVisibilityModifier: _RemoveGlobalActorIsolation, ViewModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        let value = modifier.value
+        let value = modifier.value, environment = inputs.base.environment
         wrapNode(&outputs, in: inputs) { child in
             let modifier = value.value
             let identity = displayIdentity(value.id)
@@ -237,12 +237,14 @@ struct _ScrollVisibilityModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 guard let visible = drawing.visible else { return child.items(in: frame) }
                 let progress = modifier.progress(of: frame, in: visible, scrollsVertically: drawing.scrollsVertically)
                 guard progress != 0 else {
-                    return _VisualEffectModifier<Effect>.apply(rest, to: child, in: frame, identity: identity)
+                    return _VisualEffectModifier<Effect>.apply(rest, to: child, in: frame, identity: identity,
+                                                               environment: environment)
                 }
                 let far = steps(progress < 0 ? -1 : 1)
                 let mixed = zip(rest, far).map { $0.interpolated(to: $1, amount: abs(progress)) }
                 return _VisualEffectModifier<Effect>.apply(
-                    rest.count == far.count ? mixed : far, to: child.drawingEverything(), in: frame, identity: identity)
+                    rest.count == far.count ? mixed : far, to: child.drawingEverything(), in: frame, identity: identity,
+                    environment: environment)
             }
         }
         return outputs

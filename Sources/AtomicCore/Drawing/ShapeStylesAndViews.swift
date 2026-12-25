@@ -1,5 +1,6 @@
 import Foundation
 import AtomicGraph
+import AtomicRender
 import enum AtomicGraphics.CGLineCap
 import enum AtomicGraphics.CGLineJoin
 
@@ -97,20 +98,21 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: _RemoveGlobalActorI
             return LayoutEngineBox(
                 measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                 draw: { frame in
-                    let item = shapeItem(shapeView.shape, style: style, frame: frame, identity: identity,
-                                         fillStyle: shapeView.fillStyle)
-                    if let paint = style.imagePaint {
-                        return imagePaintItems(paint, filling: item, path: shapeView.shape.path(in: frame),
-                                               environment: environment.value)
+                    drawn(with: style, in: frame, identity: identity) { style, frame in
+                        let item = shapeItem(shapeView.shape, style: style, frame: frame, identity: identity,
+                                             fillStyle: shapeView.fillStyle)
+                        if let paint = style.imagePaint {
+                            return imagePaintItems(paint, filling: item, path: shapeView.shape.path(in: frame),
+                                                   environment: environment.value)
+                        }
+                        if let mesh = style.mesh {
+                            return clippedItems(mesh.resolved(in: environment.value).items(
+                                in: frame, identity: identity, scale: environment.value.displayScale), to: item,
+                                           path: shapeView.shape.path(in: frame))
+                        }
+                        return shapeView.fillStyle.isAntialiased ? [item]
+                            : aliasedItems(item, path: shapeView.shape.path(in: frame), isEOFilled: item.isEOFilled)
                     }
-                    if let mesh = style.mesh {
-                        return clippedItems(mesh.resolved(in: environment.value).items(
-                            in: frame, identity: identity, scale: environment.value.displayScale), to: item,
-                                       path: shapeView.shape.path(in: frame))
-                    }
-                    let items = shapeView.fillStyle.isAntialiased ? [item]
-                        : aliasedItems(item, path: shapeView.shape.path(in: frame), isEOFilled: item.isEOFilled)
-                    return shadowed(items, by: style.shadow)
                 })
         }
     }
@@ -153,11 +155,13 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: Vie
                 return LayoutEngineBox(
                     measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                     draw: { frame in
-                        var item = outline(shapeItem(shapeView.shape, style: style, frame: frame, identity: identity),
-                                           lineWidth: shapeView.strokeStyle.lineWidth)
-                        item.strokeStyle = shapeView.strokeStyle
-                        return shapeView.isAntialiased ? [item]
-                            : aliasedItems(item, path: shapeView.shape.path(in: frame).strokedPath(shapeView.strokeStyle))
+                        drawn(with: style, in: frame, reach: shapeView.strokeStyle.lineWidth, identity: identity) { style, frame in
+                            var item = outline(shapeItem(shapeView.shape, style: style, frame: frame, identity: identity),
+                                               lineWidth: shapeView.strokeStyle.lineWidth)
+                            item.strokeStyle = shapeView.strokeStyle
+                            return shapeView.isAntialiased ? [item]
+                                : aliasedItems(item, path: shapeView.shape.path(in: frame).strokedPath(shapeView.strokeStyle))
+                        }
                     })
             }
         }
@@ -201,20 +205,22 @@ public struct StrokeBorderShapeView<Content: InsettableShape, Style: ShapeStyle,
                 return LayoutEngineBox(
                     measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                     draw: { frame in
-                        // The whole line stays inside the shape's region.
-                        let width = shapeView.strokeStyle.lineWidth
-                        let inner = LayoutRect(
-                            x: frame.origin.x + width / 2,
-                            y: frame.origin.y + width / 2,
-                            width: max(0, frame.width - width),
-                            height: max(0, frame.height - width))
-                        let shape = (shapeView.shape as? any _RoundedByRadius)?._inset(by: width / 2) as? Content
-                            ?? shapeView.shape
-                        var item = outline(shapeItem(shape, style: style, frame: inner, in: frame, identity: identity),
-                                           lineWidth: width)
-                        item.strokeStyle = shapeView.strokeStyle
-                        return shapeView.isAntialiased ? [item]
-                            : aliasedItems(item, path: shape.path(in: inner).strokedPath(shapeView.strokeStyle))
+                        drawn(with: style, in: frame, identity: identity) { style, frame in
+                            // The whole line stays inside the shape's region.
+                            let width = shapeView.strokeStyle.lineWidth
+                            let inner = LayoutRect(
+                                x: frame.origin.x + width / 2,
+                                y: frame.origin.y + width / 2,
+                                width: max(0, frame.width - width),
+                                height: max(0, frame.height - width))
+                            let shape = (shapeView.shape as? any _RoundedByRadius)?._inset(by: width / 2) as? Content
+                                ?? shapeView.shape
+                            var item = outline(shapeItem(shape, style: style, frame: inner, in: frame, identity: identity),
+                                               lineWidth: width)
+                            item.strokeStyle = shapeView.strokeStyle
+                            return shapeView.isAntialiased ? [item]
+                                : aliasedItems(item, path: shape.path(in: inner).strokedPath(shapeView.strokeStyle))
+                        }
                     })
             }
         }
@@ -401,19 +407,6 @@ private func clippedItems(_ items: [DisplayListItem], to item: DisplayListItem, 
                         payload: 6, content: content)
     }
     return [marker(.beginClip(cornerRadius: 0, isEllipse: false, elements: path.elements, isEOFilled: item.isEOFilled))]
-        + items + [marker(.endEffect)]
-}
-
-/// `items` wrapped in the drop shadow of a style; inner shadows are not drawn.
-func shadowed(_ items: [DisplayListItem], by shadow: ShadowStyle?) -> [DisplayListItem] {
-    guard let shadow, !shadow.isInner, let first = items.first else { return items }
-    func marker(_ content: DisplayListContent) -> DisplayListItem {
-        DisplayListItem(frame: first.frame, size: .zero, version: DisplayVersion(value: 1), identity: first.identity,
-                        payload: 6, content: content)
-    }
-    let color = shadow.color
-    return [marker(.beginShadow(radius: shadow.radius, x: shadow.x, y: shadow.y, red: color.red, green: color.green,
-                                blue: color.blue, alpha: color.opacity))]
         + items + [marker(.endEffect)]
 }
 

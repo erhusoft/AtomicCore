@@ -135,6 +135,7 @@ enum _VisualEffectStep: Sendable, Equatable {
     case content(DisplayListContent)
     case rotation3D(_Rotation3DEffect)
     case transform(ProjectionTransform)
+    case shader(_ShaderFilterEffect)
 }
 
 /// The steps a visual effect takes.
@@ -152,7 +153,7 @@ public struct _VisualEffectChain: VisualEffect, _VisualEffectSteps, Equatable {
 }
 
 extension VisualEffect {
-    private func adding(_ step: _VisualEffectStep) -> _VisualEffectChain {
+    func adding(_ step: _VisualEffectStep) -> _VisualEffectChain {
         _VisualEffectChain(_steps: ((self as? any _VisualEffectSteps)?._steps ?? []) + [step])
     }
 
@@ -251,14 +252,15 @@ struct _VisualEffectModifier<Effect: VisualEffect>: _RemoveGlobalActorIsolation,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        let value = modifier.value
+        let value = modifier.value, environment = inputs.base.environment
         wrapNode(&outputs, in: inputs) { child in
             let identity = displayIdentity(value.id)
             let make = value.value.effect
             return child.redrawing { frame in
                 let proxy = GeometryProxy(placement: GeometryPlacement(drawing: frame))
                 let steps = (make(EmptyVisualEffect(), proxy) as? any _VisualEffectSteps)?._steps ?? []
-                return Self.apply(steps, to: child.drawingEverything(), in: frame, identity: identity)
+                return Self.apply(steps, to: child.drawingEverything(), in: frame, identity: identity,
+                                  environment: environment)
             }
         }
         return outputs
@@ -266,7 +268,7 @@ struct _VisualEffectModifier<Effect: VisualEffect>: _RemoveGlobalActorIsolation,
 
     /// The items of `child` drawn in `frame` with `steps`, the first step outermost.
     static func apply(_ steps: [_VisualEffectStep], to child: LayoutEngineBox, in frame: LayoutRect,
-                              identity: UInt32) -> [DisplayListItem] {
+                              identity: UInt32, environment: Attribute<EnvironmentValues>) -> [DisplayListItem] {
         var area = frame
         var opening: [DisplayListContent] = []
         for step in steps {
@@ -290,6 +292,8 @@ struct _VisualEffectModifier<Effect: VisualEffect>: _RemoveGlobalActorIsolation,
                 opening.append(.beginBlur(radius: radius, isOpaque: opaque))
             case .content(let content):
                 opening.append(content)
+            case .shader:
+                if let content = step.shaderContent(in: environment.value) { opening.append(content) }
             case .rotation3D(let rotation):
                 var transform = _ViewTransform()
                 transform.projective = rotation.effectValue(size: .init(width: area.width, height: area.height))

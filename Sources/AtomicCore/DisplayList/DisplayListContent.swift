@@ -44,6 +44,9 @@ public enum DisplayListContent: Equatable, Sendable {
     case radialGradient(centerX: Double, centerY: Double, startRadius: Double, endRadius: Double, heightScale: Double = 1, stops: [Gradient.Stop])
     /// Turns around a center in unit coordinates of the frame, clockwise on screen, from `angle` radians.
     case conicGradient(centerX: Double, centerY: Double, angle: Double, stops: [Gradient.Stop])
+
+    /// The colors of a function of the app, over the frame of the item or, when it is placed already, from its corner.
+    case shaderPaint(RenderShader, isPlaced: Bool)
     
     /// What a canvas drew, which is one drawing for all that is around it. Its item has the frame of the canvas.
     case picture(DrawnPicture)
@@ -91,6 +94,10 @@ public enum DisplayListContent: Equatable, Sendable {
 
     /// Recolors what follows, up to the matching `endEffect`, with a color matrix. Its item has the frame of the view.
     case beginColorMatrix(_ColorMatrix)
+
+    /// Changes what follows, up to the matching `endEffect`, by a filter. Its item has the frame of the view, which the shader
+    /// of a filter is over; one that is placed already is so from the corner of the frame.
+    case beginFilter(RenderFilter, isPlaced: Bool)
     
     /// Ends the latest effect still open.
     case endEffect

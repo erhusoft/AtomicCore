@@ -266,7 +266,14 @@ public struct Image: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
                             item.foregroundGradient = AnyShapeStyle(color.gradient).gradient
                         }
                     }
-                    return [item]
+                    let foreground = values.foregroundStyle
+                    guard !foreground.shadows.isEmpty, !redacted, style?.tint != nil || content.isSymbol else { return [item] }
+                    return shadowed([item], opacity: item.foregroundGradient == nil ? color.opacity : 1, isOpaque: foreground.isOpaque, by: foreground.shadows,
+                                    in: LayoutRect(origin: frame.origin, size: size), identity: identity) { size in
+                        var stencil = item.stencil
+                        (stencil.frame, stencil.size) = (.zero, size)
+                        return [stencil]
+                    }
                 })
             if case .system = storage, !img.isResizable, let spacing = values.imageProvider.spacing(pointSize: pointSize) {
                 node.spacingSource = .made { .text(spacing) }

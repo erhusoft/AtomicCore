@@ -1,3 +1,4 @@
+import AtomicRender
 import Foundation
 
 /// A type-erased shape value (`SwiftUI.AnyShape`).
@@ -41,8 +42,10 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
     var variants: [AnyShapeStyle] = []
     /// The radii of an elliptical gradient as fractions of the sides of what it fills.
     var radiusFractions: (start: Double, end: Double)?
-    /// The shadow drawn under what the style fills.
-    @Boxed var shadow: ShadowStyle?
+    /// The shadows drawn under what the style fills, or inside of it.
+    var shadows: [ShadowStyle] = []
+    /// The function of the app that colors what the style fills. Once it is resolved, it is the gradient.
+    @Boxed var shader: Shader?
     /// The image an image paint tiles over what the style fills.
     @Boxed var imagePaint: ImagePaint?
     /// The mesh drawn over what the style fills.
@@ -53,7 +56,7 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
             && lhs.gradientSpace == rhs.gradientSpace && lhs.semantic == rhs.semantic && lhs.alpha == rhs.alpha
             && lhs.variants == rhs.variants
             && lhs.radiusFractions?.start == rhs.radiusFractions?.start
-            && lhs.radiusFractions?.end == rhs.radiusFractions?.end && lhs.shadow == rhs.shadow
+            && lhs.radiusFractions?.end == rhs.radiusFractions?.end && lhs.shadows == rhs.shadows && lhs.shader == rhs.shader
             && lhs.imagePaint == rhs.imagePaint && lhs.mesh == rhs.mesh
     }
 
@@ -75,6 +78,7 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
         case let resolved as Color.Resolved: color = Color(resolved)
         case let paint as ImagePaint: imagePaint = paint
         case let mesh as MeshGradient: self.mesh = mesh
+        case let shader as Shader: self.shader = shader
         case let elliptical as EllipticalGradient:
             self = AnyShapeStyle(RadialGradient(gradient: elliptical.gradient, center: elliptical.center, startRadius: 0, endRadius: 1))
             radiusFractions = (elliptical.startRadiusFraction, elliptical.endRadiusFraction)
@@ -105,7 +109,7 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
         guard let emphasis else { return self }
         var style = base.level(emphasis.index)
         style.alpha *= alpha
-        if let shadow { style.shadow = shadow }
+        if !shadows.isEmpty { style.shadows = shadows }
         return style
     }
 
@@ -149,7 +153,7 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
         var style = self
         if emphasis != nil { style = inheriting(environment._foregroundStyle) }
         if let semantic = style.semantic {
-            let alpha = style.alpha, shadow = style.shadow
+            let alpha = style.alpha, shadows = style.shadows
             switch semantic {
             case .foreground: style = environment._foregroundStyle
             case .tint: style = environment._tintStyle ?? AnyShapeStyle(Color.accentColor)
@@ -161,7 +165,7 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
             if style.semantic == semantic { style = AnyShapeStyle(semantic == .background ? Color.textBackground : .primary) }
             style = style.resolved(in: environment)
             style.alpha *= alpha
-            if let shadow { style.shadow = shadow }
+            if !shadows.isEmpty { style.shadows = shadows }
         }
         if let color = style.color { style.color = color.resolved(in: environment).opacity(style.alpha) }
         if let gradient = style.gradient {
@@ -173,14 +177,20 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
             // The stops between the ones given are already there.
             style.gradientSpace = .device
         }
+        if let shader = style.shader {
+            var paint = shader.rendered(in: environment)
+            paint.opacity = style.alpha
+            style.gradient = .shaderPaint(paint, isPlaced: false)
+            style.shader = nil
+        }
         if style.color != nil || style.gradient != nil { style.alpha = 1 }
-        if let shadow = style.shadow { style.shadow?.color = shadow.color.resolved(in: environment) }
+        for index in style.shadows.indices { style.shadows[index].color = style.shadows[index].color.resolved(in: environment) }
         return style
     }
 
     /// Whether `resolved(in:)` would change nothing.
     var isResolved: Bool {
-        semantic == nil && emphasis == nil && gradient == nil && alpha == 1 && shadow == nil
+        semantic == nil && emphasis == nil && gradient == nil && alpha == 1 && shadows.isEmpty && shader == nil
             && (color.map { $0.dark == nil && $0.role == nil && $0.colorSpace == .sRGB } ?? true)
     }
 
@@ -227,6 +237,15 @@ extension DisplayListContent {
         case let .linearGradient(_, _, _, _, _, stops), let .radialGradient(_, _, _, _, _, stops), let .conicGradient(_, _, _, stops): stops
         default: nil
         }
+    }
+
+    /// A gradient, or what a function paints, with its opacity multiplied by `opacity`.
+    func faded(by opacity: Double) -> DisplayListContent {
+        if case .shaderPaint(var shader, let isPlaced) = self {
+            shader.opacity *= opacity
+            return .shaderPaint(shader, isPlaced: isPlaced)
+        }
+        return mappingStops { $0.map { Gradient.Stop(color: $0.color.opacity(opacity), location: $0.location) } }
     }
 
     /// A gradient with other stops.
@@ -310,7 +329,7 @@ extension SeparatorShapeStyle: _ErasableShapeStyle {
 extension _ShadowShapeStyle: _ErasableShapeStyle {
     public var _erased: AnyShapeStyle {
         var erased = AnyShapeStyle(style)
-        erased.shadow = ShadowStyle(color: color, radius: radius, x: x, y: y, isInner: isInner)
+        erased.shadows.append(ShadowStyle(color: color, radius: radius, x: x, y: y, isInner: isInner))
         return erased
     }
 }

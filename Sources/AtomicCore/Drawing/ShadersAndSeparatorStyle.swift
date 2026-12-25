@@ -1,3 +1,5 @@
+import AtomicGraph
+import AtomicRender
 import Foundation
 import struct AtomicGraphics.CGPoint
 import struct AtomicGraphics.CGSize
@@ -299,6 +301,73 @@ public struct _ShaderFilterEffect: _RemoveGlobalActorIsolation, ViewModifier, Se
     public func body(content: Content) -> some View {
         content
     }
+
+    /// What it does to a view, in `environment`; `nil` when it leaves the view as it is.
+    fileprivate func content(in environment: EnvironmentValues) -> DisplayListContent? {
+        func point(_ size: AtomicGraphics.CGSize) -> RenderPoint { RenderPoint(x: size.width, y: size.height) }
+        let rendered: RenderFilter
+        switch filter {
+        case .color(_, false), .distortion(_, _, false), .layer(_, _, false): return nil
+        case let .color(shader, _): rendered = .color(shader.rendered(in: environment))
+        case let .distortion(shader, offset, _): rendered = .distortion(shader.rendered(in: environment), reach: point(offset))
+        case let .layer(shader, offset, _): rendered = .layer(shader.rendered(in: environment), reach: point(offset))
+        }
+        return .beginFilter(rendered, isPlaced: false)
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        let value = modifier.value, environment = inputs.base.environment
+        wrapNode(&outputs, in: inputs) { child in
+            guard let content = value.value.content(in: environment.value) else { return child }
+            return child.surrounded(identity: displayIdentity(value.id)) { area in (content, area) }
+        }
+        return outputs
+    }
+}
+
+extension Shader {
+    /// The shader as the renderer runs it, with the colors and the images that `environment` gives to its arguments.
+    func rendered(in environment: EnvironmentValues) -> RenderShader {
+        func rendered(_ color: Color) -> RenderColor {
+            let color = color.resolved(in: environment)
+            return RenderColor(red: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
+        }
+        let library: RenderShader.Library = switch function.library.source {
+        case .defaultLibrary: .main
+        case let .bundle(bundle): .bundle(bundle.bundlePath)
+        case let .data(data): .data(data)
+        case let .url(url): .file(url)
+        }
+        return RenderShader(library: library, name: function.name, arguments: arguments.map { argument in
+            switch argument.storage {
+            case let .float(x): .floats([x])
+            case let .float2(x, y): .floats([x, y])
+            case let .float3(x, y, z): .floats([x, y, z])
+            case let .float4(x, y, z, w): .floats([x, y, z, w])
+            case let .floatArray(values): .floatArray(values)
+            case .boundingRect: .boundingRect
+            case let .color(color): .color(rendered(color))
+            case let .colorArray(colors): .colorArray(colors.map(rendered))
+            case let .data(data): .data(data)
+            case let .image(image): Self.rendered(image, in: environment)
+            }
+        })
+    }
+
+    private static func rendered(_ image: Image, in environment: EnvironmentValues) -> RenderShader.Argument {
+        var context = GraphicsContext(environment: environment)
+        var resolved = context.resolve(image)
+        // Of a template only its shape counts.
+        if resolved.shading != nil { resolved.shading = .color(Color(red: 0, green: 0, blue: 0)) }
+        context.draw(resolved, in: LayoutRect(origin: .zero, size: resolved.size))
+        let list = (try? DisplayList(items: context.finish()).renderDisplayList()) ?? RenderDisplayList()
+        return .image(list, width: resolved.size.width, height: resolved.size.height, scale: environment.displayScale)
+    }
 }
 
 nonisolated extension View {
@@ -318,13 +387,31 @@ nonisolated extension View {
     }
 }
 
-/// The filters of a view, which are not drawn yet, for the visual effects.
 extension VisualEffect {
-    public func colorEffect(_ shader: Shader, isEnabled: Bool = true) -> some VisualEffect { self }
+    /// Gives each pixel the color that `shader` says (`SwiftUI.VisualEffect.colorEffect(_:isEnabled:)`).
+    public func colorEffect(_ shader: Shader, isEnabled: Bool = true) -> some VisualEffect {
+        adding(.shader(_ShaderFilterEffect(effect: .colorEffect(shader, isEnabled: isEnabled))))
+    }
+
+    /// Takes each pixel from where `shader` says (`SwiftUI.VisualEffect.distortionEffect(_:maxSampleOffset:isEnabled:)`).
     public func distortionEffect(_ shader: Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue,
-                                 isEnabled: Bool = true) -> some VisualEffect { self }
+                                 isEnabled: Bool = true) -> some VisualEffect {
+        adding(.shader(_ShaderFilterEffect(effect: .distortionEffect(shader, maxSampleOffset: maxSampleOffset, isEnabled: isEnabled))))
+    }
+
+    /// Gives each pixel the color that `shader` makes of those around it
+    /// (`SwiftUI.VisualEffect.layerEffect(_:maxSampleOffset:isEnabled:)`).
     public func layerEffect(_ shader: Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue,
-                            isEnabled: Bool = true) -> some VisualEffect { self }
+                            isEnabled: Bool = true) -> some VisualEffect {
+        adding(.shader(_ShaderFilterEffect(effect: .layerEffect(shader, maxSampleOffset: maxSampleOffset, isEnabled: isEnabled))))
+    }
+}
+
+extension _VisualEffectStep {
+    /// The effect of the function of the app that this step calls, in `environment`.
+    func shaderContent(in environment: EnvironmentValues) -> DisplayListContent? {
+        if case let .shader(effect) = self { effect.content(in: environment) } else { nil }
+    }
 }
 
 /// The state of user controls reflecting window activation or key focus.

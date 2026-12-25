@@ -200,7 +200,7 @@ import AtomicRender
                 case .beginTransform(let transform)?:
                     let matrix = transform.matrix(origin: item.frame, size: item.size)
                     space.toDrawing = space.toDrawing.map { matrix.concatenating($0) } ?? matrix
-                case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginGroup?, .beginScale?, .beginAnimation?, .beginTransition?:
+                case .beginClip?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginFilter?, .beginGroup?, .beginScale?, .beginAnimation?, .beginTransition?:
                     break
                 case .endEffect?:
                     if open.count > depth { open.removeLast() }

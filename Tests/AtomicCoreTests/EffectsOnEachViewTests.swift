@@ -47,6 +47,19 @@ import Testing
             == ["save", "opacity 0.5", "save", "opacity 0.25", "fill", "restore", "fill", "restore"])
     }
 
+    @Test func aShaderIsOverEachViewWithTheSamePositions() throws {
+        let shader = RenderShader(library: .main, name: "anything")
+        var effect = item(.beginFilter(.color(shader), isPlaced: false), x: 5)
+        effect.size = LayoutSize(width: 50, height: 10)
+        let commands = try DisplayList(items: [effect, item(square, x: 10), item(square, x: 30), item(.endEffect)]).renderDisplayList().commands
+        let filters = commands.compactMap { command -> (RenderShader, RenderRect)? in
+            if case let .beginFilter(.color(shader), bounds) = command { (shader, bounds) } else { nil }
+        }
+        #expect(filters.map(\.1) == [10, 30].map { RenderRect(x: $0, y: 0, width: 10, height: 10) })
+        #expect(filters.allSatisfy { $0.0.place == RenderTransform(tx: 5, ty: 0) && $0.0.box == RenderRect(x: 0, y: 0, width: 50, height: 10) })
+        #expect(commands.count { $0 == .endFilter } == 2)
+    }
+
     @Test func whatIsHiddenIsNotDrawn() throws {
         #expect(try names(.beginOpacity(0), square, shadow, square, .endEffect, .endEffect, square) == ["fill"])
     }

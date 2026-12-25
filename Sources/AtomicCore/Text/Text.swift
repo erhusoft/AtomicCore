@@ -206,13 +206,24 @@ public struct Text: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
                     if redacted { item.content = .redactionPlaceholder(size: size, color: color) }
                     let selectionFrame = LayoutRect(origin: frame.origin, size: size)
                     var items = selecting?.items(in: selectionFrame) ?? []
-                    guard renderer != nil || shownLayout != nil else { return items + [item] }
+                    /// The text with the shadows of its style.
+                    func shadowedText() -> [DisplayListItem] {
+                        guard !styleInEnvironment.shadows.isEmpty, !redacted else { return [item] }
+                        return shadowed([item], opacity: styleInEnvironment.gradient == nil ? color.opacity : 1, isOpaque: styleInEnvironment.isOpaque,
+                                        by: styleInEnvironment.shadows,
+                                        in: selectionFrame, reach: font.size / 4, identity: identity) { _ in
+                            var stencil = item.stencil
+                            stencil.frame = .zero
+                            return [stencil]
+                        }
+                    }
+                    guard renderer != nil || shownLayout != nil else { return items + shadowedText() }
                     let area = renderer == nil ? size : frame.size
                     let layout = layouts.value(for: area) {
                         text.layout(in: area, measurer: measurer, gradient: styleInEnvironment.gradient)
                     }
                     shownLayout?.show(layout, at: frame.origin)
-                    guard let renderer else { return items + [item] }
+                    guard let renderer else { return items + shadowedText() }
                     // The text is still there for whoever reads it.
                     item.isDrawnApart = true
                     items.append(item)

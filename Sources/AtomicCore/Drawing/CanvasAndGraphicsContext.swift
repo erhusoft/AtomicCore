@@ -3,6 +3,7 @@ import AtomicGraph
 import Foundation
 import struct AtomicGraphics.CGAffineTransform
 import struct AtomicGraphics.CGPoint
+import struct AtomicGraphics.CGSize
 
 /// A hierarchical shape style with varying levels of emphasis (`SwiftUI.HierarchicalShapeStyle`).
 public struct HierarchicalShapeStyle: ShapeStyle, Sendable {
@@ -75,6 +76,8 @@ public struct GraphicsContext: @unchecked Sendable {
     /// Where the items drawn through a context and all its copies go.
     final class Recorder {
         var items: [DisplayListItem] = []
+        /// The size of the canvas.
+        var size = LayoutSize.zero
     }
 
     /// Options of the gradients a shading paints with (`SwiftUI.GraphicsContext.GradientOptions`).
@@ -96,6 +99,7 @@ public struct GraphicsContext: @unchecked Sendable {
             case radial(Gradient, center: LayoutPoint, startRadius: Double, endRadius: Double)
             case conic(Gradient, center: LayoutPoint, angle: Angle)
             case palette([Shading])
+            case shader(Shader, bounds: LayoutRect)
             case image(ResolvedImage?, Image, origin: LayoutPoint, sourceRect: LayoutRect, scale: Double)
         }
 
@@ -122,6 +126,9 @@ public struct GraphicsContext: @unchecked Sendable {
 
         /// A mesh of colors across what is drawn.
         public static func meshGradient(_ gradient: MeshGradient) -> Shading { .style(gradient) }
+
+        /// The colors that `shader` gives for each place of the context. `bounds` is what it knows as its bounding rectangle.
+        public static func shader(_ shader: Shader, bounds: LayoutRect = .zero) -> Shading { Shading(kind: .shader(shader, bounds: bounds)) }
 
         /// An image over and over, one of them at `origin`.
         public static func tiledImage(_ image: Image, origin: LayoutPoint = .zero,
@@ -209,14 +216,15 @@ public struct GraphicsContext: @unchecked Sendable {
         public static let inverse = ClipOptions(rawValue: 1 << 0)
     }
 
-    /// Options for filters (`SwiftUI.GraphicsContext.FilterOptions`). None changes the drawing yet.
+    /// Options for filters (`SwiftUI.GraphicsContext.FilterOptions`). `linearColor` does not change the drawing yet.
     public struct FilterOptions: OptionSet, Sendable {
         public let rawValue: UInt32
         public init(rawValue: UInt32) { self.rawValue = rawValue }
         public static let linearColor = FilterOptions(rawValue: 1 << 0)
     }
 
-    /// Options for shadows (`SwiftUI.GraphicsContext.ShadowOptions`). None changes the drawing yet.
+    /// Options for shadows (`SwiftUI.GraphicsContext.ShadowOptions`): over what casts it, without it, or cast by what is
+    /// empty.
     public struct ShadowOptions: OptionSet, Sendable {
         public let rawValue: UInt32
         public init(rawValue: UInt32) { self.rawValue = rawValue }
@@ -236,14 +244,67 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// A change to the colors, or a shadow or blur, of what is drawn after it (`SwiftUI.GraphicsContext.Filter`).
     public struct Filter: Sendable {
-        let effect: DisplayListContent
+        /// What the filter does in `environment`. `place` goes from the coordinates it is added in to those of the canvas.
+        let content: @Sendable (_ environment: EnvironmentValues, _ place: RenderTransform) -> DisplayListContent?
+
+        private init(content: @escaping @Sendable (EnvironmentValues, RenderTransform) -> DisplayListContent?) {
+            self.content = content
+        }
+
+        private init(effect: DisplayListContent) { content = { _, _ in effect } }
 
         /// A shadow under what is drawn.
         public static func shadow(color: Color = Color(red: 0, green: 0, blue: 0, opacity: 0.33), radius: Double,
                                   x: Double = 0, y: Double = 0, blendMode: BlendMode = .normal,
                                   options: ShadowOptions = ShadowOptions()) -> Filter {
-            Filter(effect: .beginShadow(radius: radius, x: x, y: y, red: color.red, green: color.green,
-                                        blue: color.blue, alpha: color.opacity))
+            Filter { environment, place in
+                let color = color.resolved(in: environment)
+                // Alone they are the shadow that is under what casts it.
+                let options = options.subtracting(.disablesGroup)
+                if blendMode == .normal, options.isEmpty {
+                    return .beginShadow(radius: radius, x: x, y: y, red: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
+                }
+                var rendered: RenderFilter.ShadowOptions = []
+                if options.contains(.shadowAbove) { rendered.insert(.above) }
+                if options.contains(.shadowOnly) { rendered.insert(.only) }
+                if options.contains(.invertsAlpha) { rendered.insert(.inverted) }
+                return .beginFilter(.shadow(
+                    RenderShadow(offset: RenderPoint(x: x, y: y), blur: radius * 2,
+                                 color: RenderColor(red: color.red, green: color.green, blue: color.blue, alpha: color.opacity)),
+                    blend: blendMode.rendered, options: rendered), isPlaced: false)
+            }
+        }
+
+        /// What is as opaque as from `min` to `max` becomes `color`, and the rest is not drawn.
+        public static func alphaThreshold(min: Double, max: Double = 1, color: Color = Color.black) -> Filter {
+            Filter { environment, _ in
+                let color = color.resolved(in: environment)
+                return .beginFilter(.alphaThreshold(min: min, max: max, color: RenderColor(
+                    red: color.red, green: color.green, blue: color.blue, alpha: color.opacity)), isPlaced: false)
+            }
+        }
+
+        private static func shader(_ shader: Shader, _ filter: @escaping @Sendable (RenderShader) -> RenderFilter) -> Filter {
+            Filter { environment, place in
+                var rendered = shader.rendered(in: environment)
+                rendered.place = place
+                return .beginFilter(filter(rendered), isPlaced: true)
+            }
+        }
+
+        /// Gives each pixel the color that `shader` says from the one it has.
+        public static func colorShader(_ shader: Shader) -> Filter { Self.shader(shader) { .color($0) } }
+
+        /// Takes each pixel from where `shader` says, at most as far as `maxSampleOffset`.
+        public static func distortionShader(_ shader: Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue) -> Filter {
+            let reach = RenderPoint(x: Double(maxSampleOffset.width), y: Double(maxSampleOffset.height))
+            return Self.shader(shader) { .distortion($0, reach: reach) }
+        }
+
+        /// Gives each pixel the color that `shader` makes of those that are at most as far as `maxSampleOffset`.
+        public static func layerShader(_ shader: Shader, maxSampleOffset: AtomicGraphics.CGSize.PlatformValue) -> Filter {
+            let reach = RenderPoint(x: Double(maxSampleOffset.width), y: Double(maxSampleOffset.height))
+            return Self.shader(shader) { .layer($0, reach: reach) }
         }
 
         /// A Gaussian blur.
@@ -336,6 +397,11 @@ public struct GraphicsContext: @unchecked Sendable {
         recorder = Recorder()
     }
 
+    var canvasSize: LayoutSize {
+        get { recorder.size }
+        nonmutating set { recorder.size = newValue }
+    }
+
     /// The items drawn through this context and its copies.
     func finish() -> [DisplayListItem] { recorder.items }
 
@@ -373,6 +439,11 @@ public struct GraphicsContext: @unchecked Sendable {
     /// Rotates later drawing about the origin.
     public mutating func rotate(by angle: Angle) {
         graphicsTransform = graphicsTransform.rotated(by: angle.radians)
+    }
+
+    var placeInCanvas: RenderTransform {
+        let t = graphicsTransform
+        return RenderTransform(a: t.a, b: t.b, c: t.c, d: t.d, tx: t.tx, ty: t.ty)
     }
 
     private func apply(_ point: LayoutPoint) -> LayoutPoint {
@@ -429,6 +500,7 @@ public struct GraphicsContext: @unchecked Sendable {
     ) rethrows {
         var layer = GraphicsContext(environment: environment)
         layer.symbols = symbols
+        layer.canvasSize = canvasSize
         layer.graphicsTransform = graphicsTransform
         layer.opacity = opacity
         try content(&layer)
@@ -444,7 +516,7 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// Applies `filter` to later drawing of this context.
     public mutating func addFilter(_ filter: Filter, options: FilterOptions = FilterOptions()) {
-        effects.append(filter.effect)
+        if let effect = filter.content(environment, placeInCanvas) { effects.append(effect) }
     }
 
     /// Draws what `content` draws as one layer, which takes this context's opacity, blend mode, clips and filters as
@@ -521,7 +593,7 @@ public struct GraphicsContext: @unchecked Sendable {
         if fillDrawing(path, with: shading, style: style) { return }
         let placed = transformed(path)
         let bounds = placed.boundingRect
-        let (color, gradient) = paint(shading, in: bounds)
+        let (color, gradient) = paint(shading, in: bounds, of: path.boundingRect)
         if style.isEOFilled || !style.isAntialiased {
             // Only a clip knows the even-odd rule and drawing without antialiasing.
             var fill = item(bounds.origin, bounds.size, payload: 5,
@@ -545,7 +617,7 @@ public struct GraphicsContext: @unchecked Sendable {
         guard !path.elements.isEmpty else { return }
         let placed = transformed(path)
         let bounds = placed.boundingRect
-        let (color, gradient) = paint(shading, in: bounds)
+        let (color, gradient) = paint(shading, in: bounds, of: path.boundingRect)
         var scaled = style
         scaled.lineWidth *= lengthScale
         scaled.dash = style.dash.map { $0 * lengthScale }
@@ -576,7 +648,10 @@ public struct GraphicsContext: @unchecked Sendable {
     }
 
     /// The color of `shading`, with this context's opacity, and its gradient, in unit coordinates of `bounds`.
-    private func paint(_ given: Shading, in bounds: LayoutRect, blending: Gradient.ColorSpace = .device) -> ((Double, Double, Double, Double), DisplayListContent?) {
+    ///
+    /// `shape` is what is painted before the transform.
+    private func paint(_ given: Shading, in bounds: LayoutRect, of shape: LayoutRect? = nil,
+                       blending: Gradient.ColorSpace = .device) -> ((Double, Double, Double, Double), DisplayListContent?) {
         func unit(_ p: LayoutPoint) -> (Double, Double) {
             let q = apply(p)
             return (bounds.width > 0 ? (q.x - bounds.origin.x) / bounds.width : 0,
@@ -589,6 +664,15 @@ public struct GraphicsContext: @unchecked Sendable {
                 Gradient.Stop(color: $0.color.opacity(opacity), location: $0.location)
             }
         }
+        /// What the function paints, by the places of this context.
+        func placed(_ shader: RenderShader, over box: LayoutRect) -> DisplayListContent {
+            var shader = shader
+            shader.place = placeInCanvas
+            (shader.place.tx, shader.place.ty) = (shader.place.tx - bounds.origin.x, shader.place.ty - bounds.origin.y)
+            shader.box = RenderRect(x: box.origin.x, y: box.origin.y, width: box.width, height: box.height)
+            shader.opacity *= opacity
+            return .shaderPaint(shader, isPlaced: true)
+        }
         // What is not used of the environment is not read: another value there would draw the canvas again.
         var color = Color(red: 0, green: 0, blue: 0)
         var gradient: DisplayListContent?
@@ -600,11 +684,17 @@ public struct GraphicsContext: @unchecked Sendable {
         case let .style(style):
             let style = style.resolved(in: environment)
             if let value = style.color { color = value }
-            gradient = style.gradient(over: bounds.size)?.mappingStops { faded(Gradient(stops: $0)) }
+            if case let .shaderPaint(shader, _)? = style.gradient {
+                gradient = placed(shader, over: shape ?? bounds)
+            } else {
+                gradient = style.gradient(over: bounds.size)?.mappingStops { faded(Gradient(stops: $0)) }
+            }
+        case let .shader(shader, box):
+            gradient = placed(shader.rendered(in: environment), over: box)
         case .foreground:
             let style = environment.foregroundStyle
             if let value = style.color { color = value }
-            gradient = style.gradient(over: bounds.size)
+            gradient = style.gradient(over: bounds.size)?.faded(by: opacity)
         case let .linear(value, start, end):
             let (sx, sy) = unit(start), (ex, ey) = unit(end)
             var stops = faded(value)
@@ -833,6 +923,11 @@ public struct GraphicsContext: @unchecked Sendable {
     }
 
     // MARK: Images
+
+    /// Records an image that is drawn already, in the coordinates of the canvas.
+    func record(_ image: _ImageData, in rect: LayoutRect) {
+        record([item(rect.origin, rect.size, payload: 2, .encodedImage(image))], opacityLayer: true)
+    }
 
     /// An image with its size in this context's environment.
     public func resolve(_ image: Image) -> ResolvedImage {
@@ -1111,6 +1206,7 @@ public struct Canvas<Symbols: View>: _RemoveGlobalActorIsolation, View {
                     func draw(in size: LayoutSize, _ values: EnvironmentValues) -> [DisplayListItem] {
                         var context = GraphicsContext(environment: values)
                         context.symbols = tagged
+                        context.canvasSize = size
                         if canvas.isOpaque {
                             context.fill(Path(LayoutRect(origin: .zero, size: size)), with: .color(.black))
                         }
