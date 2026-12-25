@@ -1,3 +1,5 @@
+import Combine
+import Foundation
 import Testing
 import AtomicGraph
 @_spi(Host) @testable import AtomicCore
@@ -86,6 +88,39 @@ private final class Mounted {
         #expect(notes.taken() == ["drawn 114"])
     }
 
+    /// Nor is it drawn before its time because another window animates what it hears.
+    @Test func anotherWindowThatAnimatesDoesNotDrawThisOne() {
+        let notes = Notes(), others = Notes()
+        let other = Mounted(Changing(notes: others) { HeardAnimated(notes: others, value: $0) })
+        // From the start it has changed an object, which was taken in.
+        let mounted = Mounted(Changing(notes: notes) { HeardByObject(notes: notes, value: $0) })
+        _ = notes.taken()
+        for value in 1...2 {
+            others.set?(value)
+            notes.set?(value)
+            other.render()
+            #expect(notes.taken().isEmpty)
+            mounted.render()
+            #expect(notes.taken() == ["drawn \(value + 10 * value)"])
+        }
+    }
+
+    /// What waits to be taken in is told of once, however many times an object changes.
+    @Test func manyChangesOfAnObjectLeaveNothingBehind() throws {
+        let notes = Notes()
+        let mounted = Mounted(Changing(notes: notes) { HeardByObject(notes: notes, value: $0) })
+        func waiting() throws -> Int {
+            try #require(Thread.current.threadDictionary["AtomicCore.objectWrites"] as? [Any]).count
+        }
+        let first = try waiting()
+        for value in 1...50 {
+            notes.set?(value)
+            mounted.render()
+        }
+        #expect(notes.all.last == "drawn 550")
+        #expect(try waiting() <= first)
+    }
+
     /// One that never settles is drawn all the same, and does not keep the program waiting.
     @Test func whatNeverSettlesIsDrawn() {
         let notes = Notes()
@@ -149,6 +184,34 @@ private struct Heard: _RemoveGlobalActorIsolation, View {
             .onPreferenceChange(Told.self) { first = $0 == 0 ? 0 : 10 }
             .preference(key: ToldToo.self, value: first)
             .onPreferenceChange(ToldToo.self) { second = $0 * 10 }
+    }
+}
+
+private struct HeardAnimated: _RemoveGlobalActorIsolation, View {
+    @State var heard = 0
+    let notes: Notes
+    let value: Int
+
+    var body: some View {
+        Drawn(notes: notes, value: value + heard)
+            .preference(key: Told.self, value: value)
+            .onPreferenceChange(Told.self) { new in withAnimation(.linear(duration: 1)) { heard = new } }
+    }
+}
+
+private final class HeardObject: ObservableObject {
+    @Published var heard = 0
+}
+
+private struct HeardByObject: _RemoveGlobalActorIsolation, View {
+    @StateObject var object = HeardObject()
+    let notes: Notes
+    let value: Int
+
+    var body: some View {
+        Drawn(notes: notes, value: value + object.heard)
+            .preference(key: Told.self, value: value)
+            .onPreferenceChange(Told.self) { object.heard = $0 * 10 }
     }
 }
 

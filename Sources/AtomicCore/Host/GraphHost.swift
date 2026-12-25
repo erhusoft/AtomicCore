@@ -392,8 +392,9 @@ import Foundation
         if isApart, isAboutToHappen, hasObjectWrites, takeInChanges() { isApart = false }
         lastWrite = transaction
         if isAboutToHappen, !hasObjectWrites {
-            hasObjectWrites = true
+            // Before it is one of those that wait, so that it is not there twice.
             GraphHost.withObjectWrites.append(WeakHost(host: self))
+            hasObjectWrites = true
         }
         pendingTransactions.append(
             PendingTransaction(transaction: transaction, mutation: mutation, isApart: isApart))
@@ -404,9 +405,13 @@ import Foundation
         weak var host: GraphHost?
     }
 
-    /// The hosts with something written in an object that is still to be taken in, for each thread.
+    /// The hosts with something written in an object that is still to be taken in, for each thread. Those that took it
+    /// in since they were added are left out.
     private static var withObjectWrites: [WeakHost] {
-        get { Thread.current.threadDictionary["AtomicCore.objectWrites"] as? [WeakHost] ?? [] }
+        get {
+            let added = Thread.current.threadDictionary["AtomicCore.objectWrites"] as? [WeakHost] ?? []
+            return added.filter { $0.host?.hasObjectWrites == true }
+        }
         set { Thread.current.threadDictionary["AtomicCore.objectWrites"] = newValue.isEmpty ? nil : newValue }
     }
 
@@ -418,7 +423,6 @@ import Foundation
         for case let host? in waiting.map(\.host) where host.lastWrite?.goesTogether(with: transaction) == false {
             host.takeInChanges()
         }
-        withObjectWrites = withObjectWrites.filter { $0.host?.hasObjectWrites == true }
     }
 
     /// Takes in what is waiting, and runs what has to be done about it, without drawing it on the screen.
