@@ -112,6 +112,10 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     var menuItem: MenuItemMark?
     /// Whether it is only where its view draws something, and not anywhere in its frame.
     var isPressedOnContent = false
+    /// Whether it runs its action again and again while it is held.
+    var repeats = false
+    /// Whether it is a control, which takes the click that brings its window to the front too.
+    var isControl = false
     /// The value an option stands for.
     let tag: AnyHashable?
     /// Where the pointer pressed, with the count of quick clicks, or zero while it is dragged.
@@ -421,6 +425,8 @@ public struct _PressModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var isButton: Bool
     /// Whether only what the view draws is pressed, and not anywhere in its frame.
     public var isOnContent: Bool
+    /// Whether it runs its action again and again while it is held.
+    public var repeats = false
 
     public init(action: @escaping () -> Void, isCancel: Bool = false, isButton: Bool = true, isOnContent: Bool = false,
                 pressing: @escaping (Bool) -> Void = { _ in }) {
@@ -445,6 +451,8 @@ public struct _PressModifier: _RemoveGlobalActorIsolation, ViewModifier {
                      accessibility: { $0.isButton ? .press($1, isEnabled: $2) : nil }) {
             let region = HitRegion(id: $1, kind: .press, action: $0.action, pressing: $0.pressing, isCancel: $0.isCancel)
             region.isPressedOnContent = $0.isOnContent
+            region.repeats = $0.repeats
+            region.isControl = $0.isButton
             return region
         }
         return outputs
@@ -621,6 +629,7 @@ public struct _SliderTrack: _RemoveGlobalActorIsolation, View {
                 let travel = max(1, size.width - thumb)
                 track.onChange(min(1, max(0, (point.x - thumb / 2) / travel)))
             })
+            region.isControl = true
             let fraction = track.fraction.isFinite ? min(1, max(0, track.fraction)) : 0
             return LayoutEngineBox(
                 measure: { proposal in
@@ -719,10 +728,13 @@ nonisolated extension View {
         isCancel: Bool = false,
         isButton: Bool = true,
         isOnContent: Bool = false,
+        repeats: Bool = false,
         pressing: @escaping (Bool) -> Void = { _ in },
         perform action: @escaping () -> Void
     ) -> ModifiedContent<Self, _PressModifier> {
-        modifier(_PressModifier(action: action, isCancel: isCancel, isButton: isButton, isOnContent: isOnContent, pressing: pressing))
+        var press = _PressModifier(action: action, isCancel: isCancel, isButton: isButton, isOnContent: isOnContent, pressing: pressing)
+        press.repeats = repeats
+        return modifier(press)
     }
 
     /// Calls `action` with the local pointer position and view size on press, drag, and release.

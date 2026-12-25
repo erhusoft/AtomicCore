@@ -25,6 +25,8 @@ struct PointerState {
     var dragTranslation: ((LayoutPoint) -> LayoutPoint)?
     /// The button held down, and whether the pointer is over it.
     var held: (region: HitRegion, isInside: Bool)?
+    /// When the button held down runs its action again, if it does, and whether it has.
+    var repetition: (deadline: Double?, hasRepeated: Bool)?
     /// The last tap, to count consecutive ones.
     var lastTap: (id: UInt64, time: Double, count: Int)?
     /// A tap that has ended one way, waiting for the time another way it prefers can no longer end.
@@ -76,9 +78,12 @@ extension GraphHost {
         }
 
         /// Tells the held button whether the pointer is over it, when that changes.
-        func hold(_ isInside: Bool) -> Bool {
+        func hold(_ isInside: Bool, at time: Double? = nil) -> Bool {
             guard let held = pointerState.held, held.isInside != isInside else { return false }
             pointerState.held?.isInside = isInside
+            if held.region.repeats {
+                pointerState.repetition = (isInside ? time.map { $0 + Self.repeatDelay } : nil, pointerState.repetition?.hasRepeated ?? false)
+            }
             let current = regions.last { $0.region.id == held.region.id && $0.region.kind == held.region.kind }?.region ?? held.region
             update { current.pressing(isInside) }
             return true
@@ -120,7 +125,8 @@ extension GraphHost {
                 }
                 if hit.region.kind == .press || hit.region.kind == .option {
                     pointerState.held = (hit.region, false)
-                    told = hold(true)
+                    pointerState.repetition = nil
+                    told = hold(true, at: time)
                 }
                 if hit.region.kind == .drag {
                     if hit.region.usesDragTranslation {
@@ -189,7 +195,7 @@ extension GraphHost {
                 return true
             }
             if let held = pointerState.held {
-                return hold(regions.last { $0.region.id == held.region.id && $0.region.kind == held.region.kind }.map { $0.contains(point) } ?? false)
+                return hold(regions.last { $0.region.id == held.region.id && $0.region.kind == held.region.kind }.map { $0.contains(point) } ?? false, at: time)
             }
             guard let current = pressedRegion(), current.region.kind == .drag else { return false }
             let position = pointerState.dragTranslation?(point) ?? current.relative(point)
@@ -218,6 +224,8 @@ extension GraphHost {
             pointerState.selecting = nil
             let released = hold(false) || longPressChanged
             pointerState.held = nil
+            let hasRepeated = pointerState.repetition?.hasRepeated == true
+            pointerState.repetition = nil
             guard let current else { return released }
             let (item, region) = (current.item, current.region)
             switch region.kind {
@@ -233,7 +241,8 @@ extension GraphHost {
                  .contentShape, .disabled, .help, .dragSource, .dropTarget:
                 return false
             case .press, .option, .barrier:
-                guard current.contains(point) else { return released }
+                // One that ran while it was held does not run again.
+                guard current.contains(point), !hasRepeated else { return released }
             case .tap:
                 guard recognized, current.contains(point) else { return false }
                 var taps = 1
@@ -282,7 +291,28 @@ extension GraphHost {
     @_spi(Host) public var longPressDeadline: Double? {
         // One with no end only waits for the pointer to go down again.
         let deadlines = pointerState.gestureSessions.compactMap { $0.runner.deadline() }.filter(\.isFinite)
-        return (deadlines + [pointerState.longPress?.deadline, pointerState.pendingTap?.deadline].compactMap { $0 }).min()
+        return (deadlines + [pointerState.repetition?.deadline, pointerState.longPress?.deadline, pointerState.pendingTap?.deadline].compactMap { $0 }).min()
+    }
+
+    /// How long a button is held before it runs its action again and again, and how often it does, as those of AppKit.
+    private static let repeatDelay = 0.4, repeatInterval = 0.075
+
+    /// Runs the action of the button held down, if its time has come.
+    private func repeatAction(at time: Double) -> Bool {
+        guard let deadline = pointerState.repetition?.deadline, time >= deadline else { return false }
+        guard let held = pointerState.held,
+              let region = hitRegions().last(where: { $0.region.id == held.region.id && $0.region.kind == held.region.kind })?.region,
+              region.repeats else {
+            pointerState.repetition?.deadline = nil
+            return false
+        }
+        // Those that there was no time for are left out.
+        let next = deadline + Self.repeatInterval
+        pointerState.repetition = (next > time ? next : time + Self.repeatInterval, true)
+        Update.begin()
+        region.action()
+        Update.end()
+        return true
     }
 
     /// Ends the tap that waits, if its time is up at `time`.
@@ -316,7 +346,8 @@ extension GraphHost {
     @discardableResult
     @_spi(Host) public func advanceLongPress(at time: Double) -> Bool {
         let recognized = advanceGestureSessions(at: time)
-        let tapped = firePendingTap(at: time) || recognized
+        let repeated = repeatAction(at: time)
+        let tapped = firePendingTap(at: time) || recognized || repeated
         guard let pending = pointerState.longPress else { return tapped }
         guard let current = hitRegions().last(where: { $0.region.id == pending.region.id }),
               current.region.kind == pending.region.kind else { return cancelLongPress() || tapped }
@@ -783,7 +814,9 @@ extension GraphHost {
         for scope in openScopes(before: index, in: regions).reversed() {
             if case .windowActivation(let allows) = scope.kind { return allows }
         }
-        return false
+        // Controls do, unlike the gestures of an app and the rows of a list.
+        let region = regions[index].region
+        return region.isControl || region.kind == .option || region.kind == .textInput && !region.takesReturn
     }
 
     /// What takes the keyboard when `hit` is pressed: a text input itself, or else the innermost focusable view

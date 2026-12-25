@@ -564,7 +564,9 @@ public struct _MenuButtonModifier: _RemoveGlobalActorIsolation, ViewModifier {
         addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment,
                      accessibility: { .press($1, as: .popUpButton, isEnabled: $2) }) {
             let source = $0.source
-            return HitRegion(id: $1, kind: .press, action: $0.present, pressing: $0.pressing, menu: { source.entries() })
+            let region = HitRegion(id: $1, kind: .press, action: $0.present, pressing: $0.pressing, menu: { source.entries() })
+            region.isControl = true
+            return region
         }
         return outputs
     }

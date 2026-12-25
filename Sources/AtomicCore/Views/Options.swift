@@ -393,6 +393,7 @@ public struct _OptionMenuModifier: _RemoveGlobalActorIsolation, ViewModifier {
                             host?.setNeedsUpdate()
                         }
                     })
+                    region.isControl = true
                     let hover = HitRegion(id: identity, kind: .hover, hover: { point, changed in
                         guard changed, let attr = weakHovered.attribute else { return }
                         attr.value = point != nil
