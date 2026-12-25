@@ -28,8 +28,19 @@ public enum _OptionAppearance: Equatable, Sendable {
     case menuItem
 }
 
-/// Shows a menu of titles, with the one at `selected` marked, and calls `choose` with the one picked.
-public typealias _OptionMenuPresenter = (_ titles: [String], _ selected: Int?, _ choose: @escaping (Int) -> Void) -> Void
+/// The control a menu of options opens from.
+public struct _OptionMenuAnchor {
+    /// The identity of the area that was pressed, among the items drawn.
+    public var region: UInt64
+    public var controlSize: ControlSize
+    /// The size of the titles of the control, which are also those of its menu.
+    public var fontSize: Double
+}
+
+/// Shows a menu of titles over `anchor`, with the one at `selected` marked, and calls `choose` with the one picked.
+public typealias _OptionMenuPresenter = (
+    _ titles: [String], _ selected: Int?, _ anchor: _OptionMenuAnchor, _ choose: @escaping (Int) -> Void
+) -> Void
 
 private struct OptionSelectionKey: EnvironmentKey {
     static var defaultValue: _OptionSelection? { nil }
@@ -382,7 +393,8 @@ public struct _OptionMenuModifier: _RemoveGlobalActorIsolation, ViewModifier {
                     let region = HitRegion(id: identity, kind: .press, action: {
                         let found = options()
                         presenter?(
-                            found.map(\.title), found.firstIndex { $0.region.tag == selection?.selected }
+                            found.map(\.title), found.firstIndex { $0.region.tag == selection?.selected },
+                            _OptionMenuAnchor(region: identity, controlSize: values.controlSize, fontSize: metrics.fontSize)
                         ) { index in
                             guard found.indices.contains(index) else { return }
                             found[index].region.action()
