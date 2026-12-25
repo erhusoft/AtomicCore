@@ -67,7 +67,7 @@ struct DragSource {
     let origin: LayoutPoint
     let time: Double
     /// How far the pointer goes before it is a drag, and how long it may be still for any movement to be one.
-    let travel: Double
+    var travel: Double
     var patience = Double.infinity
 
     /// The numbers are those of SwiftUI on a Mac [O].
@@ -83,9 +83,12 @@ struct DragSource {
         case .tap: (travel, patience) = (44, 0.75)
         default: return nil
         }
+        if region.dragRow != nil { (travel, patience) = (5, .infinity) }
     }
 
     func isDrag(to point: LayoutPoint, at time: Double) -> Bool {
+        // A row goes sooner up or down.
+        if region.dragRow != nil { return abs(point.x - origin.x) >= travel || abs(point.y - origin.y) >= travel - 1 }
         let distance = origin.squaredDistance(to: point)
         return distance >= travel * travel || distance >= 1 && time - self.time >= patience
     }
@@ -210,17 +213,19 @@ extension GraphHost {
                 if pointerState.dragging == nil {
                     // A press that hardly moves is not a drag.
                     guard source.isDrag(to: point, at: time) else { return false }
-                    guard let payload = source.region.dragPayload(), !payload.items.isEmpty else {
+                    let carried = carried(from: source.region, in: regions)
+                    guard !carried.isEmpty else {
                         pointerState.dragSource = nil
                         return false
                     }
+                    let payload = _DragPayload(items: carried.flatMap(\.payload.items))
                     pointerState.dragging = payload
                     // It is no longer a click of the button the press started on.
                     _ = hold(false)
                     pointerState.held = nil
                     pointerState.pressed = nil
                     if let beginDrag, let placed = regions.last(where: { $0.region.id == source.region.id && $0.region.kind == .dragSource }),
-                       beginDrag(session(carrying: payload, from: placed)) {
+                       beginDrag(session(carrying: carried, from: placed)) {
                         pointerState.dragSource = nil
                         pointerState.dragging = nil
                         pointerState.dragTranslation = nil
@@ -287,7 +292,7 @@ extension GraphHost {
             case .textInput:
                 return false
             case .cursor, .recognizedGesture, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .focusable, .keyInput, .windowActivation, .scopeEnd,
-                 .contentShape, .disabled, .help, .dragSource, .dropTarget:
+                 .contentShape, .disabled, .help, .dragSource, .dragPart, .dropTarget:
                 return false
             case .press, .option, .barrier:
                 // One that ran while it was held does not run again.
@@ -804,18 +809,54 @@ extension GraphHost {
         return hitRegions().flatMap { $0.region.dropTarget?.types ?? [] }.filter { seen.insert($0).inserted }
     }
 
-    /// The drag of `payload` from the view of `source`.
-    private func session(carrying payload: _DragPayload, from source: PlacedRegion) -> _DragSession {
+    /// What a drag that begins in `source` carries, with the view of each part if it is on the screen. None is empty.
+    private func carried(from source: HitRegion, in regions: [PlacedRegion]) -> [Carried] {
+        guard let row = source.dragRow else {
+            let placed = regions.last { $0.region.id == source.id && $0.region.kind == .dragSource }
+            return source.dragPayload().flatMap { $0.items.isEmpty ? nil : [Carried(payload: $0, view: placed, preview: source.dragPreview)] } ?? []
+        }
+        var rows: [AnyHashable: PlacedRegion] = [:]
+        for region in regions {
+            if let row = region.region.dragRow { rows[row.id] = region }
+        }
+        return row.companions().compactMap { companion in
+            var items = companion.items
+            let placed = rows[companion.id]
+            var preview: () -> (view: AnyView, environment: EnvironmentValues)? = { nil }
+            if let placed {
+                for part in regions where part.region.kind == .dragPart && part.index > placed.index && part.index < placed.end ?? 0 {
+                    items += part.region.dragPayload()?.items ?? []
+                    let outer = preview
+                    preview = { outer() ?? part.region.dragPreview() }
+                }
+            } else {
+                items += companion.unseen()
+            }
+            return items.isEmpty ? nil : Carried(payload: _DragPayload(items: items), view: placed, preview: preview)
+        }
+    }
+
+    private struct Carried {
+        let payload: _DragPayload
+        let view: PlacedRegion?
+        let preview: () -> (view: AnyView, environment: EnvironmentValues)?
+    }
+
+    /// The drag of `carried` that begins in the view of `source`.
+    private func session(carrying carried: [Carried], from source: PlacedRegion) -> _DragSession {
         let list = readRootOutput(for: DisplayListOutputKey.self)?.items ?? []
-        let bounds = LayoutRect(origin: source.item.frame, size: source.item.size)
-        let toDrawing = source.space.fromDrawing.inverted()
-        let corners = [(bounds.minX, bounds.minY), (bounds.maxX, bounds.minY), (bounds.minX, bounds.maxY), (bounds.maxX, bounds.maxY)]
-            .map { toDrawing.projected(LayoutPoint(x: $0.0, y: $0.1)) }
-        let x = corners.map(\.x), y = corners.map(\.y)
-        let first = source.index + 1, end = source.end ?? first
-        return _DragSession(
-            payload: payload, frame: LayoutRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!),
-            items: end <= list.count && first < end ? Array(list[first..<end]) : [], bounds: bounds, preview: source.region.dragPreview())
+        return _DragSession(parts: carried.map { part in
+            let place = part.view ?? source
+            let bounds = LayoutRect(origin: place.item.frame, size: place.item.size)
+            let toDrawing = place.space.fromDrawing.inverted()
+            let corners = [(bounds.minX, bounds.minY), (bounds.maxX, bounds.minY), (bounds.minX, bounds.maxY), (bounds.maxX, bounds.maxY)]
+                .map { toDrawing.projected(LayoutPoint(x: $0.0, y: $0.1)) }
+            let x = corners.map(\.x), y = corners.map(\.y)
+            let first = place.index + 1, end = part.view == nil ? first : place.end ?? first
+            return _DragPart(
+                payload: part.payload, frame: LayoutRect(x: x.min()!, y: y.min()!, width: x.max()! - x.min()!, height: y.max()! - y.min()!),
+                items: end <= list.count && first < end ? Array(list[first..<end]) : [], bounds: bounds, preview: part.preview())
+        }, isOfRows: source.region.dragRow != nil)
     }
 
     /// Finds the front drop target under `point` that accepts `payload`, tells the one it leaves and the one it
@@ -905,7 +946,9 @@ extension GraphHost {
         }
         // Controls do, and what can be dragged, unlike the gestures of an app and the rows of a list.
         let region = regions[index].region
-        if regions.contains(where: { $0.region.kind == .dragSource && reach.reaches($0) }) { return true }
+        if let source = regions.last(where: { $0.region.kind == .dragSource && reach.reaches($0) })?.region {
+            if source.dragRow == nil || !region.isControl && !carried(from: source, in: regions).isEmpty { return true }
+        }
         return region.isControl || region.kind == .option || region.kind == .textInput && !region.takesReturn
     }
 

@@ -132,13 +132,42 @@ private func target(_ name: String, _ log: Log, takes: Set<String> = ["card"], t
         var taken: _DragSession?
         view.host.beginDrag = { taken = $0; return true }
         view.drag([(20, 10), (20, 30), (20, 60)])
-        let drag = try #require(taken)
+        let drag = try #require(taken?.parts.first)
+        #expect(taken?.parts.count == 1 && taken?.isOfRows == false)
         #expect(drag.payload.items.first as? String == "card" && drag.preview == nil)
         #expect(drag.frame == LayoutRect(x: 10, y: 0, width: 100, height: 80))
         #expect(drag.bounds.size == LayoutSize(width: 50, height: 40))
         #expect(!drag.items.isEmpty && !drag.items.contains { if case .beginOpacity? = $0.content { true } else { false } })
         // It is no longer for the host to drop it.
         #expect(log.events.isEmpty)
+    }
+
+    @Test func aRowTakesTheOthersThatGoWithIt() throws {
+        func row(_ name: String) -> some View {
+            box(50)._onDragSource(isInRow: true) { _DragPayload(items: ["\(name) view"]) }
+                ._dragRow(_DragRow(id: name) { [] }, isPicture: true)
+                .padding(.leading, 10)
+                ._dragRow(_DragRow(id: name) {
+                    ["a", "b", "c", "far"].map { name in
+                        .init(id: name, items: name == "c" ? [] : ["\(name) row"]) { name == "far" ? ["far view"] : [] }
+                    }
+                })
+        }
+        let view = Mounted(VStack(alignment: .leading, spacing: 0) {
+            row("a")
+            row("b")
+        })
+        var taken: _DragSession?
+        view.host.beginDrag = { taken = $0; return true }
+        view.drag([(20, 10), (24, 10)])
+        #expect(taken == nil)
+        view.drag([(20, 10), (20, 14)])
+        let drag = try #require(taken)
+        // The third one has nothing to be dragged by, and the last one is not on the screen.
+        #expect(drag.isOfRows && drag.payload.items.compactMap { $0 as? String }
+            == ["a row", "a view", "b row", "b view", "far row", "far view"])
+        #expect(drag.parts.map(\.frame.minY) == [0, 40, 0] && drag.parts[1].frame.minX == 10 && drag.parts[1].frame.width == 50)
+        #expect(!drag.parts[1].items.isEmpty && drag.parts[2].items.isEmpty)
     }
 
     @Test func onlyATargetThatAcceptsThePayloadTakesIt() {

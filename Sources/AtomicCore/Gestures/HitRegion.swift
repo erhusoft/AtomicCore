@@ -67,6 +67,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
         case help
         /// Starts a drag of what it makes when the pointer is pressed on it and moved.
         case dragSource
+        /// Something that is dragged with the row of a list it is in, and not by itself, or what is seen of the row.
+        case dragPart
         /// Takes what is dropped on it, when it accepts it.
         case dropTarget
     }
@@ -155,6 +157,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     let dragPayload: () -> _DragPayload?
     /// What is seen of a drag from it instead of its view, if anything, and the environment it is in.
     var dragPreview: () -> (view: AnyView, environment: EnvironmentValues)? = { nil }
+    /// The row of a list that a drag source is, or that a part is what is seen of.
+    var dragRow: _DragRow?
     /// What a drop target does with what is dragged over it.
     let dropTarget: _DropTarget?
     /// For a tap, the ways it can end, the one it prefers first. Empty for one that ends after its count with `action`.
@@ -327,7 +331,7 @@ extension HitRegion {
         switch kind {
         case .recognizedGesture: gestureFactory?.inputs.takesPointer == true
         case .cursor, .scroll, .caret, .contextMenu, .hover, .scrollTarget, .keyInput, .windowActivation, .scopeEnd, .contentShape,
-             .disabled, .help, .dropTarget: false
+             .disabled, .help, .dropTarget, .dragPart: false
         default: true
         }
     }
@@ -335,7 +339,7 @@ extension HitRegion {
     /// Whether it matters what is inside of it, and a `scopeEnd` follows it.
     var isClosed: Bool {
         switch kind {
-        case .recognizedGesture, .contextMenu, .hover, .keyInput, .windowActivation, .disabled: true
+        case .recognizedGesture, .contextMenu, .hover, .keyInput, .windowActivation, .disabled, .dragPart: true
         default: takesPresses
         }
     }
@@ -985,8 +989,45 @@ public struct _DragPayload: @unchecked Sendable {
     }
 }
 
+/// A row of a list, which is dragged whole and with others.
+public struct _DragRow {
+    /// A row that goes in a drag.
+    public struct Companion {
+        public var id: AnyHashable
+        /// What it carries besides what the views in it do.
+        public var items: [Any]
+        /// What the views in it would carry, for a row that is not on the screen.
+        public var unseen: () -> [Any]
+
+        public init(id: AnyHashable, items: [Any], unseen: @escaping () -> [Any]) {
+            self.id = id
+            self.items = items
+            self.unseen = unseen
+        }
+    }
+
+    public var id: AnyHashable
+    /// The rows of a drag that begins in this one, in the order of the list.
+    public var companions: () -> [Companion]
+
+    public init(id: AnyHashable, companions: @escaping () -> [Companion]) {
+        self.id = id
+        self.companions = companions
+    }
+}
+
 /// A drag that begins, for the platform to carry it on with what is seen of it.
 @_spi(Host) public struct _DragSession {
+    /// All that is dragged.
+    public var payload: _DragPayload { _DragPayload(items: parts.flatMap(\.payload.items)) }
+    /// The view that is dragged, or each of the rows.
+    public let parts: [_DragPart]
+    /// Whether it is of the rows of a list.
+    public let isOfRows: Bool
+}
+
+/// Something that is dragged, with what is seen of it.
+@_spi(Host) public struct _DragPart {
     public let payload: _DragPayload
     /// What the dragged view takes of the drawing.
     public let frame: LayoutRect
@@ -1036,6 +1077,8 @@ public struct _DragSourceModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var payload: () -> _DragPayload?
     /// What follows the pointer instead of the view.
     public var preview: AnyView?
+    /// Whether it is the row of a list around it that is dragged.
+    public var isInRow = false
 
     public func body(content: Content) -> some View {
         content
@@ -1049,8 +1092,33 @@ public struct _DragSourceModifier: _RemoveGlobalActorIsolation, ViewModifier {
         var outputs = body(_Graph(), inputs)
         let environment = WeakAttribute(inputs.base.environment)
         addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
-            let region = HitRegion(id: $1, kind: .dragSource, dragPayload: $0.payload)
+            let region = HitRegion(id: $1, kind: $0.isInRow ? .dragPart : .dragSource, dragPayload: $0.payload)
             if let preview = $0.preview { region.dragPreview = { environment.attribute.map { (preview, $0.value) } } }
+            return region
+        }
+        return outputs
+    }
+}
+
+/// The modifier with which the row of a list can be dragged.
+public struct _DragRowModifier: _RemoveGlobalActorIsolation, ViewModifier {
+    public var row: _DragRow
+    /// Whether it only says what is seen of the row, which is dragged by a view around.
+    public var isPicture = false
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_DragRowModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
+            let region = HitRegion(id: $1, kind: $0.isPicture ? .dragPart : .dragSource)
+            region.dragRow = $0.row
             return region
         }
         return outputs
@@ -1081,9 +1149,15 @@ public struct _DropTargetModifier: _RemoveGlobalActorIsolation, ViewModifier {
 nonisolated extension View {
     /// Lets this view be dragged when the pointer is pressed on it and moved; `payload` makes what it carries.
     /// Draggable views are built on it. The view itself follows the pointer, unless there is a `preview`.
-    nonisolated public func _onDragSource(preview: AnyView? = nil, _ payload: @escaping () -> _DragPayload?)
+    /// `isInRow` is whether it goes with the row of a list around it, by `_dragRow`, and cannot be dragged by itself.
+    nonisolated public func _onDragSource(preview: AnyView? = nil, isInRow: Bool = false, _ payload: @escaping () -> _DragPayload?)
         -> ModifiedContent<Self, _DragSourceModifier> {
-        modifier(_DragSourceModifier(payload: payload, preview: preview))
+        modifier(_DragSourceModifier(payload: payload, preview: preview, isInRow: isInRow))
+    }
+
+    /// Lets this view be dragged as a row of a list, or says that it is what is seen of the row when `isPicture`.
+    nonisolated public func _dragRow(_ row: _DragRow, isPicture: Bool = false) -> ModifiedContent<Self, _DragRowModifier> {
+        modifier(_DragRowModifier(row: row, isPicture: isPicture))
     }
 
     /// Lets this view take what is dropped on it. Drop destinations are built on it.
