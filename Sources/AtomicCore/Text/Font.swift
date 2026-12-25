@@ -219,7 +219,7 @@ extension Font {
 
         /// The weight of this font in bold: that of its text style, or bold.
         var emphasizedWeight: Weight {
-            #if os(Windows)
+            #if ATOMIC_WINDOWS_TYPOGRAPHY
             return .bold
             #else
             switch textStyle {
@@ -237,7 +237,7 @@ extension Font {
     }
 
     static let defaultName = "Segoe UI Variable"
-    #if os(Windows)
+    #if ATOMIC_WINDOWS_TYPOGRAPHY
     static let defaultSize = 16.0
     #else
     /// The size of body text on the Mac.
@@ -255,7 +255,7 @@ extension Font {
             resolved.name = name(of: design)
             resolved.isSystem = true
         }
-        #if !os(Windows)
+        #if !ATOMIC_WINDOWS_TYPOGRAPHY
         // In another design a style keeps its size, but not a weight of its own in between.
         if design != nil, resolved.textStyle == .caption2, resolved.weight == .medium { resolved.weight = .regular }
         #endif
@@ -264,7 +264,7 @@ extension Font {
         var plain = resolved
         plain.design = font.flatMap { $0.traits.design ?? resolveStorage($0.storage).design } ?? .default
         resolved.weight = plain.weight(isBold: traits.isBold, isLast: traits.isBoldInside, traits.weight)
-        #if !os(Windows)
+        #if !ATOMIC_WINDOWS_TYPOGRAPHY
         if traits.isBold, design != nil {
             switch resolved.textStyle {
             case .title3?, .headline?: resolved.weight = .bold
@@ -307,7 +307,7 @@ extension Font {
         }
     }
 
-    #if os(Windows)
+    #if ATOMIC_WINDOWS_TYPOGRAPHY
     private static let headlineWeight = Weight.semibold
     #else
     /// On the Mac a headline is body text in bold.
@@ -317,7 +317,7 @@ extension Font {
     private static func defaultWeight(of style: TextStyle) -> Weight {
         switch style {
         case .headline: return headlineWeight
-        #if !os(Windows)
+        #if !ATOMIC_WINDOWS_TYPOGRAPHY
         case .caption2: return .medium
         #endif
         default: return .regular
@@ -326,7 +326,7 @@ extension Font {
 
     /// Text style sizes around a body of ``defaultSize``: on the Mac, those of its system text styles.
     private static func size(of style: TextStyle) -> Double {
-        #if !os(Windows)
+        #if !ATOMIC_WINDOWS_TYPOGRAPHY
         switch style {
         case .largeTitle: return 26
         case .title: return 22

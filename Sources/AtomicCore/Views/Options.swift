@@ -109,7 +109,7 @@ func wrapOptionNode(
         })
     }
     // The circle of a radio button and the room between it and its title, for each size of controls.
-    #if os(macOS)
+    #if os(macOS) || os(Windows)
     let (circle, room): (Double, Double) = switch values.controlSize {
     case .mini: (10, 1)
     case .small: (12, 4)
@@ -157,7 +157,7 @@ func wrapOptionNode(
                     cornerRadius: 5, colorRed: palette.segment.red, colorGreen: palette.segment.green, colorBlue: palette.segment.blue, colorAlpha: palette.segment.opacity)))
             }
             if appearance == .radio {
-                #if os(macOS)
+                #if os(macOS) || os(Windows)
                 let button = RenderControl(.radio, size: values.controlSize.renderSizeCore, isOn: selected,
                                            isPressed: pressed, isEnabled: values.isEnabled).resolved(in: values)
                 items.append(item(frame.origin.x, frame.origin.y + (frame.height - circle) / 2, circle, circle, .control(button)))
@@ -198,7 +198,7 @@ extension _AccessibilityScope {
 
 /// Whether the platform draws the circle of a radio button, which then shows that it is pressed by itself.
 private var drawsNativeRadio: Bool {
-    #if os(macOS)
+    #if os(macOS) || os(Windows)
     true
     #else
     false

@@ -211,10 +211,12 @@ extension UInt32: _FormatSpecifiable { public var _specifier: String { "%u" } }
 extension UInt64: _FormatSpecifiable { public var _specifier: String { "%llu" } }
 extension Float: _FormatSpecifiable { public var _specifier: String { "%f" } }
 extension Double: _FormatSpecifiable { public var _specifier: String { "%lf" } }
+#if canImport(CoreGraphics)
 extension CGFloat: _FormatSpecifiable {
     public var _arg: Double { Double(self) }
     public var _specifier: String { "%lf" }
 }
+#endif
 
 /// Looks texts up in the tables of a bundle.
 enum LocalizedStrings {

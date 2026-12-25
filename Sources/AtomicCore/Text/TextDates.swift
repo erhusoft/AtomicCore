@@ -412,10 +412,14 @@ extension SystemFormatStyle {
             let shown = allowed[first...].prefix(max(1, maxFieldCount))
             var kept = DateComponents()
             for field in shown { kept.setValue(amounts.value(for: field.1), for: field.1) }
+            #if canImport(Darwin)
             let rounded = calendar.date(byAdding: kept, to: start) ?? end
             let style = Date.ComponentsFormatStyle(
                 style: .wide, locale: locale, calendar: calendar, fields: Set(shown.map(\.0)))
             let text = style.format(start..<rounded)
+            #else
+            let text = AmountsOfTime.text(shown.map { ($0.1, amounts.value(for: $0.1) ?? 0) }, locale: locale)
+            #endif
             let mark: String
             if sign == .never {
                 mark = ""
