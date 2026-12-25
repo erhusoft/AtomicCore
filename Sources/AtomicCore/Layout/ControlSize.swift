@@ -106,6 +106,7 @@ extension EnvironmentValues {
 
 nonisolated extension View {
     /// Sets how prominent section headers inside are drawn (`SwiftUI.View.headerProminence(_:)`).
+    /// On a Mac the headers look the same, as in SwiftUI.
     nonisolated public func headerProminence(_ prominence: Prominence) -> some View {
         environment(\.headerProminence, prominence)
     }
