@@ -98,6 +98,20 @@ extension Color {
     }
 }
 
+/// Kept as the list of its red, green, blue and opacity, as SwiftUI does [O: small program].
+extension Color.Resolved: Codable {
+    public func encode(to encoder: any Encoder) throws {
+        var list = encoder.unkeyedContainer()
+        for value in [red, green, blue, opacity] { try list.encode(value) }
+    }
+
+    public init(from decoder: any Decoder) throws {
+        var list = try decoder.unkeyedContainer()
+        self.init(red: try list.decode(Float.self), green: try list.decode(Float.self),
+                  blue: try list.decode(Float.self), opacity: try list.decode(Float.self))
+    }
+}
+
 extension Color.Resolved: Animatable, CustomStringConvertible {
     /// How much each of the three kinds of cone of the eye answers, so that what is between two colors looks right. They
     /// are weighed as the angles are.
