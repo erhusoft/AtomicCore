@@ -335,6 +335,10 @@ extension HitRegion {
         }
     }
 
+    /// Whether a `scopeEnd` follows it though nothing is inside. A content shape without one would go on being the shape of
+    /// all that is drawn after it.
+    var needsEnd: Bool { isScope || kind == .contentShape }
+
     /// Whether it is only where its view draws something, as gestures are, and not anywhere in its frame.
     var needsContent: Bool {
         switch kind {
@@ -346,7 +350,7 @@ extension HitRegion {
 
 /// `items` inside of `region`, which is where its view is.
 func inside(_ region: DisplayListItem, _ items: [DisplayListItem]) -> [DisplayListItem] {
-    guard case .hitRegion(let hit)? = region.content, !items.isEmpty || hit.isScope else { return [region] + items }
+    guard case .hitRegion(let hit)? = region.content, !items.isEmpty || hit.needsEnd else { return [region] + items }
     var all: [DisplayListItem] = []
     all.reserveCapacity(items.count + 2)
     all.append(region)

@@ -44,6 +44,14 @@ struct PointerReachTests {
         #expect(tapped(2, 2) { _ in red.contentShape(Circle()) } == "behind")
     }
 
+    @Test func whatIsEmptyLeavesTheRestAsItIs() {
+        #expect(tapped { front in ZStack { EmptyView().allowsHitTesting(false); red.onTapGesture(perform: front) } } == "front")
+        #expect(tapped { front in ZStack { ZStack { ForEach(0..<0) { _ in red } }.allowsHitTesting(false); red.onTapGesture(perform: front) } } == "front")
+        #expect(tapped { front in ZStack { VStack {}.contentShape(Rectangle()); red.onTapGesture(perform: front) } } == "front")
+        #expect(tapped { front in red.onTapGesture(perform: front).overlay { ZStack {}.allowsHitTesting(false) } } == "front")
+        #expect(hovered { front in ZStack { EmptyView().allowsHitTesting(false); red._onHover(perform: front) } } == "front")
+    }
+
     @Test func aGestureIsOnlyWhereItsViewDrawsSomething() {
         #expect(tapped { front in VStack(spacing: 40) { red; red }.onTapGesture(perform: front) } == "behind")
         #expect(tapped(50, 10) { front in VStack(spacing: 40) { red; red }.onTapGesture(perform: front) } == "front")
