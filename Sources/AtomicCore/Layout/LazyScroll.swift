@@ -218,6 +218,66 @@ final class LazyScroll {
         if time != nil { host?.keepMoving(self) }
     }
 
+    /// Takes a movement of the wheel that nothing could scroll by, or one of a gesture it already holds, from a content
+    /// at `position` that ends at `limit`.
+    ///
+    /// - Parameters:
+    ///   - movement: How the offset would move, along the axes it scrolls.
+    ///   - scroll: Scrolls by the same movement, if there is more to show.
+    ///   - enter: Hears the phases it goes through.
+    /// - Returns: Whether it took it, or `nil` when it is not for it to say.
+    func overscroll(
+        _ movement: LayoutPoint, _ phase: _ScrollWheelPhase, at time: Double, bounceAxes: Axis.Set,
+        position: LayoutPoint, limit: LayoutPoint, scroll: () -> Bool, enter: (ScrollPhase) -> Void
+    ) -> Bool? {
+        switch phase {
+        case .discrete, .lines:
+            return nil
+        case .active, .momentum:
+            guard movement != .zero else { return nil }
+            let isPast = bounce.isStretched(along: movement)
+            // Pulled along one axis, it can still scroll along the other.
+            if bounce.holdsWheel, !isPast, phase == .active, scroll() {
+                bounce.follow(movement, at: time)
+                return true
+            }
+            guard isPast || bounceAxes.contains(movement.y != 0 ? .vertical : .horizontal) else { return false }
+            if phase == .momentum {
+                if !bounce.holdsWheel {
+                    bounce.follow(movement, at: time)
+                    bounce.release(velocity: bounce.velocity(at: time), at: time)
+                }
+            } else {
+                bounce.grab(at: time)
+                bounce.follow(movement, at: time)
+                bounce.pull(movement)
+                enter(.interacting)
+            }
+            bounceChanged()
+            return true
+        case .ended:
+            guard !bounce.isGoingBack else { return true }
+            let velocity = bounce.velocity(at: time)
+            /// The speed that takes it past an end where it already is.
+            func outward(_ speed: Double, _ place: Double, _ limit: Double, _ axis: Axis.Set) -> Double {
+                guard bounceAxes.contains(axis) else { return 0 }
+                return place <= 0 && speed < 0 || place >= limit && speed > 0 ? speed : 0
+            }
+            let isHeld = bounce.holdsWheel
+            bounce.release(velocity: LayoutPoint(x: outward(velocity.x, position.x, limit.x, .horizontal),
+                                                 y: outward(velocity.y, position.y, limit.y, .vertical)), at: time)
+            if velocity != .zero { enter(.decelerating) }
+            // Held, but by less than what can be seen.
+            if isHeld, !bounce.isGoingBack { enter(.idle) }
+            bounceChanged()
+            return isHeld || bounce.isGoingBack ? true : nil
+        case .momentumEnded:
+            let isHeld = bounce.holdsWheel
+            bounce.endMomentum()
+            return isHeld ? true : nil
+        }
+    }
+
     private func settle() {
         guard let now = host?.animationTime else { return }
         if bounce.settle(at: now) {
@@ -262,11 +322,11 @@ final class LazyScroll {
                            y: motion.from.y + (motion.to.y - motion.from.y) * progress.value)
     }
 
-    /// Asks for the next step, and returns whether the scroll view is still there.
+    /// Asks for the next step, and returns whether there are more after it: not once it is at rest, or gone.
     func step() -> Bool {
         guard let tick = frameTick.attribute else { return false }
         tick.value &+= 1
         settle()
-        return true
+        return isMoving || bounce.isGoingBack || willRest
     }
 }

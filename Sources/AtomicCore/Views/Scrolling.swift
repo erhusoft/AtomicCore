@@ -348,54 +348,9 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 wheel.holdsWheel = { [weak lazyScroll] in lazyScroll?.bounce.holdsWheel == true }
                 wheel.overscroll = { [weak lazyScroll] deltaX, deltaY, phase, time in
                     guard let lazyScroll, !isDisabled else { return nil }
-                    let movement = LayoutPoint(x: horizontal ? -deltaX : 0, y: vertical ? -deltaY : 0)
-                    switch phase {
-                    case .discrete, .lines:
-                        return nil
-                    case .active, .momentum:
-                        guard movement != .zero else { return nil }
-                        let isPast = lazyScroll.bounce.isStretched(along: movement)
-                        // Pulled along one axis, it can still scroll along the other.
-                        if lazyScroll.bounce.holdsWheel, !isPast, phase == .active, scroll(deltaX, deltaY, phase: phase, fromWheel: true) {
-                            lazyScroll.bounce.follow(movement, at: time)
-                            return true
-                        }
-                        guard isPast || bounceAxes.contains(movement.y != 0 ? .vertical : .horizontal) else { return false }
-                        if phase == .momentum {
-                            if !lazyScroll.bounce.holdsWheel {
-                                lazyScroll.bounce.follow(movement, at: time)
-                                lazyScroll.bounce.release(velocity: lazyScroll.bounce.velocity(at: time), at: time)
-                            }
-                        } else {
-                            lazyScroll.bounce.grab(at: time)
-                            lazyScroll.bounce.follow(movement, at: time)
-                            lazyScroll.bounce.pull(movement)
-                            enter(.interacting)
-                        }
-                        lazyScroll.bounceChanged()
-                        return true
-                    case .ended:
-                        guard !lazyScroll.bounce.isGoingBack else { return true }
-                        let velocity = lazyScroll.bounce.velocity(at: time)
-                        /// The speed that takes it past an end where it already is.
-                        func outward(_ speed: Double, _ place: Double, _ limit: Double, _ axis: Axis.Set) -> Double {
-                            guard bounceAxes.contains(axis) else { return 0 }
-                            return place <= 0 && speed < 0 || place >= limit && speed > 0 ? speed : 0
-                        }
-                        let isHeld = lazyScroll.bounce.holdsWheel
-                        lazyScroll.bounce.release(velocity: LayoutPoint(
-                            x: horizontal ? outward(velocity.x, x, maxX, .horizontal) : 0,
-                            y: vertical ? outward(velocity.y, y, maxY, .vertical) : 0), at: time)
-                        if velocity != .zero { enter(.decelerating) }
-                        // Held, but by less than what can be seen.
-                        if isHeld, !lazyScroll.bounce.isGoingBack { enter(.idle) }
-                        lazyScroll.bounceChanged()
-                        return isHeld || lazyScroll.bounce.isGoingBack ? true : nil
-                    case .momentumEnded:
-                        let isHeld = lazyScroll.bounce.holdsWheel
-                        lazyScroll.bounce.endMomentum()
-                        return isHeld ? true : nil
-                    }
+                    return lazyScroll.overscroll(
+                        LayoutPoint(x: horizontal ? -deltaX : 0, y: vertical ? -deltaY : 0), phase, at: time, bounceAxes: bounceAxes,
+                        position: current, limit: limit, scroll: { scroll(deltaX, deltaY, phase: phase, fromWheel: true) }, enter: enter)
                 }
                 if shown != nil { lazyScroll.onRest = { [weak lazyScroll] in
                     if lazyScroll?.wasWheeled == true { enter(.decelerating) }

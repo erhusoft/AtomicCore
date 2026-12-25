@@ -127,10 +127,15 @@ public struct _EditableText: _RemoveGlobalActorIsolation, View {
     var isInBezel = false
     /// The same text with the look of its characters, when they have one.
     var attributed: AttributedString?
+    /// Whether the wheel leaves it where it is.
+    var isScrollDisabled = false
+    /// Whether the fingers take it past its ends, however short it is.
+    var bounces = false
 
     public init(text: String, selection: _TextSelection, isFocused: Bool, box: _TextBox, revision: Int,
                 onSelect: @escaping (_TextSelection, _ isDragging: Bool) -> Void, onScroll: @escaping () -> Void, growsWithText: Bool = false,
-                ideal: (text: String, margin: Double)? = nil, isInBezel: Bool = false, attributed: AttributedString? = nil) {
+                ideal: (text: String, margin: Double)? = nil, isInBezel: Bool = false, attributed: AttributedString? = nil,
+                isScrollDisabled: Bool = false, bounces: Bool = false) {
         self.text = text
         self.selection = selection
         self.isFocused = isFocused
@@ -142,6 +147,8 @@ public struct _EditableText: _RemoveGlobalActorIsolation, View {
         self.ideal = ideal
         self.isInBezel = isInBezel
         self.attributed = attributed
+        self.isScrollDisabled = isScrollDisabled
+        self.bounces = bounces
     }
 
     public var body: Never {
@@ -153,7 +160,10 @@ public struct _EditableText: _RemoveGlobalActorIsolation, View {
     nonisolated public static func _makeView(view: _GraphValue<_EditableText>, inputs: _ViewInputs) -> _ViewOutputs {
         let source = view.value
         let environment = inputs.base.environment
+        let frameTick = inputs.owner.apply { Attribute(value: 0 as UInt64) }
+        let lazyScroll = LazyScroll(host: inputs.base.host, frameTick: frameTick)
         return makeNodeOutputs(in: inputs.owner) {
+            _ = frameTick.value
             let input = source.value
             let values = environment.value
             let palette = _ControlPalette(values.colorScheme)
@@ -265,7 +275,9 @@ public struct _EditableText: _RemoveGlobalActorIsolation, View {
                         box.followed = (head, characters.count)
                     }
                     box.scroll = max(0, min(box.scroll, limit))
-                    let scroll = box.scroll
+                    // Past an end, for as long as the fingers hold it or it goes back.
+                    let stretch = lazyScroll.stretch(displayScale: values.displayScale).y
+                    let scroll = box.scroll + stretch
                     func line(at y: Double) -> Int {
                         max(0, min(lines.count - 1, Int(((y + scroll) / max(pitch, 1)).rounded(.down))))
                     }
@@ -297,15 +309,26 @@ public struct _EditableText: _RemoveGlobalActorIsolation, View {
                                                               head: lines[row].range.upperBound), false)
                             }
                         })
-                    let wheel = HitRegion(
-                        id: UInt64(source.id.rawValue), kind: .scroll,
-                        scroll: { _, deltaY in
-                            let next = max(0, min(box.scroll - deltaY, limit))
-                            guard next != box.scroll else { return false }
-                            box.scroll = next
-                            input.onScroll()
-                            return true
-                        })
+                    func move(_ deltaY: Double) -> Bool {
+                        let next = max(0, min(box.scroll - deltaY, limit))
+                        guard !input.isScrollDisabled, next != box.scroll else { return false }
+                        box.scroll = next
+                        input.onScroll()
+                        return true
+                    }
+                    let wheel = HitRegion(id: UInt64(source.id.rawValue), kind: .scroll, scroll: { move($1) })
+                    if input.bounces, !input.isScrollDisabled {
+                        wheel.followWheel = { [weak lazyScroll] _, deltaY, phase, time in
+                            if phase.isMoving { lazyScroll?.bounce.follow(LayoutPoint(x: 0, y: -deltaY), at: time) }
+                        }
+                        wheel.holdsWheel = { [weak lazyScroll] in lazyScroll?.bounce.holdsWheel == true }
+                        wheel.overscroll = { [weak lazyScroll] _, deltaY, phase, time in
+                            lazyScroll?.overscroll(
+                                LayoutPoint(x: 0, y: -deltaY), phase, at: time, bounceAxes: .vertical,
+                                position: LayoutPoint(x: 0, y: box.scroll), limit: LayoutPoint(x: 0, y: limit),
+                                scroll: { move(deltaY) }, enter: { _ in })
+                        }
+                    }
                     var items = [
                         hitItem(wheel, frame: frame, identity: identity),
                         hitItem(characterRegion, frame: frame, identity: identity),
@@ -355,12 +378,12 @@ public struct _EditableText: _RemoveGlobalActorIsolation, View {
                     items.append(item(frame.origin.x, frame.origin.y, frame.width, frame.height, .endEffect))
                     // A field that grows scrolls without saying so.
                     if limit > 0, !input.growsWithText {
-                        let bar = max(20, frame.height * frame.height / total)
+                        let bar = max(20, frame.height * (frame.height - abs(stretch)) / total)
                         // In its own strip beside the text, or over its edge where scroll bars float.
                         let thickness = gutter > 0 ? 7.0 : 4.0
                         let left = gutter > 0 ? frame.width + 5 + (gutter - thickness) / 2 : frame.width - thickness
                         items.append(item(frame.origin.x + left,
-                                          frame.origin.y + (frame.height - bar) * scroll / limit, thickness, bar,
+                                          frame.origin.y + (frame.height - bar) * box.scroll / limit, thickness, bar,
                                           .capsule(colorRed: palette.indicator.red, colorGreen: palette.indicator.green, colorBlue: palette.indicator.blue, colorAlpha: palette.indicator.opacity)))
                     }
                     return items
