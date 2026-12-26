@@ -385,7 +385,17 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                             y: bar.isVertical ? bar.track.minY : bar.track.maxY + 2 - min(10, frame.height),
                             width: bar.isVertical ? min(10, frame.width) : bar.track.width,
                             height: bar.isVertical ? bar.track.height : min(10, frame.height))
-                        let region = HitRegion(id: thumbId, kind: .drag, drag: { point, _ in
+                        let region = HitRegion(id: thumbId, kind: .drag, pressing: { [weak lazyScroll] isPressed in
+                            guard let lazyScroll else { return }
+                            if bar.isVertical {
+                                guard lazyScroll.draggedVerticalBar != isPressed else { return }
+                                lazyScroll.draggedVerticalBar = isPressed
+                            } else {
+                                guard lazyScroll.draggedHorizontalBar != isPressed else { return }
+                                lazyScroll.draggedHorizontalBar = isPressed
+                            }
+                            lazyScroll.invalidateBar()
+                        }, drag: { point, _ in
                             let next = clamp(move(bar.position(at: bar.isVertical ? point.y : point.x)))
                             guard next != current else { return }
                             lazyScroll.bounce.cancel()
@@ -394,7 +404,21 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                                 binding.wrappedValue = .positionedByUser
                             }
                         })
-                        items += inside(hitItem(region, frame: grab, identity: displayIdentity(thumbId)), bar.items(item))
+                        let hoverId = thumbId &+ 100
+                        let hoverRegion = HitRegion(id: hoverId, kind: .hover, hover: { [weak lazyScroll] point, _ in
+                            guard let lazyScroll else { return }
+                            let inside = point != nil
+                            if bar.isVertical {
+                                guard lazyScroll.hoveredVerticalBar != inside else { return }
+                                lazyScroll.hoveredVerticalBar = inside
+                            } else {
+                                guard lazyScroll.hoveredHorizontalBar != inside else { return }
+                                lazyScroll.hoveredHorizontalBar = inside
+                            }
+                            lazyScroll.invalidateBar()
+                        })
+                        items += inside(hitItem(hoverRegion, frame: grab, identity: displayIdentity(hoverId)),
+                                        inside(hitItem(region, frame: grab, identity: displayIdentity(thumbId)), bar.items(item)))
                     }
                 }
                 let gap = gutter > 0 ? 0 : 2.0
@@ -402,7 +426,8 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                     let track = LayoutRect(x: reached.maxX - edges.trailing - gap - breadth, y: frame.minY + edges.top, width: breadth,
                                            height: max(0, frame.height - edges.top - edges.bottom))
                     add(ScrollBar(isVertical: true, track: track, proportion: (frame.height - abs(stretch.y) + along.vertical) / (size.height + along.vertical), position: y / maxY,
-                                  hasTrack: gutter > 0, showsTrack: !settings.hidesBarStrip, isDark: isDark), 1) { LayoutPoint(x: x, y: $0 * maxY) }
+                                  hasTrack: gutter > 0, showsTrack: !settings.hidesBarStrip, isDark: isDark,
+                                  isHovered: lazyScroll.hoveredVerticalBar, isDragged: lazyScroll.draggedVerticalBar), 1) { LayoutPoint(x: x, y: $0 * maxY) }
                 }
                 if showsAcross && showsAlong && gutter > 0 && !settings.hidesBarStrip {
                     items.append(item(LayoutRect(x: reached.maxX - edges.trailing - gutter, y: reached.maxY - edges.bottom - gutter,
@@ -412,7 +437,8 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                     let track = LayoutRect(x: frame.minX + edges.leading, y: reached.maxY - edges.bottom - gap - breadth,
                                            width: max(0, frame.width - edges.leading - edges.trailing), height: breadth)
                     add(ScrollBar(isVertical: false, track: track, proportion: (frame.width - abs(stretch.x) + along.horizontal) / (size.width + along.horizontal), position: x / maxX,
-                                  hasTrack: gutter > 0, showsTrack: !settings.hidesBarStrip, isDark: isDark), 2) { LayoutPoint(x: $0 * maxX, y: y) }
+                                  hasTrack: gutter > 0, showsTrack: !settings.hidesBarStrip, isDark: isDark,
+                                  isHovered: lazyScroll.hoveredHorizontalBar, isDragged: lazyScroll.draggedHorizontalBar), 2) { LayoutPoint(x: $0 * maxX, y: y) }
                 }
                 var details = _AccessibilityDetails()
                 details.role = .scrollArea

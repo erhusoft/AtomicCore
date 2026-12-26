@@ -37,6 +37,16 @@ final class LazyScroll {
     var phase = ScrollPhase.idle
     /// Whether the phase it begins with was told.
     var hasToldPhase = false
+    /// Hover / drag state for the vertical and horizontal scrollbars.
+    var hoveredVerticalBar = false
+    var hoveredHorizontalBar = false
+    var draggedVerticalBar = false
+    var draggedHorizontalBar = false
+    /// Requests a redraw when scrollbar hover/drag state changes.
+    func invalidateBar() {
+        guard let tick = frameTick.attribute else { return }
+        tick.value &+= 1
+    }
     /// Whether what is shown is not what was at first.
     var hasBeenScrolled: Bool { drawn.map { $0.x > 0.5 || $0.y > 0.5 } ?? false }
 

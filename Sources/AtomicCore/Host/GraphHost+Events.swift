@@ -306,7 +306,20 @@ extension GraphHost {
                 if let last = pointerState.lastTap, last.id == region.id, time - last.time <= 0.5 {
                     taps = last.count + 1
                 }
-                let alternatives = region.tapAlternatives
+                // Include stacked `.onTapGesture(count:)` modifiers at the same point (innermost first) so a
+                // higher-count tap on the same view can fall back to lower-count taps when fewer clicks arrive.
+                var alternatives = region.tapAlternatives
+                let stacked = pressed(at: point, in: regions).reversed()
+                var passedCurrent = false
+                for candidate in stacked {
+                    if candidate.region.id == region.id { passedCurrent = true; continue }
+                    guard passedCurrent else { continue }
+                    if case .tap = candidate.region.kind, candidate.region.priority == region.priority {
+                        alternatives += candidate.region.tapAlternatives
+                    } else if candidate.region.kind == .press || candidate.region.kind == .option || candidate.region.kind == .drag {
+                        break
+                    }
+                }
                 guard let index = alternatives.firstIndex(where: { $0.count == taps }) else {
                     // More taps may end it another way.
                     let more = alternatives.contains { $0.count > taps }
@@ -317,7 +330,7 @@ extension GraphHost {
                     // A way it prefers needs more taps: this one waits until they can no longer come.
                     pointerState.lastTap = (region.id, time, taps)
                     pointerState.pendingTap = (region.id, alternatives[index].fire, time + 0.5)
-                    return false
+                    return true
                 }
                 pointerState.lastTap = nil
                 pointerState.pendingTap = nil

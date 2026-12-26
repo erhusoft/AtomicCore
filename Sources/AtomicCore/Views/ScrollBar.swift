@@ -10,6 +10,9 @@ struct ScrollBar {
     /// Whether that strip is drawn. Its room is there all the same.
     var showsTrack = true
     let isDark: Bool
+    /// Whether the pointer is hovering over or dragging this scrollbar.
+    var isHovered = false
+    var isDragged = false
 
     /// The room between the ends of the strip and the knob.
     private var margin: Double { hasTrack ? 2 : 0 }
@@ -37,6 +40,19 @@ struct ScrollBar {
         let breadth = isVertical ? track.width : track.height, whole = isVertical ? track.height : track.width
         guard hasTrack else {
             let start = (room - length) * position
+            if isHovered || isDragged {
+                let expanded = min(11.0, breadth + 3.0)
+                let shift = breadth - expanded
+                let trackBg: DisplayListContent = isDark
+                    ? .fillRect(colorRed: 1, colorGreen: 1, colorBlue: 1, colorAlpha: 0.12)
+                    : .fillRect(colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 0.08)
+                let alpha = isDragged ? 0.72 : 0.62
+                let knobColor = DisplayListContent.capsule(colorRed: 0.5, colorGreen: 0.5, colorBlue: 0.5, colorAlpha: alpha)
+                return [
+                    item(part(0, whole, shift - 1, expanded + 2), trackBg),
+                    item(part(start, length, shift, expanded), knobColor)
+                ]
+            }
             let gray = DisplayListContent.capsule(colorRed: 0.5, colorGreen: 0.5, colorBlue: 0.5, colorAlpha: 0.5)
             return [item(part(start, length, 0, breadth), gray)]
         }
@@ -52,15 +68,17 @@ struct ScrollBar {
         if isDark {
             let strip = !showsTrack ? [] : [item(part(0, whole, 0, 1), fill(213, 43)), item(part(0, whole, 1, last - 1), fill(188, 19)),
                                             item(part(0, whole, last, 1), fill(185, 22))]
+            let knobAlpha = isDragged ? 0.55 : isHovered ? 0.44 : 0.3
             return strip + [
                     item(part(start + 0.5, length - 1, 3.5, 9),
                          .strokeRoundedRect(cornerRadius: 4.5, colorRed: 0, colorGreen: 0, colorBlue: 0, colorAlpha: 0.18, lineWidth: 1)),
-                    item(part(start + 1, length - 2, 4, 8), knob(1, 0.3))]
+                    item(part(start + 1, length - 2, 4, 8), knob(1, knobAlpha))]
         }
         let strip = !showsTrack ? [] : [
             item(part(0, whole, 0, 1), fill(226)), item(part(0, whole, 1, 1), fill(246)), item(part(0, whole, 2, 1), fill(247)),
             item(part(0, whole, 3, last - 3), fill(249)), item(part(0, whole, last, 1), fill(233))]
+        let knobWhite = isDragged ? 132.0 / 255 : isHovered ? 160.0 / 255 : 192.0 / 255
         return strip + [
-                item(part(start + 1, length - 2, 4, 8), knob(192.0 / 255, 1))]
+                item(part(start + 1, length - 2, 4, 8), knob(knobWhite, 1))]
     }
 }
