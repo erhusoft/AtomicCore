@@ -34,6 +34,8 @@ public struct _TextStyle: Equatable, Hashable, Sendable {
     public var allowsTightening = false
     /// The pixels in a point of the screen the text is on.
     var displayScale = 1.0
+    /// BCP-47 language tag from `typesettingLanguage`, when explicitly set.
+    public var language: String?
     /// What colors the letters in place of the color of the text.
     var gradient: RenderTextGradient?
     /// The parts of the text set differently from the rest.
@@ -56,6 +58,7 @@ struct _TextParagraph: Equatable, Hashable, Sendable {
     var minimumScaleFactor: Double = 1
     var allowsTightening = false
     var displayScale = 1.0
+    var language: String?
 }
 
 extension Text {
@@ -81,12 +84,16 @@ extension Text {
         surrounding.tracking = values._tracking
         surrounding.monospacedDigit = values._monospacedDigit
         copy.modifiers.insert(surrounding, at: 0)
+        let langTag: String? = if let code = values.typesettingLanguage.languageCode, !code.isEmpty {
+            if let script = values.typesettingLanguage.scriptCode, !script.isEmpty { "\(code)-\(script)" } else { code }
+        } else { nil }
         copy.paragraph = _TextParagraph(
             lineSpacing: values.lineSpacing, lineLimit: values.lineLimit, reservedLines: values._reservedLines,
             alignment: values.multilineTextAlignment,
             truncation: values.truncationMode, textCase: values.textCase,
             minimumScaleFactor: values.minimumScaleFactor, allowsTightening: values.allowsTightening,
-            displayScale: values.displayScale > 0 ? values.displayScale : 1)
+            displayScale: values.displayScale > 0 ? values.displayScale : 1,
+            language: langTag)
         return copy
     }
 
@@ -159,6 +166,7 @@ extension Text {
         style.minimumScaleFactor = paragraph.minimumScaleFactor
         style.allowsTightening = paragraph.allowsTightening
         style.displayScale = paragraph.displayScale
+        style.language = paragraph.language
         style.runs = runs
         return style
     }

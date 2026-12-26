@@ -257,7 +257,7 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 }
                 if case .id(let id) = requested,
                    let target = contentItems.lazy.compactMap({ scrollTargetFrame(for: id, in: $0) }).first {
-                    let anchor = request?.position.wrappedValue.anchor ?? request?.anchor ?? .topLeading
+                    let anchor = request?.position.wrappedValue.anchor ?? request?.anchor ?? _currentTransaction.scrollTargetAnchor ?? .topLeading
                     let next = clamp(LayoutPoint(
                         x: target.origin.x - place.origin.x + anchor.x * (target.width - frame.width),
                         y: target.origin.y - place.origin.y + anchor.y * (target.height - frame.height)))

@@ -961,6 +961,7 @@ func renderText(_ string: String, _ name: String, _ size: Double, _ bold: Bool, 
     text.allowsTightening = style.allowsTightening
     text.gradient = style.gradient
     text.displayScale = style.displayScale
+    text.language = style.language
     text.runs = style.runs
     return text
 }
