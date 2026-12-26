@@ -51,7 +51,9 @@ public struct _WindowOverlayModifier: _RemoveGlobalActorIsolation, ViewModifier,
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
+        var overlayInputs = inputs
+        overlayInputs.isInScrollView = false
+        var outputs = body(_Graph(), overlayInputs)
         let value = modifier.value
         wrapNode(&outputs, owner: inputs.owner) { child in
             let identity = displayIdentity(UInt64(value.id.rawValue))
@@ -80,8 +82,10 @@ public struct _WindowOverlayModifier: _RemoveGlobalActorIsolation, ViewModifier,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        let panel = Optional<Panel>._makeView(view: modifier[\.panel], inputs: inputs.arranged(nil))
-        let backdrop = Backdrop._makeView(view: modifier[\.backdrop], inputs: inputs.arranged(nil))
+        var overlayInputs = inputs.arranged(nil)
+        overlayInputs.isInScrollView = false
+        let panel = Optional<Panel>._makeView(view: modifier[\.panel], inputs: overlayInputs)
+        let backdrop = Backdrop._makeView(view: modifier[\.backdrop], inputs: overlayInputs)
         let value = modifier.value
         wrapNode(&outputs, in: inputs) { source in
             guard value.value.panel != nil else { return source }
