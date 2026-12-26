@@ -182,7 +182,15 @@ nonisolated extension View {
 
     /// Draws this view and what is inside it as one layer before it is shown (`SwiftUI.View.drawingGroup(opaque:colorMode:)`).
     nonisolated public func drawingGroup(opaque: Bool = false, colorMode: ColorRenderingMode = .nonLinear) -> some View {
-        modifier(_DrawingGroupEffect(opaque: opaque, colorMode: colorMode))
+        Group {
+            if opaque {
+                background(Color.black)
+            } else {
+                self
+            }
+        }
+        .modifier(_DrawingGroupEffect(opaque: opaque, colorMode: colorMode))
+        .environment(\._colorRenderingMode, colorMode)
     }
 
     /// Makes this grid cell take `count` columns of its row (`SwiftUI.View.gridCellColumns(_:)`).
