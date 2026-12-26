@@ -115,8 +115,10 @@ nonisolated extension View {
 
 private struct _LayoutDirectionBehaviorModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let behavior: LayoutDirectionBehavior
+    @Environment(\.layoutDirection) private var layoutDirection
 
     func body(content: Content) -> some View {
-        content
+        let mirror = behavior == .mirrors && layoutDirection == .rightToLeft
+        return content.scaleEffect(x: mirror ? -1 : 1, y: 1)
     }
 }
