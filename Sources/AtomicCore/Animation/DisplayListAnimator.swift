@@ -23,6 +23,7 @@ import Foundation
         var fromShape: AnimatableShapeSource?
         var animation: Animation
         var start: Double
+        var initialVelocity: Double = 0
     }
 
     private struct Tracked {
@@ -78,6 +79,10 @@ import Foundation
     private var scopeValues: [ObjectIdentifier: AnimationScope] = [:]
     private var hasDrawn = false
     private var matchedSources: [MatchedGeometryKey: (key: Key, frame: LayoutRect, anchor: UnitPoint)] = [:]
+    private var lastTime: Double?
+    private var trackedVelocities: [Key: (dx: Double, dy: Double)] = [:]
+    private var isContinuousTransaction = false
+    private var tracksVelocityTransaction = false
 
     /// Whether something else is still moving, such as a scroll view, so that what waits for the end waits more.
     @_spi(Host) public var waits = false
@@ -105,7 +110,14 @@ import Foundation
         for items: [DisplayListItem], transaction: Transaction, at time: Double
     ) -> [DisplayListItem] {
         transactionValues = transaction.values
-        defer { transactionValues = TransactionValues() }
+        isContinuousTransaction = transaction.isContinuous
+        tracksVelocityTransaction = transaction.tracksVelocity
+        defer {
+            transactionValues = TransactionValues()
+            isContinuousTransaction = false
+            tracksVelocityTransaction = false
+            lastTime = time
+        }
         completions.formUnion(transaction.completions)
         let drawn = self.items(for: items, animation: transaction.animation, at: time)
         // What waited for the animations runs once its criteria are satisfied:
@@ -159,8 +171,26 @@ import Foundation
             if let previous = tracked[key] {
                 entry.motion = previous.motion
                 if hasChanged(previous.item, item) {
+                    if isContinuousTransaction || tracksVelocityTransaction, let prevTime = lastTime {
+                        let dt = time - prevTime
+                        if dt > 0.0001 && dt < 0.5 {
+                            trackedVelocities[key] = (
+                                (item.frame.x - previous.item.frame.x) / dt,
+                                (item.frame.y - previous.item.frame.y) / dt
+                            )
+                        }
+                    }
                     entry.motion = animations[index].map { animation in
                         let now = frame(of: previous, at: time)
+                        var initialVelocity = 0.0
+                        if let vel = trackedVelocities.removeValue(forKey: key) {
+                            let dx = item.frame.x - now.rect.origin.x
+                            let dy = item.frame.y - now.rect.origin.y
+                            let distSq = dx * dx + dy * dy
+                            if distSq > 1 {
+                                initialVelocity = max(-10, min(10, (vel.dx * dx + vel.dy * dy) / distSq))
+                            }
+                        }
                         let transition = item.contentTransition?.kind
                         let from: DisplayListContent? = transition == .identity ? item.content : now.content
                         var isSymbol = false
@@ -168,7 +198,7 @@ import Foundation
                         // What a canvas draws changes at once, however it moves.
                         if case .picture? = item.content {
                             return Motion(fromRect: now.rect, fromContent: item.content, fromOpacity: now.opacity,
-                                          animation: animation, start: time)
+                                          animation: animation, start: time, initialVelocity: initialVelocity)
                         }
                         let crossfades = (transition == .opacity || isSymbol || numericDirection(from, item) != nil)
                             && from != item.content
@@ -180,7 +210,7 @@ import Foundation
                         return Motion(
                             fromRect: now.rect, fromContent: from, fromOpacity: now.opacity,
                             replaced: replaced, fromShape: shapeBlends ? fromShape : nil, animation: animation,
-                            start: time)
+                            start: time, initialVelocity: initialVelocity)
                     }
                 }
             } else if hasDrawn, !carried.contains(index), isVisible(item), let animation = animations[index] {
@@ -548,7 +578,7 @@ import Foundation
     private func frame(of entry: Tracked, at time: Double) -> Frame {
         var result = Frame(rect: rect(of: entry.item), content: entry.item.content, shape: entry.item.animatableShape)
         guard let motion = entry.motion else { return result }
-        let progress = motion.animation.evaluate(from: 0, to: 1, initialVelocity: 0, time: time - motion.start)
+        let progress = motion.animation.evaluate(from: 0, to: 1, initialVelocity: motion.initialVelocity, time: time - motion.start)
         guard !progress.isFinished else { return result }
         func between(_ from: Double, _ to: Double) -> Double {
             from + (to - from) * progress.value
