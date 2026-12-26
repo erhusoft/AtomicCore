@@ -57,6 +57,7 @@ public struct ButtonSizing: Equatable, Hashable, Sendable {
     public static let automatic = ButtonSizing(rawValue: 0)
     public static let standard = ButtonSizing(rawValue: 1)
     public static let fitted = ButtonSizing(rawValue: 2)
+    public static let flexible = ButtonSizing(rawValue: 3)
 }
 
 // MARK: - Chirality & LayoutProperties

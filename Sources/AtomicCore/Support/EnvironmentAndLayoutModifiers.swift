@@ -62,17 +62,23 @@ nonisolated extension View {
 /// An internal view modifier applying background styling from environment values: it draws the environment's
 /// background style behind the content, or the window's color when there is none.
 public struct _EnvironmentBackgroundStyleModifier: _RemoveGlobalActorIsolation, ViewModifier, Equatable, Sendable {
-    public init() {}
+    public var ignoresSafeAreaEdges: Edge.Set
+
+    public init(ignoresSafeAreaEdges: Edge.Set = .all) {
+        self.ignoresSafeAreaEdges = ignoresSafeAreaEdges
+    }
 
     public func body(content: Content) -> some View {
-        content.modifier(BackgroundFromEnvironment())
+        content.modifier(BackgroundFromEnvironment(edges: ignoresSafeAreaEdges))
     }
 }
 
 /// Reads the background style where the background is drawn.
 private struct BackgroundFromEnvironment: _RemoveGlobalActorIsolation, ViewModifier {
+    let edges: Edge.Set
+
     func body(content: Content) -> some View {
-        content.background(Rectangle().fill(BackgroundStyle()))
+        content.background(Rectangle().fill(BackgroundStyle()).ignoresSafeArea(edges: edges))
     }
 }
 
@@ -103,7 +109,7 @@ nonisolated extension View {
 
     /// Draws the environment's background style behind this view (`SwiftUI.View.background(ignoresSafeAreaEdges:)`).
     nonisolated public func background(ignoresSafeAreaEdges edges: Edge.Set = .all) -> some View {
-        modifier(_EnvironmentBackgroundStyleModifier())
+        modifier(_EnvironmentBackgroundStyleModifier(ignoresSafeAreaEdges: edges))
     }
 }
 
