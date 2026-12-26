@@ -73,10 +73,21 @@ private struct _BlendModeModifier: _RemoveGlobalActorIsolation, ViewModifier {
     }
 }
 
+private struct ColorRenderingModeKey: EnvironmentKey {
+    static let defaultValue: ColorRenderingMode = .nonLinear
+}
+
+extension EnvironmentValues {
+    @_spi(Host) public var _colorRenderingMode: ColorRenderingMode {
+        get { self[ColorRenderingModeKey.self] }
+        set { self[ColorRenderingModeKey.self] = newValue }
+    }
+}
+
 private struct _ColorRenderingModeModifier: _RemoveGlobalActorIsolation, ViewModifier {
     let mode: ColorRenderingMode
 
     func body(content: Content) -> some View {
-        content
+        content.environment(\._colorRenderingMode, mode)
     }
 }

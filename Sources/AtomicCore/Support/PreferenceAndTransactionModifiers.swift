@@ -46,6 +46,7 @@ extension _PreferenceActionModifier: @unchecked Sendable {}
 public struct _PreferenceReadingView<Key: PreferenceKey, Content: View>: _RemoveGlobalActorIsolation, View {
     public var key: Key.Type
     public var content: (Key.Value) -> Content
+    @State private var value: Key.Value = Key.defaultValue
 
     public init(key: Key.Type, content: @escaping (Key.Value) -> Content) {
         self.key = key
@@ -53,7 +54,7 @@ public struct _PreferenceReadingView<Key: PreferenceKey, Content: View>: _Remove
     }
 
     public var body: some View {
-        content(Key.defaultValue)
+        content(value)
     }
 }
 

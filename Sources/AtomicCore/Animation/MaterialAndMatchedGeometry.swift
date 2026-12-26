@@ -89,8 +89,8 @@ public struct MatchedGeometryProperties: OptionSet, Sendable {
 }
 
 /// The criteria used to determine when an animation completes (`SwiftUI.AnimationCompletionCriteria`).
-public struct AnimationCompletionCriteria: Sendable {
-    private enum Kind: Sendable {
+public struct AnimationCompletionCriteria: Equatable, Hashable, Sendable {
+    private enum Kind: Equatable, Hashable, Sendable {
         case logicallyComplete
         case removed
     }

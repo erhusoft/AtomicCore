@@ -25,7 +25,7 @@ public struct Transaction: Equatable, Sendable {
     public mutating func addAnimationCompletion(
         criteria: AnimationCompletionCriteria = .logicallyComplete, _ completion: @escaping () -> Void
     ) {
-        completions.actions.append(TransactionCompletions.Action(run: completion))
+        completions.actions.append(TransactionCompletions.Action(criteria: criteria, run: completion))
     }
 
     /// Whether the change comes from something that keeps changing, such as a drag (`SwiftUI.Transaction.isContinuous`).
@@ -68,9 +68,13 @@ public struct Transaction: Equatable, Sendable {
 struct TransactionCompletions: Equatable, @unchecked Sendable {
     /// Told apart from others, as every change made in the transaction carries it and it runs once.
     final class Action {
+        let criteria: AnimationCompletionCriteria
         let run: () -> Void
 
-        init(run: @escaping () -> Void) { self.run = run }
+        init(criteria: AnimationCompletionCriteria = .logicallyComplete, run: @escaping () -> Void) {
+            self.criteria = criteria
+            self.run = run
+        }
     }
 
     var actions: [Action] = []

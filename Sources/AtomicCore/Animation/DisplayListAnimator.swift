@@ -108,11 +108,24 @@ import Foundation
         defer { transactionValues = TransactionValues() }
         completions.formUnion(transaction.completions)
         let drawn = self.items(for: items, animation: transaction.animation, at: time)
-        // What waited for the animations runs once nothing moves any more.
-        if !isAnimating, !waits, !completions.actions.isEmpty {
-            let done = completions.actions
-            completions.actions = []
-            done.forEach { $0.run() }
+        // What waited for the animations runs once its criteria are satisfied:
+        // `.logicallyComplete` fires as soon as active motions/arrivals settle;
+        // `.removed` waits until departing ghosts have also finished leaving.
+        if !waits, !completions.actions.isEmpty {
+            let logicallyDone = !hasMotions && arrivals.isEmpty
+            let fullyRemoved = !isAnimating
+            if logicallyDone || fullyRemoved {
+                var ready: [TransactionCompletions.Action] = []
+                var remaining: [TransactionCompletions.Action] = []
+                for action in completions.actions {
+                    let shouldFire = action.criteria == .removed ? fullyRemoved : logicallyDone
+                    if shouldFire { ready.append(action) } else { remaining.append(action) }
+                }
+                if !ready.isEmpty {
+                    completions.actions = remaining
+                    ready.forEach { $0.run() }
+                }
+            }
         }
         return drawn
     }
