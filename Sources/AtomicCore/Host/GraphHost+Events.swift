@@ -51,6 +51,9 @@ struct PointerState {
     var hovered: [HitRegion] = []
     /// How many times in a row drawing alone has changed them.
     var hoverChanges = 0
+    /// Last display list items and hover point evaluated by `updateHover`.
+    var lastHoverItems: [DisplayListItem]?
+    var lastHoverPoint: LayoutPoint?
     /// The view the pointer went down on that can be dragged, and where.
     var dragSource: DragSource?
     /// What is being dragged from it, once the pointer has moved far enough.
@@ -579,6 +582,14 @@ extension GraphHost {
 
     private func updateHover(moved: Bool) -> Bool {
         guard pointerState.hoverPoint != nil || !pointerState.hovered.isEmpty else { return false }
+        let currentItems = readRootOutput(for: DisplayListOutputKey.self)?.items ?? []
+        if !moved, let lastItems = pointerState.lastHoverItems,
+           lastItems.hasSameStorage(as: currentItems),
+           pointerState.lastHoverPoint == pointerState.hoverPoint {
+            return false
+        }
+        pointerState.lastHoverItems = currentItems
+        pointerState.lastHoverPoint = pointerState.hoverPoint
         let regions = hitRegions()
         let inside: [PlacedRegion] = pointerState.hoverPoint.map { point in
             let under = regions.filter { $0.region.kind == .hover && $0.visible(point) }

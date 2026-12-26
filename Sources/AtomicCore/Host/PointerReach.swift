@@ -112,7 +112,10 @@ private extension DisplayListItem {
         func isIn(_ path: Path, _ alpha: Double, line: StrokeStyle? = nil) -> Bool {
             guard alpha > 0 || foregroundGradient != nil else { return false }
             let point = AtomicGraphics.CGPoint(x: point.x, y: point.y)
-            guard let line else { return path.graphicsPath.contains(point, evenOdd: isEOFilled) }
+            guard let line else {
+                guard frame.holds(LayoutPoint(x: point.x, y: point.y)) else { return false }
+                return path.graphicsPath.contains(point, evenOdd: isEOFilled)
+            }
             // Far from it there is no need to know its outline.
             let bounds = path.boundingRect.insetBy(dx: -line.lineWidth * 5, dy: -line.lineWidth * 5)
             guard bounds.holds(LayoutPoint(x: point.x, y: point.y)) else { return false }
@@ -139,17 +142,24 @@ private extension DisplayListItem {
             #else
             return isOnRectStroke(alpha, width)
             #endif
-        case .roundedRect(let radius, _, _, _, let alpha)?: return isIn(rounded(radius), alpha)
+        case .roundedRect(let radius, _, _, _, let alpha)?:
+            guard frame.holds(point) else { return false }
+            return isIn(rounded(radius), alpha)
         case .strokeRoundedRect(let radius, _, _, _, let alpha, let width)?:
             #if canImport(CoreGraphics)
             return isIn(rounded(radius), alpha, line: line(width))
             #else
             return isOnRectStroke(alpha, width)
             #endif
-        case .ellipse(_, _, _, let alpha)?: return isIn(Path(ellipseIn: frame), alpha)
+        case .ellipse(_, _, _, let alpha)?:
+            guard frame.holds(point) else { return false }
+            return isIn(Path(ellipseIn: frame), alpha)
         case .strokeEllipse(_, _, _, let alpha, let width)?: return isIn(Path(ellipseIn: frame), alpha, line: line(width))
-        case .capsule(_, _, _, let alpha)?: return isIn(rounded(min(frame.width, frame.height) / 2), alpha)
+        case .capsule(_, _, _, let alpha)?:
+            guard frame.holds(point) else { return false }
+            return isIn(rounded(min(frame.width, frame.height) / 2), alpha)
         case .path(_, _, _, _, let alpha, let isStroke, let width, let elements)?:
+            if !isStroke && !frame.holds(point) { return false }
             let path = Path(elements), corner = path.boundingRect.origin
             return isIn(path.offsetBy(dx: frame.minX - corner.x, dy: frame.minY - corner.y), alpha, line: isStroke ? line(width) : nil)
         case .text?, .glyphs?, .image?, .symbol?, .encodedImage?, .linearGradient?, .radialGradient?, .conicGradient?, .shaderPaint?, .control?,

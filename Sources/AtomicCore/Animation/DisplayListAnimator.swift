@@ -136,7 +136,9 @@ import Foundation
         }
 
         var newTracked: [Key: Tracked] = [:]
+        newTracked.reserveCapacity(items.count)
         var drawn: [[DisplayListItem]] = []
+        drawn.reserveCapacity(items.count)
         var nextSources: [MatchedGeometryKey: (key: Key, frame: LayoutRect, anchor: UnitPoint)] = [:]
         for (index, item) in items.enumerated() {
             let key = keys[index]
@@ -194,12 +196,17 @@ import Foundation
                 nextSources[match.key] = (key, matchedFrame, match.anchor)
             }
 
-            let now = frame(of: entry, at: time)
-            if now.isFinished {
-                entry.motion = nil
+            if entry.motion == nil {
+                newTracked[key] = entry
+                drawn.append([item])
+            } else {
+                let now = frame(of: entry, at: time)
+                if now.isFinished {
+                    entry.motion = nil
+                }
+                newTracked[key] = entry
+                drawn.append(draw(item, as: now))
             }
-            newTracked[key] = entry
-            drawn.append(draw(item, as: now))
         }
 
         followGroups(items, keys: keys, tracked: newTracked, drawn: &drawn)
@@ -575,6 +582,7 @@ import Foundation
             item.content = .picture(picture.drawn(in: item.size))
         }
         guard isVisible(item) else { return [item] }
+        if frame.replaced == nil, frame.opacity >= 1 { return [item] }
         var result: [DisplayListItem] = []
         if let replaced = frame.replaced {
             var old = item
