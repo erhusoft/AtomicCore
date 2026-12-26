@@ -337,6 +337,7 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                     })
                 wheel.covered = LayoutInsets(top: safe.top, leading: safe.leading, bottom: safe.bottom + taken.height,
                                              trailing: safe.trailing + taken.width)
+                wheel.scrollPosition = LayoutPoint(x: x + stretch.x, y: y + stretch.y)
                 wheel.followWheel = { [weak lazyScroll] deltaX, deltaY, phase, time in
                     guard let lazyScroll else { return }
                     if phase.isMoving { lazyScroll.bounce.follow(LayoutPoint(x: -deltaX, y: -deltaY), at: time) }

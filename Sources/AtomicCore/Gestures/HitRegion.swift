@@ -117,6 +117,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     var isMoving: () -> Bool = { false }
     /// The room at the edges of a scroll view that is behind something else.
     var covered = LayoutInsets.zero
+    /// The scroll offset of a `.scroll` region, used by `DisplayListAnimator` to avoid animating scroll translation.
+    var scrollPosition: LayoutPoint?
     /// What the view is in the menu it is in.
     var menuItem: MenuItemMark?
     /// Whether it is only where its view draws something, and not anywhere in its frame.

@@ -149,6 +149,7 @@ import Foundation
         if settle(items, animation: animation) { return items }
         trackSettled()
         let keys = keys(of: items)
+        let scrollOffsets = scrollDeltas(of: items)
         let animations = animations(of: items, transaction: animation)
         removeItems(notIn: Set(keys), following: zip(keys, animations).map { ($0, $1) }, at: time)
 
@@ -168,7 +169,16 @@ import Foundation
         for (index, item) in items.enumerated() {
             let key = keys[index]
             var entry = Tracked(item: item, motion: nil)
-            if let previous = tracked[key] {
+            if var previous = tracked[key] {
+                let scrollDelta = scrollOffsets[index]
+                if scrollDelta.x != 0 || scrollDelta.y != 0 {
+                    previous.item.frame.x += scrollDelta.x
+                    previous.item.frame.y += scrollDelta.y
+                    if previous.motion != nil {
+                        previous.motion!.fromRect.origin.x += scrollDelta.x
+                        previous.motion!.fromRect.origin.y += scrollDelta.y
+                    }
+                }
                 entry.motion = previous.motion
                 if hasChanged(previous.item, item) {
                     if isContinuousTransaction || tracksVelocityTransaction, let prevTime = lastTime {
@@ -376,6 +386,51 @@ import Foundation
             ordinals[Key(identity: item.identity, payload: item.payload, ordinal: 0)] = key.ordinal + 1
             return key
         }
+    }
+
+    private var scrollPositions: [UInt64: LayoutPoint] = [:]
+
+    /// Scroll translation delta `(prevPos - curPos)` for each item from any enclosing `ScrollView`s.
+    private mutating func scrollDeltas(of items: [DisplayListItem]) -> [LayoutPoint] {
+        var stack: [LayoutPoint] = []
+        var total = LayoutPoint.zero
+        var pending: LayoutPoint? = nil
+        var seen: [UInt64: LayoutPoint] = [:]
+        var result: [LayoutPoint] = []
+        result.reserveCapacity(items.count)
+        for item in items {
+            switch item.content {
+            case .hitRegion(let region)? where region.kind == .scroll:
+                if let pos = region.scrollPosition {
+                    seen[region.id] = pos
+                    if let prev = scrollPositions[region.id] {
+                        pending = LayoutPoint(x: prev.x - pos.x, y: prev.y - pos.y)
+                    } else {
+                        pending = .zero
+                    }
+                }
+            case .beginClip?, .beginOpacity?:
+                let delta = pending ?? .zero
+                pending = nil
+                stack.append(delta)
+                total.x += delta.x
+                total.y += delta.y
+            case .beginAnimation?, .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginFilter?, .beginGroup?, .beginScale?, .beginTransform?, .beginTransition?:
+                pending = nil
+                stack.append(.zero)
+            case .endEffect?:
+                pending = nil
+                if let popped = stack.popLast() {
+                    total.x -= popped.x
+                    total.y -= popped.y
+                }
+            default:
+                pending = nil
+            }
+            result.append(total)
+        }
+        scrollPositions = seen
+        return result
     }
 
     /// The animation that applies to each item: the transaction's, unless a scope around it says otherwise.
