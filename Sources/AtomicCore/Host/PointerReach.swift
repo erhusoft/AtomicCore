@@ -124,11 +124,28 @@ private extension DisplayListItem {
         }
         func line(_ width: Double) -> StrokeStyle { strokeStyle ?? StrokeStyle(lineWidth: width) }
         func rounded(_ radius: Double) -> Path { Path(roundedRect: frame, cornerRadius: radius) }
+        func isOnRectStroke(_ alpha: Double, _ width: Double) -> Bool {
+            guard alpha > 0 || foregroundGradient != nil else { return false }
+            let half = max(line(width).lineWidth / 2, 0.5)
+            guard frame.insetBy(dx: -half, dy: -half).holds(point) else { return false }
+            let inner = frame.insetBy(dx: half, dy: half)
+            return inner.width <= 0 || inner.height <= 0 || !inner.holds(point)
+        }
         switch content {
         case .fillRect(_, _, _, let alpha)?: return (alpha > 0 || foregroundGradient != nil) && frame.holds(point)
-        case .strokeRect(_, _, _, let alpha, let width)?: return isIn(Path(frame), alpha, line: line(width))
+        case .strokeRect(_, _, _, let alpha, let width)?:
+            #if canImport(CoreGraphics)
+            return isIn(Path(frame), alpha, line: line(width))
+            #else
+            return isOnRectStroke(alpha, width)
+            #endif
         case .roundedRect(let radius, _, _, _, let alpha)?: return isIn(rounded(radius), alpha)
-        case .strokeRoundedRect(let radius, _, _, _, let alpha, let width)?: return isIn(rounded(radius), alpha, line: line(width))
+        case .strokeRoundedRect(let radius, _, _, _, let alpha, let width)?:
+            #if canImport(CoreGraphics)
+            return isIn(rounded(radius), alpha, line: line(width))
+            #else
+            return isOnRectStroke(alpha, width)
+            #endif
         case .ellipse(_, _, _, let alpha)?: return isIn(Path(ellipseIn: frame), alpha)
         case .strokeEllipse(_, _, _, let alpha, let width)?: return isIn(Path(ellipseIn: frame), alpha, line: line(width))
         case .capsule(_, _, _, let alpha)?: return isIn(rounded(min(frame.width, frame.height) / 2), alpha)
