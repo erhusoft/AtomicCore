@@ -22,7 +22,7 @@ public struct Spacer: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     ) -> _ViewOutputs {
         // It takes what the stack proposes along its axis, and never less than its minimum length.
         // Anywhere but in a stack it takes what is proposed in both axes.
-        let horizontal = inputs.arrangement?.axis.map { $0 == .horizontal }
+        let horizontal = (inputs.arrangement.map(\.axis) ?? inputs.lonelyAxis).map { $0 == .horizontal }
         let spacer = view.value
         return makeNodeOutputs(in: inputs.owner) {
             let length = spacer.value.minLength ?? 8

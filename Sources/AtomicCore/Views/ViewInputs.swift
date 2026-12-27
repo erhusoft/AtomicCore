@@ -26,6 +26,8 @@ public struct ViewInputs {
     /// How the enclosing container places the views that a tuple or a `ForEach` produces, or `nil` to leave them on
     /// top of one another. Views in between, such as groups and composite views, pass it on.
     var arrangement: StackArrangement?
+    /// The axis a spacer goes along where no container arranges it, as in what a geometry change reads.
+    var lonelyAxis: Axis?
 
     /// The part of a row of a lazy stack that this is in.
     var rowScope: RowScope?
@@ -52,6 +54,7 @@ public struct ViewInputs {
     func arranged(_ arrangement: StackArrangement?) -> ViewInputs {
         var inputs = self
         inputs.arrangement = arrangement
+        inputs.lonelyAxis = nil
         inputs.container = arrangement == nil ? nil : newContainer
         inputs.soleContainer = nil
         inputs.branch = nil

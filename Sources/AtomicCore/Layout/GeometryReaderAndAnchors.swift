@@ -319,8 +319,11 @@ public struct _GeometryChangeModifier<Value: Equatable>: _RemoveGlobalActorIsola
     fileprivate nonisolated static func makeOutputs(
         _ modifier: _GraphValue<Self>, inputs: _ViewInputs, isPart: Bool, body: (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        // As a view of its own, what is inside does not know the stack around.
-        var outputs = body(_Graph(), isPart ? inputs : inputs.arranged(nil))
+        // As a view of its own, what is inside does not know the stack around; a spacer in it goes up and down, as in
+        // SwiftUI of macOS 15.8.3, whatever the stack is [O: AtomicUI/Probes, `stacks`].
+        var inner = inputs.arranged(nil)
+        inner.lonelyAxis = .vertical
+        var outputs = body(_Graph(), isPart ? inputs : inner)
         let attribute = modifier.value
         let host = inputs.base.host
         let last = GeometryChangeLast<Value>()

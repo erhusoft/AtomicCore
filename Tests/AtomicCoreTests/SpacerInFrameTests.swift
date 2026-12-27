@@ -26,6 +26,19 @@ private func row() -> some View {
 
 @Suite(.serialized) @MainActor
  struct SpacerInFrameTests {
+    /// A spacer in what a geometry change reads goes up and down, as in SwiftUI of macOS 15.8.3: in a row it takes no
+    /// width, and the views at its sides keep their gap to it [O: AtomicUI/Probes, `stacks`].
+    @Test func aSpacerUnderAGeometryChangeGoesUpAndDownInARow() {
+        let plain = textX(HStack { Text("a"); Text("b") })
+        let read = textX(HStack {
+            Text("a")
+            Spacer(minLength: 0).onGeometryChange(for: Int.self, of: { _ in 0 }) { _ in }
+            Text("b")
+        })
+        let gap = (plain["b"] ?? 0) - (plain["a"] ?? 0)
+        #expect((read["b"] ?? 0) - (read["a"] ?? 0) == gap + 8)
+    }
+
     @Test func aSpacerFillsTheRowAtTheRoot() {
         #expect((textX(row())["b"] ?? 0) > 280)
     }
