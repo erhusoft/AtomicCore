@@ -129,4 +129,12 @@ struct CanvasRedrawTests {
         #expect(found { if false { square(10).tag(1) } } == [nil, nil, nil])
         #expect(found { ForEach(1..<3) { square(Double($0 * 10)).tag($0) }; square(40).tag(3) } == [10, 20, 40])
     }
+
+    @Test func theRowsOfAForEachAreFoundByTheirIdentity() {
+        func square(_ side: Double) -> some View { Color(red: 1, green: 0, blue: 0).frame(width: side, height: side) }
+        // Over a range, by their place.
+        #expect(found { ForEach(2..<5) { square(Double($0 * 10)) } } == [30, 40, nil])
+        #expect(found { ForEach([3, 1, 2], id: \.self) { square(Double($0 * 10)) } } == [10, 20, 30])
+        #expect(found { HStack { ForEach(1..<3) { square(Double($0 * 10)) } } } == [nil, nil, nil])
+    }
 }

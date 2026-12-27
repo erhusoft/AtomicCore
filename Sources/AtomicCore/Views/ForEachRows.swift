@@ -177,6 +177,12 @@ extension ForEach: RowProducingView where Content: View {
                 if values._marksScrollTargets {
                     result = result.changingFirst { markScrollTarget($0, id: AnyHashable(id), identity: UInt64(row.id.rawValue)) }
                 }
+                // A row's identity is its tag, as for the symbols of a canvas; over a range, it is its place
+                // [O: AtomicUI/Probes, `canvases`].
+                if result.layoutValues[NodeTag.self] == nil, !(Content.self is any _HasExplicitTag.Type) {
+                    let place = Data.self == Range<Int>.self ? index.value.ids.firstIndex(of: id) : nil
+                    result.layoutValues[NodeTag.self] = place.map { AnyHashable($0) } ?? AnyHashable(id)
+                }
                 return result
             }
             return outputs
