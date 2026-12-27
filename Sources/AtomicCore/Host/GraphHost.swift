@@ -385,11 +385,13 @@ import Foundation
     }
 
     /// Enqueues what the program writes, in the transaction there is now. What it writes in different transactions is
-    /// taken in one after another, so that each goes from what the one before left and is animated its own way.
+    /// taken in one after another, so that each goes from what the one before left and is animated its own way. An object
+    /// is about to change and how it was is kept nowhere, so what waits from another transaction, a state or another
+    /// object, is taken in now, while the object can still be read as it was.
     func enqueueWrite<M: GraphMutation>(_ mutation: M, isAboutToHappen: Bool = false) {
         let transaction = _currentTransaction
         var isApart = lastWrite.map { !$0.goesTogether(with: transaction) } ?? false
-        if isApart, isAboutToHappen, hasObjectWrites, takeInChanges() { isApart = false }
+        if isApart, isAboutToHappen, takeInChanges() { isApart = false }
         lastWrite = transaction
         if isAboutToHappen, !hasObjectWrites {
             // Before it is one of those that wait, so that it is not there twice.
