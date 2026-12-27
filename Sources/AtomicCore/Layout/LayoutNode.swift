@@ -312,7 +312,7 @@ extension LayoutEngineBox {
             return entry.gapAfter
         }
 
-        let node = LayoutEngineBox(measure: { proposal -> LayoutSize in
+        let measureLine: (ProposedLayoutSize) -> LayoutSize = { proposal in
             let innerProposal = inside(proposal)
             let size = self.size(innerProposal), across = breadth(proposal)
             if let window, self.isLine, !containsNestedLazyRows(self) {
@@ -337,7 +337,8 @@ extension LayoutEngineBox {
             return vertical
                 ? LayoutSize(width: across, height: size.height.wholePoints)
                 : LayoutSize(width: size.width.wholePoints, height: across)
-        }, place: { frame, proposal in
+        }
+        let placeLine: (LayoutRect, ProposedLayoutSize) -> [DisplayListItem] = { frame, proposal in
             let innerProposal = inside(proposal)
             let offeredBreadth = breadth(proposal)
             let size = self.size(innerProposal)
@@ -625,7 +626,8 @@ extension LayoutEngineBox {
                 scroll: drawing.scroll)
             return StackNode.inDrawingOrder(parts) + StackNode.inDrawingOrder(pinnedParts)
                 + drawing.standing(for: hidden, at: area.origin)
-        } as (LayoutRect, ProposedLayoutSize) -> [DisplayListItem])
+        }
+        let node = LayoutEngineBox(measure: measureLine, place: placeLine)
         node.spacingSource = .standard
         return node
     }
