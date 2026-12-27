@@ -90,6 +90,21 @@ private func swatch(_ red: Double) -> some View {
         // The next cell starts at the third column.
         #expect(fills[4].x == 38)
     }
+
+    /// The columns under a wide cell that have nothing else in them take their part of what the others leave, as in
+    /// SwiftUI of macOS 15.8.3 [O: AtomicUI/Probes, `random-grids`].
+    @Test func theColumnsOnlyUnderAWideCellShareWhatIsLeft() {
+        let view = Drawn(Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow {
+                Color(red: 0.1, green: 0, blue: 0).frame(minWidth: 20, maxWidth: 40, maxHeight: .infinity)
+                Color(red: 0.2, green: 0, blue: 0).frame(width: 20).frame(maxHeight: .infinity).gridCellUnsizedAxes(.vertical)
+                Color(red: 0.3, green: 0, blue: 0).frame(minWidth: 20, maxWidth: 80, minHeight: 30, maxHeight: 50)
+                Color(red: 0.4, green: 0, blue: 0).frame(maxWidth: 60, minHeight: 10, maxHeight: 30).gridCellColumns(3)
+            }
+        }.frame(width: 200, height: 150))
+        let widths = view.fills.map { ($0.width * 10).rounded() / 10 }
+        #expect(widths == [28.9, 20, 33.3, 60])
+    }
 }
 
 @Suite(.serialized) @MainActor

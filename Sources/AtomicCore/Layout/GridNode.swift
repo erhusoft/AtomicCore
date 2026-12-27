@@ -35,6 +35,9 @@ final class GridNode {
         var inRows: [Int]
         /// The columns that are under a cell that begins before them.
         var inner: Set<Int> = []
+        /// The columns under a wide cell that are closed when it is measured: those with a cell over them alone, of any
+        /// priority, and those under one whose first column has such a cell. The others stay open.
+        var own: Set<Int> = []
         /// The most columns that are taken in a row, and the most rows in a column.
         var widest: Int
         var tallest: Int
@@ -143,6 +146,7 @@ final class GridNode {
             var group = Group(turns: [], inColumns: columnAlignments.map { _ in 0 }, inRows: rowAlignments.map { _ in 0 },
                               widest: 1, tallest: 1)
             var taken = rowAlignments.map { _ in 0 }, whole = 0
+            group.own = Set(cells.filter { !$0.isWhole && $0.columns.count == 1 }.map(\.columns.lowerBound))
             for index in some {
                 let cell = cells[index]
                 group.inRows[cell.row] += 1
@@ -150,6 +154,11 @@ final class GridNode {
                 if cell.isWhole { whole += 1; continue }
                 for column in cell.columns { group.inColumns[column] += 1 }
                 group.inner.formUnion(cell.columns.dropFirst())
+            }
+            // Those under a wide cell whose first column has a cell of its own are closed with it.
+            for index in some where !cells[index].isWhole && cells[index].columns.count > 1 {
+                let columns = cells[index].columns
+                if group.own.contains(columns.lowerBound) { group.own.formUnion(columns.dropFirst()) }
             }
             group.widest = max(1, taken.max() ?? 1)
             group.tallest = max(1, (group.inColumns.max() ?? 0) + whole)
@@ -311,7 +320,8 @@ final class GridNode {
                 for column in done.sorted() {
                     // Only the first column of a wide cell leaves something for the others.
                     if group.inner.contains(column) {
-                        across.finish(column)
+                        // One with nothing else in it stays open, and takes its part of what the others leave.
+                        if group.own.contains(column) { across.finish(column) }
                         continue
                     }
                     var over: [(range: Range<Int>, lacking: Double)] = []
