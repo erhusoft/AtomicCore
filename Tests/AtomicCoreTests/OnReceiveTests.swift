@@ -44,6 +44,21 @@ private final class Mounted {
     }
 }
 
+/// Keeps the digits of its text by listening to the text itself, as an app does with `text.publisher.collect()`.
+private struct DigitsOnly: View {
+    let probe: Probe
+    @State var text = "30a4"
+
+    var body: some View {
+        Text(text)
+            .onReceive(text.publisher.collect()) { characters in
+                probe.received.append(characters.count)
+                let digits = characters.filter(\.isNumber)
+                if digits != characters { text = String(digits) }
+            }
+    }
+}
+
 @Suite(.serialized) @MainActor
  struct OnReceiveTests {
     @Test func theActionRunsForEachValueThePublisherSends() {
@@ -65,6 +80,16 @@ private final class Mounted {
         _ = view.texts
         subject.send(2)
         #expect(probe.received == [1, 2])
+    }
+
+    @Test func anotherPublisherIsSubscribedAgain() {
+        let probe = Probe()
+        let view = Mounted(DigitsOnly(probe: probe))
+        #expect(view.texts == ["304"])
+        // Heard "30a4", then the "304" that it wrote, and no more: that one is the same publisher.
+        #expect(probe.received == [4, 3])
+        _ = view.texts
+        #expect(probe.received == [4, 3])
     }
 }
 #endif
