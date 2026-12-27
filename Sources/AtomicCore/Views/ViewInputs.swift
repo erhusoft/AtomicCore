@@ -49,6 +49,8 @@ public struct ViewInputs {
     private var passesLaziness = false
     /// Whether the container around is a lazy stack, in a scroll view or not.
     private(set) var isInLazyStack = false
+    /// Shared placement and estimation cache of the enclosing lazy stack or grid.
+    private(set) var lazyWindow: LazyViewportWindow?
 
     /// These inputs for the content of a container that arranges it as `arrangement`.
     func arranged(_ arrangement: StackArrangement?) -> ViewInputs {
@@ -60,6 +62,7 @@ public struct ViewInputs {
         inputs.branch = nil
         inputs.isLazy = isLazy && passesLaziness
         inputs.isInLazyStack = false
+        inputs.lazyWindow = passesLaziness ? lazyWindow : nil
         inputs.passesLaziness = false
         return inputs
     }
@@ -132,10 +135,11 @@ public struct ViewInputs {
     }
 
     /// These inputs for the content of a lazy container.
-    func arrangedLazily(_ arrangement: StackArrangement) -> ViewInputs {
+    func arrangedLazily(_ arrangement: StackArrangement, window: LazyViewportWindow? = nil) -> ViewInputs {
         var inputs = arranged(arrangement)
         inputs.isLazy = isInScrollView
         inputs.isInLazyStack = true
+        inputs.lazyWindow = window
         return inputs
     }
 

@@ -93,8 +93,11 @@ final class MadeRows<ID: Hashable>: Remembering {
     private var kept: [ID: [KeptThing]] = [:]
     /// The last ones to be released.
     private var leaving: Set<ID> = []
-    /// How long the ones that were released are, by their position among `measured`; empty when there are none.
-    var lengths: [RowLength] = []
+    /// Running totals of released row lengths for `releasedBreadth`, matching SwiftUI (which forgets individual heights
+    /// of released rows and estimates from accumulated averages) [O: AtomicUI/Probes, `lazy-grids`].
+    var releasedBreadth: Double?
+    var releasedLengthSum = 0.0
+    var releasedLengthCount = 0
     /// All the elements, as last arranged.
     var measured: [ID] = []
     /// Where each of the rows of the container goes among all of them.
@@ -106,8 +109,20 @@ final class MadeRows<ID: Hashable>: Remembering {
     init(before: MadeRows<ID>?) {
         guard let before else { return }
         kept = before.kept
-        lengths = before.lengths
+        releasedBreadth = before.releasedBreadth
+        releasedLengthSum = before.releasedLengthSum
+        releasedLengthCount = before.releasedLengthCount
         measured = before.measured
+    }
+
+    func recordReleased(breadth: Double, length: Double) {
+        if let previous = releasedBreadth, abs(previous - breadth) > 0.001 {
+            releasedLengthSum = 0
+            releasedLengthCount = 0
+        }
+        releasedBreadth = breadth
+        releasedLengthSum += length
+        releasedLengthCount += 1
     }
 
     /// The scope of the row of `id`, which is made in `subgraph`.
@@ -223,17 +238,13 @@ func makeLazyRowOutputs<ID: Hashable>(
     let lazyRows = LazyRows()
     let vertical = if case .row = arrangement { false } else { true }
     let container = inputs.modifiedContainer
+    let lazyWindow = inputs.lazyWindow
 
     var outputs = makeNodeOutputs(in: owner) {
         _ = current.value
+        lazyWindow?.readRevision()
         let ids = ids()
         if ids != made.measured {
-            if !made.lengths.isEmpty {
-                // Each length goes with its element.
-                var known: [ID: RowLength] = [:]
-                for (id, length) in zip(made.measured, made.lengths) where length != .unknown { known[id] = length }
-                made.lengths = ids.map { known[$0] ?? .unknown }
-            }
             made.measured = ids
             lazyRows.generation += 1
             lazyRows.kept = []
@@ -267,8 +278,7 @@ func makeLazyRowOutputs<ID: Hashable>(
                 }
                 gone.insert(id)
                 if made.needsRow(id) { asleep.insert(id) }
-                if made.lengths.isEmpty { made.lengths = Array(repeating: .unknown, count: ids.count) }
-                made.lengths[row.position] = RowLength(breadth: row.breadth, length: vertical ? size.height : size.width, gap: row.gap)
+                made.recordReleased(breadth: row.breadth, length: vertical ? size.height : size.width)
             }
             guard !gone.isEmpty else { return }
             made.leave(gone.subtracting(asleep))
@@ -280,7 +290,9 @@ func makeLazyRowOutputs<ID: Hashable>(
 
         /// The rows, and the room of those that are not made.
         func arrange(_ rows: [LayoutEngineBox]) -> LayoutEngineBox {
-            let estimate = RowEstimate(rows, lengths: made.lengths, vertical: vertical)
+            let estimate = RowEstimate(
+                rows, releasedBreadth: made.releasedBreadth, releasedSum: made.releasedLengthSum,
+                releasedCount: made.releasedLengthCount, window: lazyWindow, vertical: vertical)
             let own = rows.first?.spacing ?? NodeSpacing()
             let given: CGFloat? = switch arrangement {
             case .row(let spacing, _, _): spacing()
@@ -292,8 +304,7 @@ func makeLazyRowOutputs<ID: Hashable>(
             var next = 0
             func leaveOut(until end: Int) {
                 guard end > next else { return }
-                let unmade = UnmadeRows(lengths: made.lengths.isEmpty ? [] : Array(made.lengths[next..<end]), count: end - next,
-                                        estimate: estimate, spacing: spacing, isSpacingGiven: given != nil)
+                let unmade = UnmadeRows(count: end - next, estimate: estimate, spacing: spacing)
                 let room = unmadeRows(LazyRowSpan(rows: lazyRows, positions: next..<end, unmade: unmade), vertical: vertical)
                 room.spacingSource = rows.first.map { .node($0, keeping: .all) } ?? .standard
                 if let first = rows.first { room.inheritMarks(from: first) }
@@ -328,28 +339,61 @@ private func proposal(_ breadth: CGFloat?, vertical: Bool) -> ProposedLayoutSize
     vertical ? ProposedLayoutSize(width: breadth, height: nil) : ProposedLayoutSize(width: nil, height: breadth)
 }
 
-/// How long a row that was never made may be: the average of those that are, or were.
+/// How long a row that is not currently materialized is estimated to be: the accumulated average from the enclosing
+/// lazy stack's estimation cache, or the average of materialized and released rows [O: AtomicUI/Probes, `lazy-grids`].
 final class RowEstimate {
     private let rows: [LayoutEngineBox]
-    private let lengths: [RowLength]
+    private let releasedBreadth: Double?
+    private let releasedSum: Double
+    private let releasedCount: Int
+    private let window: LazyViewportWindow?
     private let vertical: Bool
     private var known: [CGFloat?: Double] = [:]
 
-    init(_ rows: [LayoutEngineBox], lengths: [RowLength], vertical: Bool) {
+    /// Whether `node` represents a single leaf line (not a multi-view group or container with nested lazy rows) so
+    /// `window.averageLength` (measured per leaf line) has the same units as this `ForEach`'s rows.
+    private static func isSingleLeaf(_ node: LayoutEngineBox) -> Bool {
+        func leafCount(_ current: LayoutEngineBox) -> Int? {
+            guard !current.isNothing else { return 0 }
+            if let parts = current.parts, parts.isLine, parts.container != 0 || parts.modified != 0 {
+                var total = 0
+                for child in parts.views {
+                    if child.lazyRows != nil { return nil }
+                    guard let n = leafCount(child) else { return nil }
+                    total += n
+                    if total > 1 { return nil }
+                }
+                return total
+            }
+            return 1
+        }
+        return leafCount(node) == 1
+    }
+
+    init(
+        _ rows: [LayoutEngineBox], releasedBreadth: Double?, releasedSum: Double, releasedCount: Int,
+        window: LazyViewportWindow?, vertical: Bool
+    ) {
         self.rows = rows
-        self.lengths = lengths
+        self.releasedBreadth = releasedBreadth
+        self.releasedSum = releasedSum
+        self.releasedCount = releasedCount
+        self.window = rows.first.map(Self.isSingleLeaf) == true ? window : nil
         self.vertical = vertical
     }
 
     /// The length for `breadth` across the line.
     func length(_ breadth: CGFloat?) -> Double {
+        if let window, window.matches(breadth: breadth), let average = window.averageLength {
+            return average
+        }
         if let length = known[breadth] { return length }
         let proposal = proposal(breadth, vertical: vertical)
         var total = rows.reduce(0.0) { $0 + (vertical ? $1.size(proposal).height : $1.size(proposal).width) }
         var count = rows.count
-        for row in lengths where row.isKnown(for: breadth) {
-            total += row.length
-            count += 1
+        if let releasedBreadth, let breadth, abs(releasedBreadth - Double(breadth)) < 0.001, releasedCount > 0 {
+            total += releasedSum
+            count += releasedCount
         }
         let length = count == 0 ? 0 : total / Double(count)
         known[breadth] = length
@@ -357,44 +401,35 @@ final class RowEstimate {
     }
 }
 
-/// How long some rows in a row that are not made are. Of those that were released it is known.
+/// How long a run of unmaterialized rows is estimated to be. Released rows forget their individual heights and share
+/// the same running average as never-made rows, matching SwiftUI [O: AtomicUI/Probes, `lazy-grids`].
 final class UnmadeRows {
-    private let lengths: [RowLength]
     private let count: Int
     private let estimate: RowEstimate
     private let spacing: Double
-    private let isSpacingGiven: Bool
-    private var known: [CGFloat?: RowPlaces] = [:]
+    private var known: [CGFloat?: (guess: Double, places: RowPlaces)] = [:]
 
-    init(lengths: [RowLength], count: Int, estimate: RowEstimate, spacing: Double, isSpacingGiven: Bool) {
-        self.lengths = lengths
+    init(count: Int, estimate: RowEstimate, spacing: Double) {
         self.count = count
         self.estimate = estimate
         self.spacing = spacing
-        self.isSpacingGiven = isSpacingGiven
     }
 
-    func knownLength(of offset: Int, breadth: Double) -> Double? {
-        guard lengths.indices.contains(offset), lengths[offset].isKnown(for: breadth) else { return nil }
-        return lengths[offset].length
+    func knownLength(of offset: Int, breadth: Double) -> Double? { nil }
+
+    /// A view of a trailing slice of these unmade rows with `remaining` items.
+    func sliced(count remaining: Int) -> UnmadeRows {
+        UnmadeRows(count: remaining, estimate: estimate, spacing: spacing)
     }
 
     /// Where each one begins, with `breadth` across the line.
     func places(for breadth: CGFloat?) -> RowPlaces {
-        if let places = known[breadth] { return places }
         let guess = estimate.length(breadth)
-        var places = RowPlaces()
-        if lengths.isEmpty { places.append(count, length: guess, gap: spacing) }
-        for row in lengths {
-            if row.isKnown(for: breadth) {
-                places.append(1, length: row.length, gap: isSpacingGiven ? spacing : row.gap)
-            } else {
-                places.append(1, length: guess, gap: spacing)
-            }
-        }
+        if let cached = known[breadth], abs(cached.guess - guess) < 1e-6 { return cached.places }
+        let places = RowPlaces(count: count, length: guess, gap: spacing)
         // A window that is resized asks for many.
         if known.count > 8 { known = [:] }
-        known[breadth] = places
+        known[breadth] = (guess, places)
         return places
     }
 }

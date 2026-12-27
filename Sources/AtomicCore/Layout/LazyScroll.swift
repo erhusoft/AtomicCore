@@ -11,6 +11,7 @@ final class LazyScroll {
         /// Where it begins in the content.
         let place: Double
         let isVertical: Bool
+        let isMade: Bool
     }
 
     private struct Motion {
@@ -27,6 +28,7 @@ final class LazyScroll {
     // MARK: Between drawings
     private var anchors: [Anchor] = []
     private var rowsWereMade = false
+    private var estimateUpdated = false
     private var drawn: LayoutPoint?
     private var limit = LayoutPoint.zero
     private var target: LayoutPoint?
@@ -47,6 +49,9 @@ final class LazyScroll {
         guard let tick = frameTick.attribute else { return }
         tick.value &+= 1
     }
+    /// Notes that a lazy container's accumulated row-size estimate changed and triggered a layout pass.
+    func noteEstimateChanged() { estimateUpdated = true }
+
     /// Whether what is shown is not what was at first.
     var hasBeenScrolled: Bool { drawn.map { $0.x > 0.5 || $0.y > 0.5 } ?? false }
 
@@ -106,11 +111,22 @@ final class LazyScroll {
             found[ObjectIdentifier(span.rows)] = start - content + places.start(of: anchor.position - span.positions.lowerBound)
         }
         let top = vertical ? visible.minY : visible.minX
-        if start <= top, top < start + places.end {
+        let bottom = vertical ? visible.maxY : visible.maxX
+        let existingAnchorIndex = nextAnchors.firstIndex { $0.rows === span.rows }
+        if span.isMade, start < bottom, start + places.end > top {
+            // Prefer the first materialized visible row as the scroll anchor so newly materialized rows growing upward
+            // above it do not falsely shift the viewport.
+            if existingAnchorIndex == nil || !nextAnchors[existingAnchorIndex!].isMade {
+                let anchor = Anchor(
+                    rows: span.rows, generation: span.rows.generation, position: span.positions.lowerBound,
+                    place: start - content, isVertical: vertical, isMade: true)
+                if let idx = existingAnchorIndex { nextAnchors[idx] = anchor } else { nextAnchors.append(anchor) }
+            }
+        } else if existingAnchorIndex == nil, start <= top, top < start + places.end {
             let offset = min(count - 1, Int(places.position(at: top - start)))
             nextAnchors.append(Anchor(
                 rows: span.rows, generation: span.rows.generation, position: span.positions.lowerBound + offset,
-                place: start - content + places.start(of: offset), isVertical: vertical))
+                place: start - content + places.start(of: offset), isVertical: vertical, isMade: false))
         }
 
         guard !span.isMade else {
@@ -151,10 +167,13 @@ final class LazyScroll {
     /// How far the content has to move for what was shown to stay in its place, when making rows changed how long the
     /// ones before it are.
     func displacement(limit: LayoutPoint) -> LayoutPoint? {
-        guard rowsWereMade, let drawn else { return nil }
-        // The end stays the end.
-        if self.limit.y > 0, drawn.y >= self.limit.y { return moved(y: limit.y - drawn.y) }
-        if self.limit.x > 0, drawn.x >= self.limit.x { return moved(x: limit.x - drawn.x) }
+        guard let drawn else { return nil }
+        if rowsWereMade || estimateUpdated {
+            // The end stays the end.
+            if self.limit.y > 0, drawn.y >= self.limit.y { return moved(y: limit.y - drawn.y) }
+            if self.limit.x > 0, drawn.x >= self.limit.x { return moved(x: limit.x - drawn.x) }
+        }
+        guard rowsWereMade else { return nil }
         for anchor in anchors.reversed() {
             guard let place = found[ObjectIdentifier(anchor.rows)] else { continue }
             return anchor.isVertical ? moved(y: place - anchor.place) : moved(x: place - anchor.place)
@@ -185,6 +204,7 @@ final class LazyScroll {
         self.limit = limit
         anchors = nextAnchors
         rowsWereMade = false
+        estimateUpdated = false
         if far.count < Self.releasedAtOnce { far = [] }
         guard !wanted.isEmpty || !far.isEmpty, let host else { return }
         if wanted.contains(where: { $0.rows.needsInitialRows }) {

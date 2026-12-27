@@ -222,6 +222,7 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                     position = anchored
                     keepOffset(anchored)
                 }
+                let unclamped = position
                 position = clamp(position)
                 var drawing = LazyDrawing.followed
                 drawing.scrollsVertically = vertical || !horizontal
@@ -249,13 +250,21 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                     }
                 }
                 let limit = LayoutPoint(x: maxX, y: maxY)
-                if case .id? = requested {} else { position = shown?.position(movingTo: position) ?? position }
+                let movedPosition: LayoutPoint
+                if case .id? = requested {
+                    movedPosition = unclamped
+                } else if let animated = shown?.position(movingTo: position) {
+                    movedPosition = animated == position ? unclamped : animated
+                    position = animated
+                } else {
+                    movedPosition = unclamped
+                }
                 var place = contentFrame(at: position)
                 var contentItems = draw(at: place)
                 if requested == nil, let displacement = shown?.displacement(limit: limit) {
                     shown?.displace(displacement)
-                    position = LayoutPoint(x: position.x + displacement.x, y: position.y + displacement.y)
-                    keepOffset(LayoutPoint(x: offset.x + displacement.x, y: offset.y + displacement.y))
+                    position = clamp(LayoutPoint(x: movedPosition.x + displacement.x, y: movedPosition.y + displacement.y))
+                    keepOffset(clamp(LayoutPoint(x: offset.x + displacement.x, y: offset.y + displacement.y)))
                     place = contentFrame(at: position)
                     contentItems = draw(at: place)
                 }

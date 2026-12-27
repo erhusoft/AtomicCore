@@ -33,9 +33,10 @@ public struct LazyVGrid<Content: View>: _RemoveGlobalActorIsolation, View {
         view: _GraphValue<LazyVGrid<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
+        let window = LazyViewportWindow()
         var outputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LazyVGridContentRule(grid: view.value)) }),
-            inputs: inputs.arrangedLazily(.cells)
+            inputs: inputs.arrangedLazily(.cells, window: window)
         )
         let grid = view.value
         let cache = LazyGridSizeCache(in: inputs.owner, host: inputs.base.host)
@@ -44,7 +45,8 @@ public struct LazyVGrid<Content: View>: _RemoveGlobalActorIsolation, View {
             return LazyGridLayout.engine(
                 cells: child.lazyCells ?? [child], items: grid.value.columns, vertical: true,
                 spacing: grid.value.spacing, pinned: grid.value.pinnedViews,
-                alignment: Alignment(horizontal: grid.value.alignment, vertical: .center), cache: cache)
+                alignment: Alignment(horizontal: grid.value.alignment, vertical: .center),
+                cache: cache, window: window)
         }
         return outputs
     }
@@ -97,9 +99,10 @@ public struct LazyHGrid<Content: View>: _RemoveGlobalActorIsolation, View {
         view: _GraphValue<LazyHGrid<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
+        let window = LazyViewportWindow()
         var outputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LazyHGridContentRule(grid: view.value)) }),
-            inputs: inputs.arrangedLazily(.cells)
+            inputs: inputs.arrangedLazily(.cells, window: window)
         )
         let grid = view.value
         let cache = LazyGridSizeCache(in: inputs.owner, host: inputs.base.host)
@@ -108,7 +111,8 @@ public struct LazyHGrid<Content: View>: _RemoveGlobalActorIsolation, View {
             return LazyGridLayout.engine(
                 cells: child.lazyCells ?? [child], items: grid.value.rows, vertical: false,
                 spacing: grid.value.spacing, pinned: grid.value.pinnedViews,
-                alignment: Alignment(horizontal: .center, vertical: grid.value.alignment), cache: cache)
+                alignment: Alignment(horizontal: .center, vertical: grid.value.alignment),
+                cache: cache, window: window)
         }
         return outputs
     }

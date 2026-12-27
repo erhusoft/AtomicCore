@@ -30,12 +30,18 @@ public struct LazyHStack<Content: View>: _RemoveGlobalActorIsolation, View {
         view: _GraphValue<LazyHStack<Content>>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
+        let window = LazyViewportWindow(in: inputs.owner, host: inputs.base.host)
         var outputs = Content._makeView(
             view: _GraphValue(value: inputs.owner.apply { Attribute(LazyHStackContentRule(stack: view.value)) }),
-            inputs: inputs.arrangedLazily(.row(spacing: { view.value.value.spacing }, alignment: { view.value.value.alignment }))
+            inputs: inputs.arrangedLazily(.row(spacing: { view.value.value.spacing }, alignment: { view.value.value.alignment }), window: window)
         )
         let stack = view.value
-        wrapNode(&outputs, owner: inputs.owner, isContainer: true) { $0.fillingAcross(vertical: false, factor: stack.value.alignment.factor, pinned: stack.value.pinnedViews) }
+        wrapNode(&outputs, owner: inputs.owner, isContainer: true) {
+            window.readRevision()
+            return $0.fillingAcross(
+                vertical: false, factor: stack.value.alignment.factor, pinned: stack.value.pinnedViews,
+                spacing: stack.value.spacing, window: window)
+        }
         return outputs
     }
 

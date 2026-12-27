@@ -157,9 +157,11 @@ enum LazyGridLayout {
     ///   - pinned: The headers or footers that stay in sight.
     ///   - alignment: Where the tracks go in the spare room across the grid, and the cells in their tracks.
     ///   - cache: Persistent estimation cache shared across sizing and placement passes.
+    ///   - window: Persistent scroll viewport placement cache for jump resolution.
     static func engine(
         cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing given: CGFloat?,
-        pinned: PinnedScrollableViews, alignment: Alignment, cache: LazyGridSizeCache? = nil
+        pinned: PinnedScrollableViews, alignment: Alignment, cache: LazyGridSizeCache? = nil,
+        window: LazyViewportWindow? = nil
     ) -> LayoutEngineBox {
         let present = cells.filter { !$0.isNothing }
         // The cells that a lazy `ForEach` has not made are there too, `run` being the first of those they are with.
@@ -189,6 +191,8 @@ enum LazyGridLayout {
             var lines: [Double]
             /// Which lines had at least one materialized or known-length slot.
             var madeLines: Set<Int>
+            /// Which lines have an unmaterialized lazy slot.
+            var incompleteLines: Set<Int>
             var across: Double
             var along: Double
         }
@@ -236,9 +240,12 @@ enum LazyGridLayout {
             var measuredIndex = 0
             var localLengths: [Double: Int] = [:]
             var localSpacings: [Double: Int] = [:]
+            var seedLengths: [Double] = []
+            var seedSpacings: [Double] = []
             var groupCount = 0
             var groupLength = 0.0
             var groupHasMade = false
+            var groupHasUnmade = false
 
             func flushGroup() {
                 guard groupCount > 0 else { return }
@@ -249,10 +256,15 @@ enum LazyGridLayout {
                     measuredIndex += granularity
                     localLengths[groupLength, default: 0] += 1
                     if let gap { localSpacings[gap, default: 0] += 1 }
+                    if !groupHasUnmade, seedLengths.count < 2 {
+                        if !seedLengths.isEmpty { seedSpacings.append(spacing) }
+                        seedLengths.append(groupLength)
+                    }
                 }
                 groupCount = 0
                 groupLength = 0
                 groupHasMade = false
+                groupHasUnmade = false
             }
 
             let wideBreadth = max(available, across)
@@ -276,12 +288,18 @@ enum LazyGridLayout {
                     if let length {
                         groupHasMade = true
                         groupLength = max(groupLength, length)
+                    } else {
+                        groupHasUnmade = true
                     }
                     groupCount += 1
                     if groupCount == granularity { flushGroup() }
                 }
             }
             flushGroup()
+            if let window {
+                window.resetIfGeometryChanged(breadth: available, trackCount: granularity)
+                window.seedIfEmpty(lengths: seedLengths, spacings: seedSpacings)
+            }
 
             let remaining = max(0, totalCount - measuredIndex)
             let remainingRows = granularity == 1 ? remaining : (remaining + granularity - 1) / granularity
@@ -308,6 +326,7 @@ enum LazyGridLayout {
             let across = tracks.reduce(0) { $0 + $1.length } + tracks.dropLast().reduce(0) { $0 + $1.gap }
             var lines: [Double] = [], places: [(line: Int, track: Int?)] = []
             var madeLines: Set<Int> = []
+            var incompleteLines: Set<Int> = []
             if !tracks.isEmpty {
                 places.reserveCapacity(slots.count)
                 // A line with no cell made is as long as the others are on average.
@@ -334,18 +353,23 @@ enum LazyGridLayout {
                     if let length {
                         hasMade = true
                         lines[lines.count - 1] = max(lines[lines.count - 1], length)
+                    } else {
+                        incompleteLines.insert(lines.count - 1)
                     }
                 }
                 if !slots.isEmpty {
                     if hasMade { madeLines.insert(lines.count - 1) } else { unmade.append(lines.count - 1) }
                 }
                 if !unmade.isEmpty, lines.count > unmade.count {
-                    let average = lines.reduce(0, +) / Double(lines.count - unmade.count)
+                    let average = (window?.matches(breadth: available) == true ? window?.averageLength : nil)
+                        ?? (lines.reduce(0, +) / Double(lines.count - unmade.count))
                     for line in unmade { lines[line] = average }
                 }
             }
             let along = CGFloat(lines.reduce(0, +) + spacing * Double(max(0, lines.count - 1))).wholePoints
-            return Solution(tracks: tracks, places: places, lines: lines, madeLines: madeLines, across: across, along: along)
+            return Solution(
+                tracks: tracks, places: places, lines: lines, madeLines: madeLines,
+                incompleteLines: incompleteLines, across: across, along: along)
         }
 
         let node = LayoutEngineBox(measure: { proposed in
@@ -379,6 +403,37 @@ enum LazyGridLayout {
                 starts.append(next)
                 next += line + spacing
             }
+            var startLine = 0
+            var resolution: LazyViewportWindow.Resolution?
+            if let window, let visible = drawing.visible, !solution.lines.isEmpty {
+                let origin = vertical ? frame.origin.y : frame.origin.x
+                let targetMin = (vertical ? visible.minY : visible.minX) - origin
+                let viewportLength = vertical ? visible.height : visible.width
+                let targetMax = targetMin + viewportLength
+                let contentLength = vertical ? frame.height : frame.width
+                let resolved = window.resolve(
+                    breadth: breadth,
+                    trackCount: solution.tracks.count,
+                    targetMin: targetMin,
+                    targetMax: targetMax,
+                    viewportLength: viewportLength,
+                    contentLength: contentLength,
+                    totalLines: solution.lines.count,
+                    lineLength: { solution.lines[$0] },
+                    gapAfter: { _ in spacing }
+                )
+                resolution = resolved
+                if !resolved.exactFromZero {
+                    startLine = resolved.startLine
+                    starts[startLine] = resolved.startPos
+                    for l in (startLine + 1)..<solution.lines.count {
+                        starts[l] = starts[l - 1] + solution.lines[l - 1] + spacing
+                    }
+                    for l in stride(from: startLine - 1, through: 0, by: -1) {
+                        starts[l] = starts[l + 1] - spacing - solution.lines[l]
+                    }
+                }
+            }
             next = first
             for track in solution.tracks {
                 columns.append(next)
@@ -390,6 +445,53 @@ enum LazyGridLayout {
                 pins = PinnedSections(zip(slots, solution.places).map { slot, place in
                     (slot.cell, origin + starts[place.line], origin + starts[place.line] + solution.lines[place.line])
                 }, pinned, seen: vertical ? (area.minY, area.maxY) : (area.minX, area.maxX))
+            }
+            if let window, let visible = drawing.visible, let resolved = resolution, !solution.lines.isEmpty {
+                let origin = vertical ? frame.origin.y : frame.origin.x
+                let targetMin = (vertical ? visible.minY : visible.minX) - origin
+                let targetMax = targetMin + (vertical ? visible.height : visible.width)
+                var firstVisLine: Int?, lastVisLine = startLine
+                var firstVisPos = starts[startLine], lastVisPos = starts[startLine]
+                var allVisibleMade = true
+                var observedLengths: [Double] = []
+                var observedSpacings: [Double] = []
+                var walkedCount = 0
+                for l in startLine..<solution.lines.count {
+                    let s = starts[l], e = s + solution.lines[l]
+                    if e > targetMin && s < targetMax {
+                        if solution.incompleteLines.contains(l) { allVisibleMade = false }
+                        if firstVisLine == nil {
+                            firstVisLine = l
+                            firstVisPos = s
+                        }
+                        lastVisLine = l + 1
+                        lastVisPos = e
+                    }
+                    if l >= resolved.walkStartLine && s < targetMax && solution.madeLines.contains(l) && !solution.incompleteLines.contains(l) {
+                        if walkedCount > 0 { observedSpacings.append(spacing) }
+                        observedLengths.append(solution.lines[l])
+                        walkedCount += 1
+                    }
+                }
+                if let pins, pinned.contains(.sectionFooters) {
+                    var seenFooterLines: Set<Int> = []
+                    for (idx, slot) in slots.enumerated() where slot.cell.sectionPart == .footer && pins.shifts[idx] != nil {
+                        let l = solution.places[idx].line
+                        if seenFooterLines.insert(l).inserted {
+                            let s = starts[l], e = s + solution.lines[l]
+                            if e <= targetMin || s >= targetMax { observedLengths.append(solution.lines[l]) }
+                        }
+                    }
+                }
+                let placedWindow = firstVisLine.map {
+                    LazyViewportWindow.PlacedWindow(firstLine: $0, lastLine: lastVisLine, firstPos: firstVisPos, lastPos: lastVisPos)
+                } ?? LazyViewportWindow.PlacedWindow(
+                    firstLine: startLine, lastLine: startLine + 1, firstPos: starts[startLine], lastPos: starts[startLine])
+                window.record(
+                    targetMin: targetMin, sameOffset: resolved.sameOffset, wasJump: resolved.wasJump,
+                    allVisibleMade: allVisibleMade,
+                    window: placedWindow, observedLengths: observedLengths, observedSpacings: observedSpacings,
+                    scroll: drawing.scroll)
             }
             // Where each slot is, for the cells that are not made.
             var frames: [LayoutRect] = []
@@ -404,6 +506,24 @@ enum LazyGridLayout {
                     ? LayoutSize(width: track.length, height: length)
                     : LayoutSize(width: length, height: track.length)
                 let place = LayoutRect(origin: corner, size: slot)
+                if line < startLine && pins?.shifts[index] == nil {
+                    if let span {
+                        if span.isMade {
+                            drawing.scroll?.place(span, in: place, breadth: track.length, vertical: vertical, spacing: spacing, drawing: drawing)
+                            hidden.append((cell, place))
+                        } else {
+                            frames.append(place)
+                            if index == slots.count - 1 || slots[index + 1].run != run {
+                                let runFrames = frames
+                                frames = []
+                                if let whole = cell.lazyRows { drawn.append(unmadeRowsItem(whole, at: runFrames[0].origin) { runFrames[$0] }) }
+                            }
+                        }
+                    } else {
+                        hidden.append((cell, place))
+                    }
+                    continue
+                }
                 if let span {
                     drawing.scroll?.place(span.isMade ? span : span.row(index - run), in: place, breadth: track.length,
                                           vertical: vertical, spacing: spacing, drawing: drawing)

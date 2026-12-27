@@ -211,7 +211,10 @@ extension LayoutEngineBox {
 
     /// A lazy stack around the line of its children, as SwiftUI sizes it: they are as long as they like, it takes the
     /// whole breadth it is offered or, with none on offer, the one of its first view, and it is whole points long.
-    func fillingAcross(vertical: Bool, factor: Double, pinned: PinnedScrollableViews) -> LayoutEngineBox {
+    func fillingAcross(
+        vertical: Bool, factor: Double, pinned: PinnedScrollableViews,
+        spacing givenSpacing: CGFloat? = nil, window: LazyViewportWindow? = nil
+    ) -> LayoutEngineBox {
         func breadth(_ proposal: ProposedLayoutSize) -> CGFloat {
             if let offered = vertical ? proposal.width : proposal.height { return offered }
             let first = (firstInLine ?? self).size(.unspecified)
@@ -221,23 +224,408 @@ extension LayoutEngineBox {
             vertical ? ProposedLayoutSize(width: breadth(proposal), height: nil)
                 : ProposedLayoutSize(width: nil, height: breadth(proposal))
         }
-        let node = LayoutEngineBox(measure: { proposal in
-            let size = self.size(inside(proposal)), across = breadth(proposal)
+        /// Whether `node` contains nested `lazyRows` (a lazy `ForEach` inside an outer lazy `ForEach`, such as a
+        /// `ForEach` of `Section`s with inner `ForEach`es).
+        func containsNestedLazyRows(_ node: LayoutEngineBox, insideLazyRow: Bool = false) -> Bool {
+            let isLazyRow = node.lazyRows != nil
+            if insideLazyRow && isLazyRow { return true }
+            guard let parts = node.parts else { return false }
+            let nextInside = insideLazyRow || isLazyRow
+            for child in parts.views {
+                if containsNestedLazyRows(child, insideLazyRow: nextInside) { return true }
+            }
+            return false
+        }
+        /// Expands transparent lazy-stack groups (`TupleView`, `Group`, `Section`, `ForEach`) into a flat list of
+        /// logical leaf items while leaving explicit nested stacks (`VStack`, `HStack`) opaque.
+        func flattenLeaves(of node: LayoutEngineBox, into out: inout [LayoutEngineBox]) {
+            guard !node.isNothing else { return }
+            if let parts = node.parts, parts.isLine, parts.container != 0 || parts.modified != 0 {
+                for child in parts.views { flattenLeaves(of: child, into: &out) }
+            } else {
+                out.append(node)
+            }
+        }
+        struct FlatEntry {
+            var node: LayoutEngineBox
+            var span: LazyRowSpan?
+            var firstLine: Int
+            var lineCount: Int
+            var size: LayoutSize
+            var places: RowPlaces?
+            var gapAfter: Double
+            var isMade: Bool { span?.isMade != false }
+        }
+        func buildEntries(for proposal: ProposedLayoutSize, offeredBreadth: Double) -> (entries: [FlatEntry], totalLines: Int) {
+            var leaves: [LayoutEngineBox] = []
+            flattenLeaves(of: self, into: &leaves)
+            var entries: [FlatEntry] = []
+            entries.reserveCapacity(leaves.count)
+            var lineCursor = 0
+            for (idx, leaf) in leaves.enumerated() {
+                let gapAfter: Double
+                if idx + 1 < leaves.count {
+                    gapAfter = givenSpacing.map { Double($0) }
+                        ?? leaf.spacing.distance(to: leaves[idx + 1].spacing, horizontal: !vertical)
+                } else {
+                    gapAfter = 0
+                }
+                if let span = leaf.lazyRows, !span.isMade {
+                    let count = span.positions.count
+                    let places = span.unmade?.places(for: offeredBreadth)
+                    let sz = leaf.size(proposal)
+                    entries.append(FlatEntry(
+                        node: leaf, span: span, firstLine: lineCursor, lineCount: count,
+                        size: sz, places: places, gapAfter: gapAfter))
+                    lineCursor += count
+                } else {
+                    let sz = leaf.size(proposal)
+                    entries.append(FlatEntry(
+                        node: leaf, span: leaf.lazyRows, firstLine: lineCursor, lineCount: 1,
+                        size: sz, places: nil, gapAfter: gapAfter))
+                    lineCursor += 1
+                }
+            }
+            return (entries, lineCursor)
+        }
+        func main(_ size: LayoutSize) -> Double { vertical ? size.height : size.width }
+        func entryIndex(forLine line: Int, in entries: [FlatEntry]) -> Int {
+            var low = 0, high = entries.count - 1
+            while low < high {
+                let mid = (low + high + 1) / 2
+                if entries[mid].firstLine <= line { low = mid } else { high = mid - 1 }
+            }
+            return low
+        }
+        func lineLength(of line: Int, in entries: [FlatEntry]) -> Double {
+            let entry = entries[entryIndex(forLine: line, in: entries)]
+            if let places = entry.places { return places.length(of: line - entry.firstLine) }
+            return main(entry.size)
+        }
+        func lineGap(after line: Int, in entries: [FlatEntry]) -> Double {
+            let idx = entryIndex(forLine: line, in: entries)
+            let entry = entries[idx]
+            let offset = line - entry.firstLine
+            if offset + 1 < entry.lineCount, let places = entry.places {
+                return places.start(of: offset + 1) - places.start(of: offset) - places.length(of: offset)
+            }
+            return entry.gapAfter
+        }
+
+        let node = LayoutEngineBox(measure: { proposal -> LayoutSize in
+            let innerProposal = inside(proposal)
+            let size = self.size(innerProposal), across = breadth(proposal)
+            if let window, self.isLine, !containsNestedLazyRows(self) {
+                window.resetIfGeometryChanged(breadth: across, trackCount: 1)
+                let (entries, _) = buildEntries(for: innerProposal, offeredBreadth: across)
+                var seedLengths: [Double] = []
+                var seedSpacings: [Double] = []
+                for entry in entries where entry.isMade && entry.node.sectionPart == nil {
+                    if !seedLengths.isEmpty { seedSpacings.append(entry.gapAfter > 0 ? entry.gapAfter : (givenSpacing.map(Double.init) ?? 0)) }
+                    seedLengths.append(main(entry.size))
+                    if seedLengths.count == 2 { break }
+                }
+                if seedLengths.count == 2 {
+                    // Use the actual gap between the first two seeded rows.
+                    let firstIdx = entries.firstIndex { $0.isMade && $0.node.sectionPart == nil } ?? 0
+                    seedSpacings = [entries[firstIdx].gapAfter]
+                } else {
+                    seedSpacings = []
+                }
+                window.seedIfEmpty(lengths: seedLengths, spacings: seedSpacings)
+            }
             return vertical
                 ? LayoutSize(width: across, height: size.height.wholePoints)
                 : LayoutSize(width: size.width.wholePoints, height: across)
         }, place: { frame, proposal in
-            let size = self.size(inside(proposal))
+            let innerProposal = inside(proposal)
+            let offeredBreadth = breadth(proposal)
+            let size = self.size(innerProposal)
             let area = LayoutRect(
                 x: frame.origin.x + (vertical ? (frame.width - size.width) * factor : 0),
                 y: frame.origin.y + (vertical ? 0 : (frame.height - size.height) * factor),
                 width: size.width, height: size.height)
             var drawing = LazyDrawing.followed
-            guard drawing.visible != nil, self.isLine else { return self.items(in: area) }
+            guard let visible = drawing.visible, self.isLine else { return self.items(in: area) }
             drawing.isInLazyStack = true
             drawing.pinned = pinned
-            return drawing.draw { self.items(in: area) }
-        })
+
+            guard let window, !containsNestedLazyRows(self) else { return drawing.draw { self.items(in: area) } }
+            let (entries, totalLines) = buildEntries(for: innerProposal, offeredBreadth: offeredBreadth)
+            guard totalLines > 0 else { return drawing.draw { self.items(in: area) } }
+
+            let origin = vertical ? area.origin.y : area.origin.x
+            let visibleStart = vertical ? visible.minY : visible.minX
+            let visibleEnd = vertical ? visible.maxY : visible.maxX
+            let targetMin = visibleStart - origin
+            let targetMax = visibleEnd - origin
+            let viewportLength = visibleEnd - visibleStart
+            let contentLength = vertical ? size.height : size.width
+
+            let resolution = window.resolve(
+                breadth: offeredBreadth,
+                trackCount: 1,
+                targetMin: targetMin,
+                targetMax: targetMax,
+                viewportLength: viewportLength,
+                contentLength: contentLength,
+                totalLines: totalLines,
+                lineLength: { lineLength(of: $0, in: entries) },
+                gapAfter: { lineGap(after: $0, in: entries) }
+            )
+
+            // Collect pinned footer lengths (matching SwiftUI, which records pinned footers placed at the viewport end).
+            func pinnedFooterLengths(starts: [Double], ends: [Double]) -> [Double] {
+                guard pinned.contains(.sectionFooters), let pinArea = drawing.pinningArea else { return [] }
+                let seen = vertical ? (start: Double(pinArea.minY), end: Double(pinArea.maxY))
+                    : (start: Double(pinArea.minX), end: Double(pinArea.maxX))
+                let pins = PinnedSections(
+                    entries.indices.map { (entries[$0].node, origin + starts[$0], origin + ends[$0]) },
+                    pinned, seen: seen)
+                var extra: [Double] = []
+                for idx in entries.indices where entries[idx].node.sectionPart == .footer && pins.shifts[idx] != nil {
+                    let unpinnedStart = starts[idx]
+                    let unpinnedEnd = ends[idx]
+                    // Only add when not already counted in the unpinned visible range.
+                    if unpinnedEnd <= targetMin || unpinnedStart >= targetMax {
+                        extra.append(main(entries[idx].size))
+                    }
+                }
+                return extra
+            }
+
+            if resolution.exactFromZero {
+                var starts = Array(repeating: 0.0, count: entries.count)
+                var ends = Array(repeating: 0.0, count: entries.count)
+                var cursor = 0.0
+                var firstVisLine: Int?, lastVisLine = 0
+                var firstVisPos = 0.0, lastVisPos = 0.0
+                var allVisibleMade = true
+                var observedLengths: [Double] = []
+                var observedSpacings: [Double] = []
+                var walkedCount = 0
+                for idx in entries.indices {
+                    let entry = entries[idx]
+                    starts[idx] = cursor
+                    ends[idx] = cursor + main(entry.size)
+                    if entry.isMade {
+                        let start = starts[idx], end = ends[idx]
+                        if end > targetMin && start < targetMax {
+                            if firstVisLine == nil {
+                                firstVisLine = entry.firstLine
+                                firstVisPos = start
+                            }
+                            lastVisLine = entry.firstLine + 1
+                            lastVisPos = end
+                        }
+                        if entry.firstLine >= resolution.walkStartLine && start < targetMax {
+                            if walkedCount > 0 { observedSpacings.append(entries[idx - 1].gapAfter) }
+                            observedLengths.append(main(entry.size))
+                            walkedCount += 1
+                        }
+                    } else if let places = entry.places, places.end > 0 {
+                        let spanStart = starts[idx]
+                        if spanStart + places.end > targetMin && spanStart < targetMax {
+                            allVisibleMade = false
+                            let from = max(0, Int(places.position(at: targetMin - spanStart).rounded(.down)))
+                            let to = min(entry.lineCount, Int(places.position(at: targetMax - spanStart).rounded(.up)))
+                            if from < to {
+                                if firstVisLine == nil {
+                                    firstVisLine = entry.firstLine + from
+                                    firstVisPos = spanStart + places.start(of: from)
+                                }
+                                lastVisLine = entry.firstLine + to
+                                let lastOffset = to - 1
+                                lastVisPos = spanStart + places.start(of: lastOffset) + places.length(of: lastOffset)
+                            }
+                        }
+                    }
+                    cursor = ends[idx] + entry.gapAfter
+                }
+                observedLengths += pinnedFooterLengths(starts: starts, ends: ends)
+                let placedWindow = firstVisLine.map {
+                    LazyViewportWindow.PlacedWindow(
+                        firstLine: $0, lastLine: lastVisLine, firstPos: firstVisPos, lastPos: lastVisPos)
+                }
+                window.record(
+                    targetMin: targetMin, sameOffset: resolution.sameOffset, wasJump: resolution.wasJump,
+                    allVisibleMade: allVisibleMade,
+                    window: placedWindow, observedLengths: observedLengths, observedSpacings: observedSpacings,
+                    scroll: drawing.scroll)
+                return drawing.draw { self.items(in: area) }
+            }
+
+            // Shifted / jumped draw: place lines starting at `(resolution.startLine, resolution.startPos)` and skip
+            // non-pinned lines before `resolution.startLine` [O: AtomicUI/Probes, `lazy-grids`].
+            let startEntryIdx = entryIndex(forLine: resolution.startLine, in: entries)
+            let startOffsetInEntry = resolution.startLine - entries[startEntryIdx].firstLine
+            var starts = Array(repeating: 0.0, count: entries.count)
+            var ends = Array(repeating: 0.0, count: entries.count)
+
+            // Position entries at and after `startEntryIdx` forward from `resolution.startPos`.
+            var cursor = resolution.startPos
+            if startOffsetInEntry > 0, let places = entries[startEntryIdx].places {
+                starts[startEntryIdx] = cursor - places.start(of: startOffsetInEntry)
+                ends[startEntryIdx] = starts[startEntryIdx] + main(entries[startEntryIdx].size)
+                cursor = ends[startEntryIdx] + entries[startEntryIdx].gapAfter
+            } else {
+                starts[startEntryIdx] = cursor
+                ends[startEntryIdx] = cursor + main(entries[startEntryIdx].size)
+                cursor = ends[startEntryIdx] + entries[startEntryIdx].gapAfter
+            }
+            for idx in (startEntryIdx + 1)..<entries.count {
+                starts[idx] = cursor
+                ends[idx] = cursor + main(entries[idx].size)
+                cursor = ends[idx] + entries[idx].gapAfter
+            }
+            // Position entries before `startEntryIdx` backward from `starts[startEntryIdx]` solely for pinning bounds.
+            cursor = starts[startEntryIdx]
+            for idx in stride(from: startEntryIdx - 1, through: 0, by: -1) {
+                cursor -= entries[idx].gapAfter + main(entries[idx].size)
+                starts[idx] = cursor
+                ends[idx] = cursor + main(entries[idx].size)
+            }
+
+            var pins: PinnedSections?
+            if !pinned.isEmpty, let pinArea = drawing.pinningArea {
+                let seen = vertical ? (start: Double(pinArea.minY), end: Double(pinArea.maxY))
+                    : (start: Double(pinArea.minX), end: Double(pinArea.maxX))
+                pins = PinnedSections(
+                    entries.indices.map { (entries[$0].node, origin + starts[$0], origin + ends[$0]) },
+                    pinned, seen: seen)
+            }
+
+            var parts: [(LayoutEngineBox, [DisplayListItem])] = []
+            var pinnedParts: [(LayoutEngineBox, [DisplayListItem])] = []
+            var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []
+            var firstVisLine: Int?, lastVisLine = resolution.startLine
+            var firstVisPos = resolution.startPos, lastVisPos = resolution.startPos
+            var allVisibleMade = true
+            var observedLengths: [Double] = []
+            var observedSpacings: [Double] = []
+
+            for idx in entries.indices {
+                let entry = entries[idx]
+                let childSize = entry.size
+                let crossInset = vertical
+                    ? (area.width - childSize.width) * factor
+                    : (area.height - childSize.height) * factor
+
+                if let shift = pins?.shifts[idx] {
+                    let along = starts[idx] + shift
+                    let rect = vertical
+                        ? LayoutRect(x: area.origin.x + crossInset, y: area.origin.y + along, width: childSize.width, height: childSize.height)
+                        : LayoutRect(x: area.origin.x + along, y: area.origin.y + crossInset, width: childSize.width, height: childSize.height)
+                    var insideDrawing = drawing
+                    insideDrawing.isInLazyStack = false
+                    pinnedParts.append((entry.node, insideDrawing.draw { entry.node.items(in: rect) }))
+                    continue
+                }
+                if idx < startEntryIdx {
+                    let rect = vertical
+                        ? LayoutRect(x: area.origin.x + crossInset, y: area.origin.y + starts[idx], width: childSize.width, height: childSize.height)
+                        : LayoutRect(x: area.origin.x + starts[idx], y: area.origin.y + crossInset, width: childSize.width, height: childSize.height)
+                    if let span = entry.span {
+                        if span.isMade {
+                            // Keep far-row release and keyboard-focus tracking active for skipped made rows.
+                            drawing.scroll?.place(span, in: rect, breadth: offeredBreadth, vertical: vertical, spacing: entry.gapAfter, drawing: drawing)
+                            hidden.append((entry.node, rect))
+                        } else {
+                            // Preserve virtual scrollTo targets without materializing skipped unmade rows.
+                            parts.append((entry.node, entry.node.items(in: rect)))
+                        }
+                    } else {
+                        hidden.append((entry.node, rect))
+                    }
+                    continue
+                }
+
+                if let span = entry.span, !span.isMade {
+                    let sliceOffset = idx == startEntryIdx ? startOffsetInEntry : 0
+                    let places = entry.places ?? RowPlaces()
+                    let subOriginAlong = starts[idx] + places.start(of: sliceOffset)
+                    let subLength = max(0, main(childSize) - places.start(of: sliceOffset))
+                    let subRect = vertical
+                        ? LayoutRect(x: area.origin.x + crossInset, y: area.origin.y + subOriginAlong, width: childSize.width, height: subLength)
+                        : LayoutRect(x: area.origin.x + subOriginAlong, y: area.origin.y + crossInset, width: subLength, height: childSize.height)
+                    if sliceOffset > 0 {
+                        let remaining = span.positions.count - sliceOffset
+                        if remaining > 0 {
+                            let slicedSpan = LazyRowSpan(
+                                rows: span.rows,
+                                positions: (span.positions.lowerBound + sliceOffset)..<span.positions.upperBound,
+                                unmade: span.unmade?.sliced(count: remaining))
+                            drawing.scroll?.place(slicedSpan, in: subRect, breadth: offeredBreadth, vertical: vertical, spacing: entry.gapAfter, drawing: drawing)
+                            parts.append((entry.node, [unmadeRowsItem(span, at: LayoutPoint(
+                                x: area.origin.x + (vertical ? crossInset : starts[idx]),
+                                y: area.origin.y + (vertical ? starts[idx] : crossInset))) { offset in
+                                let start = places.start(of: offset), len = places.length(of: offset)
+                                return vertical
+                                    ? LayoutRect(x: area.origin.x + crossInset, y: area.origin.y + starts[idx] + start, width: 0, height: len)
+                                    : LayoutRect(x: area.origin.x + starts[idx] + start, y: area.origin.y + crossInset, width: len, height: 0)
+                            }]))
+                        }
+                    } else {
+                        drawing.scroll?.place(span, in: subRect, breadth: offeredBreadth, vertical: vertical, spacing: entry.gapAfter, drawing: drawing)
+                        parts.append((entry.node, entry.node.items(in: subRect)))
+                    }
+                    if places.end > 0, starts[idx] + places.end > targetMin, subOriginAlong < targetMax {
+                        allVisibleMade = false
+                        let from = max(sliceOffset, Int(places.position(at: targetMin - starts[idx]).rounded(.down)))
+                        let to = min(entry.lineCount, Int(places.position(at: targetMax - starts[idx]).rounded(.up)))
+                        if from < to {
+                            if firstVisLine == nil {
+                                firstVisLine = entry.firstLine + from
+                                firstVisPos = starts[idx] + places.start(of: from)
+                            }
+                            lastVisLine = entry.firstLine + to
+                            let lastOffset = to - 1
+                            lastVisPos = starts[idx] + places.start(of: lastOffset) + places.length(of: lastOffset)
+                        }
+                    }
+                    continue
+                }
+
+                let rect = vertical
+                    ? LayoutRect(x: area.origin.x + crossInset, y: area.origin.y + starts[idx], width: childSize.width, height: childSize.height)
+                    : LayoutRect(x: area.origin.x + starts[idx], y: area.origin.y + crossInset, width: childSize.width, height: childSize.height)
+                if let span = entry.span {
+                    drawing.scroll?.place(span, in: rect, breadth: offeredBreadth, vertical: vertical, spacing: entry.gapAfter, drawing: drawing)
+                }
+                if ends[idx] > targetMin && starts[idx] < targetMax {
+                    if firstVisLine == nil {
+                        firstVisLine = entry.firstLine
+                        firstVisPos = starts[idx]
+                    } else {
+                        observedSpacings.append(entries[idx - 1].gapAfter)
+                    }
+                    lastVisLine = entry.firstLine + 1
+                    lastVisPos = ends[idx]
+                    observedLengths.append(main(childSize))
+                }
+                if drawing.hides(rect) {
+                    hidden.append((entry.node, rect))
+                } else {
+                    var insideDrawing = drawing
+                    insideDrawing.isInLazyStack = false
+                    parts.append((entry.node, insideDrawing.draw { entry.node.items(in: rect) }))
+                }
+            }
+            observedLengths += pinnedFooterLengths(starts: starts, ends: ends)
+            let placedWindow = firstVisLine.map {
+                LazyViewportWindow.PlacedWindow(
+                    firstLine: $0, lastLine: lastVisLine, firstPos: firstVisPos, lastPos: lastVisPos)
+            } ?? LazyViewportWindow.PlacedWindow(
+                firstLine: resolution.startLine, lastLine: resolution.startLine + 1,
+                firstPos: resolution.startPos, lastPos: resolution.startPos)
+            window.record(
+                targetMin: targetMin, sameOffset: resolution.sameOffset, wasJump: resolution.wasJump,
+                allVisibleMade: allVisibleMade,
+                window: placedWindow, observedLengths: observedLengths, observedSpacings: observedSpacings,
+                scroll: drawing.scroll)
+            return StackNode.inDrawingOrder(parts) + StackNode.inDrawingOrder(pinnedParts)
+                + drawing.standing(for: hidden, at: area.origin)
+        } as (LayoutRect, ProposedLayoutSize) -> [DisplayListItem])
         node.spacingSource = .standard
         return node
     }
