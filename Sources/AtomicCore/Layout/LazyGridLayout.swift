@@ -208,8 +208,11 @@ enum LazyGridLayout {
                         continue
                     }
                 }
-                // As long as its line, so that what grows fills it.
-                let size = cell.size(proposing: slot)
+                // As long as its line, so that what grows fills it. With a single track each line is its own view, which is
+                // offered only the breadth, as in a lazy stack [O: AtomicUI/Probes, `lazy-grids`].
+                let size = solution.tracks.count == 1
+                    ? cell.size(vertical ? ProposedLayoutSize(width: slot.width, height: nil) : ProposedLayoutSize(width: nil, height: slot.height))
+                    : cell.size(proposing: slot)
                 let region = LayoutRect(
                     x: corner.x + (slot.width - size.width) * track.alignment.horizontal.factor,
                     y: corner.y + (slot.height - size.height) * track.alignment.vertical.factor,

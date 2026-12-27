@@ -76,6 +76,8 @@ private struct _AccessibilityPresentationModifier: _RemoveGlobalActorIsolation, 
     let hidden: Bool
     let details: _AccessibilityDetails?
     let children: _AccessibilityChildren
+    /// Whether it goes on each of several views, which the container around places one by one.
+    var isOnEach = false
 
     func body(content: Content) -> some View { content }
 
@@ -86,11 +88,16 @@ private struct _AccessibilityPresentationModifier: _RemoveGlobalActorIsolation, 
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let source = modifier.value
-        wrapNode(&outputs, in: inputs) { child in
+        func described(_ child: LayoutEngineBox) -> LayoutEngineBox {
             let value = source.value
             let scope = _AccessibilityScope(identity: displayIdentity(source.id), label: value.label.map { .text($0) },
                                             isHidden: value.hidden, details: value.details ?? .init(), children: value.children)
             return child.redrawing { child.items(in: $0).described(by: scope, in: $0) }
+        }
+        if source.value.isOnEach {
+            wrapNode(&outputs, inputs: inputs) { child, _ in described(child) }
+        } else {
+            wrapNode(&outputs, in: inputs, described)
         }
         return outputs
     }
@@ -190,6 +197,14 @@ nonisolated extension View {
         details.role = role
         change(&details)
         return _accessibilityPresentation(label: label, hidden: false, details: details, children: children)
+    }
+
+    /// Says what each of these views is, when there are several, as a section's header says it is one.
+    @_spi(Host) nonisolated public func _accessibilityOfEach(_ role: _AccessibilityRole) -> some View {
+        var details = _AccessibilityDetails()
+        details.role = role
+        return modifier(_AccessibilityPresentationModifier(label: nil, hidden: false, details: details, children: .separate,
+                                                           isOnEach: true))
     }
 
     /// Takes the label of the view from the texts of another one.
