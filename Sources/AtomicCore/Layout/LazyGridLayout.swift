@@ -1,3 +1,88 @@
+import AtomicGraph
+
+/// Accumulates observed line lengths and inter-line gaps across sizing and placement passes of a lazy grid, matching
+/// SwiftUI's lazy stack estimation cache [O: AtomicUI/Probes, `lazy-grids`].
+final class LazyGridSizeCache {
+    private var lastBreadth: Double?
+    private var lastTrackCount = 0
+    private var lengths: [Double: Int] = [:]
+    private var spacings: [Double: Int] = [:]
+    private var lastMeasuredAlong: CGFloat?
+    private var lastMeasuredPos = 0.0
+    private var lastMeasuredIndex = 0
+    private var lastRemainingRows = 0
+    private let revision: Attribute<UInt64>
+    private weak var host: GraphHost?
+
+    init(in owner: Subgraph, host: GraphHost?) {
+        self.revision = owner.apply { Attribute(value: 0 as UInt64) }
+        self.host = host
+    }
+
+    func readRevision() { _ = revision.value }
+
+    /// Clears accumulated averages when the available breadth or track count changes.
+    func resetIfGeometryChanged(breadth: Double, trackCount: Int) {
+        let breadthChanged = lastBreadth.map { $0 > 0 && breadth > 0 && abs($0 - breadth) > 1e-4 } ?? false
+        if breadthChanged || (lastTrackCount != 0 && lastTrackCount != trackCount) {
+            lengths = [:]
+            spacings = [:]
+        }
+        lastBreadth = breadth
+        lastTrackCount = trackCount
+    }
+
+    /// Seeds the cache from flat measurement only when no samples have been recorded yet, then computes the rounded-up
+    /// estimated extent along the grid axis.
+    func estimate(
+        measuredPos: Double, measuredIndex: Int, remainingRows: Int,
+        localLengths: [Double: Int], localSpacings: [Double: Int]
+    ) -> CGFloat {
+        if lengths.isEmpty {
+            lengths.merge(localLengths, uniquingKeysWith: +)
+            spacings.merge(localSpacings, uniquingKeysWith: +)
+        }
+        lastMeasuredPos = measuredPos
+        lastMeasuredIndex = measuredIndex
+        lastRemainingRows = remainingRows
+        let along = computeAlong(pos: measuredPos, index: measuredIndex, remainingRows: remainingRows)
+        lastMeasuredAlong = along
+        return along
+    }
+
+    /// Merges the line lengths and gaps observed during actual placement, scheduling a re-measure when the rounded-up
+    /// estimate for unmeasured remaining lines changes.
+    func recordPlacement(lengths placedLengths: [Double: Int], spacings placedSpacings: [Double: Int]) {
+        guard !placedLengths.isEmpty else { return }
+        lengths.merge(placedLengths, uniquingKeysWith: +)
+        spacings.merge(placedSpacings, uniquingKeysWith: +)
+        guard lastRemainingRows > 0, let previous = lastMeasuredAlong, let host else { return }
+        let updated = computeAlong(pos: lastMeasuredPos, index: lastMeasuredIndex, remainingRows: lastRemainingRows)
+        guard updated != previous else { return }
+        let weakRevision = WeakAttribute(revision)
+        host.enqueueViewportUpdate { _ in weakRevision.attribute?.value &+= 1 }
+    }
+
+    private func computeAlong(pos: Double, index: Int, remainingRows: Int) -> CGFloat {
+        guard remainingRows > 0 else { return CGFloat(pos).wholePoints }
+        let avgLen = Self.weightedAverage(of: lengths) ?? 0
+        let avgGap = Self.weightedAverage(of: spacings)
+        var total = pos + Double(remainingRows) * (avgLen + (avgGap ?? 0))
+        if index == 0, let avgGap { total -= avgGap }
+        return CGFloat(total).wholePoints
+    }
+
+    private static func weightedAverage(of counts: [Double: Int]) -> Double? {
+        var sum = 0.0
+        var total = 0
+        for (value, count) in counts {
+            sum += value * Double(count)
+            total += count
+        }
+        return total > 0 ? sum / Double(total) : nil
+    }
+}
+
 /// The layout of `LazyVGrid` and `LazyHGrid`. The grid has lines of a given thickness across it, columns in a vertical
 /// grid and rows in a horizontal one, and the cells fill one line after another in order.
 enum LazyGridLayout {
@@ -71,9 +156,10 @@ enum LazyGridLayout {
     ///   - spacing: The gap between one line of cells and the next.
     ///   - pinned: The headers or footers that stay in sight.
     ///   - alignment: Where the tracks go in the spare room across the grid, and the cells in their tracks.
+    ///   - cache: Persistent estimation cache shared across sizing and placement passes.
     static func engine(
         cells: [LayoutEngineBox], items: [GridItem], vertical: Bool, spacing given: CGFloat?,
-        pinned: PinnedScrollableViews, alignment: Alignment
+        pinned: PinnedScrollableViews, alignment: Alignment, cache: LazyGridSizeCache? = nil
     ) -> LayoutEngineBox {
         let present = cells.filter { !$0.isNothing }
         // The cells that a lazy `ForEach` has not made are there too, `run` being the first of those they are with.
@@ -101,6 +187,8 @@ enum LazyGridLayout {
             var places: [(line: Int, track: Int?)]
             /// The length of each line of cells along the grid.
             var lines: [Double]
+            /// Which lines had at least one materialized or known-length slot.
+            var madeLines: Set<Int>
             var across: Double
             var along: Double
         }
@@ -110,10 +198,116 @@ enum LazyGridLayout {
             return present.prefix(items.count).reduce(0) { $0 + across($1.size(.unspecified)) }
                 + items.dropLast().reduce(0) { $0 + ($1.spacing ?? 8) }
         }
+        /// Estimates the grid's extent along its growth axis the way SwiftUI's `LazyStack` does: each `Section` rounds
+        /// its content count up to a multiple of `tracks.count` with headers and footers counting as `tracks.count`,
+        /// while the flat measurement walk only flushes a line on a header/footer or when `tracks.count` cells fill it
+        /// (merging the trailing cell of a section with a following loose cell), and estimates any remaining lines from
+        /// the accumulated average [O: AtomicUI/Probes, `lazy-grids`].
+        func estimateAlong(_ available: Double) -> (across: Double, along: Double) {
+            let tracks = tracks(items, alignment: alignment, available: available)
+            let across = tracks.reduce(0) { $0 + $1.length } + tracks.dropLast().reduce(0) { $0 + $1.gap }
+            let granularity = tracks.count
+            guard granularity > 0 else { return (across, 0) }
+            cache?.resetIfGeometryChanged(breadth: available, trackCount: granularity)
+
+            // Estimated total slot count: section content rounds up to a multiple of granularity; headers/footers count
+            // as granularity; loose views count as 1.
+            var totalCount = 0
+            var cursor = 0
+            while cursor < slots.count {
+                if let section = slots[cursor].cell.section {
+                    var contentCount = 0
+                    while cursor < slots.count, slots[cursor].cell.section == section {
+                        if slots[cursor].cell.sectionPart != nil { totalCount += granularity } else { contentCount += 1 }
+                        cursor += 1
+                    }
+                    if contentCount > 0 {
+                        totalCount += ((contentCount + granularity - 1) / granularity) * granularity
+                    }
+                } else {
+                    totalCount += 1
+                    cursor += 1
+                }
+            }
+
+            // Flat measurement walk: does NOT break lines at section boundaries, only on headers/footers or full lines.
+            var measuredPos = 0.0
+            var measuredLines = 0
+            var measuredIndex = 0
+            var localLengths: [Double: Int] = [:]
+            var localSpacings: [Double: Int] = [:]
+            var groupCount = 0
+            var groupLength = 0.0
+            var groupHasMade = false
+
+            func flushGroup() {
+                guard groupCount > 0 else { return }
+                if groupHasMade {
+                    let gap: Double? = measuredLines > 0 ? spacing : nil
+                    measuredPos += (gap ?? 0) + groupLength
+                    measuredLines += 1
+                    measuredIndex += granularity
+                    localLengths[groupLength, default: 0] += 1
+                    if let gap { localSpacings[gap, default: 0] += 1 }
+                }
+                groupCount = 0
+                groupLength = 0
+                groupHasMade = false
+            }
+
+            let wideBreadth = max(available, across)
+            for (index, slot) in slots.enumerated() {
+                if slot.cell.sectionPart != nil {
+                    flushGroup()
+                    let length = slot.span?.isMade != false
+                        ? along(slot.cell.size(proposal(wideBreadth)))
+                        : slot.span?.knownLength(of: index - slot.run, breadth: wideBreadth)
+                    if let length {
+                        let gap: Double? = measuredLines > 0 ? spacing : nil
+                        measuredPos += (gap ?? 0) + length
+                        measuredLines += 1
+                        measuredIndex += granularity
+                    }
+                } else {
+                    let trackBreadth = tracks[groupCount].length
+                    let length = slot.span?.isMade != false
+                        ? along(slot.cell.size(proposal(trackBreadth)))
+                        : slot.span?.knownLength(of: index - slot.run, breadth: trackBreadth)
+                    if let length {
+                        groupHasMade = true
+                        groupLength = max(groupLength, length)
+                    }
+                    groupCount += 1
+                    if groupCount == granularity { flushGroup() }
+                }
+            }
+            flushGroup()
+
+            let remaining = max(0, totalCount - measuredIndex)
+            let remainingRows = granularity == 1 ? remaining : (remaining + granularity - 1) / granularity
+            let along: CGFloat
+            if let cache {
+                along = cache.estimate(
+                    measuredPos: measuredPos, measuredIndex: measuredIndex, remainingRows: remainingRows,
+                    localLengths: localLengths, localSpacings: localSpacings)
+            } else {
+                var sum = 0.0, count = 0
+                for (v, c) in localLengths { sum += v * Double(c); count += c }
+                let avgLen = count > 0 ? sum / Double(count) : 0
+                var gSum = 0.0, gCount = 0
+                for (v, c) in localSpacings { gSum += v * Double(c); gCount += c }
+                let avgGap: Double? = gCount > 0 ? gSum / Double(gCount) : nil
+                var total = measuredPos + Double(remainingRows) * (avgLen + (avgGap ?? 0))
+                if measuredIndex == 0, remainingRows > 0, let avgGap { total -= avgGap }
+                along = CGFloat(total).wholePoints
+            }
+            return (across, Double(along))
+        }
         func solve(_ available: Double) -> Solution {
             let tracks = tracks(items, alignment: alignment, available: available)
             let across = tracks.reduce(0) { $0 + $1.length } + tracks.dropLast().reduce(0) { $0 + $1.gap }
             var lines: [Double] = [], places: [(line: Int, track: Int?)] = []
+            var madeLines: Set<Int> = []
             if !tracks.isEmpty {
                 places.reserveCapacity(slots.count)
                 // A line with no cell made is as long as the others are on average.
@@ -127,7 +321,9 @@ enum LazyGridLayout {
                     isWide = slot.cell.sectionPart != nil
                     column = index == 0 || isNewSection || wasWide || isWide || column == tracks.count - 1 ? 0 : column + 1
                     if column == 0 {
-                        if index > 0, !hasMade { unmade.append(lines.count - 1) }
+                        if index > 0 {
+                            if hasMade { madeLines.insert(lines.count - 1) } else { unmade.append(lines.count - 1) }
+                        }
                         lines.append(0)
                         hasMade = false
                     }
@@ -140,27 +336,40 @@ enum LazyGridLayout {
                         lines[lines.count - 1] = max(lines[lines.count - 1], length)
                     }
                 }
-                if !slots.isEmpty, !hasMade { unmade.append(lines.count - 1) }
+                if !slots.isEmpty {
+                    if hasMade { madeLines.insert(lines.count - 1) } else { unmade.append(lines.count - 1) }
+                }
                 if !unmade.isEmpty, lines.count > unmade.count {
                     let average = lines.reduce(0, +) / Double(lines.count - unmade.count)
                     for line in unmade { lines[line] = average }
                 }
             }
             let along = CGFloat(lines.reduce(0, +) + spacing * Double(max(0, lines.count - 1))).wholePoints
-            return Solution(tracks: tracks, places: places, lines: lines, across: across, along: along)
+            return Solution(tracks: tracks, places: places, lines: lines, madeLines: madeLines, across: across, along: along)
         }
 
         let node = LayoutEngineBox(measure: { proposed in
             let offered = breadth(vertical ? proposed.width : proposed.height)
-            let solution = solve(offered)
+            let estimated = estimateAlong(offered)
             // The grid takes the whole breadth it is offered, and places its tracks inside it.
-            let breadth = max(offered, solution.across)
+            let breadth = max(offered, estimated.across)
             return vertical
-                ? LayoutSize(width: breadth, height: solution.along)
-                : LayoutSize(width: solution.along, height: breadth)
+                ? LayoutSize(width: breadth, height: estimated.along)
+                : LayoutSize(width: estimated.along, height: breadth)
         }, draw: { frame in
             let breadth = vertical ? frame.width : frame.height
             let solution = solve(breadth)
+            if let cache, !solution.madeLines.isEmpty {
+                var placedLengths: [Double: Int] = [:]
+                var placedSpacings: [Double: Int] = [:]
+                var seenMade = false
+                for lineIndex in solution.lines.indices where solution.madeLines.contains(lineIndex) {
+                    placedLengths[solution.lines[lineIndex], default: 0] += 1
+                    if seenMade { placedSpacings[spacing, default: 0] += 1 }
+                    seenMade = true
+                }
+                cache.recordPlacement(lengths: placedLengths, spacings: placedSpacings)
+            }
             var drawn: [DisplayListItem] = []
             let drawing = LazyDrawing.followed
             var hidden: [(node: LayoutEngineBox, frame: LayoutRect)] = []

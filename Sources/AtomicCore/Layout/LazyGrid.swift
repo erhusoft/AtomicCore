@@ -38,10 +38,13 @@ public struct LazyVGrid<Content: View>: _RemoveGlobalActorIsolation, View {
             inputs: inputs.arrangedLazily(.cells)
         )
         let grid = view.value
+        let cache = LazyGridSizeCache(in: inputs.owner, host: inputs.base.host)
         wrapNode(&outputs, owner: inputs.owner, isContainer: true) { child in
-            LazyGridLayout.engine(
+            cache.readRevision()
+            return LazyGridLayout.engine(
                 cells: child.lazyCells ?? [child], items: grid.value.columns, vertical: true,
-                spacing: grid.value.spacing, pinned: grid.value.pinnedViews, alignment: Alignment(horizontal: grid.value.alignment, vertical: .center))
+                spacing: grid.value.spacing, pinned: grid.value.pinnedViews,
+                alignment: Alignment(horizontal: grid.value.alignment, vertical: .center), cache: cache)
         }
         return outputs
     }
@@ -99,10 +102,13 @@ public struct LazyHGrid<Content: View>: _RemoveGlobalActorIsolation, View {
             inputs: inputs.arrangedLazily(.cells)
         )
         let grid = view.value
+        let cache = LazyGridSizeCache(in: inputs.owner, host: inputs.base.host)
         wrapNode(&outputs, owner: inputs.owner, isContainer: true) { child in
-            LazyGridLayout.engine(
+            cache.readRevision()
+            return LazyGridLayout.engine(
                 cells: child.lazyCells ?? [child], items: grid.value.rows, vertical: false,
-                spacing: grid.value.spacing, pinned: grid.value.pinnedViews, alignment: Alignment(horizontal: .center, vertical: grid.value.alignment))
+                spacing: grid.value.spacing, pinned: grid.value.pinnedViews,
+                alignment: Alignment(horizontal: .center, vertical: grid.value.alignment), cache: cache)
         }
         return outputs
     }
