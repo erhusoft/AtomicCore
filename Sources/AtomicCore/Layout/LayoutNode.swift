@@ -312,27 +312,28 @@ extension LayoutEngineBox {
             return entry.gapAfter
         }
 
+        /// Seeds the estimation cache of `window` with the first two rows that are made, as SwiftUI's first measuring does.
+        func seedWindow(_ window: LazyViewportWindow, innerProposal: ProposedLayoutSize, across: Double) {
+            window.resetIfGeometryChanged(breadth: across, trackCount: 1)
+            let (entries, _) = buildEntries(for: innerProposal, offeredBreadth: across)
+            var seedLengths: [Double] = []
+            var firstGap = 0.0
+            for entry in entries {
+                guard entry.isMade, entry.node.sectionPart == nil else { continue }
+                if seedLengths.isEmpty { firstGap = entry.gapAfter }
+                seedLengths.append(main(entry.size))
+                if seedLengths.count == 2 { break }
+            }
+            let seedSpacings: [Double] = seedLengths.count == 2 ? [firstGap] : []
+            window.seedIfEmpty(lengths: seedLengths, spacings: seedSpacings)
+        }
+
         let measureLine: (ProposedLayoutSize) -> LayoutSize = { proposal in
             let innerProposal = inside(proposal)
-            let size = self.size(innerProposal), across = breadth(proposal)
+            let size = self.size(innerProposal)
+            let across = breadth(proposal)
             if let window, self.isLine, !containsNestedLazyRows(self, insideLazyRow: false) {
-                window.resetIfGeometryChanged(breadth: across, trackCount: 1)
-                let (entries, _) = buildEntries(for: innerProposal, offeredBreadth: across)
-                var seedLengths: [Double] = []
-                var seedSpacings: [Double] = []
-                for entry in entries where entry.isMade && entry.node.sectionPart == nil {
-                    if !seedLengths.isEmpty { seedSpacings.append(entry.gapAfter > 0 ? entry.gapAfter : (givenSpacing.map(Double.init) ?? 0)) }
-                    seedLengths.append(main(entry.size))
-                    if seedLengths.count == 2 { break }
-                }
-                if seedLengths.count == 2 {
-                    // Use the actual gap between the first two seeded rows.
-                    let firstIdx = entries.firstIndex { $0.isMade && $0.node.sectionPart == nil } ?? 0
-                    seedSpacings = [entries[firstIdx].gapAfter]
-                } else {
-                    seedSpacings = []
-                }
-                window.seedIfEmpty(lengths: seedLengths, spacings: seedSpacings)
+                seedWindow(window, innerProposal: innerProposal, across: Double(across))
             }
             return vertical
                 ? LayoutSize(width: across, height: size.height.wholePoints)
