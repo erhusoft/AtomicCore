@@ -15,6 +15,8 @@ struct PointerReach {
         var regions: [Int]
         /// The opacities around it, with where each begins.
         var fades: [PointerSpace.Fade]
+        /// Whether it stands for what is around it, which takes the pointer in its place.
+        var isAround = false
 
         /// How much it is seen next to `other`, from the views where they part to the first one that hears the pointer.
         func opacity(nextTo other: Drawing) -> Double {
@@ -91,28 +93,53 @@ struct PointerReach {
         front = Self.front(of: drawings)
     }
 
-    /// What takes the pointer of what is drawn at a point, given back to front. Something faint leaves it to what is behind,
-    /// when that is seen better and something hears it there.
+    /// What takes the pointer of what is drawn at a point, given back to front [O: OpenSwiftUI, `HitTestBindingModifier`].
+    /// What is seen more than half hides what is behind it. Of the rest, each scores its opacity, sixteen times over when
+    /// it hears the pointer, and the best takes it only if it scores a fifth more than the next one. Otherwise it goes to
+    /// what is around both.
     private static func front(of drawings: [Drawing]) -> Drawing? {
-        guard var front = drawings.last else { return nil }
-        for next in drawings.dropLast().reversed() {
-            let opacity = front.opacity(nextTo: next)
-            guard opacity <= 0.5, next.opacity(nextTo: front) > opacity else { continue }
-            if next.isHeard(apartFrom: front) || !front.isHeard(apartFrom: next) { front = next }
+        var seen: [Drawing] = []
+        for next in drawings.reversed() where !seen.contains(where: { $0.opacity(nextTo: next) > 0.5 }) { seen.append(next) }
+        guard seen.count > 1 else { return seen.first }
+        func score(_ index: Int) -> Double {
+            let drawing = seen[index], other = seen[index == 0 ? 1 : 0]
+            return (drawing.isHeard(apartFrom: other) ? 16 : 1) * drawing.opacity(nextTo: other)
         }
-        return front
+        var best: Int?, bestScore = 0.0, nextScore = 0.0, runnerUp: Int?
+        for index in seen.indices {
+            let score = score(index)
+            guard nextScore < score else { continue }
+            if bestScore >= score {
+                nextScore = score
+                runnerUp = index
+            } else {
+                nextScore = bestScore
+                runnerUp = best
+                bestScore = score
+                best = index
+            }
+        }
+        guard let best else { return nil }
+        // Scores are of one point of 24 against a least of 8.
+        if bestScore >= max(nextScore * 1.2, 1.0 / 3) { return seen[best] }
+        var around = seen[best]
+        around.regions = runnerUp.map { other in around.regions.filter(seen[other].regions.contains) } ?? []
+        around.isAround = true
+        return around
     }
 
     /// Whether the press reaches `placed`, which has the point in it.
     func reaches(_ placed: PlacedRegion) -> Bool {
         guard let front, placed.visible(point) else { return false }
-        if let end = placed.end, placed.index < front.index, front.index < end { return true }
+        if let end = placed.end, placed.index < front.index, front.index < end {
+            return !front.isAround || front.regions.contains(placed.index)
+        }
         // Some controls draw themselves beside their region, as the same view.
-        return !placed.region.needsContent && (placed.index == front.index || placed.item.identity == front.identity)
+        return !front.isAround && !placed.region.needsContent && (placed.index == front.index || placed.item.identity == front.identity)
     }
 
     /// Whether the item at `index` is what is in front.
-    func isInFront(_ index: Int) -> Bool { front?.index == index }
+    func isInFront(_ index: Int) -> Bool { front?.isAround == false && front?.index == index }
 }
 
 private extension DisplayListItem {

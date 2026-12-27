@@ -113,4 +113,14 @@ struct PointerReachTests {
         #expect(tapped { front in ZStack { red; red }._onPress(perform: front).opacity(0.5) } == "behind")
         #expect(tapped { _ in red.opacity(0.5)._onPress {}.disabled(true) } == "nothing")
     }
+
+    @Test func ofTwoFaintViewsNeitherTakesTheTapUnlessOneIsSeenAFifthBetter() {
+        // An opaque view hides the one behind; over it, two that hear the tap.
+        func layered(_ back: Double, _ front: Double) -> String {
+            tapped { tap in ZStack { red; red.onTapGesture {}.opacity(back); red.onTapGesture(perform: tap).opacity(front) } }
+        }
+        #expect(layered(0.5, 0.5) == "nothing")
+        #expect(layered(0.49, 0.5) == "nothing")
+        #expect(layered(0.2, 0.4) == "front")
+    }
 }
