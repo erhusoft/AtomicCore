@@ -140,7 +140,11 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
             let narrow = vertical ? content(width.map { max(0, $0 - bar) }, height) : content(width, height.map { max(0, $0 - bar) })
             // Content that has more to show by far with less room has it with the whole of it too.
             if overflows(narrow), (vertical ? narrow.height : narrow.width) > length * 3 { return (narrow, bar) }
-            let whole = content(width, height)
+            var whole = content(width, height)
+            // What it shows across is as large as it is, and it is as long as that makes it: what changes with the room
+            // across may not need to scroll then [O: AtomicUI/Probes, `random-layout`].
+            if vertical, let width, whole.width < width, overflows(whole) { whole = content(whole.width, height) }
+            if horizontal, let height, whole.height < height, overflows(whole) { whole = content(width, whole.height) }
             return overflows(whole) ? (narrow, bar) : (whole, 0)
         }
         /// The room the bars of both axes take in a scroll view of size `room` that shows content of size `size`.
