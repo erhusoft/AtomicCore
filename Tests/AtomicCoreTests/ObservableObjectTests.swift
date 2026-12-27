@@ -128,6 +128,22 @@ private struct HasState: View {
     var body: some View { let _ = bodies.names.append("state"); Color.red }
 }
 
+private struct Remade: View {
+    let probe: Probe
+    let bodies: Bodies
+    let model: Model
+    @State var count = 0
+
+    var body: some View {
+        probe.redraw = { count += 1 }
+        return VStack {
+            Text("\(count)")
+            HasObserved(model: model, bodies: bodies)
+            HasState(model: Counted(probe), bodies: bodies)
+        }
+    }
+}
+
 private struct HasEnvironment: View {
     @EnvironmentObject var model: Model
     let bodies: Bodies
@@ -187,6 +203,20 @@ private struct Changing: View {
         let view = Mounted(HasState(model: Counted(probe), bodies: bodies))
         #expect(probe.created == 1)
         _ = view
+    }
+
+    /// A view with a state object is not the same when the view around makes it again, as in SwiftUI of macOS 15.8.3,
+    /// while one that only observes the same object is [O: AtomicUI/Probes, `objects`].
+    @Test func aViewWithAStateObjectRunsItsBodyWhenItIsMadeAgain() {
+        let (probe, bodies) = (Probe(), Bodies())
+        let model = Model()
+        let view = Mounted(Remade(probe: probe, bodies: bodies, model: model))
+        bodies.names = []
+        probe.redraw?()
+        _ = view.texts
+        #expect(bodies.names.sorted() == ["state"])
+        // The object it had is kept.
+        #expect(probe.created == 1)
     }
 
     @Test func aBodySaysWhatChanged() {

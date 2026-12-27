@@ -17,8 +17,10 @@ public struct StateObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPrope
     }
 
     private final class Storage: ComparedByContent, @unchecked Sendable {
-        /// A property tells itself apart once it is in the view tree. Before, `thunk` would make another object.
-        var comparedContent: Any? { held.watch == nil ? nil : held }
+        /// A property tells itself apart once it is in the view tree. Before, `thunk` would make another object, and as in
+        /// SwiftUI of macOS 15.8.3 it is not the same as the one before it, so the body of its view runs again
+        /// [O: AtomicUI/Probes, `objects`].
+        var comparedContent: Any? { held.watch == nil ? self : held }
 
         var held = Held()
         let thunk: () -> ObjectType
