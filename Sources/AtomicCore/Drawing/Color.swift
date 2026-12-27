@@ -16,11 +16,16 @@ public struct Color: _RemoveGlobalActorIsolation, View, ShapeStyle, Equatable, H
     public var blue: Double
     public var opacity: Double
 
-    /// Returns a new Color with modified opacity.
+    /// Returns a new Color with modified opacity, preserving each `.opacity(_:)` layer
+    /// so descriptions and equality match SwiftUI (`[O: AtomicUI/Probes, \`values\`]`).
     public func opacity(_ opacity: Double) -> Color {
         var color = self
+        if color.unscaledOpacity == nil {
+            color.unscaledOpacity = UnscaledOpacity(light: color.opacity, dark: color.dark?.opacity ?? color.opacity)
+        }
         color.opacity *= opacity
         color.dark?.opacity *= opacity
+        color.opacityLayers.append(opacity)
         return color
     }
     public var colorSpace: RGBColorSpace
@@ -29,12 +34,20 @@ public struct Color: _RemoveGlobalActorIsolation, View, ShapeStyle, Equatable, H
     var dark: Components?
     /// What the color stands for, when the environment has a say in it.
     var role: Role?
+    /// Original light/dark opacity before any `.opacity(_:)` modifier was applied.
+    var unscaledOpacity: UnscaledOpacity?
+    /// Opacity factors applied through `.opacity(_:)`, from innermost to outermost.
+    var opacityLayers: [Double] = []
 
     /// Whether it is another color in the dark appearance, or one the environment has a say in.
     @_spi(Host) public var _changesWithAppearance: Bool { dark != nil || role != nil }
 
     struct Components: Hashable, Sendable {
         var red: Double, green: Double, blue: Double, opacity: Double
+    }
+
+    struct UnscaledOpacity: Hashable, Sendable {
+        var light: Double, dark: Double
     }
 
     public init(

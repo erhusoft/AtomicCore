@@ -132,6 +132,19 @@ import Testing
         #expect(color.description == text)
     }
 
+    @Test func colorOpacityWrappersStackInDescriptionAndEquality() {
+        let mixed = Color(red: 0.2, green: 0.4, blue: 0.6)
+        #expect(Color.red.opacity(0.3).opacity(0.5).description == "50% 30% red")
+        #expect(mixed.opacity(0.5).description == "50% #336699FF")
+        #expect(Color.red.opacity(0.0).description == "0% red")
+        #expect(Color.clear.opacity(0.5).description == "50% clear")
+        #expect(Color(.displayP3, red: 0.2, green: 0.4, blue: 0.6).opacity(0.5).description
+            == "50% DisplayP3(red: 0.2, green: 0.4, blue: 0.6, opacity: 1.0)")
+        #expect(mixed.opacity(0.5) != Color(red: 0.2, green: 0.4, blue: 0.6, opacity: 0.5))
+        #expect(Color.red.opacity(0.3).opacity(0.5) != Color.red.opacity(0.15))
+        #expect(Color.red.opacity(1.0) != Color.red)
+    }
+
     @Test func resolvedColorsKeepLinearLight() {
         #expect(Color.Resolved(red: 0.3, green: 0.3, blue: 0.3, opacity: 0.3).description == "#4C4C4C4D")
         #expect(Color.Resolved(red: 0.7, green: 0.7, blue: 0.7, opacity: 0.7).description == "#B3B3B3B3")

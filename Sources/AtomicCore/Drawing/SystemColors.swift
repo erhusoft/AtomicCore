@@ -82,7 +82,7 @@ extension Color {
 
     /// The color of the environment, or its components in it.
     @_spi(Host) public func resolved(in environment: EnvironmentValues) -> Color {
-        guard dark != nil || role != nil || colorSpace != .sRGB else { return self }
+        guard dark != nil || role != nil || colorSpace != .sRGB || !opacityLayers.isEmpty else { return self }
         if role == .accent, let accent = environment._systemAccent {
             return accent.opacity(opacity).resolved(in: environment)
         }
@@ -92,7 +92,7 @@ extension Color {
     func resolved(isDark: Bool) -> Color {
         if isDark, let dark { return Color(red: dark.red, green: dark.green, blue: dark.blue, opacity: dark.opacity) }
         var color = inSRGB
-        (color.dark, color.role) = (nil, nil)
+        (color.dark, color.role, color.unscaledOpacity, color.opacityLayers) = (nil, nil, nil, [])
         return color
     }
 
@@ -203,13 +203,20 @@ extension Color: CustomStringConvertible {
         ("primary", .primary), ("secondary", .secondary),
     ]
 
-    /// The same text as SwiftUI gives, but for a color whose opacity was changed twice: only the result is kept.
+    /// The same text as SwiftUI gives, keeping every `.opacity(_:)` wrapper (`[O: AtomicUI/Probes, \`values\`]`).
     public var description: String {
-        if let name = Self.named.first(where: { $0.color == self })?.name { return name }
-        for (name, color) in Self.named where dark != nil || role != nil {
-            guard color.opacity > 0, color.opacity(opacity / color.opacity) == self else { continue }
-            return "\(Int((opacity / color.opacity * 100).rounded()))% \(name)"
+        if !opacityLayers.isEmpty {
+            var base = self
+            if let unscaled = base.unscaledOpacity {
+                base.opacity = unscaled.light
+                if base.dark != nil { base.dark?.opacity = unscaled.dark }
+            }
+            base.unscaledOpacity = nil
+            base.opacityLayers = []
+            let prefix = opacityLayers.reversed().map { "\(Int(($0 * 100).rounded()))% " }.joined()
+            return prefix + base.description
         }
+        if let name = Self.named.first(where: { $0.color == self })?.name { return name }
         if colorSpace == .displayP3, dark == nil, role == nil {
             return "DisplayP3(red: \(Float(red)), green: \(Float(green)), blue: \(Float(blue)), opacity: \(Float(opacity)))"
         }

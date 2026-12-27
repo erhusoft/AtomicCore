@@ -167,11 +167,17 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
             style.alpha *= alpha
             if !shadows.isEmpty { style.shadows = shadows }
         }
-        if let color = style.color { style.color = color.resolved(in: environment).opacity(style.alpha) }
+        if let color = style.color {
+            var resolved = color.resolved(in: environment)
+            if style.alpha != 1 { resolved.opacity *= style.alpha }
+            style.color = resolved
+        }
         if let gradient = style.gradient {
             style.gradient = gradient.mappingStops {
                 Gradient.resolved($0, in: environment, colorSpace: style.gradientSpace).map {
-                    Gradient.Stop(color: $0.color.opacity(style.alpha), location: $0.location)
+                    var color = $0.color
+                    if style.alpha != 1 { color.opacity *= style.alpha }
+                    return Gradient.Stop(color: color, location: $0.location)
                 }
             }
             // The stops between the ones given are already there.
@@ -191,7 +197,7 @@ public struct AnyShapeStyle: ShapeStyle, Equatable, Sendable {
     /// Whether `resolved(in:)` would change nothing.
     var isResolved: Bool {
         semantic == nil && emphasis == nil && gradient == nil && alpha == 1 && shadows.isEmpty && shader == nil
-            && (color.map { $0.dark == nil && $0.role == nil && $0.colorSpace == .sRGB } ?? true)
+            && (color.map { $0.dark == nil && $0.role == nil && $0.colorSpace == .sRGB && $0.opacityLayers.isEmpty } ?? true)
     }
 
     public func _apply(to shape: inout any Shape) {}
