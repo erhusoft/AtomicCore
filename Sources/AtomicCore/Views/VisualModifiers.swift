@@ -6,8 +6,8 @@ private extension Alignment {
     /// Where a layer of `size` goes over or behind `frame`. A drawing without a size of its own takes that of the frame,
     /// so it is not moved.
     func place(_ size: LayoutSize, in frame: LayoutRect) -> LayoutRect {
-        LayoutRect(x: frame.origin.x + (size.width > 0 ? (frame.width - size.width) * horizontal.factor : 0),
-                   y: frame.origin.y + (size.height > 0 ? (frame.height - size.height) * vertical.factor : 0),
+        LayoutRect(x: frame.origin.x + (frame.width - size.width) * horizontal.factor,
+                   y: frame.origin.y + (frame.height - size.height) * vertical.factor,
                    width: size.width, height: size.height)
     }
 }
@@ -46,19 +46,7 @@ private extension Alignment {
                     ? (SafeArea.region?.reaching(from: frame, edges: .all) ?? frame)
                     : frame
                 let measured = back.size(proposing: bgFrame.size)
-                var backItems = back.items(in: alignment.place(measured, in: bgFrame)).copied(index)
-
-                // If background items have size 0, adopt the bounding size of content items or of the frame
-                var width = frame.width
-                var height = frame.height
-                for item in contentItems {
-                    width = max(width, item.frame.x - frame.origin.x + item.size.width)
-                    height = max(height, item.frame.y - frame.origin.y + item.size.height)
-                }
-                for i in backItems.indices {
-                    if backItems[i].size.width <= 0 { backItems[i].size.width = width > 0 ? width : 800 }
-                    if backItems[i].size.height <= 0 { backItems[i].size.height = height > 0 ? height : 38 }
-                }
+                let backItems = back.items(in: alignment.place(measured, in: bgFrame)).copied(index)
                 return backItems + contentItems
             }
         }

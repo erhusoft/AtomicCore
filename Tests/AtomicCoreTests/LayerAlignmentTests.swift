@@ -31,6 +31,13 @@ struct LayerAlignmentTests {
         #expect(green(in: base.background(alignment: alignment) { mark }) == place)
     }
 
+    /// One with no width is placed by its alignment too, as in SwiftUI of macOS 15.8.3 [O: AtomicUI/Probes, `random-layout`].
+    @Test func aLayerWithNoWidthIsPlacedByItsAlignment() {
+        let thin = Color(red: 0, green: 1, blue: 0).frame(width: 0, height: 10)
+        #expect(green(in: base.overlay(thin)) == LayoutRect(x: 50, y: 20, width: 0, height: 10))
+        #expect(green(in: base.background(alignment: .bottomTrailing) { thin }) == LayoutRect(x: 100, y: 40, width: 0, height: 10))
+    }
+
     @Test func aLargerLayerGoesPastBothSides() {
         let large = Color(red: 0, green: 1, blue: 0).frame(width: 140, height: 70)
         #expect(green(in: base.overlay(large)) == LayoutRect(x: -20, y: -10, width: 140, height: 70))
