@@ -226,7 +226,7 @@ extension LayoutEngineBox {
         }
         /// Whether `node` contains nested `lazyRows` (a lazy `ForEach` inside an outer lazy `ForEach`, such as a
         /// `ForEach` of `Section`s with inner `ForEach`es).
-        func containsNestedLazyRows(_ node: LayoutEngineBox, insideLazyRow: Bool = false) -> Bool {
+        func containsNestedLazyRows(_ node: LayoutEngineBox, insideLazyRow: Bool) -> Bool {
             let isLazyRow = node.lazyRows != nil
             if insideLazyRow && isLazyRow { return true }
             guard let parts = node.parts else { return false }
@@ -315,7 +315,7 @@ extension LayoutEngineBox {
         let measureLine: (ProposedLayoutSize) -> LayoutSize = { proposal in
             let innerProposal = inside(proposal)
             let size = self.size(innerProposal), across = breadth(proposal)
-            if let window, self.isLine, !containsNestedLazyRows(self) {
+            if let window, self.isLine, !containsNestedLazyRows(self, insideLazyRow: false) {
                 window.resetIfGeometryChanged(breadth: across, trackCount: 1)
                 let (entries, _) = buildEntries(for: innerProposal, offeredBreadth: across)
                 var seedLengths: [Double] = []
@@ -351,7 +351,7 @@ extension LayoutEngineBox {
             drawing.isInLazyStack = true
             drawing.pinned = pinned
 
-            guard let window, !containsNestedLazyRows(self) else { return drawing.draw { self.items(in: area) } }
+            guard let window, !containsNestedLazyRows(self, insideLazyRow: false) else { return drawing.draw { self.items(in: area) } }
             let (entries, totalLines) = buildEntries(for: innerProposal, offeredBreadth: offeredBreadth)
             guard totalLines > 0 else { return drawing.draw { self.items(in: area) } }
 
