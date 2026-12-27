@@ -187,6 +187,18 @@ private final class Mounted {
             == "+b +a | b a | b a | -b -a")
     }
 
+    @Test func gridRowCellsShareTheEnclosingGridLifecycleContainer() {
+        #expect(order { l, v in
+            Grid { GridRow { red.noted("a", l, v); red.noted("b", l, v) }.noted("p", l, v) }.noted("q", l, v)
+        } == "+q +b +p +a | b a p q | b a p q | -q -b -a -p")
+        #expect(order { l, v in
+            Grid {
+                GridRow { red.noted("a", l, v); red.noted("b", l, v) }.noted("r1", l, v)
+                GridRow { red.noted("c", l, v); red.noted("d", l, v) }.noted("r2", l, v)
+            }.noted("q", l, v)
+        } == "+q +d +r2 +c +b +r1 +a | d c r2 b a r1 q | d c r2 b a r1 q | -q -d -c -r2 -b -a -r1")
+    }
+
     // MARK: State
 
     private func log(writing write: @escaping (Binding<Int>, Binding<Int>) -> Void) -> String {

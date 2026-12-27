@@ -70,15 +70,16 @@ public struct ViewInputs {
     }
 
     private var newContainer: LifecycleContainer {
-        LifecycleContainer(order: base.host?.nextSerial() ?? 0, scope: scope, written: scope)
+        let serial = base.host?.nextSerial() ?? 0
+        return LifecycleContainer(order: serial, layout: serial, scope: scope, written: scope)
     }
 
     /// Tells the container around from any other, or 0 when there is none or it does not make all its views at once.
-    var containerAround: Int { isLazy ? 0 : container?.order ?? 0 }
+    var containerAround: Int { isLazy ? 0 : container?.layout ?? 0 }
 
     /// Tells the container around, lazy or not, from any other, or 0 when there is none: a modifier on several of its
     /// views goes around each.
-    var modifiedContainer: Int { container?.order ?? 0 }
+    var modifiedContainer: Int { container?.layout ?? 0 }
 
     /// These inputs for something that may stand for any number of views, which are elements even with no container.
     func listed() -> ViewInputs {

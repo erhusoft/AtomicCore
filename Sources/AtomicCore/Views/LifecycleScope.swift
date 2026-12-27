@@ -71,6 +71,9 @@ final class LifecycleScope {
 /// elements afterwards. All of them are parts of the container, however deep in branches they are written.
 struct LifecycleContainer {
     let order: Int
+    /// Identifies the layout container for flattening/wrapping, which may differ from `order` when an inner container
+    /// (like `GridRow` inside `Grid`) shares its parent's lifecycle container [O: AtomicUI/Probes, `nesting`].
+    let layout: Int
     /// Where the container is.
     let scope: LifecycleScope?
     /// The branch or the row that is being gone over.
