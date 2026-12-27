@@ -319,7 +319,8 @@ public struct _GeometryChangeModifier<Value: Equatable>: _RemoveGlobalActorIsola
     fileprivate nonisolated static func makeOutputs(
         _ modifier: _GraphValue<Self>, inputs: _ViewInputs, isPart: Bool, body: (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        var outputs = body(_Graph(), inputs)
+        // As a view of its own, what is inside does not know the stack around.
+        var outputs = body(_Graph(), isPart ? inputs : inputs.arranged(nil))
         let attribute = modifier.value
         let host = inputs.base.host
         let last = GeometryChangeLast<Value>()

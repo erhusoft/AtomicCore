@@ -156,6 +156,13 @@ private func width(_ string: String) -> Double {
         #expect(x { GeometryReader { _ in EmptyView() }.frame(width: 7) } == 27)
         #expect(x { EmptyView().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in } } == 20)
     }
+
+    /// What `onGeometryChange` is around does not know the stack around it, as in a `ZStack`: a divider in a row is a
+    /// line across, not one up and down.
+    @Test func aDividerWhoseGeometryIsHeardDoesNotKnowItsRow() {
+        #expect(x { _AxisDivider() } == 21)
+        #expect((x { _AxisDivider().onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in } } ?? 0) > 21)
+    }
 }
 
 @Suite(.serialized) @MainActor
