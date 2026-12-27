@@ -41,15 +41,19 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
     private final class StateBindingLocation: BindingLocation<Value> {
         let storage: Storage
         let initialValue: Value
+        /// The value when the binding was created, so a child receiving `$state` sees `@self` change once the parent
+        /// recomputes after the state changed, matching SwiftUI's `Binding` snapshot [O: AtomicUI/Probes, `changes`].
+        let given: Value
 
         init(storage: Storage, initialValue: Value) {
             self.storage = storage
             self.initialValue = initialValue
+            self.given = storage.location?.peek() ?? initialValue
         }
 
         override func get() -> Value { storage.location?.get() ?? initialValue }
         override func set(_ value: Value) { storage.location?.set(value) }
-        override var comparedContent: Any? { storage }
+        override var comparedContent: Any? { (storage, given) }
     }
 
     private struct SignalRule: Rule {

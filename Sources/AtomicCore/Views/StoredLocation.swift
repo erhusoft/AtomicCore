@@ -49,6 +49,18 @@ public final class StoredLocation<Value> {
         before = []
     }
 
+    /// Reads the current value without registering a graph dependency, so constructing `$state` snapshots the value
+    /// passed to children without subscribing the caller to state writes [O: AtomicUI/Probes, `changes`].
+    func peek() -> Value {
+        if let thread, thread.isElsewhere {
+            return HostThread.locked { fromElsewhere.last?.value ?? _value }
+        }
+        if host != nil, !before.isEmpty, Graph.isUpdating, let waiting = before.first {
+            return waiting
+        }
+        return _value
+    }
+
     /// Reads the current value, registering a dependency on `signal` when inside a graph evaluation, which sees the
     /// value of the transaction it is for.
     ///

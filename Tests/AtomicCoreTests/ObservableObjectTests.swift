@@ -232,7 +232,11 @@ private struct Changing: View {
             return bodies.taken()
         }
         #expect(changes { probe.actions[0]() } == ["Changing: _count changed.", "Nested: @self changed."])
-        #expect(changes { probe.actions[1]() } == ["Changing: _count changed.", "Nested: @self changed."])
+        // Changing `onlyPassed` while the parent recomputes updates the `$onlyPassed` binding snapshot, so `Leaf`
+        // sees `@self` change just as in SwiftUI [O: AtomicUI/Probes, `changes`].
+        #expect(changes { probe.actions[1]() } == [
+            "Changing.Leaf: @self changed.", "Changing: _count changed.", "Nested: @self changed.",
+        ])
         #expect(changes { probe.actions[2]() } == ["Changing.Leaf: _lines changed.", "Changing: _limit changed."])
         #expect(changes { model.count += 1 } == ["Changing: _model changed."])
     }

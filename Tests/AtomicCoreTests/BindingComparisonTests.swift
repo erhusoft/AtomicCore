@@ -53,7 +53,11 @@ import Testing
         first.wrappedValue = 5
         host.render(at: Time(seconds: 0)) { _ in }
         #expect(bindings.count > 1)
-        #expect(haveSameContent(first, try #require(bindings.last).0))
+        // A state binding carries the value snapshot from when it was made: unchanged `second` stays equal while
+        // `first` (now 5 instead of 1) compares as changed [O: AtomicUI/Probes, `changes`].
+        let latest = try #require(bindings.last)
+        #expect(!haveSameContent(first, latest.0))
+        #expect(haveSameContent(second, latest.1))
         #expect(first.wrappedValue == 5)
         #expect(second.wrappedValue == 1)
     }
