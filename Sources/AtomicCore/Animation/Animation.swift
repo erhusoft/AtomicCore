@@ -400,7 +400,79 @@ extension Animation: CustomAnimation {
 }
 
 extension Animation: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
-    /// The same text as SwiftUI gives.
+    /// The short SwiftUI type name and `SwiftUI.`-qualified type name for modified animation descriptions
+    /// (`[O: AtomicUI/Probes, \`values\`]`).
+    private var descriptionTypeNames: (short: String, qualified: String) {
+        if isDefault { return ("DefaultAnimation", "SwiftUI.DefaultAnimation") }
+        return switch curve {
+        case .linear, .easeIn, .easeOut, .easeInOut, .timingCurve:
+            ("BezierAnimation", "SwiftUI.BezierAnimation")
+        case .unitCurve:
+            ("UnitCurveAnimation", "SwiftUI.UnitCurveAnimation")
+        case .spring:
+            ("FluidSpringAnimation", "SwiftUI.FluidSpringAnimation")
+        case .launchedSpring:
+            ("SpringAnimation", "SwiftUI.SpringAnimation")
+        case .delay(let inner, _):
+            modifiedTypeNames(base: inner, modifier: "DelayAnimation")
+        case .speed(let inner, _):
+            modifiedTypeNames(base: inner, modifier: "SpeedAnimation")
+        case .repeated(let inner, _, _):
+            modifiedTypeNames(base: inner, modifier: "RepeatAnimation")
+        case .logicallyComplete(let inner, _):
+            modifiedTypeNames(base: inner, modifier: "LogicalCompletionModifier")
+        case .custom(let custom):
+            (String(describing: type(of: custom.base)), String(reflecting: type(of: custom.base)))
+        }
+    }
+
+    private func modifiedTypeNames(base: Animation, modifier: String) -> (short: String, qualified: String) {
+        let inner = base.descriptionTypeNames
+        return (
+            "InternalCustomAnimationModifiedContent<\(inner.short), \(modifier)>",
+            "SwiftUI.InternalCustomAnimationModifiedContent<\(inner.qualified), SwiftUI.\(modifier)>"
+        )
+    }
+
+    private func modifiedDescription(
+        base: Animation, modifierType: String, modifierValue: String, qualified: Bool
+    ) -> String {
+        let inner = base.descriptionTypeNames
+        let wrapperName = qualified
+            ? "SwiftUI.InternalCustomAnimationModifiedContent<\(inner.qualified), SwiftUI.\(modifierType)>"
+            : "InternalCustomAnimationModifiedContent<\(inner.short), \(modifierType)>"
+        return "\(wrapperName)(_base: SwiftUI.CustomAnimationModifiedContent<\(inner.qualified), SwiftUI.\(modifierType)>"
+            + "(base: \(base.qualifiedDescription), modifier: \(modifierValue)))"
+    }
+
+    private var qualifiedDescription: String {
+        switch curve {
+        case let .delay(inner, delay):
+            modifiedDescription(base: inner, modifierType: "DelayAnimation", modifierValue: "SwiftUI.DelayAnimation(delay: \(delay))", qualified: true)
+        case let .speed(inner, speed):
+            modifiedDescription(base: inner, modifierType: "SpeedAnimation", modifierValue: "SwiftUI.SpeedAnimation(speed: \(speed))", qualified: true)
+        case let .repeated(inner, count, autoreverses):
+            modifiedDescription(
+                base: inner,
+                modifierType: "RepeatAnimation",
+                modifierValue: "SwiftUI.RepeatAnimation(repeatCount: \(count.map { "Optional(\($0))" } ?? "nil"), autoreverses: \(autoreverses))",
+                qualified: true
+            )
+        case let .logicallyComplete(inner, after):
+            modifiedDescription(
+                base: inner,
+                modifierType: "LogicalCompletionModifier",
+                modifierValue: "SwiftUI.LogicalCompletionModifier(duration: \(after))",
+                qualified: true
+            )
+        case .custom(let custom):
+            String(reflecting: custom.base)
+        default:
+            "SwiftUI.\(description)"
+        }
+    }
+
+    /// The same text as SwiftUI gives (`[O: AtomicUI/Probes, \`values\`]`).
     public var description: String {
         func bezier(_ x1: Double, _ y1: Double, _ x2: Double, _ y2: Double) -> String {
             let solver = UnitCurve.CubicSolver(UnitPoint(x: x1, y: y1), UnitPoint(x: x2, y: y2))
@@ -419,12 +491,24 @@ extension Animation: CustomStringConvertible, CustomDebugStringConvertible, Cust
         case let .launchedSpring(spring, velocity):
             "SpringAnimation(mass: \(spring.mass), stiffness: \(spring.stiffness), damping: \(spring.damping), "
                 + "initialVelocity: SwiftUI._Velocity<Swift.Double>(valuePerSecond: \(velocity)))"
-        case let .delay(inner, delay): "\(inner).delay(\(delay))"
-        case let .speed(inner, speed): "\(inner).speed(\(speed))"
+        case let .delay(inner, delay):
+            modifiedDescription(base: inner, modifierType: "DelayAnimation", modifierValue: "SwiftUI.DelayAnimation(delay: \(delay))", qualified: false)
+        case let .speed(inner, speed):
+            modifiedDescription(base: inner, modifierType: "SpeedAnimation", modifierValue: "SwiftUI.SpeedAnimation(speed: \(speed))", qualified: false)
         case let .repeated(inner, count, autoreverses):
-            count.map { "\(inner).repeatCount(\($0), autoreverses: \(autoreverses))" }
-                ?? "\(inner).repeatForever(autoreverses: \(autoreverses))"
-        case let .logicallyComplete(inner, after): "\(inner).logicallyComplete(after: \(after))"
+            modifiedDescription(
+                base: inner,
+                modifierType: "RepeatAnimation",
+                modifierValue: "SwiftUI.RepeatAnimation(repeatCount: \(count.map { "Optional(\($0))" } ?? "nil"), autoreverses: \(autoreverses))",
+                qualified: false
+            )
+        case let .logicallyComplete(inner, after):
+            modifiedDescription(
+                base: inner,
+                modifierType: "LogicalCompletionModifier",
+                modifierValue: "SwiftUI.LogicalCompletionModifier(duration: \(after))",
+                qualified: false
+            )
         case .custom(let custom): "\(custom.base)"
         }
     }

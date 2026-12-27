@@ -89,6 +89,33 @@ import Testing
         #expect(Animation.default != .smooth && Animation.spring == .smooth && Animation.linear == .linear(duration: 0.35))
     }
 
+    @Test func modifiedAnimationsDescribeTheirWrappers() {
+        let linear = "BezierAnimation(duration: 0.35, curve: (extension in SwiftUI):SwiftUI.UnitCurve.CubicSolver("
+            + "ax: -2.0, bx: 3.0, cx: 0.0, ay: -2.0, by: 3.0, cy: 0.0))"
+        #expect(Animation.linear.delay(0.5).description
+            == "InternalCustomAnimationModifiedContent<BezierAnimation, DelayAnimation>("
+            + "_base: SwiftUI.CustomAnimationModifiedContent<SwiftUI.BezierAnimation, SwiftUI.DelayAnimation>("
+            + "base: SwiftUI.\(linear), modifier: SwiftUI.DelayAnimation(delay: 0.5)))")
+        #expect(Animation.linear.speed(2).description
+            == "InternalCustomAnimationModifiedContent<BezierAnimation, SpeedAnimation>("
+            + "_base: SwiftUI.CustomAnimationModifiedContent<SwiftUI.BezierAnimation, SwiftUI.SpeedAnimation>("
+            + "base: SwiftUI.\(linear), modifier: SwiftUI.SpeedAnimation(speed: 2.0)))")
+        #expect(Animation.linear.repeatCount(3).description
+            == "InternalCustomAnimationModifiedContent<BezierAnimation, RepeatAnimation>("
+            + "_base: SwiftUI.CustomAnimationModifiedContent<SwiftUI.BezierAnimation, SwiftUI.RepeatAnimation>("
+            + "base: SwiftUI.\(linear), modifier: SwiftUI.RepeatAnimation(repeatCount: Optional(3), autoreverses: true)))")
+        #expect(Animation.linear.repeatForever(autoreverses: false).description
+            == "InternalCustomAnimationModifiedContent<BezierAnimation, RepeatAnimation>("
+            + "_base: SwiftUI.CustomAnimationModifiedContent<SwiftUI.BezierAnimation, SwiftUI.RepeatAnimation>("
+            + "base: SwiftUI.\(linear), modifier: SwiftUI.RepeatAnimation(repeatCount: nil, autoreverses: false)))")
+        #expect(Animation.linear.delay(0.5).speed(2).description
+            == "InternalCustomAnimationModifiedContent<InternalCustomAnimationModifiedContent<BezierAnimation, DelayAnimation>, SpeedAnimation>("
+            + "_base: SwiftUI.CustomAnimationModifiedContent<SwiftUI.InternalCustomAnimationModifiedContent<SwiftUI.BezierAnimation, SwiftUI.DelayAnimation>, SwiftUI.SpeedAnimation>("
+            + "base: SwiftUI.InternalCustomAnimationModifiedContent<SwiftUI.BezierAnimation, SwiftUI.DelayAnimation>("
+            + "_base: SwiftUI.CustomAnimationModifiedContent<SwiftUI.BezierAnimation, SwiftUI.DelayAnimation>("
+            + "base: SwiftUI.\(linear), modifier: SwiftUI.DelayAnimation(delay: 0.5))), modifier: SwiftUI.SpeedAnimation(speed: 2.0)))")
+    }
+
     @Test func onlyFluidSpringsTakeOverFromTheOneBefore() {
         var context = AnimationContext<Double>()
         #expect(Animation.spring.shouldMerge(previous: .bouncy, value: 1, time: 0.1, context: &context))
