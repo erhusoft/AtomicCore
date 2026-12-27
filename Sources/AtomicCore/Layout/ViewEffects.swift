@@ -166,7 +166,7 @@ public struct _GridCellColumnsModifier: _RemoveGlobalActorIsolation, ViewModifie
         let value = modifier.value
         wrapNode(&outputs, inputs: inputs) { child, _ in
             let node = child.redrawing { child.items(in: $0) }
-            node.gridColumns = max(1, value.value.count)
+            node.gridColumns = max(0, value.value.count)
             return node
         }
         return outputs

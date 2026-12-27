@@ -156,17 +156,16 @@ final class GridNode {
             all = (0..<count).map { Line(gap: $0 == 0 ? 0 : gaps[$0 - 1]) }
         }
 
-        /// The length of `range`, with the gaps between.
+        /// The length of `range`, with the gaps between. Over no line, it is that of the line where it is.
         func length(_ range: Range<Int>) -> Double {
-            guard let first = range.first else { return 0 }
+            guard let first = range.first else { return all.indices.contains(range.lowerBound) ? all[range.lowerBound].size : 0 }
             return range.dropFirst().reduce(all[first].size) { $0 + all[$1].gap + all[$1].size }
         }
 
         /// Makes room for something of `size` over `range`. A line grows to fit what is over it alone, and that pays
         /// for what was kept aside for it; what is over several only keeps aside what they lack.
         mutating func fit(_ size: Double, over range: Range<Int>) {
-            guard let first = range.first else { return }
-            if range.count == 1 {
+            if range.count == 1, let first = range.first {
                 guard all[first].size < size else { return }
                 var more = size - all[first].size
                 all[first].size = size
@@ -195,7 +194,10 @@ final class GridNode {
         /// What is offered to a cell over `range`: what it has, or the room of those lines if that is more.
         func offer(over range: Range<Int>, of proposed: Double, withRoom: Bool) -> Double {
             guard proposed.isFinite else { return .infinity }
-            let there = length(range) + reserves.reduce(0) { range.contains($1.range) ? $0 + $1.amount : $0 }
+            // What is kept aside for a cell over no line counts for those over the line where it is.
+            let there = length(range) + reserves.reduce(0) {
+                range.lowerBound <= $1.range.lowerBound && $1.range.upperBound <= range.upperBound ? $0 + $1.amount : $0
+            }
             guard withRoom, let first = range.first else { return there }
             let room = range.dropFirst().reduce(all[first].room) { $0 + all[$1].gap + all[$1].room }
             return max(room, there)
@@ -244,7 +246,7 @@ final class GridNode {
 
     /// The length of the columns `range`, with the gaps between them.
     private func length(_ range: Range<Int>, of widths: [Double]) -> Double {
-        guard !range.isEmpty else { return 0 }
+        guard !range.isEmpty else { return widths.indices.contains(range.lowerBound) ? widths[range.lowerBound] : 0 }
         return widths[range].reduce(0, +) + columnGaps[range.lowerBound..<range.upperBound - 1].reduce(0, +)
     }
 
@@ -296,7 +298,8 @@ final class GridNode {
                         for done in order[measured..<place] {
                             let cell = cells[done], first = cell.columns.lowerBound
                             for column in cell.columns { columns.all[column].crossing -= 1 }
-                            if cell.columns.count != columnCount {
+                            // As SwiftUI, a cell over no column counts out the one where it is, as if it were in it.
+                            if cell.columns.count != columnCount, columns.all.indices.contains(first) {
                                 columns.all[first].waiting -= 1
                                 if columns.all[first].waiting == 0 { columns.finish(first) }
                             }
@@ -369,7 +372,12 @@ final class GridNode {
             let places = aligned(guide, some.map { (cells[$0].node.dimensions(sizes[$0])[guide], sizes[$0].width) }, in: width)
             for (index, place) in zip(some, places) { x[index] = start + place }
         }
-        let free = cells.indices.filter { cells[$0].anchor == nil }
+        // One over no column is not aligned: it is where its column and its row begin.
+        let free = cells.indices.filter { cells[$0].anchor == nil && (cells[$0].isWhole || !cells[$0].columns.isEmpty) }
+        for (index, cell) in cells.enumerated() where !cell.isWhole && cell.columns.isEmpty {
+            x[index] = cell.columns.lowerBound < starts.count ? starts[cell.columns.lowerBound] : solution.size.width
+            y[index] = tops[cell.row]
+        }
         for column in solution.widths.indices {
             alignAcross(free.filter { !cells[$0].isWhole && cells[$0].columns == column..<column + 1 },
                         columnAlignments[column].guide, from: starts[column], width: solution.widths[column])
@@ -388,7 +396,8 @@ final class GridNode {
         for (index, cell) in cells.enumerated() {
             guard let anchor = cell.anchor else { continue }
             let width = cell.isWhole ? solution.size.width : length(cell.columns, of: solution.widths)
-            x[index] = (cell.isWhole ? 0 : starts[cell.columns.lowerBound]) + (width - sizes[index].width) * Double(anchor.x)
+            let start = cell.isWhole ? 0 : cell.columns.lowerBound < starts.count ? starts[cell.columns.lowerBound] : solution.size.width
+            x[index] = start + (width - sizes[index].width) * Double(anchor.x)
             y[index] = tops[cell.row] + (solution.heights[cell.row] - sizes[index].height) * Double(anchor.y)
         }
         return cells.indices.map { index in

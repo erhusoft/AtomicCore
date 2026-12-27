@@ -99,8 +99,8 @@ import AtomicGraph
     }
     /// The order the node is drawn in among its siblings: higher is drawn later, over the others.
     var drawingOrder: Double { zIndex ?? 0 }
-    /// The grid columns the node takes.
-    var gridColumnSpan: Int { max(1, gridColumns ?? 1) }
+    /// The grid columns the node takes. With none, it is where the next cell is, and does not push it along.
+    var gridColumnSpan: Int { max(0, gridColumns ?? 1) }
 
     /// The alignment guides the node sets, computed from its dimensions.
     var alignmentGuides: [GuideKey: (ViewDimensions) -> CGFloat] = [:]

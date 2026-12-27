@@ -122,6 +122,25 @@ private func swatch(_ red: Double) -> some View {
         let frames = view.fills.map { [$0.x, $0.y, $0.width, $0.height].map { ($0 * 10).rounded() / 10 } }
         #expect(frames == [[0, 15, 200, 20], [160, 35, 40, 50], [0, 85, 30, 50]])
     }
+
+    /// A cell over no column is where the next one is, and is not aligned; what it lacks is kept aside, and widens a
+    /// cell measured later over its column, as in SwiftUI of macOS 15.8.3 [O: AtomicUI/Probes, `grids`].
+    @Test func aCellOverNoColumnIsWhereTheNextOneIs() {
+        func fill(_ red: Double) -> some View {
+            Color(red: red, green: 0, blue: 0).frame(minWidth: 0, idealWidth: 10, maxWidth: .infinity,
+                                                     minHeight: 0, idealHeight: 10, maxHeight: .infinity)
+        }
+        func fixed(_ red: Double, _ width: CGFloat, _ height: CGFloat) -> some View {
+            Color(red: red, green: 0, blue: 0).frame(width: width, height: height)
+        }
+        let view = Drawn(Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow { fill(0.1); fixed(0.2, 30, 10); fill(0.3) }
+            GridRow { fixed(0.4, 40, 10); fixed(0.5, 70, 20).gridCellColumns(0); fill(0.6) }
+        }.frame(width: 200, height: 150))
+        let frames = view.fills.map { [$0.x, $0.y, $0.width, $0.height].map { ($0 * 10).rounded() / 10 } }
+        #expect(frames == [[-20, 0, 85, 75], [85, 32.5, 30, 10], [135, 0, 85, 75],
+                           [2.5, 107.5, 40, 10], [65, 75, 70, 20], [65, 75, 70, 75]])
+    }
 }
 
 @Suite(.serialized) @MainActor
