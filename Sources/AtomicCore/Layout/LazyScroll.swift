@@ -187,6 +187,11 @@ final class LazyScroll {
         rowsWereMade = false
         if far.count < Self.releasedAtOnce { far = [] }
         guard !wanted.isEmpty || !far.isEmpty, let host else { return }
+        if wanted.contains(where: { $0.rows.needsInitialRows }) {
+            // Defer initial onAppear until the first visible lazy rows are materialized [O: AtomicUI/Probes, `lifecycle`].
+            for request in wanted { request.rows.needsInitialRows = false }
+            host.hasNewReaders = true
+        }
         let wanted = wanted, far = Dictionary(grouping: far) { ObjectIdentifier($0.rows) }
         self.far = []
         host.enqueueViewportUpdate { [weak self] host in

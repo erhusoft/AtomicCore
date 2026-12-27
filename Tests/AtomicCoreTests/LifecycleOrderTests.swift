@@ -199,6 +199,23 @@ private final class Mounted {
         } == "+q +d +r2 +c +b +r1 +a | d c r2 b a r1 q | d c r2 b a r1 q | -q -d -c -r2 -b -a -r1")
     }
 
+    @Test func initialVisibleLazyRowsAppearTogetherBeforeDisappearingInOrder() {
+        #expect(order { l, v in
+            LazyVStack {
+                if v == 0 {
+                    ForEach(0..<3, id: \.self) { row in
+                        red.frame(height: 10)
+                            .onAppear { l.events.append("+\(row)") }
+                            .onDisappear { l.events.append("-\(row)") }
+                    }
+                }
+            }
+            .modifier(_ScrollModifier(axes: .vertical, showsIndicators: false, offset: .zero, onScroll: { _ in }))
+            .onAppear { l.events.append("+s") }
+            .frame(width: 100, height: 100)
+        } == "+s +2 +1 +0 | -0 -1 -2 | |")
+    }
+
     // MARK: State
 
     private func log(writing write: @escaping (Binding<Int>, Binding<Int>) -> Void) -> String {

@@ -29,6 +29,9 @@ final class LazyRows {
     fileprivate struct Weak { weak var node: LayoutEngineBox? }
     /// How many of the first rows are never released: they say how long the others may be, and how far apart.
     var leading = 1
+    /// Whether the initially visible rows have not yet been requested from the viewport, so lifecycle events wait
+    /// until they are materialized in the same pass as row 0 [O: AtomicUI/Probes, `lifecycle`].
+    var needsInitialRows = true
 
     /// Makes the rows at `positions`.
     func make(_ positions: Range<Int>) { makeRows(positions) }
