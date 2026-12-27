@@ -75,9 +75,49 @@ where Entries.Element == Date {
 public struct GraphicsContext: @unchecked Sendable {
     /// Where the items drawn through a context and all its copies go.
     final class Recorder {
+        let allowsDirectCommands: Bool
         var items: [DisplayListItem] = []
+        /// Sealed chunks emitted before the current open `items` or `directCommands` buffer.
+        private var chunks: [DrawnPicture.Chunk] = []
+        /// Current open direct-command buffer (used only when `allowsDirectCommands` and outside `drawLayer`).
+        private var directCommands: [RenderCommand] = []
+        /// Nesting depth of open wrapper scopes (`begin`/`end`), where `drawnBounds` requires `items`.
+        var openLayers = 0
         /// The size of the canvas.
         var size = LayoutSize.zero
+
+        init(allowsDirectCommands: Bool = false) {
+            self.allowsDirectCommands = allowsDirectCommands
+        }
+
+        var canAppendDirectCommand: Bool { allowsDirectCommands && openLayers == 0 }
+
+        func appendCommand(_ command: RenderCommand) {
+            if !items.isEmpty {
+                chunks.append(.items(items))
+                items = []
+            }
+            directCommands.append(command)
+        }
+
+        func flushCommandsBeforeItems() {
+            if !directCommands.isEmpty {
+                chunks.append(.commands(directCommands))
+                directCommands = []
+            }
+        }
+
+        func finishChunks() -> [DrawnPicture.Chunk] {
+            if !directCommands.isEmpty {
+                chunks.append(.commands(directCommands))
+                directCommands = []
+            }
+            if !items.isEmpty {
+                chunks.append(.items(items))
+                items = []
+            }
+            return chunks
+        }
     }
 
     /// Options of the gradients a shading paints with (`SwiftUI.GraphicsContext.GradientOptions`).
@@ -394,7 +434,12 @@ public struct GraphicsContext: @unchecked Sendable {
 
     public init(environment: EnvironmentValues = EnvironmentValues()) {
         self.environment = environment
-        recorder = Recorder()
+        recorder = Recorder(allowsDirectCommands: false)
+    }
+
+    init(environment: EnvironmentValues, allowsDirectCommands: Bool) {
+        self.environment = environment
+        recorder = Recorder(allowsDirectCommands: allowsDirectCommands)
     }
 
     var canvasSize: LayoutSize {
@@ -404,6 +449,9 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// The items drawn through this context and its copies.
     func finish() -> [DisplayListItem] { recorder.items }
+
+    /// The chunks drawn through a Canvas context, preserving exact painter's order.
+    func finishChunks() -> [DrawnPicture.Chunk] { recorder.finishChunks() }
 
     /// The items drawn through this context and its copies, with its origin at `origin`, as those of a view.
     ///
@@ -542,6 +590,10 @@ public struct GraphicsContext: @unchecked Sendable {
     }
 
     private func begin(_ wrappers: [DisplayListContent]) -> Int {
+        if !wrappers.isEmpty {
+            recorder.flushCommandsBeforeItems()
+            recorder.openLayers += 1
+        }
         for effect in wrappers { recorder.items.append(item(.zero, .zero, payload: 6, effect)) }
         return recorder.items.count
     }
@@ -557,11 +609,13 @@ public struct GraphicsContext: @unchecked Sendable {
             }
         }
         for _ in wrappers { recorder.items.append(item(.zero, .zero, payload: 6, .endEffect)) }
+        if !wrappers.isEmpty { recorder.openLayers -= 1 }
     }
 
     /// Records a single item without allocating a wrapper array on the common un-effected path.
     func record(_ single: DisplayListItem, opacityLayer: Bool = false) {
         if blendMode == .normal && effects.isEmpty && !(opacityLayer && opacity < 1) {
+            recorder.flushCommandsBeforeItems()
             recorder.items.append(single)
             return
         }
@@ -571,6 +625,7 @@ public struct GraphicsContext: @unchecked Sendable {
     /// Records `items` inside this context's blend mode, clips and filters; with `opacityLayer`, inside its opacity
     /// too, for what cannot take the opacity in its own colors.
     func record(_ items: [DisplayListItem], opacityLayer: Bool = false) {
+        recorder.flushCommandsBeforeItems()
         let wrappers = self.wrappers(opacityLayer: opacityLayer && opacity < 1)
         let first = begin(wrappers)
         recorder.items += items
@@ -594,11 +649,66 @@ public struct GraphicsContext: @unchecked Sendable {
                         content: content, isPlacedExactly: true)
     }
 
+    /// Converts `path` directly into a `RenderPath` with `graphicsTransform` applied in a single pass.
+    private func directRenderPath(_ path: Path) -> RenderPath {
+        let t = graphicsTransform
+        let isIdentity = t == .identity
+        @inline(__always)
+        func pt(_ p: LayoutPoint) -> RenderPoint {
+            if isIdentity { return RenderPoint(x: p.x, y: p.y) }
+            return RenderPoint(x: t.a * p.x + t.c * p.y + t.tx, y: t.b * p.x + t.d * p.y + t.ty)
+        }
+        if let (a, b) = path.inlineLine {
+            return .line(from: pt(a), to: pt(b))
+        }
+        if let rect = path.inlineEllipse, t.b == 0 && t.c == 0 {
+            if isIdentity {
+                return .ellipse(in: RenderRect(x: rect.origin.x, y: rect.origin.y, width: rect.size.width, height: rect.size.height))
+            }
+            let x0 = t.a * rect.origin.x + t.tx, y0 = t.d * rect.origin.y + t.ty
+            let x1 = t.a * (rect.origin.x + rect.size.width) + t.tx, y1 = t.d * (rect.origin.y + rect.size.height) + t.ty
+            return .ellipse(in: RenderRect(x: min(x0, x1), y: min(y0, y1), width: abs(x1 - x0), height: abs(y1 - y0)))
+        }
+        let segments = path.elements
+        var out: [RenderPath.Element] = []
+        out.reserveCapacity(segments.count)
+        for seg in segments {
+            switch seg {
+            case let .move(to: p): out.append(.move(pt(p)))
+            case let .line(to: p): out.append(.line(pt(p)))
+            case let .quadCurve(to: p, control: c): out.append(.quad(control: pt(c), end: pt(p)))
+            case let .curve(to: p, control1: c1, control2: c2): out.append(.cubic(control1: pt(c1), control2: pt(c2), end: pt(p)))
+            case .closeSubpath: out.append(.close)
+            }
+        }
+        return RenderPath(elements: out)
+    }
+
+    private static func directStroke(_ style: StrokeStyle, scale: Double) -> RenderStroke {
+        let cap: RenderStroke.LineCap = style.lineCap == .round ? .round : style.lineCap == .square ? .square : .butt
+        let join: RenderStroke.LineJoin = style.lineJoin == .round ? .round : style.lineJoin == .bevel ? .bevel : .miter
+        return RenderStroke(
+            width: style.lineWidth * scale,
+            lineCap: cap,
+            lineJoin: join,
+            miterLimit: style.miterLimit,
+            dash: style.dash.isEmpty ? [] : style.dash.map { $0 * scale },
+            dashPhase: style.dashPhase * scale
+        )
+    }
+
     // MARK: Paths
 
     /// Fills a path.
     public mutating func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
-        guard !path.elements.isEmpty else { return }
+        guard !path.isEmpty else { return }
+        if recorder.canAppendDirectCommand, blendMode == .normal, effects.isEmpty,
+           !style.isEOFilled, style.isAntialiased, case let .color(value) = shading.kind {
+            let resolved = value.resolved(in: environment)
+            let color = RenderColor(red: resolved.red, green: resolved.green, blue: resolved.blue, alpha: resolved.opacity * opacity)
+            recorder.appendCommand(.fill(directRenderPath(path), paint: .color(color), rule: .nonZero))
+            return
+        }
         if fillDrawing(path, with: shading, style: style) { return }
         let isIdentity = graphicsTransform == .identity
         let placed = isIdentity ? path : path.mapped(by: graphicsTransform)
@@ -632,7 +742,15 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// Strokes a path with a stroke style.
     public mutating func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
-        guard !path.elements.isEmpty else { return }
+        guard !path.isEmpty else { return }
+        if recorder.canAppendDirectCommand, blendMode == .normal, effects.isEmpty,
+           case let .color(value) = shading.kind {
+            let resolved = value.resolved(in: environment)
+            let color = RenderColor(red: resolved.red, green: resolved.green, blue: resolved.blue, alpha: resolved.opacity * opacity)
+            let renderStroke = Self.directStroke(style, scale: lengthScale)
+            recorder.appendCommand(.stroke(directRenderPath(path), paint: .color(color), style: renderStroke))
+            return
+        }
         let isIdentity = graphicsTransform == .identity
         let placed = isIdentity ? path : path.mapped(by: graphicsTransform)
         let bounds = placed.boundingRect
@@ -1234,22 +1352,22 @@ public struct Canvas<Symbols: View>: _RemoveGlobalActorIsolation, View {
                     LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10)
                 },
                 draw: { frame in
-                    func draw(in size: LayoutSize, _ values: EnvironmentValues) -> [DisplayListItem] {
-                        var context = GraphicsContext(environment: values)
+                    func draw(in size: LayoutSize, _ values: EnvironmentValues) -> [DrawnPicture.Chunk] {
+                        var context = GraphicsContext(environment: values, allowsDirectCommands: true)
                         context.symbols = tagged
                         context.canvasSize = size
                         if canvas.isOpaque {
                             context.fill(Path(LayoutRect(origin: .zero, size: size)), with: .color(.black))
                         }
                         canvas.draws(&context, size)
-                        return context.finish()
+                        return context.finishChunks()
                     }
                     let size = frame.size
                     let picture = drawing.picture(of: version, in: size) {
                         let values = drawing.environment()
                         // How large the pixels are is in all that is drawn.
                         _ = values.displayScale
-                        return DrawnPicture(items: draw(in: size, values)) { draw(in: $0, values) }
+                        return DrawnPicture(chunks: draw(in: size, values)) { draw(in: $0, values) }
                     }
                     // Its corner goes to a whole pixel, and what is drawn stays where it is from there.
                     return [DisplayListItem(frame: drawing.onPixels(frame.origin), size: size, version: DisplayVersion(value: 1),

@@ -14,33 +14,81 @@ public struct Path: Equatable, Sendable {
         case closeSubpath
     }
 
-    public private(set) var elements: [Segment]
+    private enum Storage: Equatable, Sendable {
+        case empty
+        case moved(LayoutPoint)
+        case line(LayoutPoint, LayoutPoint)
+        case ellipse(LayoutRect)
+        case general([Segment])
+    }
+
+    private var storage: Storage
+
+    var inlineEllipse: LayoutRect? {
+        if case let .ellipse(r) = storage { return r }
+        return nil
+    }
+
+    var inlineLine: (LayoutPoint, LayoutPoint)? {
+        if case let .line(a, b) = storage { return (a, b) }
+        return nil
+    }
+
+    public var elements: [Segment] {
+        get {
+            switch storage {
+            case .empty: return []
+            case .moved(let p): return [.move(to: p)]
+            case let .line(a, b): return [.move(to: a), .line(to: b)]
+            case .ellipse(let rect): return Self.ellipseSegments(in: rect)
+            case .general(let list): return list
+            }
+        }
+        set {
+            storage = newValue.isEmpty ? .empty : .general(newValue)
+        }
+    }
+
+    public static func == (lhs: Path, rhs: Path) -> Bool {
+        switch (lhs.storage, rhs.storage) {
+        case (.empty, .empty): return true
+        case let (.moved(a), .moved(b)): return a == b
+        case let (.line(a1, b1), .line(a2, b2)): return a1 == a2 && b1 == b2
+        case let (.ellipse(a), .ellipse(b)): return a == b
+        case let (.general(a), .general(b)): return a == b
+        default: return lhs.elements == rhs.elements
+        }
+    }
 
     public init() {
-        self.elements = []
+        self.storage = .empty
     }
 
     public init(_ elements: [Segment]) {
-        self.elements = elements
+        self.storage = elements.isEmpty ? .empty : .general(elements)
     }
 
     public init(_ rect: LayoutRect) {
-        self.elements = [
+        self.storage = .general([
             .move(to: rect.origin),
             .line(to: LayoutPoint(x: rect.origin.x + rect.size.width, y: rect.origin.y)),
             .line(to: LayoutPoint(x: rect.origin.x + rect.size.width, y: rect.origin.y + rect.size.height)),
             .line(to: LayoutPoint(x: rect.origin.x, y: rect.origin.y + rect.size.height)),
             .closeSubpath
-        ]
+        ])
     }
 
     public init(ellipseIn rect: LayoutRect) {
+        self.storage = .ellipse(rect)
+    }
+
+    private static func ellipseSegments(in rect: LayoutRect) -> [Segment] {
         let center = LayoutPoint(x: rect.origin.x + rect.size.width / 2, y: rect.origin.y + rect.size.height / 2)
         let rx = rect.size.width / 2
         let ry = rect.size.height / 2
         // Approximate circle / ellipse with 4 cubic bezier segments
         let c = 0.5522847498307935
-        self.elements = [
+        return [
             .move(to: LayoutPoint(x: center.x + rx, y: center.y)),
             .curve(
                 to: LayoutPoint(x: center.x, y: center.y + ry),
@@ -66,51 +114,96 @@ public struct Path: Equatable, Sendable {
         ]
     }
 
+    private mutating func materializeAndAppend(_ segment: Segment) {
+        var list = elements
+        list.append(segment)
+        storage = .general(list)
+    }
+
     public mutating func move(to point: LayoutPoint) {
-        elements.append(.move(to: point))
+        if case .empty = storage {
+            storage = .moved(point)
+        } else {
+            materializeAndAppend(.move(to: point))
+        }
     }
 
     public mutating func addLine(to point: LayoutPoint) {
-        elements.append(.line(to: point))
+        if case let .moved(start) = storage {
+            storage = .line(start, point)
+        } else {
+            materializeAndAppend(.line(to: point))
+        }
     }
 
     /// Adds a cubic Bézier curve to `point` (`SwiftUI.Path.addCurve(to:control1:control2:)`).
     public mutating func addCurve(to point: LayoutPoint, control1: LayoutPoint, control2: LayoutPoint) {
-        elements.append(.curve(to: point, control1: control1, control2: control2))
+        materializeAndAppend(.curve(to: point, control1: control1, control2: control2))
     }
 
     /// Adds a quadratic Bézier curve to `point` (`SwiftUI.Path.addQuadCurve(to:control:)`).
     public mutating func addQuadCurve(to point: LayoutPoint, control: LayoutPoint) {
-        elements.append(.quadCurve(to: point, control: control))
+        materializeAndAppend(.quadCurve(to: point, control: control))
     }
 
     public mutating func closeSubpath() {
-        elements.append(.closeSubpath)
+        materializeAndAppend(.closeSubpath)
     }
 
     public mutating func addRect(_ rect: LayoutRect) {
-        elements.append(.move(to: rect.origin))
-        elements.append(.line(to: LayoutPoint(x: rect.origin.x + rect.size.width, y: rect.origin.y)))
-        elements.append(.line(to: LayoutPoint(x: rect.origin.x + rect.size.width, y: rect.origin.y + rect.size.height)))
-        elements.append(.line(to: LayoutPoint(x: rect.origin.x, y: rect.origin.y + rect.size.height)))
-        elements.append(.closeSubpath)
+        var list = elements
+        list.append(.move(to: rect.origin))
+        list.append(.line(to: LayoutPoint(x: rect.origin.x + rect.size.width, y: rect.origin.y)))
+        list.append(.line(to: LayoutPoint(x: rect.origin.x + rect.size.width, y: rect.origin.y + rect.size.height)))
+        list.append(.line(to: LayoutPoint(x: rect.origin.x, y: rect.origin.y + rect.size.height)))
+        list.append(.closeSubpath)
+        storage = .general(list)
     }
 
     public mutating func addEllipse(in rect: LayoutRect) {
-        let ellipse = Path(ellipseIn: rect)
-        elements.append(contentsOf: ellipse.elements)
+        if case .empty = storage {
+            storage = .ellipse(rect)
+            return
+        }
+        var list = elements
+        list.append(contentsOf: Self.ellipseSegments(in: rect))
+        storage = .general(list)
     }
 
     public mutating func addPath(_ other: Path) {
-        elements.append(contentsOf: other.elements)
+        if case .empty = storage {
+            storage = other.storage
+            return
+        }
+        if other.isEmpty { return }
+        var list = elements
+        list.append(contentsOf: other.elements)
+        storage = .general(list)
     }
 
     public var isEmpty: Bool {
-        elements.isEmpty
+        if case .empty = storage { return true }
+        if case let .general(list) = storage { return list.isEmpty }
+        return false
     }
 
     /// The smallest rectangle that holds the path; the control points of its curves may be out of it.
     public var boundingRect: LayoutRect {
+        switch storage {
+        case .empty:
+            return .zero
+        case .moved(let p):
+            return LayoutRect(x: p.x, y: p.y, width: 0, height: 0)
+        case let .line(a, b):
+            let minX = min(a.x, b.x), minY = min(a.y, b.y)
+            return LayoutRect(x: minX, y: minY, width: max(a.x, b.x) - minX, height: max(a.y, b.y) - minY)
+        case .ellipse(let rect):
+            let minX = min(rect.origin.x, rect.origin.x + rect.size.width)
+            let minY = min(rect.origin.y, rect.origin.y + rect.size.height)
+            return LayoutRect(x: minX, y: minY, width: abs(rect.size.width), height: abs(rect.size.height))
+        case .general:
+            break
+        }
         var minX = Double.infinity, minY = Double.infinity, maxX = -Double.infinity, maxY = -Double.infinity
         func add(_ p: LayoutPoint) {
             minX = min(minX, p.x); maxX = max(maxX, p.x)
@@ -168,7 +261,7 @@ public struct Path: Equatable, Sendable {
     }
 
     mutating func append(_ element: Segment) {
-        elements.append(element)
+        materializeAndAppend(element)
     }
 }
 
