@@ -123,6 +123,8 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     var menuItem: MenuItemMark?
     /// Whether it is only where its view draws something, and not anywhere in its frame.
     var isPressedOnContent = false
+    /// Whether the pointer that is only over it goes through it, to what is behind: a disabled view does not hear it.
+    var letsPointerThrough = false
     /// Whether it runs its action again and again while it is held.
     var repeats = false
     /// Whether it is a control, which takes the click that brings its window to the front too.
@@ -407,8 +409,15 @@ func addHitRegion<Value>(
         func described(_ items: [DisplayListItem], in frame: LayoutRect) -> [DisplayListItem] {
             scope.map { items.described(by: $0, in: frame) } ?? items
         }
-        // A disabled view still hears of the pointer.
-        guard environment.value.isEnabled || hit.kind == .hover else {
+        // A disabled view does not hear the pointer either, which goes on to what is behind, as in SwiftUI of macOS 15.8.3
+        // [O: AtomicUI/Probes, `hits`].
+        if !environment.value.isEnabled, hit.kind == .hover {
+            let disabled = HitRegion(id: identity, kind: .disabled)
+            disabled.letsPointerThrough = true
+            let unplaced = hitItem(disabled, frame: LayoutRect(size: .zero), identity: displayIdentity(identity))
+            return child.redrawing { described(inside(unplaced.placed(in: $0), child.items(in: $0)), in: $0) }
+        }
+        guard environment.value.isEnabled else {
             // Each control says how it looks when it is disabled: a style of the app may want nothing to change.
             guard hit.takesPresses else { return child.redrawing { described(child.items(in: $0), in: $0) } }
             let disabled = HitRegion(id: identity, kind: .disabled)
@@ -673,13 +682,13 @@ public struct _SliderTrack: _RemoveGlobalActorIsolation, View {
                             item(knob + 0.5, top + 0.5, thumb - 1, thumb - 1, .strokeEllipse(
                                 colorRed: white, colorGreen: white, colorBlue: white, colorAlpha: ring, lineWidth: 1)),
                         ]
-                        return enabled ? [hitItem(region, frame: frame, identity: small)] + drawn : drawn
+                        return enabled ? [hitItem(region, frame: frame, identity: small)] + drawn : drawn.passingThrough
                     }
                     if var native = track.native {
                         native.value = fraction
                         let control = item(frame.origin.x, frame.origin.y, frame.width, height,
                                            .control(native.resolved(in: values)))
-                        return enabled ? [hitItem(region, frame: frame, identity: small), control] : [control]
+                        return enabled ? [hitItem(region, frame: frame, identity: small), control] : [control].passingThrough
                     }
                     let drawn = [
                         item(frame.origin.x, line, knob + thumb / 2 - frame.origin.x, 4,
@@ -690,7 +699,7 @@ public struct _SliderTrack: _RemoveGlobalActorIsolation, View {
                         item(knob, top, thumb, thumb, .strokeEllipse(
                             colorRed: 0.75, colorGreen: 0.75, colorBlue: 0.75, colorAlpha: 1, lineWidth: 1)),
                     ]
-                    guard enabled else { return drawn.faded(by: disabledOpacity) }
+                    guard enabled else { return drawn.faded(by: disabledOpacity).passingThrough }
                     return [hitItem(region, frame: frame, identity: small)] + drawn
                 })
         }
@@ -701,6 +710,18 @@ public struct _SliderTrack: _RemoveGlobalActorIsolation, View {
         inputs: _ViewListInputs
     ) -> _ViewListOutputs {
         _ViewListOutputs()
+    }
+}
+
+private extension Array where Element == DisplayListItem {
+    /// A disabled slider lets presses through to what is behind, as in SwiftUI of macOS 15.8.3, where a disabled button
+    /// does not [O: AtomicUI/Probes, `hits`].
+    var passingThrough: [DisplayListItem] {
+        map { item in
+            var item = item
+            item.allowsHitTesting = false
+            return item
+        }
     }
 }
 

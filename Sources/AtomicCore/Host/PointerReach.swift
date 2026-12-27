@@ -38,9 +38,19 @@ struct PointerReach {
         var open: [(id: UInt64, start: Int, hears: Bool)] = [], ends: [Int: Int] = [:]
         // The content shapes around what is drawn, and whether the point is in each: outside of them nothing is there.
         var shapes: [(id: UInt64, isInside: Bool)] = []
+        // The disabled views that the pointer goes through.
+        var through: [UInt64] = []
         walk(items) { index, item, space in
             if case .hitRegion(let region)? = item.content {
                 func isThere() -> Bool { PlacedRegion(item: item, region: region, space: space, index: index).contains(point) }
+                if isHovering, region.letsPointerThrough {
+                    through.append(region.id)
+                    return
+                }
+                if region.kind == .scopeEnd, through.last == region.id {
+                    through.removeLast()
+                    return
+                }
                 switch region.kind {
                 case .contentShape:
                     shapes.append((region.id, isThere()))
@@ -66,7 +76,8 @@ struct PointerReach {
             } else {
                 guard item.isDrawn(at: space.fromDrawing.projected(point)) else { return }
             }
-            guard item.allowsHitTesting, !space.isHidden, shapes.allSatisfy(\.isInside), space.letsThrough(point) else { return }
+            guard through.isEmpty, item.allowsHitTesting, !space.isHidden, shapes.allSatisfy(\.isInside), space.letsThrough(point)
+            else { return }
             var isPlatformView = false
             if case .platformView? = item.content { isPlatformView = true }
             drawings.append(Drawing(index: index, identity: item.identity, isPlatformView: isPlatformView,
