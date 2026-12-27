@@ -458,7 +458,7 @@ public struct GraphicsContext: @unchecked Sendable {
     }
 
     private func transformed(_ path: Path) -> Path {
-        path.mapped(by: graphicsTransform)
+        graphicsTransform == .identity ? path : path.mapped(by: graphicsTransform)
     }
 
     /// The rectangle that holds `rect` once transformed.
@@ -559,6 +559,15 @@ public struct GraphicsContext: @unchecked Sendable {
         for _ in wrappers { recorder.items.append(item(.zero, .zero, payload: 6, .endEffect)) }
     }
 
+    /// Records a single item without allocating a wrapper array on the common un-effected path.
+    func record(_ single: DisplayListItem, opacityLayer: Bool = false) {
+        if blendMode == .normal && effects.isEmpty && !(opacityLayer && opacity < 1) {
+            recorder.items.append(single)
+            return
+        }
+        record([single], opacityLayer: opacityLayer)
+    }
+
     /// Records `items` inside this context's blend mode, clips and filters; with `opacityLayer`, inside its opacity
     /// too, for what cannot take the opacity in its own colors.
     func record(_ items: [DisplayListItem], opacityLayer: Bool = false) {
@@ -591,14 +600,23 @@ public struct GraphicsContext: @unchecked Sendable {
     public mutating func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
         guard !path.elements.isEmpty else { return }
         if fillDrawing(path, with: shading, style: style) { return }
-        let placed = transformed(path)
+        let isIdentity = graphicsTransform == .identity
+        let placed = isIdentity ? path : path.mapped(by: graphicsTransform)
         let bounds = placed.boundingRect
-        let (color, gradient) = paint(shading, in: bounds, of: path.boundingRect)
+        let color: (Double, Double, Double, Double)
+        let gradient: DisplayListContent?
+        if case let .color(value) = shading.kind {
+            let resolved = value.resolved(in: environment)
+            color = (resolved.red, resolved.green, resolved.blue, resolved.opacity * opacity)
+            gradient = nil
+        } else {
+            (color, gradient) = paint(shading, in: bounds, of: isIdentity ? bounds : path.boundingRect)
+        }
         if style.isEOFilled || !style.isAntialiased {
             // Only a clip knows the even-odd rule and drawing without antialiasing.
             var fill = item(bounds.origin, bounds.size, payload: 5,
                             .fillRect(colorRed: color.0, colorGreen: color.1, colorBlue: color.2, colorAlpha: color.3))
-            fill.foregroundGradient = gradient
+            if let gradient { fill.foregroundGradient = gradient }
             let clip = item(.zero, .zero, payload: 6, .beginClip(
                 cornerRadius: 0, isEllipse: false, elements: placed.elements, isEOFilled: style.isEOFilled,
                 antialiased: style.isAntialiased))
@@ -608,26 +626,39 @@ public struct GraphicsContext: @unchecked Sendable {
         var filled = item(bounds.origin, bounds.size, payload: 5, .path(
             description: "Canvas path", colorRed: color.0, colorGreen: color.1, colorBlue: color.2, colorAlpha: color.3,
             isStroke: false, lineWidth: 1, elements: placed.elements))
-        filled.foregroundGradient = gradient
-        record([filled])
+        if let gradient { filled.foregroundGradient = gradient }
+        record(filled)
     }
 
     /// Strokes a path with a stroke style.
     public mutating func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
         guard !path.elements.isEmpty else { return }
-        let placed = transformed(path)
+        let isIdentity = graphicsTransform == .identity
+        let placed = isIdentity ? path : path.mapped(by: graphicsTransform)
         let bounds = placed.boundingRect
-        let (color, gradient) = paint(shading, in: bounds, of: path.boundingRect)
-        var scaled = style
-        scaled.lineWidth *= lengthScale
-        scaled.dash = style.dash.map { $0 * lengthScale }
-        scaled.dashPhase *= lengthScale
+        let color: (Double, Double, Double, Double)
+        let gradient: DisplayListContent?
+        if case let .color(value) = shading.kind {
+            let resolved = value.resolved(in: environment)
+            color = (resolved.red, resolved.green, resolved.blue, resolved.opacity * opacity)
+            gradient = nil
+        } else {
+            (color, gradient) = paint(shading, in: bounds, of: isIdentity ? bounds : path.boundingRect)
+        }
+        let scale = lengthScale
+        let scaledLineWidth = style.lineWidth * scale
         var stroked = item(bounds.origin, bounds.size, payload: 5, .path(
             description: "Canvas path", colorRed: color.0, colorGreen: color.1, colorBlue: color.2, colorAlpha: color.3,
-            isStroke: true, lineWidth: scaled.lineWidth, elements: placed.elements))
-        stroked.foregroundGradient = gradient
-        stroked.strokeStyle = scaled
-        record([stroked])
+            isStroke: true, lineWidth: scaledLineWidth, elements: placed.elements))
+        if let gradient { stroked.foregroundGradient = gradient }
+        if style.lineCap != .butt || style.lineJoin != .miter || style.miterLimit != 10 || !style.dash.isEmpty || style.dashPhase != 0 {
+            var scaled = style
+            scaled.lineWidth = scaledLineWidth
+            if !style.dash.isEmpty { scaled.dash = style.dash.map { $0 * scale } }
+            scaled.dashPhase *= scale
+            stroked.strokeStyle = scaled
+        }
+        record(stroked)
     }
 
     /// Strokes a path with a line width.

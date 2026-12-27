@@ -117,4 +117,40 @@ private final class Mounted {
         model.items.append("y")
         #expect(view.texts == ["x b", "y b", "label b"])
     }
+
+    @Test func bindableProjectionDoesNotSubscribeParentThatOnlyPassesBindingDown() {
+        guard #available(macOS 14, *) else { return }
+        struct Child: View {
+            @Binding var unread: Int
+            let count: Count
+            var body: some View {
+                count.bodies += 1
+                return Text("unread \(unread)")
+            }
+        }
+        struct Parent: View {
+            @Bindable var model: Model
+            let parentCount: Count
+            let childCount: Count
+            var body: some View {
+                parentCount.bodies += 1
+                return Child(unread: $model.unread, count: childCount)
+            }
+        }
+        let model = Model()
+        let parentCount = Count()
+        let childCount = Count()
+        let view = Mounted(Parent(model: model, parentCount: parentCount, childCount: childCount))
+        #expect(view.texts == ["unread 0"])
+        #expect(parentCount.bodies == 1)
+        #expect(childCount.bodies == 1)
+        model.unread = 1
+        #expect(view.texts == ["unread 1"])
+        #expect(parentCount.bodies == 1)
+        #expect(childCount.bodies == 2)
+        model.unread = 2
+        #expect(view.texts == ["unread 2"])
+        #expect(parentCount.bodies == 1)
+        #expect(childCount.bodies == 3)
+    }
 }

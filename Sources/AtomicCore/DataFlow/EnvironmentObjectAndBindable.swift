@@ -104,7 +104,7 @@ public struct Bindable<Value: AnyObject>: @unchecked Sendable {
     }
 
     public subscript<Subject>(dynamicMember keyPath: ReferenceWritableKeyPath<Value, Subject>) -> Binding<Subject> {
-        Binding(ObjectLocation(wrappedValue, keyPath))
+        Binding(makeObjectBindingLocation(wrappedValue, keyPath))
     }
 }
 

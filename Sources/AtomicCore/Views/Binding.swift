@@ -1,4 +1,7 @@
 import AtomicGraph
+#if canImport(Observation)
+import Observation
+#endif
 
 /// Where a binding reads and writes. Two bindings to the same place are the same, though each was made on its own.
 class BindingLocation<Value>: ComparedByContent {
@@ -52,6 +55,36 @@ final class ObjectLocation<Object: AnyObject, Value>: BindingLocation<Value> {
     override func get() -> Value { object[keyPath: keyPath] }
     override func set(_ value: Value) { object[keyPath: keyPath] = value }
     override var comparedContent: Any? { (object, keyPath, given) }
+}
+
+/// A property of an `@Observable` object: does not read the property when the binding is created, so a parent that only
+/// hands down `$model.value` is not invalidated when `value` changes. Views that read `wrappedValue` subscribe via
+/// `Observation` tracking directly.
+final class ObservableLocation<Object: AnyObject, Value>: BindingLocation<Value> {
+    private let object: Object
+    private let keyPath: ReferenceWritableKeyPath<Object, Value>
+
+    init(_ object: Object, _ keyPath: ReferenceWritableKeyPath<Object, Value>) {
+        self.object = object
+        self.keyPath = keyPath
+    }
+
+    override func get() -> Value { object[keyPath: keyPath] }
+    override func set(_ value: Value) { object[keyPath: keyPath] = value }
+    override var comparedContent: Any? { (object, keyPath) }
+}
+
+/// Creates the right location for a property of `object`: avoids eager reads on `@Observable` models.
+func makeObjectBindingLocation<Object: AnyObject, Value>(
+    _ object: Object,
+    _ keyPath: ReferenceWritableKeyPath<Object, Value>
+) -> BindingLocation<Value> {
+    #if canImport(Observation)
+    if #available(macOS 14, *), object is any Observable {
+        return ObservableLocation(object, keyPath)
+    }
+    #endif
+    return ObjectLocation(object, keyPath)
 }
 
 /// A property wrapper type that can read and write a value owned by a source of truth.
