@@ -125,7 +125,13 @@ struct NodeSpacing {
     /// The spacing of a line of nodes.
     static func line(_ nodes: [LayoutEngineBox], horizontal: Bool, inGrid: Bool = false) -> NodeSpacing {
         guard let first = nodes.first, let last = nodes.last else { return .zero }
-        guard horizontal else { return NodeSpacing(top: first.spacing.top, bottom: last.spacing.bottom) }
+        guard horizontal else {
+            // Its sides are those of what is in it: none only where none of them asks for any [O: AtomicUI/Probes,
+            // `random-layout`].
+            func side(_ all: [Double]) -> Double { all.contains { $0 != 0 } ? all.max() ?? standard : 0 }
+            return NodeSpacing(top: first.spacing.top, bottom: last.spacing.bottom,
+                               leading: side(nodes.map(\.spacing.leading)), trailing: side(nodes.map(\.spacing.trailing)))
+        }
         let all = nodes.map(\.spacing)
         return NodeSpacing(top: .union(all.map(\.top), inGrid: inGrid), bottom: .union(all.map(\.bottom), inGrid: inGrid),
                            leading: first.spacing.leading, trailing: last.spacing.trailing)
