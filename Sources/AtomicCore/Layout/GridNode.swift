@@ -1,18 +1,15 @@
 import Foundation
 import AtomicGraph
 
-private extension LayoutSize {
-    /// Whether they are the same but for what is lost in adding.
-    func isClose(to other: LayoutSize) -> Bool { abs(width - other.width) <= 0.001 && abs(height - other.height) <= 0.001 }
-}
-
-/// How a grid shares out its room, which is not as a stack does [O: AtomicUI/Probes, `grids`].
+/// How a grid shares out its room, as SwiftUI does [O: AtomicUI/Probes, `grids`, `random-grids`].
 ///
-/// Every cell is offered a width and a height at the same time: an equal part of what is left for the columns and for
-/// the rows that still have cells to measure. The cells that can grow the least go first, and those that can grow the
-/// same together. A column is as wide as its widest cell and a row as tall as its tallest one; what is over several
-/// columns, or over all of them, makes them wider by the same amount. At the end, a cell that does not fill its place
-/// is asked again, for exactly that place.
+/// The cells are measured in turns: those of the most priority first, and among them those that can grow the least.
+/// Each column is given an equal part of the proposed width that the columns do not take yet, and each row of the
+/// height, and a cell is offered its part or what its lines already have, whichever is more. A column is as wide as
+/// the widest cell over it alone; a cell over several columns does not widen them, but keeps aside what they lack.
+/// When a column has no more cells to measure, it gives what it leaves of its part to the others. At the end, what is
+/// kept aside widens the columns it is for, and a cell that does not have the size of its place is asked again for
+/// exactly that place.
 final class GridNode {
     private struct Cell {
         let node: LayoutEngineBox
@@ -24,23 +21,6 @@ final class GridNode {
         let isWhole: Bool
         let unsized: Axis.Set
         let anchor: UnitPoint?
-    }
-
-    /// The cells of one priority.
-    private struct Group {
-        /// Those that are offered the same, the ones that can grow the least first.
-        var turns: [[Int]]
-        /// How many cells there are to measure in each column and in each row.
-        var inColumns: [Int]
-        var inRows: [Int]
-        /// The columns that are under a cell that begins before them.
-        var inner: Set<Int> = []
-        /// The columns under a wide cell that are closed when it is measured: those with a cell over them alone, of any
-        /// priority, and those under one whose first column has such a cell. The others stay open.
-        var own: Set<Int> = []
-        /// The most columns that are taken in a row, and the most rows in a column.
-        var widest: Int
-        var tallest: Int
     }
 
     private struct Solution {
@@ -57,13 +37,12 @@ final class GridNode {
     private let alignment: Alignment
     private let columnGaps: [Double]
     private let rowGaps: [Double]
-    /// The groups for the lengths that are proposed: the others do not say how much a cell can grow.
-    private var groups: [Axis.Set.RawValue: [Group]] = [:]
     private var last: (proposal: ProposedLayoutSize, solution: Solution)?
 
     init(rows: [LayoutEngineBox], rowSpacing: CGFloat?, columnSpacing: CGFloat?, alignment: Alignment) {
         self.alignment = alignment
-        let count = rows.reduce(0) { max($0, $1.gridCells?.reduce(0) { $0 + $1.gridColumnSpan } ?? 0) }
+        // A grid with only views on their own still has a column for them.
+        let count = max(rows.isEmpty ? 0 : 1, rows.reduce(0) { max($0, $1.gridCells?.reduce(0) { $0 + $1.gridColumnSpan } ?? 0) })
         let cells = rows.enumerated().flatMap { index, row -> [Cell] in
             func cell(_ node: LayoutEngineBox, _ columns: Range<Int>, isRow: Bool) -> Cell {
                 Cell(node: node, row: index, columns: columns, isRow: isRow,
@@ -106,121 +85,160 @@ final class GridNode {
 
     // MARK: The order
 
-    /// How much a cell can grow: in how many directions without an end, and how much in the others. Where both have no
-    /// end, the one that takes the most goes first.
-    private struct Growth: Comparable {
-        var endless = 0
-        var length = 0.0
+    /// When a cell is measured: those of the most priority first, then those that can grow the least, then those
+    /// that take the size of their column or their row in fewer of the proposed lengths. Cells with the same rank
+    /// are measured with the same room.
+    private struct Rank: Equatable {
+        var priority: Double
+        /// How much it can grow, and, where that has no end, what tells two of them apart.
+        var growth: Double
+        var growthWithoutEnd: Double
+        var growthWithoutEnds: Double
+        var sizedByTheGrid: Int
 
-        init(of node: LayoutEngineBox, along axes: Axis.Set) {
-            func size(_ length: CGFloat) -> LayoutSize {
-                node.size(ProposedLayoutSize(width: axes.contains(.horizontal) ? length : nil,
-                                             height: axes.contains(.vertical) ? length : nil))
+        init(of cell: Cell, along axes: Axis.Set) {
+            priority = cell.node.priority
+            let sized = cell.unsized.intersection(axes)
+            sizedByTheGrid = (sized.contains(.horizontal) ? 1 : 0) + (sized.contains(.vertical) ? 1 : 0)
+            let least = cell.node.size(ProposedLayoutSize(width: 0, height: 0))
+            let most = cell.node.size(ProposedLayoutSize(width: .infinity, height: .infinity))
+            if axes == [.horizontal, .vertical] {
+                let leastOfBoth = least.width + least.height
+                growth = most.width + most.height - leastOfBoth
+                let lesser = min(most.width - least.width, most.height - least.height)
+                growthWithoutEnd = growth.isFinite ? 0 : lesser
+                growthWithoutEnds = !lesser.isFinite && !growth.isFinite ? -leastOfBoth : 0
+            } else {
+                let isWidth = axes == .horizontal
+                let lowest = isWidth ? least.width : least.height
+                growth = (isWidth ? most.width : most.height) - lowest
+                growthWithoutEnd = growth.isFinite ? 0 : -lowest
+                growthWithoutEnds = 0
             }
-            let least = size(0), most = size(.infinity)
-            if axes.contains(.horizontal) { add(least.width, most.width) }
-            if axes.contains(.vertical) { add(least.height, most.height) }
-            if endless == 2 { length = -(least.width + least.height) }
         }
 
-        private mutating func add(_ least: Double, _ most: Double) {
-            if most.isFinite { length += most - least } else { endless += 1 }
-        }
-
-        static func < (one: Growth, other: Growth) -> Bool {
-            one.endless != other.endless ? one.endless < other.endless : one.length < other.length
-        }
-    }
-
-    private func groups(along axes: Axis.Set) -> [Group] {
-        if let known = groups[axes.rawValue] { return known }
-        let made = makeGroups(along: axes)
-        groups[axes.rawValue] = made
-        return made
-    }
-
-    private func makeGroups(along axes: Axis.Set) -> [Group] {
-        let growths = cells.count > 1 && !axes.isEmpty ? cells.map { Growth(of: $0.node, along: axes) } : []
-        return Set(cells.map(\.node.priority)).sorted(by: >).map { priority in
-            let some = cells.indices.filter { cells[$0].node.priority == priority }
-            var group = Group(turns: [], inColumns: columnAlignments.map { _ in 0 }, inRows: rowAlignments.map { _ in 0 },
-                              widest: 1, tallest: 1)
-            var taken = rowAlignments.map { _ in 0 }, whole = 0
-            group.own = Set(cells.filter { !$0.isWhole && $0.columns.count == 1 }.map(\.columns.lowerBound))
-            for index in some {
-                let cell = cells[index]
-                group.inRows[cell.row] += 1
-                taken[cell.row] += cell.columns.count
-                if cell.isWhole { whole += 1; continue }
-                for column in cell.columns { group.inColumns[column] += 1 }
-                group.inner.formUnion(cell.columns.dropFirst())
-            }
-            // Those under a wide cell whose first column has a cell of its own are closed with it.
-            for index in some where !cells[index].isWhole && cells[index].columns.count > 1 {
-                let columns = cells[index].columns
-                if group.own.contains(columns.lowerBound) { group.own.formUnion(columns.dropFirst()) }
-            }
-            group.widest = max(1, taken.max() ?? 1)
-            group.tallest = max(1, (group.inColumns.max() ?? 0) + whole)
-            // What takes the size that its column or its row has goes after the others that grow the same.
-            func comes(_ one: Int, before other: Int) -> Bool {
-                if !growths.isEmpty, growths[one] != growths[other] { return growths[one] < growths[other] }
-                let isOneLast = !cells[one].unsized.isEmpty, isOtherLast = !cells[other].unsized.isEmpty
-                return isOneLast != isOtherLast ? isOtherLast : false
-            }
-            for index in some.sorted(by: { comes($0, before: $1) || !comes($1, before: $0) && $0 < $1 }) {
-                if let previous = group.turns.last?.last, !comes(previous, before: index) {
-                    group.turns[group.turns.count - 1].append(index)
-                } else {
-                    group.turns.append([index])
-                }
-            }
-            return group
+        func comes(before other: Rank) -> Bool {
+            if priority != other.priority { return priority > other.priority }
+            if growth != other.growth { return growth < other.growth }
+            if growthWithoutEnd != other.growthWithoutEnd { return growthWithoutEnd < other.growthWithoutEnd }
+            if growthWithoutEnds != other.growthWithoutEnds { return growthWithoutEnds < other.growthWithoutEnds }
+            return sizedByTheGrid < other.sizedByTheGrid
         }
     }
 
     // MARK: The sizes
 
-    /// How much of a length there is for each of the columns or of the rows while their cells are measured.
-    private struct Room {
-        /// `nil` when nobody proposed a length.
-        private(set) var parts: [Double]?
-        /// How many cells there are to measure in each one.
-        private var waiting: [Int]
-        private var isDone: [Bool]
+    /// A column or a row while the cells are measured.
+    private struct Line {
+        /// The gap before it.
+        var gap: Double
+        var size = 0.0
+        /// How much of the proposed length it has while the cells of one priority are measured.
+        var room = 0.0
+        /// How many lines the cells of that priority that are not measured take in the other direction.
+        var crossing = 0
+        /// How many of those cells it has.
+        var waiting = 0
+    }
 
-        /// - Parameter most: Among how many the length is shared out.
-        init(_ room: Double?, among most: Int, waiting: [Int]) {
-            self.waiting = waiting
-            isDone = waiting.map { $0 == 0 }
-            parts = room.map { room in waiting.map { _ in room / Double(most) } }
+    /// What a cell over several lines needs beyond what they have, kept aside until it is given to them at the end.
+    private struct Reserve {
+        var range: Range<Int>
+        var amount: Double
+    }
+
+    /// The columns or the rows, with what is kept aside for the cells that are over several of them.
+    private struct Lines {
+        var all: [Line]
+        var reserves: [Reserve] = []
+
+        init(gaps: [Double], count: Int) {
+            all = (0..<count).map { Line(gap: $0 == 0 ? 0 : gaps[$0 - 1]) }
         }
 
-        /// Counts a measured cell, and says whether it was the last one of `index`.
-        mutating func measured(_ index: Int) -> Bool {
-            waiting[index] -= 1
-            return waiting[index] == 0
+        /// The length of `range`, with the gaps between.
+        func length(_ range: Range<Int>) -> Double {
+            guard let first = range.first else { return 0 }
+            return range.dropFirst().reduce(all[first].size) { $0 + all[$1].gap + all[$1].size }
         }
 
-        /// Ends with one that keeps all of its part.
-        mutating func finish(_ index: Int) { isDone[index] = true }
-
-        /// Ends with one that takes `length`, and shares out what it leaves of its part.
-        /// - Parameter wide: What is over it and over others, with how much more it needs than they have. What is left is
-        ///   kept for each of those others, as much as it needs at least, and the rest pay for it.
-        mutating func finish(_ index: Int, taking length: Double, under wide: [(range: Range<Int>, lacking: Double)] = []) {
-            finish(index)
-            let count = isDone.count { !$0 }
-            guard var parts, count > 0, parts[index].isFinite, length.isFinite else { return }
-            let left = parts[index] - length
-            var kept = parts.map { _ in 0.0 }
-            for (range, lacking) in wide {
-                for other in range { kept[other] = max(kept[other], left, lacking) }
+        /// Makes room for something of `size` over `range`. A line grows to fit what is over it alone, and that pays
+        /// for what was kept aside for it; what is over several only keeps aside what they lack.
+        mutating func fit(_ size: Double, over range: Range<Int>) {
+            guard let first = range.first else { return }
+            if range.count == 1 {
+                guard all[first].size < size else { return }
+                var more = size - all[first].size
+                all[first].size = size
+                var index = 0
+                while index < reserves.count {
+                    guard reserves[index].range.contains(first) else { index += 1; continue }
+                    if more < reserves[index].amount {
+                        reserves[index].amount -= more
+                        return
+                    }
+                    more -= reserves[index].amount
+                    reserves.remove(at: index)
+                    if more <= 0 { return }
+                }
+                return
             }
-            let most = kept.max() ?? 0
-            for other in parts.indices where !isDone[other] { parts[other] += kept[other] + (left - most) / Double(count) }
-            parts[index] = length
-            self.parts = parts
+            let there = length(range) + reserves.reduce(0) { $1.range.overlaps(range) ? $0 + $1.amount : $0 }
+            guard size > there else { return }
+            if let index = reserves.firstIndex(where: { $0.range == range }) {
+                reserves[index].amount += size - there
+            } else {
+                reserves.append(Reserve(range: range, amount: size - there))
+            }
+        }
+
+        /// What is offered to a cell over `range`: what it has, or the room of those lines if that is more.
+        func offer(over range: Range<Int>, of proposed: Double, withRoom: Bool) -> Double {
+            guard proposed.isFinite else { return .infinity }
+            let there = length(range) + reserves.reduce(0) { range.contains($1.range) ? $0 + $1.amount : $0 }
+            guard withRoom, let first = range.first else { return there }
+            let room = range.dropFirst().reduce(all[first].room) { $0 + all[$1].gap + all[$1].room }
+            return max(room, there)
+        }
+
+        /// Shares out `proposed` among `among` lines, after what the lines already take and what is kept aside.
+        mutating func share(_ proposed: Double, among: Int) {
+            let taken = all.reduce(0) { $0 + $1.gap + $1.size } + reserves.reduce(0) { $0 + $1.amount }
+            let part = max(0, (proposed - taken) / Double(among))
+            for index in all.indices { all[index].room = part }
+        }
+
+        /// Gives what a line that has no more cells to measure leaves of its room to the others that have: first to
+        /// those under the same cell over several lines, then to all of them alike.
+        mutating func finish(_ line: Int) {
+            let open = all.count { $0.waiting != 0 }
+            guard open > 0 else { return }
+            var left = all[line].room - all[line].size
+            all[line].room = all[line].size
+            for reserve in reserves where reserve.range.contains(line) {
+                let given = max(left, reserve.amount)
+                for other in reserve.range where other != line && all[other].waiting != 0 { all[other].room += given }
+                left -= given
+            }
+            for index in all.indices where all[index].waiting != 0 { all[index].room += left / Double(open) }
+        }
+
+        /// Gives what is still kept aside to the lines it is for: to those that are empty, or else to all of them.
+        mutating func settle() {
+            for reserve in reserves {
+                let empty = reserve.range.filter { all[$0].size == 0 }
+                let some = empty.isEmpty ? Array(reserve.range) : empty
+                for index in some { all[index].size += reserve.amount / Double(some.count) }
+            }
+            reserves = []
+        }
+
+        mutating func endPriority() {
+            for index in all.indices {
+                all[index].room = 0
+                all[index].crossing = 0
+                all[index].waiting = 0
+            }
         }
     }
 
@@ -230,129 +248,93 @@ final class GridNode {
         return widths[range].reduce(0, +) + columnGaps[range.lowerBound..<range.upperBound - 1].reduce(0, +)
     }
 
-    /// Makes columns wider: those without a width, or all of them.
-    private func widen(_ widths: inout [Double], _ columns: Range<Int>, by lacking: Double) {
-        let empty = columns.filter { widths[$0] == 0 }
-        let some = empty.isEmpty ? Array(columns) : empty
-        for column in some { widths[column] += lacking / Double(some.count) }
-    }
-
-    /// The widths when what is over several columns has made them wider.
-    /// - Parameter withWhole: Whether what is over all of them counts too, the rows on their own in the end.
-    private func stretched(_ widths: [Double], by sizes: [LayoutSize?], withWhole: Bool = false) -> [Double] {
-        var widths = widths, wide: [Int: (width: Double, end: Int)] = [:]
-        for (cell, size) in zip(cells, sizes) where cell.isWhole ? withWhole && !cell.isRow : cell.columns.count > 1 {
-            guard let size, size.width.isFinite else { continue }
-            // Where a wide cell that was here before begins, all that it is over counts.
-            var column = cell.columns.lowerBound, there = 0.0
-            while column < cell.columns.upperBound {
-                let end = wide[column]?.end ?? column + 1
-                there += wide[column]?.width ?? widths[column]
-                if end < cell.columns.upperBound { there += columnGaps[end - 1] }
-                column = end
-            }
-            let lacking = size.width - there
-            if size.width > wide[cell.columns.lowerBound]?.width ?? 0 {
-                wide[cell.columns.lowerBound] = (max(size.width, there), max(column, cell.columns.upperBound))
-            }
-            guard lacking > 0 else { continue }
-            widen(&widths, cell.columns, by: lacking)
-        }
-        guard withWhole, !widths.isEmpty else { return widths }
-        let lacking = zip(cells, sizes).reduce(0) { $1.0.isRow ? max($0, $1.1?.width ?? 0) : $0 } - length(widths.indices, of: widths)
-        if lacking > 0 { widen(&widths, widths.indices, by: lacking) }
-        return widths
-    }
-
     private func solve(_ proposal: ProposedLayoutSize) -> Solution {
         if let last, last.proposal == proposal { return last.solution }
-        let columns = 0..<columnAlignments.count
-        let gapsAcross = columnGaps.reduce(0, +), gapsDown = rowGaps.reduce(0, +)
-        var widths = columns.map { _ in 0.0 }, heights = rowAlignments.map { _ in 0.0 }
-        /// The width of the widest row on its own.
-        var widest = 0.0
-        var offers = cells.map { _ in proposal }, sizes: [LayoutSize?] = cells.map { _ in nil }
+        let columnCount = columnAlignments.count, rowCount = rowAlignments.count
+        var columns = Lines(gaps: columnGaps, count: columnCount), rows = Lines(gaps: rowGaps, count: rowCount)
+        var offers: [ProposedLayoutSize?] = cells.map { _ in nil }, sizes: [LayoutSize?] = cells.map { _ in nil }
 
-        /// What a length leaves once `taken` is taken away.
-        func rest(_ length: CGFloat?, _ taken: Double) -> Double? {
-            length.map { $0.isFinite ? max(0, Double($0) - taken) : Double($0) }
+        func measure(_ index: Int, _ offer: ProposedLayoutSize) {
+            let cell = cells[index]
+            if offers[index] != offer || sizes[index] == nil {
+                offers[index] = offer
+                sizes[index] = cell.node.size(offer)
+            }
+            columns.fit(sizes[index]!.width, over: cell.columns)
+            rows.fit(sizes[index]!.height, over: cell.row..<cell.row + 1)
         }
 
-        /// A column or a row that is still empty in a grid asked for its ideal length has no length to offer.
-        func own(_ length: Double, of room: CGFloat?) -> CGFloat? { room == nil && length == 0 ? nil : CGFloat(length) }
-
-        var axes: Axis.Set = []
-        if proposal.width != nil { axes.insert(.horizontal) }
-        if proposal.height != nil { axes.insert(.vertical) }
-        for group in groups(along: axes) {
-            let wide = rest(proposal.width, max(length(columns, of: stretched(widths, by: sizes)), widest, gapsAcross))
-            let tall = rest(proposal.height, heights.reduce(0, +) + gapsDown)
-            var across = Room(wide, among: group.widest, waiting: group.inColumns)
-            var down = Room(tall, among: group.tallest, waiting: group.inRows)
-            for turn in group.turns {
-                for index in turn {
+        if proposal.width == nil && proposal.height == nil {
+            for index in cells.indices { measure(index, proposal) }
+        } else {
+            var axes: Axis.Set = []
+            if proposal.width != nil { axes.insert(.horizontal) }
+            if proposal.height != nil { axes.insert(.vertical) }
+            let ranks = cells.map { Rank(of: $0, along: axes) }
+            let order = cells.indices.sorted { ranks[$0].comes(before: ranks[$1]) || !ranks[$1].comes(before: ranks[$0]) && $0 < $1 }
+            var start = 0
+            while start < order.count {
+                let priority = ranks[order[start]].priority
+                let end = order[start...].firstIndex { ranks[$0].priority != priority } ?? order.count
+                let group = order[start..<end]
+                for index in group {
                     let cell = cells[index]
-                    let there = cell.isWhole ? max(length(columns, of: widths), widest) : length(cell.columns, of: widths)
-                    var offer = ProposedLayoutSize(width: nil, height: nil)
-                    if cell.unsized.contains(.horizontal) {
-                        offer.width = own(there, of: proposal.width)
-                    } else if cell.isWhole {
-                        offer.width = wide.map { max(there, $0 + gapsAcross) }
-                    } else if let parts = across.parts {
-                        offer.width = max(there, length(cell.columns, of: parts.map { max(0, $0) }))
+                    for column in cell.columns {
+                        columns.all[column].crossing += 1
+                        if cell.columns.count != columnCount { columns.all[column].waiting += 1 }
                     }
-                    offer.height = cell.unsized.contains(.vertical) ? own(heights[cell.row], of: proposal.height)
-                        : down.parts.map { max(heights[cell.row], $0[cell.row]) }
-                    offers[index] = offer
-                    sizes[index] = cell.node.size(offer)
+                    rows.all[cell.row].crossing += cell.columns.count
+                    if rowCount != 1 { rows.all[cell.row].waiting += 1 }
                 }
-                for index in turn {
-                    let cell = cells[index], size = sizes[index]!
-                    heights[cell.row] = max(heights[cell.row], size.height)
-                    if cell.isWhole { widest = max(widest, size.width) }
-                    if !cell.isWhole, cell.columns.count == 1 {
-                        widths[cell.columns.lowerBound] = max(widths[cell.columns.lowerBound], size.width)
+                if let width = proposal.width { columns.share(Double(width), among: rows.all.map(\.crossing).max() ?? 0) }
+                if let height = proposal.height { rows.share(Double(height), among: columns.all.map(\.crossing).max() ?? 0) }
+                // Those measured before give what they leave once a cell of another rank comes.
+                var measured = group.startIndex
+                for place in group.indices {
+                    let index = order[place]
+                    if measured < place, ranks[order[measured]] != ranks[index] {
+                        for done in order[measured..<place] {
+                            let cell = cells[done], first = cell.columns.lowerBound
+                            for column in cell.columns { columns.all[column].crossing -= 1 }
+                            if cell.columns.count != columnCount {
+                                columns.all[first].waiting -= 1
+                                if columns.all[first].waiting == 0 { columns.finish(first) }
+                            }
+                            rows.all[cell.row].crossing -= cell.columns.count
+                            if rowCount != 1 {
+                                rows.all[cell.row].waiting -= 1
+                                if rows.all[cell.row].waiting == 0 { rows.finish(cell.row) }
+                            }
+                        }
+                        measured = place
                     }
+                    let cell = cells[index]
+                    let width = proposal.width.map {
+                        CGFloat(columns.offer(over: cell.columns, of: Double($0), withRoom: !cell.unsized.contains(.horizontal)))
+                    }
+                    let height = proposal.height.map {
+                        CGFloat(rows.offer(over: cell.row..<cell.row + 1, of: Double($0), withRoom: !cell.unsized.contains(.vertical)))
+                    }
+                    measure(index, ProposedLayoutSize(width: width, height: height))
                 }
-                let rows = turn.map { cells[$0].row }.filter { down.measured($0) }
-                for row in rows.sorted() { down.finish(row, taking: heights[row]) }
-                let done = turn.flatMap { cells[$0].isWhole ? 0..<0 : cells[$0].columns }.filter { across.measured($0) }
-                for column in done.sorted() {
-                    // Only the first column of a wide cell leaves something for the others.
-                    if group.inner.contains(column) {
-                        // One with nothing else in it stays open, and takes its part of what the others leave.
-                        if group.own.contains(column) { across.finish(column) }
-                        continue
-                    }
-                    var over: [(range: Range<Int>, lacking: Double)] = []
-                    let lacking = widest - length(columns, of: stretched(widths, by: sizes))
-                    if lacking > 0.001 { over.append((columns, lacking)) }
-                    for (cell, size) in zip(cells, sizes) where !cell.isWhole && cell.columns.count > 1 && cell.columns.contains(column) {
-                        guard let size, size.width.isFinite else { continue }
-                        let lacking = size.width - length(cell.columns, of: widths)
-                        if lacking > 0.001 { over.append((cell.columns, lacking)) }
-                    }
-                    across.finish(column, taking: widths[column], under: over)
-                }
+                columns.endPriority()
+                rows.endPriority()
+                start = end
             }
         }
 
-        widths = stretched(widths, by: sizes, withWhole: true)
-        let total = max(length(columns, of: widths), widest)
+        columns.settle()
+        rows.settle()
+        // A cell that does not have the size of its place is measured again for exactly that place.
         for (index, cell) in cells.enumerated() {
-            let place = LayoutSize(width: cell.isWhole ? total : length(cell.columns, of: widths), height: heights[cell.row])
-            let size = sizes[index]!
-            if size.isClose(to: place) { continue }
+            let place = LayoutSize(width: columns.length(cell.columns), height: rows.length(cell.row..<cell.row + 1))
+            guard sizes[index] != place else { continue }
             offers[index] = ProposedLayoutSize(place)
-            // One that takes the size of its column or its row may do without the length that nobody proposed.
-            guard !cell.unsized.isEmpty else { continue }
-            let free = ProposedLayoutSize(
-                width: proposal.width == nil && !cell.unsized.contains(.horizontal) ? nil : place.width,
-                height: proposal.height == nil && !cell.unsized.contains(.vertical) ? nil : place.height)
-            if cell.node.size(free).isClose(to: place) { offers[index] = free }
         }
+        let widths = columns.all.map(\.size), heights = rows.all.map(\.size)
         let solution = Solution(widths: widths, heights: heights,
-                                size: LayoutSize(width: total, height: heights.reduce(0, +) + gapsDown), offers: offers)
+                                size: LayoutSize(width: columns.length(0..<columnCount), height: rows.length(0..<rowCount)),
+                                offers: offers.map { $0 ?? proposal })
         last = (proposal, solution)
         return solution
     }

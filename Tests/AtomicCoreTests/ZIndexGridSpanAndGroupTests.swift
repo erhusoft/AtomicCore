@@ -105,6 +105,23 @@ private func swatch(_ red: Double) -> some View {
         let widths = view.fills.map { ($0.width * 10).rounded() / 10 }
         #expect(widths == [28.9, 20, 33.3, 60])
     }
+
+    /// A cell over several columns does not widen them: it keeps aside what they lack, and at the end that goes to the
+    /// columns under it that are empty, not to the one with a cell of its own, as in SwiftUI of macOS 15.8.3
+    /// [O: AtomicUI/Probes, `random-grids`].
+    @Test func whatAWideCellLacksGoesToTheEmptyColumnsUnderIt() {
+        func swatch(_ red: Double, _ width: (CGFloat, CGFloat), _ height: (CGFloat, CGFloat)) -> some View {
+            Color(red: red, green: 0, blue: 0).frame(minWidth: width.0, idealWidth: width.0 + 10, maxWidth: width.1,
+                                                     minHeight: height.0, idealHeight: height.0 + 10, maxHeight: height.1)
+        }
+        let view = Drawn(Grid(alignment: .bottomTrailing, horizontalSpacing: 0, verticalSpacing: 0) {
+            swatch(0.1, (20, .infinity), (0, 20))
+            GridRow { swatch(0.2, (20, 40), (0, 60)).gridCellColumns(3) }
+            GridRow { swatch(0.3, (30, 30), (10, 70)) }
+        }.frame(width: 200, height: 150))
+        let frames = view.fills.map { [$0.x, $0.y, $0.width, $0.height].map { ($0 * 10).rounded() / 10 } }
+        #expect(frames == [[0, 15, 200, 20], [160, 35, 40, 50], [0, 85, 30, 50]])
+    }
 }
 
 @Suite(.serialized) @MainActor
