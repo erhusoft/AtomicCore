@@ -47,22 +47,10 @@ nonisolated extension View {
     }
 
     /// Asks the presentation this view is in, such as its window, to use `colorScheme`, or the system's for `nil`
-    /// (`SwiftUI.View.preferredColorScheme(_:)`). The host sets the scheme of the whole presentation; this view and the
-    /// views inside it have it at once.
+    /// (`SwiftUI.View.preferredColorScheme(_:)`). Propagates only via `PreferredColorSchemeKey` so the enclosing
+    /// presentation updates the root `\.colorScheme` on a subsequent pass rather than overriding it downward directly,
+    /// matching SwiftUI macOS 15.8.3 [O: AtomicUI/Probes, `restaurant-app`].
     public func preferredColorScheme(_ colorScheme: ColorScheme?) -> some View {
-        modifier(_PreferredColorSchemeModifier(colorScheme: colorScheme))
-            .preference(key: PreferredColorSchemeKey.self, value: colorScheme)
-    }
-}
-
-private struct _PreferredColorSchemeModifier: _RemoveGlobalActorIsolation, ViewModifier {
-    let colorScheme: ColorScheme?
-
-    func body(content: Content) -> some View {
-        if let colorScheme = colorScheme {
-            content.environment(\.colorScheme, colorScheme)
-        } else {
-            content
-        }
+        preference(key: PreferredColorSchemeKey.self, value: colorScheme)
     }
 }

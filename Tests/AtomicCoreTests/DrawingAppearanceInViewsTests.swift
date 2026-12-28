@@ -83,9 +83,38 @@ private func rounded<S: RoundedRectangularShape>(_ shape: S) -> some View {
     @Test func theSchemeAndContrastReachTheViewsInside() throws {
         #expect(try fillColors(SchemeProbe()).first.map { near($0.green, 1) } == true)
         #expect(try fillColors(SchemeProbe().colorScheme(.dark)).first.map { near($0.red, 1) } == true)
-        #expect(try fillColors(SchemeProbe().preferredColorScheme(.dark)).first.map { near($0.red, 1) } == true)
+        // `preferredColorScheme` only reports `PreferredColorSchemeKey` upward to the enclosing presentation rather
+        // than injecting `\.colorScheme` downward directly [O: AtomicUI/Probes, `restaurant-app`, native/restaurant-app.txt:4].
+        #expect(try fillColors(SchemeProbe().preferredColorScheme(.dark)).first.map { near($0.green, 1) } == true)
         #expect(try fillColors(SchemeProbe().environment(\.colorSchemeContrast, .increased)).first
             .map { near($0.blue, 1) } == true)
+    }
+
+    @Test func preferredColorSchemePropagatesOnlyViaPreference() {
+        final class Recorder { var seen: [ColorScheme] = [] }
+        struct Child: View {
+            @Environment(\.colorScheme) var scheme
+            let recorder: Recorder
+            var body: some View {
+                recorder.seen.append(scheme)
+                return Rectangle().frame(width: 10, height: 10)
+            }
+        }
+        let recorder = Recorder()
+        let host = GraphHost(sharedGraph: Graph())
+        let root = Child(recorder: recorder).preferredColorScheme(.dark)
+        host.onInstantiateOutputs = { h in
+            _ = h.makeRootView(root) { value, inputs in
+                type(of: root)._makeView(view: value, inputs: inputs)
+            }
+        }
+        host.instantiateIfNeeded()
+        host.render(at: Time(seconds: 0)) { _ in }
+        #expect(host.readRootPreference(PreferredColorSchemeKey.self) == .dark)
+        #expect(recorder.seen == [.light])
+        host.data.environment.value.colorScheme = .dark
+        host.render(at: Time(seconds: 0.1)) { _ in }
+        #expect(recorder.seen == [.light, .dark])
     }
 }
 
