@@ -13,6 +13,9 @@ public final class LifecycleMarker: Equatable, @unchecked Sendable {
         /// The elements that the view is around, when they are several or may be none.
         private var elements: [(scope: LifecycleScope?, written: LifecycleScope?, order: Int)] = []
         private var varies = false
+        /// The last value seen by `onChange`, retained on the identity so a reused lazy subgraph still notices changes
+        /// that happened while it was detached [O: AtomicUI/Probes, `random-identity`].
+        var lastValue: Any?
 
         init(in inputs: ViewInputs) {
             scope = inputs.scope

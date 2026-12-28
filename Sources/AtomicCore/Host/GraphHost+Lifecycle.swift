@@ -123,7 +123,8 @@ extension GraphHost {
             case .disappear:
                 break
             case let .change(value, initial, isSame, action):
-                if let old = state.value, !isSame(old) {
+                let previous = state.value ?? marker.identity.lastValue
+                if let old = previous, !isSame(old) {
                     events.append(LifecycleEvent(isLate: false, place: marker.identity.changePlace) { action(old, value) })
                 }
                 let isThere = marker.identity.isThere
@@ -132,6 +133,7 @@ extension GraphHost {
                 }
                 state.hasAppeared = isThere
                 state.value = value
+                marker.identity.lastValue = value
             case let .task(id, isSame, priority, action):
                 if state.value.map(isSame) != true {
                     state.task?.cancel()

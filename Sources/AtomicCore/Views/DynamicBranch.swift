@@ -23,6 +23,11 @@ private final class BranchState {
         let scope: LifecycleScope?
     }
     private var leaving: [Leaving] = []
+    private var observingOwner = false
+
+    /// Maximum detached branch subgraphs retained inside a lazy stack, matching SwiftUI's `LazyLayoutViewCache` reuse
+    /// [O: AtomicUI/Probes, `random-identity`].
+    private static let lazyCacheLimit = 16
 
     init(place: RowPlace?, goesFirst: Bool, slot: LifecycleSlot?) {
         self.place = place
@@ -34,6 +39,27 @@ private final class BranchState {
     private func leave(_ key: AnyHashable, in inputs: ViewInputs) {
         scope?.hasLeft = true
         guard let subgraph, subgraph.isValid else { return }
+        if !goesFirst, inputs.isInLazyStack {
+            if inputs.owner != inputs.owner.graph.rootSubgraph { inputs.owner.removeChild(subgraph) }
+            leaving.removeAll { $0.key == key }
+            leaving.append(Leaving(key: key, subgraph: subgraph, outputs: outputs, scope: scope))
+            while leaving.count > Self.lazyCacheLimit {
+                let evicted = leaving.removeFirst()
+                if evicted.subgraph.isValid, evicted.subgraph != self.subgraph { evicted.subgraph.invalidate() }
+            }
+            if !observingOwner {
+                observingOwner = true
+                _ = inputs.owner.addObserver { [weak self] in
+                    guard let self else { return }
+                    let pending = self.leaving
+                    self.leaving.removeAll()
+                    for item in pending where item.subgraph.isValid && item.subgraph != self.subgraph {
+                        item.subgraph.invalidate()
+                    }
+                }
+            }
+            return
+        }
         guard !goesFirst, let host = inputs.base.host, host.showsDepartures else { return subgraph.invalidate() }
         if inputs.owner != inputs.owner.graph.rootSubgraph { inputs.owner.removeChild(subgraph) }
         leaving.append(Leaving(key: key, subgraph: subgraph, outputs: outputs, scope: scope))
