@@ -86,6 +86,11 @@ final class MadeRows<ID: Hashable>: Remembering {
     var ids: Set<ID> = []
     /// Those that were made and sleep now.
     var asleep: Set<ID> = []
+    /// Recently data-removed rows retained as detached subgraphs in LRU order, matching SwiftUI's
+    /// `LazyLayoutViewCache.lru` so rows returning with unchanged inputs reuse their subgraph without re-evaluating
+    /// `body` [O: AtomicUI/Probes, `restaurant-lists`].
+    var retired: [ID] = []
+    static var retiredLimit: Int { 16 }
     var lastIDs: [ID] = []
     /// What each row remembers, made or asleep.
     private var memories: [ID: RowMemory] = [:]
@@ -151,8 +156,10 @@ final class MadeRows<ID: Hashable>: Remembering {
 
     /// Forgets the rows that are not made nor asleep, and all there is of the elements that are gone.
     func settle(_ elements: [ID]?) {
-        if memories.count > ids.count + asleep.count {
-            memories = memories.filter { ids.contains($0.key) || asleep.contains($0.key) }
+        let retainedCount = ids.count + asleep.count + retired.count
+        if memories.count > retainedCount {
+            let retiredSet = Set(retired)
+            memories = memories.filter { ids.contains($0.key) || asleep.contains($0.key) || retiredSet.contains($0.key) }
         }
         if let elements, !kept.isEmpty {
             let there = Set(elements)
@@ -171,6 +178,7 @@ final class MadeRows<ID: Hashable>: Remembering {
     func leaveRow() {
         leave(Set(memories.keys))
         memories = [:]
+        retired = []
         container = nil
     }
 }
@@ -195,14 +203,35 @@ private struct LazyRowsRule<ID: Hashable>: Rule {
             kept = [first]
             positions = [0]
         }
-        made.ids = Set(kept)
+        let idsSet = Set(ids)
+        let keptSet = Set(kept)
+        made.ids = keptSet
         made.asleep.subtract(kept)
+        if !made.retired.isEmpty { made.retired.removeAll { keptSet.contains($0) } }
         made.positions = positions
-        made.container?.update(ids: kept) { made.asleep.contains($0) ? .deferred : .immediate }
+        var newlyRetired: [ID] = []
+        made.container?.update(ids: kept) { id in
+            if made.asleep.contains(id) { return .deferred }
+            if !idsSet.contains(id) {
+                newlyRetired.append(id)
+                return .deferred
+            }
+            return .immediate
+        }
+        if !newlyRetired.isEmpty {
+            for id in newlyRetired {
+                if let existing = made.retired.firstIndex(of: id) { made.retired.remove(at: existing) }
+                made.retired.append(id)
+            }
+            while made.retired.count > MadeRows<ID>.retiredLimit {
+                let oldest = made.retired.removeFirst()
+                made.container?.finishRemoval(oldest)
+            }
+        }
         if made.lastIDs != ids {
             made.lastIDs = ids
             if !made.asleep.isEmpty {
-                let gone = made.asleep.subtracting(ids)
+                let gone = made.asleep.subtracting(idsSet)
                 for id in gone { made.container?.finishRemoval(id) }
                 made.asleep.subtract(gone)
             }
