@@ -728,6 +728,20 @@ import Foundation
         // Markers and regions are made anew on every render, and are not seen. How much an effect does is.
         switch new.content {
         case .picture?: if case .picture? = old.content { return false } else { return true }
+        case .path?:
+            if old.deferredPath != nil || new.deferredPath != nil {
+                let oldElements: [Path.Segment]
+                if let d = old.deferredPath { oldElements = d.resolve().elements }
+                else if case let .path(_, _, _, _, _, _, _, e)? = old.content { oldElements = e }
+                else { return true }
+                let newElements: [Path.Segment]
+                if let d = new.deferredPath { newElements = d.resolve().elements }
+                else if case let .path(_, _, _, _, _, _, _, e)? = new.content { newElements = e }
+                else { return true }
+                if oldElements != newElements { return true }
+                return old.content != new.content
+            }
+            return old.content != new.content
         case .beginOpacity?, .beginTransform?, .beginBlur?, .beginColorMatrix?, .beginFilter?: return old.content != new.content
         default: return isVisible(new) ? old.content != new.content : false
         }

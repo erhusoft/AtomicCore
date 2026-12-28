@@ -22,6 +22,9 @@ public struct ViewInputs {
     var textRenderer: TextRendererSource?
     /// Whether a view around asks for the layouts of the texts inside.
     var wantsTextLayouts = false
+    /// Preference keys requested by an enclosing view (`onPreferenceChange`, `overlayPreferenceValue`, etc.), or `nil`
+    /// when no ancestor reads custom preferences [O: AtomicUI/Probes, `order`].
+    var requestedPreferences: Set<ObjectIdentifier>?
 
     /// How the enclosing container places the views that a tuple or a `ForEach` produces, or `nil` to leave them on
     /// top of one another. Views in between, such as groups and composite views, pass it on.

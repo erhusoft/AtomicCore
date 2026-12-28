@@ -593,9 +593,22 @@ struct RenderListBuilder {
         case let .strokeEllipse(r, g, b, a, width): stroke(.ellipse(in: rect), r, g, b, a, width)
         case let .capsule(r, g, b, a): fill(rounded(min(rect.width, rect.height) / 2), r, g, b, a)
         case let .path(_, r, g, b, a, isStroke, width, elements):
-            let path = Path(elements)
+            let resolvedElements: [Path.Segment]
+            let drawRect: RenderRect
+            if elements.isEmpty, let deferred = item.deferredPath {
+                let resolved = deferred.resolve()
+                resolvedElements = resolved.elements
+                let dx = rect.x - item.frame.x
+                let dy = rect.y - item.frame.y
+                drawRect = RenderRect(x: resolved.frame.origin.x + dx, y: resolved.frame.origin.y + dy,
+                                      width: resolved.frame.width, height: resolved.frame.height)
+            } else {
+                resolvedElements = elements
+                drawRect = rect
+            }
+            let path = Path(resolvedElements)
             let bounds = path.boundingRect
-            let geometry = path.renderPath(offsetX: rect.x - bounds.origin.x, offsetY: rect.y - bounds.origin.y)
+            let geometry = path.renderPath(offsetX: drawRect.x - bounds.origin.x, offsetY: drawRect.y - bounds.origin.y)
             if isStroke { stroke(geometry, r, g, b, a, width) } else { fill(geometry, r, g, b, a) }
         case let .glyphs(glyphs):
             // The place of the letters is told from the corner of the text.

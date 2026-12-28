@@ -100,7 +100,9 @@ public struct _ShapeView<Content: Shape, Style: ShapeStyle>: _RemoveGlobalActorI
                 draw: { frame in
                     drawn(with: style, in: frame, identity: identity) { style, frame in
                         let item = shapeItem(shapeView.shape, style: style, frame: frame, identity: identity,
-                                             fillStyle: shapeView.fillStyle)
+                                             fillStyle: shapeView.fillStyle,
+                                             deferPath: inputs.base.host?.defersShapePaths == true,
+                                             host: inputs.base.host)
                         if let paint = style.imagePaint {
                             return imagePaintItems(paint, filling: item, path: shapeView.shape.path(in: frame),
                                                    environment: environment.value)
@@ -156,7 +158,9 @@ public struct StrokeShapeView<Content: Shape, Style: ShapeStyle, Background: Vie
                     measure: { proposal in shapeView.shape.sizeThatFits(proposal) },
                     draw: { frame in
                         drawn(with: style, in: frame, reach: shapeView.strokeStyle.lineWidth, identity: identity) { style, frame in
-                            var item = outline(shapeItem(shapeView.shape, style: style, frame: frame, identity: identity),
+                            var item = outline(shapeItem(shapeView.shape, style: style, frame: frame, identity: identity,
+                                                         deferPath: inputs.base.host?.defersShapePaths == true,
+                                                         host: inputs.base.host),
                                                lineWidth: shapeView.strokeStyle.lineWidth)
                             item.strokeStyle = shapeView.strokeStyle
                             return shapeView.isAntialiased ? [item]
@@ -215,7 +219,9 @@ public struct StrokeBorderShapeView<Content: InsettableShape, Style: ShapeStyle,
                                 height: max(0, frame.height - width))
                             let shape = (shapeView.shape as? any _RoundedByRadius)?._inset(by: width / 2) as? Content
                                 ?? shapeView.shape
-                            var item = outline(shapeItem(shape, style: style, frame: inner, in: frame, identity: identity),
+                            var item = outline(shapeItem(shape, style: style, frame: inner, in: frame, identity: identity,
+                                                         deferPath: inputs.base.host?.defersShapePaths == true,
+                                                         host: inputs.base.host),
                                                lineWidth: width)
                             item.strokeStyle = shapeView.strokeStyle
                             return shapeView.isAntialiased ? [item]
@@ -417,7 +423,9 @@ func shapeItem<S: Shape>(
     frame: LayoutRect,
     in view: LayoutRect? = nil,
     identity: UInt32,
-    fillStyle: FillStyle = FillStyle()
+    fillStyle: FillStyle = FillStyle(),
+    deferPath: Bool = false,
+    host: GraphHost? = nil
 ) -> DisplayListItem {
     let view = view ?? frame
     var frame = frame
@@ -428,16 +436,30 @@ func shapeItem<S: Shape>(
     }
     var content = shape.displayListContent
     var animatableShape: AnimatableShapeSource?
+    var deferredPath: DeferredShapePath?
     if case let .path(description, r, g, b, a, isStroke, width, elements) = content {
-        if elements.isEmpty { animatableShape = TypedShapeSource.make(shape, layoutFrame: frame) }
-        // A shape without content of its own is drawn from its path, laid out in its own frame.
-        let local = elements.isEmpty
-            ? shape.path(in: LayoutRect(origin: .zero, size: frame.size))
-            : Path(elements)
-        let placed = local.offsetBy(dx: frame.origin.x, dy: frame.origin.y)
-        frame = placed.boundingRect
-        content = .path(description: description, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a,
-                        isStroke: isStroke, lineWidth: width, elements: placed.elements)
+        if elements.isEmpty {
+            animatableShape = TypedShapeSource.make(shape, layoutFrame: frame)
+            if deferPath {
+                let layoutFrame = frame
+                deferredPath = DeferredShapePath(layoutFrame: layoutFrame) { rect in
+                    shape.path(in: LayoutRect(origin: .zero, size: rect.size))
+                        .offsetBy(dx: rect.origin.x, dy: rect.origin.y)
+                }
+                host?.hasDeferredPaths = true
+            } else {
+                let placed = shape.path(in: LayoutRect(origin: .zero, size: frame.size))
+                    .offsetBy(dx: frame.origin.x, dy: frame.origin.y)
+                frame = placed.boundingRect
+                content = .path(description: description, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a,
+                                isStroke: isStroke, lineWidth: width, elements: placed.elements)
+            }
+        } else {
+            let placed = Path(elements).offsetBy(dx: frame.origin.x, dy: frame.origin.y)
+            frame = placed.boundingRect
+            content = .path(description: description, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a,
+                            isStroke: isStroke, lineWidth: width, elements: placed.elements)
+        }
     }
     if let color = style.color {
         let (r, g, b, a) = (color.red, color.green, color.blue, color.opacity)
@@ -469,6 +491,7 @@ func shapeItem<S: Shape>(
     item.isEOFilled = fillStyle.isEOFilled
     if shape._hasContinuousCorners { item.hasContinuousCorners = true }
     item.animatableShape = animatableShape
+    item.deferredPath = deferredPath
     if frame != view {
         item.insetsInView = EdgeInsets(top: frame.minY - view.minY, leading: frame.minX - view.minX,
                                        bottom: view.maxY - frame.maxY, trailing: view.maxX - frame.maxX)

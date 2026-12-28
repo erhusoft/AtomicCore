@@ -1,4 +1,26 @@
 import AtomicGraph
+/// Defers evaluating a custom `Shape.path(in:)` until the finalized display list is rendered or hit-tested, matching
+/// SwiftUI's render-phase path evaluation after layout, lifecycle actions, and host preferences
+/// [O: AtomicUI/Probes, `order`].
+final class DeferredShapePath {
+    let layoutFrame: LayoutRect
+    private let build: (LayoutRect) -> Path
+    private var cached: (frame: LayoutRect, elements: [Path.Segment])?
+
+    init(layoutFrame: LayoutRect, build: @escaping (LayoutRect) -> Path) {
+        self.layoutFrame = layoutFrame
+        self.build = build
+    }
+
+    func resolve() -> (frame: LayoutRect, elements: [Path.Segment]) {
+        if let cached { return cached }
+        let placed = build(layoutFrame)
+        let result = (frame: placed.boundingRect, elements: placed.elements)
+        cached = result
+        return result
+    }
+}
+
 /// One item of a display list [O, FASE8 §1 `DisplayList.Item`]. Equality compares only `identity` and `version`; the
 /// frame and the payload do not take part [O, FASE8 §1 `Item.==`].
 ///
@@ -25,6 +47,7 @@ import AtomicGraph
         var matchedGeometry: MatchedGeometryScope?
         var contentTransition: ContentTransition?
         var animatableShape: AnimatableShapeSource?
+        var deferredPath: DeferredShapePath?
         var foregroundGradient: DisplayListContent?
         var strokeStyle: StrokeStyle?
         var isEOFilled: Bool = false
@@ -80,6 +103,29 @@ import AtomicGraph
     var animatableShape: AnimatableShapeSource? {
         get { details.values.animatableShape }
         set { values.animatableShape = newValue }
+    }
+    /// Deferred custom shape path resolved at presentation/hit-testing time.
+    var deferredPath: DeferredShapePath? {
+        get { details.values.deferredPath }
+        set { values.deferredPath = newValue }
+    }
+
+    /// Whether this item carries a deferred custom shape path waiting to be resolved at presentation time.
+    @_spi(Host) public var hasDeferredPath: Bool { details.values.deferredPath != nil }
+
+    /// Resolves a deferred custom shape path in place, updating `frame`, `size`, and `.path` elements.
+    @_spi(Host) public mutating func resolveDeferredPath() {
+        guard let deferred = details.values.deferredPath else { return }
+        let resolved = deferred.resolve()
+        let dx = frame.x - deferred.layoutFrame.origin.x
+        let dy = frame.y - deferred.layoutFrame.origin.y
+        frame = LayoutPoint(x: resolved.frame.origin.x + dx, y: resolved.frame.origin.y + dy)
+        size = resolved.frame.size
+        if case let .path(description, r, g, b, a, isStroke, width, _)? = details.values.content {
+            content = .path(description: description, colorRed: r, colorGreen: g, colorBlue: b, colorAlpha: a,
+                            isStroke: isStroke, lineWidth: width, elements: resolved.elements)
+        }
+        deferredPath = nil
     }
     var foregroundGradient: DisplayListContent? {
         get { details.values.foregroundGradient }

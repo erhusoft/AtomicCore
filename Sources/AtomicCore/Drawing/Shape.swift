@@ -50,7 +50,7 @@ extension Shape {
             let style = environment.value.foregroundStyle
             let identity = displayIdentity(source.id)
             return LayoutEngineBox(measure: { shape.sizeThatFits($0) }, draw: { frame in
-                drawn(with: style, in: frame, identity: identity) { [shapeItem(shape, style: $0, frame: $1, identity: identity)] }
+                drawn(with: style, in: frame, identity: identity) { [shapeItem(shape, style: $0, frame: $1, identity: identity, deferPath: inputs.base.host?.defersShapePaths == true, host: inputs.base.host)] }
             })
         }
     }

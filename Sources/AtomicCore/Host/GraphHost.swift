@@ -540,6 +540,7 @@ import Foundation
 
     /// Works out the drawing, once all the rest is. SwiftUI does it in this order too.
     private func updateDrawing() {
+        hasPresentedDeferredPaths = false
         let subgraph = data.globalSubgraph
         while subgraph.isDirty(flags: Self.drawingFlag) {
             subgraph.update(flags: Self.drawingFlag)
@@ -551,7 +552,13 @@ import Foundation
     /// Reads a root output `WeakAttribute` (`AGGraphGetWeakValue`, called at the end of `ViewRendererHost.render` closure #2
     /// `0x1e7a32d70` after `updateOutputs` [O, FASE2 §3.1]).
     @_spi(Host) public func readWeakRootOutput<Value>(_ output: WeakAttribute<Value>) -> Value? {
-        output.value
+        if hasDeferredPaths, hasPresentedDeferredPaths, var list = output.value as? DisplayList {
+            for index in list.items.indices where list.items[index].hasDeferredPath {
+                list.items[index].resolveDeferredPath()
+            }
+            return list as? Value
+        }
+        return output.value
     }
 
     /// Reads the root output registered for `key` in ``rootOutputs`` via `AGGraphGetWeakValue` (`readWeakRootOutput`)
@@ -746,6 +753,33 @@ import Foundation
         updateOutputs(at: time)
     }
 
+    /// Host preference keys requested by the enclosing platform host, or `nil` to accept all keys (headless tests)
+    /// [O: AtomicUI/Probes, `order`, `SwiftUICore` `PreferencesInputs` / `HostPreferencesTransform`].
+    private var hostPreferenceKeyIDs: Set<ObjectIdentifier>?
+    /// Whether any view in this host wrote or transformed a host-requested preference key.
+    var hasHostPreferences = false
+    /// Whether any view in this host reads a preference via `onPreferenceChange` or preference overlays.
+    var hasViewPreferenceReaders = false
+    /// Whether custom `Shape.path(in:)` is deferred until presentation/rasterization (enabled when hosted by a
+    /// platform view that renders the finalized display list after lifecycle actions and host preferences)
+    /// [O: AtomicUI/Probes, `order`].
+    var defersShapePaths = false
+    /// Whether any custom `Shape` in this host produced a deferred path requiring resolution at presentation time.
+    @_spi(Host) public var hasDeferredPaths = false
+    /// Whether the current display list's deferred paths have been presented and resolved.
+    @_spi(Host) public var hasPresentedDeferredPaths = false
+
+    /// Restricts root host preference evaluation to `keys`, matching SwiftUI's `hostPreferenceKeys` filtering so
+    /// preferences nobody reads are not evaluated [O: AtomicUI/Probes, `order`].
+    @_spi(Host) public func registerHostPreferences(_ keys: [ObjectIdentifier]) {
+        hostPreferenceKeyIDs = Set(keys)
+        defersShapePaths = true
+    }
+
+    func wantsHostPreference(_ id: ObjectIdentifier) -> Bool {
+        hostPreferenceKeyIDs?.contains(id) ?? true
+    }
+
     /// The regions of the last drawing, see `hitRegions()`.
     var placedRegions: (items: [DisplayListItem], regions: [PlacedRegion])?
 
@@ -780,10 +814,16 @@ import Foundation
                     drawsHidden: drawsHidden, record: lazyRecord)
             }
             let drawing = outputs[DisplayListOutputKey.self]?.erased
-            for attribute in outputs.all {
+            let preferences = outputs[PreferenceOutputKey.self]?.erased
+            for attribute in outputs.all where attribute != preferences {
                 attribute.flags = attribute == drawing ? GraphHost.drawingFlag : GraphHost.updateOutputsFlag
             }
             self.rootOutputs = outputs.mapToWeak()
+            // On initial mount, host preferences are read before the first layout/drawing pass, matching SwiftUI's
+            // initial ViewGraph updatePreferences() before layout [O: AtomicUI/Probes, `order`].
+            if hasHostPreferences || !hasViewPreferenceReaders {
+                _ = outputs[PreferenceOutputKey.self]?.value
+            }
             return outputs
         }
     }

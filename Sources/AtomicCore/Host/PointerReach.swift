@@ -197,9 +197,22 @@ private extension DisplayListItem {
             guard frame.holds(point) else { return false }
             return isIn(rounded(min(frame.width, frame.height) / 2), alpha)
         case .path(_, _, _, _, let alpha, let isStroke, let width, let elements)?:
-            if !isStroke && !frame.holds(point) { return false }
-            let path = Path(elements), corner = path.boundingRect.origin
-            return isIn(path.offsetBy(dx: frame.minX - corner.x, dy: frame.minY - corner.y), alpha, line: isStroke ? line(width) : nil)
+            let resolvedElements: [Path.Segment]
+            let hitFrame: LayoutRect
+            if elements.isEmpty, let deferred = deferredPath {
+                let resolved = deferred.resolve()
+                resolvedElements = resolved.elements
+                let dx = frame.origin.x - self.frame.x
+                let dy = frame.origin.y - self.frame.y
+                hitFrame = LayoutRect(x: resolved.frame.origin.x + dx, y: resolved.frame.origin.y + dy,
+                                      width: resolved.frame.width, height: resolved.frame.height)
+            } else {
+                resolvedElements = elements
+                hitFrame = frame
+            }
+            if !isStroke && !hitFrame.holds(point) { return false }
+            let path = Path(resolvedElements), corner = path.boundingRect.origin
+            return isIn(path.offsetBy(dx: hitFrame.minX - corner.x, dy: hitFrame.minY - corner.y), alpha, line: isStroke ? line(width) : nil)
         case .text?, .glyphs?, .image?, .symbol?, .encodedImage?, .linearGradient?, .radialGradient?, .conicGradient?, .shaderPaint?, .control?,
              .platformView?, .picture?:
             return frame.holds(point)

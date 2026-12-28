@@ -222,10 +222,28 @@ final class ShownTextLayout {
 extension ViewInputs {
     /// These inputs for the content of a view that reads the preference `key`.
     func reading<K: PreferenceKey>(_ key: K.Type) -> ViewInputs {
-        guard K.self == Text.LayoutKey.self else { return self }
         var inputs = self
-        inputs.wantsTextLayouts = true
+        if inputs.requestedPreferences == nil {
+            inputs.requestedPreferences = [ObjectIdentifier(key)]
+        } else {
+            inputs.requestedPreferences?.insert(ObjectIdentifier(key))
+        }
+        inputs.base.host?.hasViewPreferenceReaders = true
+        if K.self == Text.LayoutKey.self {
+            inputs.wantsTextLayouts = true
+        }
         return inputs
+    }
+
+    /// Whether an enclosing view or the host reads `key` [O: AtomicUI/Probes, `order`].
+    func wantsPreference<K: PreferenceKey>(_ key: K.Type) -> Bool {
+        let id = ObjectIdentifier(key)
+        if base.host?.wantsHostPreference(id) == true {
+            base.host?.hasHostPreferences = true
+            return true
+        }
+        if requestedPreferences?.contains(id) == true { return true }
+        return base.host == nil
     }
 }
 
@@ -236,6 +254,7 @@ extension _PreferenceWritingModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
+        guard inputs.wantsPreference(K.self) else { return outputs }
         // Where there is no view nobody says anything.
         guard outputs[LayoutOutputKey.self] != nil else { return outputs }
         let child = outputs[PreferenceOutputKey.self]
@@ -253,6 +272,7 @@ extension _PreferenceTransformModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
+        guard inputs.wantsPreference(Key.self) else { return body(_Graph(), inputs) }
         var outputs = body(_Graph(), inputs.reading(Key.self))
         let child = outputs[PreferenceOutputKey.self]
         let transform = modifier.value
@@ -280,7 +300,6 @@ extension _PreferenceActionModifier {
             let action = Attribute(PreferenceActionRule(preferences: preferences, modifier: value))
             // Nobody reads it, so it is updated with the outputs on each frame.
             action.setFlags(GraphHost.updateOutputsFlag.rawValue)
-            _ = action.value
         }
         return outputs
     }
