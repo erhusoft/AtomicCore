@@ -999,9 +999,11 @@ extension GraphHost {
         let regions = hitRegions()
         let fields = regions.map(\.region).filter(\.takesKeyboard)
         var target = pointerState.focused.flatMap { focused in
-            // One that scrolled away in a lazy stack keeps the keyboard.
+            // One that scrolled away in a lazy stack, or is temporarily covered by a modal barrier (e.g. an alert),
+            // keeps its focus state matching SwiftUI macOS 15.8.3 [O: AtomicUI/Probes, `restaurant-forms`].
             fields.last { $0.id == focused.id }
                 ?? (regions.contains { $0.region.hidesKeyboardOwner?(focused.id) == true } ? focused : nil)
+                ?? (isKeyboardOwnerBehindBarrier(focused.id) ? focused : nil)
         }
         // The states that were given a value no input here has. They go back to telling which one has the keyboard.
         var strays: [ObjectIdentifier: SharedFocusRequest] = [:]
@@ -1023,6 +1025,11 @@ extension GraphHost {
             } else if pointerState.requested[field.id] == true, target?.id == field.id {
                 target = nil
             }
+        }
+        if let focused = pointerState.focused, target?.id == focused.id,
+           !fields.contains(where: { $0.id == focused.id }),
+           let previous = pointerState.requested[focused.id] {
+            requested[focused.id] = previous
         }
         pointerState.requested = requested
         let moved = setFocus(target, among: regions)
@@ -1082,6 +1089,25 @@ extension GraphHost {
         let regions = placeRegions(of: items)
         placedRegions = (items, regions)
         return regions
+    }
+
+    /// Whether `id` is still a live keyboard-taking region (or hidden by a lazy stack) behind a modal `.barrier`.
+    private func isKeyboardOwnerBehindBarrier(_ id: UInt64) -> Bool {
+        let items = readRootOutput(for: DisplayListOutputKey.self)?.items ?? []
+        var found = false
+        var sawBarrier = false
+        walk(items) { _, item, space in
+            guard case .hitRegion(let region)? = item.content else { return }
+            if region.kind == .barrier, item.allowsHitTesting {
+                sawBarrier = true
+                return
+            }
+            guard !space.isHidden else { return }
+            if (region.id == id && region.takesKeyboard) || region.hidesKeyboardOwner?(id) == true {
+                found = true
+            }
+        }
+        return sawBarrier && found
     }
 
     private func placeRegions(of items: [DisplayListItem]) -> [PlacedRegion] {
