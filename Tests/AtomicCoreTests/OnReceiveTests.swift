@@ -91,5 +91,30 @@ private struct DigitsOnly: View {
         _ = view.texts
         #expect(probe.received == [4, 3])
     }
+
+    @Test func siblingSynchronousPublishersDeliverInReverseCreationOrderOutsideGraphUpdate() {
+        final class OrderLog {
+            var events: [String] = []
+        }
+        struct Pair: View {
+            let log: OrderLog
+            var body: some View {
+                VStack {
+                    Text("first")
+                        .onReceive(Just("first")) { value in
+                            log.events.append("\(value):\(Graph.isUpdating)")
+                        }
+                    Text("second")
+                        .onReceive(Just("second")) { value in
+                            log.events.append("\(value):\(Graph.isUpdating)")
+                        }
+                }
+            }
+        }
+        let log = OrderLog()
+        _ = Mounted(Pair(log: log))
+        // Matches SwiftUI macOS 15.8.3 [O: AtomicUI/Probes, `restaurant-app`, native/restaurant-app.txt:3].
+        #expect(log.events == ["second:false", "first:false"])
+    }
 }
 #endif
