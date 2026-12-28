@@ -125,6 +125,9 @@ public final class StoredLocation<Value> {
 
     private func write(_ newValue: Value, isAboutToHappen: Bool) {
         guard let host else { return replace(with: newValue) }
+        // Writing `@State` during a graph update is ignored by SwiftUI (`StoredLocationBase.set`), leaving the stored
+        // value unchanged for subsequent callbacks in the same pass [O: AtomicUI/Probes, `restaurant-lists`].
+        guard isAboutToHappen || !Graph.isUpdating else { return }
         let options = ComparisonOptions(mode: .equatableAlways).union(.copyOnWrite)
         guard !compareValues(_value, newValue, options: options) else { return }
         if first == nil { first = .some(_value) }

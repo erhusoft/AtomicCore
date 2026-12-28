@@ -83,4 +83,27 @@ private final class Mounted {
         #expect(log.values == [0])
         #expect(view.texts == ["off"])
     }
+
+    @Test func writingStateDuringBodyEvaluationIsIgnored() {
+        struct MutatesInBody: View {
+            @State var active: Int? = nil
+            let log: Log
+
+            var body: some View {
+                if active == nil {
+                    active = 1
+                }
+                return Text("active \(active.map(String.init) ?? "nil")")
+                    .onAppear {
+                        log.values.append(active ?? -1)
+                    }
+            }
+        }
+        let log = Log()
+        let view = Mounted(MutatesInBody(log: log))
+        view.host.processLifecycle()
+        // Matches SwiftUI macOS 15.8.3 [O: AtomicUI/Probes, `restaurant-lists`, native/restaurant-lists.txt:7].
+        #expect(log.values == [-1])
+        #expect(view.texts == ["active nil"])
+    }
 }
