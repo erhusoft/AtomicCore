@@ -46,43 +46,79 @@ struct LazyBranchReuseTests {
         }
     }
 
-    @Test func returningAlternativesKeepStateAndObserveTheNewValue() throws {
-        let trace = Trace()
+    private struct NamedRow: View {
+        let trace: Trace
+        @State private var value = 0
+
+        var body: some View {
+            LazyVStack {
+                Color.red.frame(height: 4)
+                Living("x", value: value, trace: trace).id(value.isMultiple(of: 2))
+                Color.red.frame(height: 4)
+            }
+            .onAppear { trace.advance = { value += 1 } }
+        }
+    }
+
+    private func mount<V: View>(_ view: V) -> GraphHost {
         let host = GraphHost(sharedGraph: Graph())
         host.onInstantiateOutputs = { host in
-            _ = host.makeRootView(Alternatives(trace: trace)) { view, inputs in
-                Alternatives._makeView(view: view, inputs: inputs)
-            }
+            host.makeRootView(view) { value, inputs in V._makeView(view: value, inputs: inputs) }
         }
         host.setViewportSize(LayoutSize(width: 100, height: 100))
         host.instantiateIfNeeded()
+        return host
+    }
 
-        func render(_ time: Double) {
-            for frame in 0..<4 {
-                host.render(at: Time(seconds: time + Double(frame) * 0.01)) { _ in }
-                guard host.processLifecycle() else { break }
-            }
+    private func render(_ host: GraphHost, at time: Double) {
+        for frame in 0..<4 {
+            host.render(at: Time(seconds: time + Double(frame) * 0.01)) { _ in }
+            guard host.processLifecycle() else { break }
         }
+    }
 
-        render(0)
+    @Test func explicitlyIdentifiedLazyRowsKeepStateOnReturn() throws {
+        let trace = Trace()
+        let host = mount(NamedRow(trace: trace))
+        render(host, at: 0)
+        let advance = try #require(trace.advance)
+        advance()
+        render(host, at: 1)
+
+        // Case 177 of native/random-identity.txt reuses the first row when its ID returns.
+        trace.events.removeAll()
+        advance()
+        render(host, at: 2)
+        #expect(trace.events.filter { $0.contains("@") } == ["x@0"])
+
+        trace.events.removeAll()
+        advance()
+        render(host, at: 3)
+        #expect(trace.events.filter { $0.contains("@") } == ["x@1"])
+    }
+
+    @Test func returningAlternativesKeepStateAndObserveTheNewValue() throws {
+        let trace = Trace()
+        let host = mount(Alternatives(trace: trace))
+        render(host, at: 0)
         let advance = try #require(trace.advance)
         #expect(trace.events == ["+a"])
         trace.events.removeAll()
         advance()
-        render(1)
+        render(host, at: 1)
         #expect(trace.events == ["+b", "-a"])
 
         // Case 94 of native/random-identity.txt also changes sibling views. Check the returning
         // branch's lifetime and retained value separately from the siblings' callback order.
         trace.events.removeAll()
         advance()
-        render(2)
+        render(host, at: 2)
         #expect(trace.events.filter { !$0.contains("@") } == ["+a", "-b"])
         #expect(trace.events.filter { $0.contains("@") } == ["a@0"])
 
         trace.events.removeAll()
         advance()
-        render(3)
+        render(host, at: 3)
         #expect(trace.events.filter { !$0.contains("@") } == ["+b", "-a"])
         #expect(trace.events.filter { $0.contains("@") } == ["b@1"])
     }

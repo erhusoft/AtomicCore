@@ -168,6 +168,13 @@ import AtomicGraph
         for id in removedItems.reversed().map(\.id) { finishRemoval(id) }
     }
 
+    /// Releases the oldest detached items when the retained set exceeds its limit.
+    func finishRemovals(keepingMostRecent limit: Int) {
+        guard removedItems.count > limit else { return }
+        let excess = removedItems.prefix(removedItems.count - limit).map(\.id)
+        for id in excess { finishRemoval(id) }
+    }
+
     /// Invalidates all inserted and deferred-removed items owned by this container (`DynamicContainerInfo.destroy()`,
     /// `0x1e7510060` [O, FASE4 §4, §7.1, DISENO-C4 §2, §4]).
     public func destroy() {

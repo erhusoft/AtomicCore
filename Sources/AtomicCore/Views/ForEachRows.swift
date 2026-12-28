@@ -73,11 +73,17 @@ private struct RowsRule<Element, ID: Hashable, Content: View>: Rule {
     let index: Attribute<RowIndex<Element, ID, Content>>
     let state: RowsState<ID>
     weak var host: GraphHost?
+    let retainRemoved: Bool
 
     var value: UInt32 {
         let ids = index.value.ids
-        // Those that leave with an animation may come back before it is over, and are still the same ones.
-        if let host, host.showsDepartures, host.currentChangeAnimation != nil, let container = state.container {
+        // An explicit ID can return to the same place in a lazy stack with its old state
+        // [O: AtomicUI/Probes, `random-identity`, case 177].
+        if retainRemoved, let container = state.container {
+            container.update(ids: ids, removal: .deferred)
+            container.finishRemovals(keepingMostRecent: 16)
+        } else if let host, host.showsDepartures, host.currentChangeAnimation != nil, let container = state.container {
+            // Those that leave with an animation may come back before it is over, and are still the same ones.
             let before = container.removedItems.count
             container.update(ids: ids, removal: .deferred)
             if container.removedItems.count > before {
@@ -103,7 +109,7 @@ extension ForEach: RowProducingView where Content: View {
 
     /// The only row, as it is: it is proposed what its container is.
     static func makeSingleRow(source: @escaping () -> Self, inputs: ViewInputs) -> ViewOutputs {
-        let current = rowOutputs(source: source, inputs: inputs)
+        let current = rowOutputs(source: source, inputs: inputs, retainRemoved: inputs.isInLazyStack)
         var outputs = makeNodeOutputs(in: inputs.owner) {
             childEngine(current().first?[LayoutOutputKey.self])
         }
@@ -114,12 +120,16 @@ extension ForEach: RowProducingView where Content: View {
     }
 
     /// Makes the rows, and returns a way to read the ones there are.
-    private static func rowOutputs(source: @escaping () -> Self, inputs: ViewInputs) -> () -> [ViewOutputs] {
+    private static func rowOutputs(
+        source: @escaping () -> Self, inputs: ViewInputs, retainRemoved: Bool = false
+    ) -> () -> [ViewOutputs] {
         let owner = inputs.owner
         let index = rowIndex(source: source, inputs: inputs)
         let state = RowsState<ID>()
         state.container = container(of: index, inputs: inputs)
-        let rows = owner.apply { Attribute(RowsRule(index: index, state: state, host: inputs.base.host)) }
+        let rows = owner.apply {
+            Attribute(RowsRule(index: index, state: state, host: inputs.base.host, retainRemoved: retainRemoved))
+        }
         let current: () -> [ViewOutputs] = {
             _ = rows.value
             return state.container?.items.map(\.outputs) ?? []
