@@ -100,14 +100,40 @@ extension TupleView: _TupleViewElementProtocol {
             inputs = inputs.listed()
             inputs.branch = nil
         }
-        // Where any of the views may come and go, each is on its own.
+        // Where any of the views may come and go, contiguous static views share one removal slot and varying views
+        // reserve placeholders so branch sources precede items [O: AtomicUI/Probes, `closing`].
         let varies = elements.contains { ($0 as? any View).map { _viewVaries(type(of: $0)) } ?? false }
+        let removalGroup = varies ? inputs.ensureRemovalGroup() : nil
+        let parentBox = inputs.initialVaryingBox
+        if parentBox == nil { removalGroup?.beginTupleMount() }
+        var staticRunInputs: ViewInputs?
         let parts = elements.enumerated().compactMap { index, element in
-            (element as? any View).map {
-                let inputs = varies ? inputs.asElement() : inputs
-                if !_viewVaries(type(of: $0)) { inputs.noteElement() }
-                return _makeElement(like: $0, at: index, field: fields.count == elements.count ? fields[index] : nil,
-                                    of: source, inputs: inputs)
+            (element as? any View).map { view in
+                let elementVaries = _viewVaries(type(of: view))
+                let elementInputs: ViewInputs
+                if varies {
+                    if elementVaries {
+                        staticRunInputs = nil
+                        var varyingInputs = inputs
+                        if let removalGroup {
+                            varyingInputs.initialVaryingBox = removalGroup.reserveInitialVarying(in: parentBox)
+                        }
+                        elementInputs = varyingInputs
+                    } else if let existing = staticRunInputs {
+                        elementInputs = existing
+                    } else {
+                        let slot = removalGroup != nil ? RemovalSlot() : nil
+                        if let slot { removalGroup?.addInitialStatic(slot, in: parentBox) }
+                        let fresh = inputs.asElement(removalSlot: slot)
+                        staticRunInputs = fresh
+                        elementInputs = fresh
+                    }
+                } else {
+                    elementInputs = inputs
+                }
+                if !elementVaries { elementInputs.noteElement() }
+                return _makeElement(like: view, at: index, field: fields.count == elements.count ? fields[index] : nil,
+                                    of: source, inputs: elementInputs)
             }
         }
         return arrangeOutputs({ parts }, as: inputs.arrangement, inputs: inputs, areFixed: true)

@@ -38,6 +38,10 @@ import AtomicGraph
 
     /// Where the first elements go among the others of the container around.
     private var slot: LifecycleSlot?
+    /// Whether this container represents a single-item branch source (`.id(...)`) rather than a `ForEach`.
+    private let isBranchSource: Bool
+    private var initialBox: InitialVaryingBox?
+    private var hasMounted = false
 
     /// Creates a dynamic container whose child subgraphs hang under `parent` in the same `GraphContext` as `parent`
     /// [O, FASE4 §2, DISENO-C4 §2].
@@ -45,11 +49,16 @@ import AtomicGraph
         graph: Graph,
         parent: Subgraph,
         inputs: ViewInputs,
+        isBranchSource: Bool = false,
         make: @escaping (ID, ViewInputs) -> ViewOutputs
     ) {
         self.graph = graph
         self.parent = parent
-        self.inputs = inputs.listed()
+        self.isBranchSource = isBranchSource
+        self.initialBox = inputs.initialVaryingBox
+        var listed = inputs.listed()
+        _ = listed.ensureRemovalGroup()
+        self.inputs = listed
         slot = self.inputs.newSlot()
         self.inputs.noteVarying()
         self.make = make
@@ -86,6 +95,20 @@ import AtomicGraph
         var newIndexByID: [ID: Int] = [:]
         newIndexByID.reserveCapacity(ids.count)
         var keptOldIndices = Array(repeating: false, count: items.count)
+        let group = inputs.container?.removalGroup
+        let isFirst = !hasMounted
+        hasMounted = true
+
+        // Precompute which old items stay so source slots of departing items detach before new items attach,
+        // matching SwiftUI's `ForEachState`/`DynamicViewList` -> `DynamicContainerInfo` order
+        // [O: AtomicUI/Probes, `closing`, `transitions`].
+        if !isFirst, let group, !items.isEmpty {
+            var incoming = Set<ID>(minimumCapacity: ids.count)
+            for id in ids { incoming.insert(id) }
+            for oldItem in items where !incoming.contains(oldItem.id) {
+                if let sourceSlot = oldItem.sourceSlot { group.remove(sourceSlot) }
+            }
+        }
 
         for id in ids {
             if newIndexByID[id] != nil {
@@ -98,7 +121,15 @@ import AtomicGraph
                 keptOldIndices[oldIndex] = true
                 newItems.append(items[oldIndex])
                 newIndexByID[id] = nextIndex
-            } else if let reinserted = takeAndReinsertRemovedItem(for: id) {
+            } else if var reinserted = takeAndReinsertRemovedItem(for: id) {
+                if let group {
+                    let sourceSlot = RemovalSlot()
+                    reinserted.sourceSlot = sourceSlot
+                    group.add(sourceSlot)
+                    if let itemSlot = reinserted.itemSlot {
+                        if isBranchSource { group.deferAdd(itemSlot) } else { group.add(itemSlot) }
+                    }
+                }
                 newItems.append(reinserted)
                 newIndexByID[id] = nextIndex
             } else {
@@ -107,21 +138,46 @@ import AtomicGraph
                 if parent != parentGraph.rootSubgraph {
                     parent.addChild(child)
                 }
-                var childInputs = inputs.owned(by: child, slot: slot, isRow: true)
+                let sourceSlot = group != nil ? RemovalSlot() : nil
+                let itemSlot = group != nil ? RemovalSlot() : nil
+                var childInputs = inputs.owned(by: child, slot: slot, isRow: true, removalSlot: itemSlot)
                 childInputs.rowScope = place?.scope(for: AnyHashable(id), subgraph: child)
                 let outputs = GraphHost.inScope(of: child, in: graph) {
                     make(id, childInputs)
                 }
                 var item = DynamicItem(id: id, subgraph: child, outputs: outputs, phase: .inserted)
                 item.scope = childInputs.departing
+                item.sourceSlot = sourceSlot
+                item.itemSlot = itemSlot
+                if let group {
+                    if isFirst, let box = initialBox {
+                        if isBranchSource {
+                            if let sourceSlot { box.sources.append(sourceSlot) }
+                            if let itemSlot { box.entries.append(.single(itemSlot)) }
+                        } else {
+                            if let sourceSlot { box.entries.append(.single(sourceSlot)) }
+                            if let itemSlot { box.entries.append(.single(itemSlot)) }
+                        }
+                    } else if isFirst || !isBranchSource {
+                        if let sourceSlot { group.add(sourceSlot) }
+                        if let itemSlot { group.add(itemSlot) }
+                    } else {
+                        if let sourceSlot { group.add(sourceSlot) }
+                        if let itemSlot { group.deferAdd(itemSlot) }
+                    }
+                }
                 newItems.append(item)
                 newIndexByID[id] = nextIndex
             }
         }
+        initialBox = nil
 
         // Process items that disappeared from `ids` in their previous order.
         for (oldIndex, oldItem) in items.enumerated() where !keptOldIndices[oldIndex] {
             oldItem.scope?.hasLeft = true
+            if let group, let itemSlot = oldItem.itemSlot {
+                if isBranchSource { group.deferRemove(itemSlot) } else { group.remove(itemSlot) }
+            }
             switch removal(oldItem.id) {
             case .immediate:
                 applyAndInvalidate(oldItem.subgraph)

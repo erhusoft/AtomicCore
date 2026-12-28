@@ -60,6 +60,7 @@ extension GraphHost {
     /// Tells every view that it went away, and cancels the tasks, as when the root view leaves its window or is let go.
     /// Drawing them again makes them appear again.
     @_spi(Host) public func endLifecycle() {
+        flushRemovalGroups()
         guard !lifecycle.isEmpty || !leaving.isEmpty else { return }
         let ended = [Array(leaving.values), Array(lifecycle.values)].flatMap { states in
             sorted(states.map { ($0, $0.marker.identity.disappearPlace) })
@@ -75,7 +76,7 @@ extension GraphHost {
     private func sorted(_ states: [(LifecycleState, LifecyclePlace)]) -> [LifecycleState] {
         states.sorted { one, two in
             let (first, second) = (one.0.marker.identity.isElement, two.0.marker.identity.isElement)
-            return first == second ? one.1.isBefore(two.1) : second
+            return first == second ? one.1.isBeforeForDisappear(two.1) : second
         }.map(\.0)
     }
 
@@ -94,7 +95,7 @@ extension GraphHost {
         }
         let sorted = entries.sorted { one, two in
             if one.start != two.start { return one.start < two.start }
-            return one.place.isBefore(two.place)
+            return one.place.isBeforeForDisappear(two.place)
         }
         return sorted.map(\.state)
     }
@@ -102,6 +103,7 @@ extension GraphHost {
     /// Works out what happened to the views since the last time: that they appeared or went away, or that a value
     /// changed. It is told in `runLifecycleEvents()`.
     func noteLifecycle() {
+        flushRemovalGroups()
         let markers = (readRootOutput(for: DisplayListOutputKey.self)?.items ?? []).compactMap { item in
             if case let .lifecycle(marker)? = item.content { return marker }
             return nil

@@ -14,6 +14,9 @@ import AtomicGraph
 
     /// Where the views of the element are among those that come and go.
     var scope: LifecycleScope?
+    /// Source and item slots in the enclosing container's swap-with-last removal-order list.
+    var sourceSlot: RemovalSlot?
+    var itemSlot: RemovalSlot?
 
     /// Current insertion/removal phase of the element [O, FASE4 §7.1, DISENO-C4 §2].
     public internal(set) var phase: DynamicItemPhase

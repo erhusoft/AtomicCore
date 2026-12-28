@@ -604,6 +604,19 @@ import Foundation
     var lifecycle: [ObjectIdentifier: LifecycleState] = [:]
     /// Those that are gone and still on their way out.
     var leaving: [ObjectIdentifier: LifecycleState] = [:]
+    /// Dynamic containers whose removal-order child lists need finalizing or flushing at the end of a pass.
+    private var pendingRemovalGroups: [RemovalGroup] = []
+
+    func notePendingRemovalGroup(_ group: RemovalGroup) {
+        pendingRemovalGroups.append(group)
+    }
+
+    func flushRemovalGroups() {
+        guard !pendingRemovalGroups.isEmpty else { return }
+        let groups = pendingRemovalGroups
+        pendingRemovalGroups.removeAll()
+        for group in groups { group.flush() }
+    }
     /// What waits for the views on their way out to be gone from the screen, with the last of them.
     private var departures: [(last: Int?, action: () -> Void)] = []
     /// Whether views that are gone may still be on the screen for a while.

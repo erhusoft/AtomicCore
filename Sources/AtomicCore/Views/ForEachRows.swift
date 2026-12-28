@@ -109,7 +109,7 @@ extension ForEach: RowProducingView where Content: View {
 
     /// The only row, as it is: it is proposed what its container is.
     static func makeSingleRow(source: @escaping () -> Self, inputs: ViewInputs) -> ViewOutputs {
-        let current = rowOutputs(source: source, inputs: inputs, retainRemoved: inputs.isInLazyStack)
+        let current = rowOutputs(source: source, inputs: inputs, retainRemoved: inputs.isInLazyStack, isBranchSource: true)
         var outputs = makeNodeOutputs(in: inputs.owner) {
             childEngine(current().first?[LayoutOutputKey.self])
         }
@@ -121,12 +121,12 @@ extension ForEach: RowProducingView where Content: View {
 
     /// Makes the rows, and returns a way to read the ones there are.
     private static func rowOutputs(
-        source: @escaping () -> Self, inputs: ViewInputs, retainRemoved: Bool = false
+        source: @escaping () -> Self, inputs: ViewInputs, retainRemoved: Bool = false, isBranchSource: Bool = false
     ) -> () -> [ViewOutputs] {
         let owner = inputs.owner
         let index = rowIndex(source: source, inputs: inputs)
         let state = RowsState<ID>()
-        state.container = container(of: index, inputs: inputs)
+        state.container = container(of: index, inputs: inputs, isBranchSource: isBranchSource)
         let rows = owner.apply {
             Attribute(RowsRule(index: index, state: state, host: inputs.base.host, retainRemoved: retainRemoved))
         }
@@ -161,13 +161,21 @@ extension ForEach: RowProducingView where Content: View {
     }
 
     private static func container(
-        of index: Attribute<RowIndex<Data.Element, ID, Content>>, inputs: ViewInputs, made: MadeRows<ID>? = nil
+        of index: Attribute<RowIndex<Data.Element, ID, Content>>,
+        inputs: ViewInputs,
+        made: MadeRows<ID>? = nil,
+        isBranchSource: Bool = false
     ) -> DynamicContainer<ID> {
         let owner = inputs.owner
         var inputs = inputs
         // Each lazy row has its own.
         if made != nil { inputs.rowScope = nil }
-        return DynamicContainer<ID>(graph: owner.graph, parent: owner, inputs: inputs) { [weak made] id, inputs in
+        return DynamicContainer<ID>(
+            graph: owner.graph,
+            parent: owner,
+            inputs: inputs,
+            isBranchSource: isBranchSource
+        ) { [weak made] id, inputs in
             var childInputs = inputs
             if let made { childInputs.rowScope = made.scope(for: id, subgraph: inputs.owner) }
             if !_viewVaries(Content.self) { childInputs.noteElement() }

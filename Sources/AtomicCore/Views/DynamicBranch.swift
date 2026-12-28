@@ -14,6 +14,10 @@ private final class BranchState {
     private let goesFirst: Bool
     /// Where the first alternative goes among the elements of the container.
     private var slot: LifecycleSlot?
+    /// Source and item slots in the enclosing container's swap-with-last removal-order list.
+    private var sourceSlot: RemovalSlot?
+    private var itemSlot: RemovalSlot?
+    private var initialBox: InitialVaryingBox?
 
     /// An alternative that is on its way out. If it is shown again before it is over, it is still the same one.
     private struct Leaving {
@@ -21,6 +25,7 @@ private final class BranchState {
         let subgraph: Subgraph
         let outputs: ViewOutputs
         let scope: LifecycleScope?
+        let itemSlot: RemovalSlot?
     }
     private var leaving: [Leaving] = []
     private var observingOwner = false
@@ -29,10 +34,11 @@ private final class BranchState {
     /// [O: AtomicUI/Probes, `random-identity`].
     private static let lazyCacheLimit = 16
 
-    init(place: RowPlace?, goesFirst: Bool, slot: LifecycleSlot?) {
+    init(place: RowPlace?, goesFirst: Bool, slot: LifecycleSlot?, initialBox: InitialVaryingBox?) {
         self.place = place
         self.goesFirst = goesFirst
         self.slot = slot
+        self.initialBox = initialBox
     }
 
     /// Takes the alternative there is out of the tree, and lets it go when nothing of it is on the screen.
@@ -42,7 +48,7 @@ private final class BranchState {
         if !goesFirst, inputs.isInLazyStack {
             if inputs.owner != inputs.owner.graph.rootSubgraph { inputs.owner.removeChild(subgraph) }
             leaving.removeAll { $0.key == key }
-            leaving.append(Leaving(key: key, subgraph: subgraph, outputs: outputs, scope: scope))
+            leaving.append(Leaving(key: key, subgraph: subgraph, outputs: outputs, scope: scope, itemSlot: itemSlot))
             while leaving.count > Self.lazyCacheLimit {
                 let evicted = leaving.removeFirst()
                 if evicted.subgraph.isValid, evicted.subgraph != self.subgraph { evicted.subgraph.invalidate() }
@@ -62,7 +68,7 @@ private final class BranchState {
         }
         guard !goesFirst, let host = inputs.base.host, host.showsDepartures else { return subgraph.invalidate() }
         if inputs.owner != inputs.owner.graph.rootSubgraph { inputs.owner.removeChild(subgraph) }
-        leaving.append(Leaving(key: key, subgraph: subgraph, outputs: outputs, scope: scope))
+        leaving.append(Leaving(key: key, subgraph: subgraph, outputs: outputs, scope: scope, itemSlot: itemSlot))
         host.whenDeparturesEnd { [weak self] in
             if subgraph.isValid, self?.subgraph != subgraph { subgraph.invalidate() }
             self?.leaving.removeAll { !$0.subgraph.isValid }
@@ -75,13 +81,29 @@ private final class BranchState {
         let back = leaving.remove(at: index)
         if inputs.owner != inputs.owner.graph.rootSubgraph { inputs.owner.addChild(back.subgraph) }
         back.scope?.hasLeft = false
-        (subgraph, outputs, scope) = (back.subgraph, back.outputs, back.scope)
+        (subgraph, outputs, scope, itemSlot) = (back.subgraph, back.outputs, back.scope, back.itemSlot)
+        if let group = inputs.container?.removalGroup {
+            let newSource = RemovalSlot()
+            sourceSlot = newSource
+            group.add(newSource)
+            if let itemSlot { group.deferAdd(itemSlot) }
+        }
         return true
     }
 
     func show(_ key: AnyHashable, inputs: ViewInputs, make: (ViewInputs) -> ViewOutputs) {
         guard self.key != key else { return }
-        if let old = self.key { leave(old, in: inputs) }
+        let group = inputs.container?.removalGroup
+        let isFirst = self.key == nil
+        if let old = self.key {
+            leave(old, in: inputs)
+            if let group {
+                if let oldSource = sourceSlot { group.remove(oldSource) }
+                if let oldItem = itemSlot { group.deferRemove(oldItem) }
+                sourceSlot = nil
+                itemSlot = nil
+            }
+        }
         self.key = key
         generation &+= 1
         if bringBack(key, in: inputs) { return }
@@ -91,13 +113,32 @@ private final class BranchState {
             inputs.owner.addChild(child)
         }
         subgraph = child
-        var childInputs = inputs.owned(by: child, slot: slot, goesFirst: goesFirst)
+        let newSource = group != nil ? RemovalSlot() : nil
+        let newItem = group != nil ? RemovalSlot() : nil
+        var childInputs = inputs.owned(by: child, slot: slot, goesFirst: goesFirst, removalSlot: newItem)
+        if isFirst { childInputs.initialVaryingBox = initialBox }
         slot = nil
         scope = childInputs.departing
         childInputs.rowScope = place?.scope(for: key, subgraph: child)
         place?.forget()
         outputs = GraphHost.inScope(of: child, in: graph) {
             make(childInputs)
+        }
+        let hasItem = outputs[LayoutOutputKey.self] != nil
+        sourceSlot = newSource
+        itemSlot = hasItem ? newItem : nil
+        if let group {
+            if isFirst, let box = initialBox {
+                if let newSource { box.sources.append(newSource) }
+                if box.entries.isEmpty, let itemSlot { box.entries.append(.single(itemSlot)) }
+                initialBox = nil
+            } else if isFirst {
+                if let newSource { group.add(newSource) }
+                if let itemSlot { group.add(itemSlot) }
+            } else {
+                if let newSource { group.add(newSource) }
+                if let itemSlot { group.deferAdd(itemSlot) }
+            }
         }
     }
 }
@@ -141,7 +182,14 @@ func makeBranchOutputs(
     goesFirst: Bool = false,
     make: @escaping (AnyHashable, ViewInputs) -> ViewOutputs
 ) -> ViewOutputs {
-    let state = BranchState(place: inputs.rowScope?.next(), goesFirst: goesFirst, slot: inputs.newSlot())
+    var inputs = inputs
+    _ = inputs.ensureRemovalGroup()
+    let state = BranchState(
+        place: inputs.rowScope?.next(),
+        goesFirst: goesFirst,
+        slot: inputs.newSlot(),
+        initialBox: inputs.initialVaryingBox
+    )
     let empty = LayoutEngineBox.nothing()
     var outputs = ViewOutputs()
     inputs.owner.apply {

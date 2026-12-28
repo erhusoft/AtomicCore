@@ -30,6 +30,151 @@ struct LifecycleOrder: Comparable {
     private var path: [Int] { (slot?.path ?? []) + [major, minor] }
 }
 
+/// A slot in a dynamic container's removal-order list, mirroring how SwiftUI's `DynamicViewList`/`ForEachState` and
+/// `DynamicContainerInfo` attach and detach child subgraphs under the same parent with swap-with-last removal
+/// [O: AtomicUI/Probes, `closing`, `transitions`].
+final class RemovalSlot {
+    weak var group: RemovalGroup?
+    var index = -1
+}
+
+/// Collects the initial source and item slots of one varying child in a tuple during the first render pass.
+final class InitialVaryingBox {
+    enum Entry {
+        case single(RemovalSlot)
+        case varying(InitialVaryingBox)
+    }
+
+    var sources: [RemovalSlot] = []
+    var entries: [Entry] = []
+
+    func appendSources(to group: RemovalGroup) {
+        for source in sources { group.add(source) }
+        for entry in entries {
+            if case .varying(let child) = entry { child.appendSources(to: group) }
+        }
+    }
+
+    func appendItems(to group: RemovalGroup) {
+        for entry in entries {
+            switch entry {
+            case .single(let slot): group.add(slot)
+            case .varying(let child): child.appendItems(to: group)
+            }
+        }
+    }
+}
+
+/// Maintains the swap-with-last child slot array of a dynamic container for `onDisappear` ordering
+/// [O: AtomicUI/Probes, `closing`, `transitions`].
+final class RemovalGroup {
+    private weak var host: GraphHost?
+    private var slots: [RemovalSlot] = []
+    private var isMounted = true
+    private var hasPendingFlush = false
+    private var initialEntries: [InitialVaryingBox.Entry] = []
+    private var deferredAdds: [RemovalSlot] = []
+    private var deferredRemoves: [RemovalSlot] = []
+
+    init(host: GraphHost?) {
+        self.host = host
+    }
+
+    /// Starts collecting initial slots for a tuple with varying children so branch sources precede items once the
+    /// first render pass evaluates them.
+    func beginTupleMount() {
+        guard isMounted, slots.isEmpty, initialEntries.isEmpty else { return }
+        isMounted = false
+        scheduleFlush()
+    }
+
+    func addInitialStatic(_ slot: RemovalSlot, in box: InitialVaryingBox? = nil) {
+        if let box {
+            box.entries.append(.single(slot))
+        } else if isMounted {
+            add(slot)
+        } else {
+            initialEntries.append(.single(slot))
+        }
+    }
+
+    func reserveInitialVarying(in box: InitialVaryingBox? = nil) -> InitialVaryingBox {
+        let child = InitialVaryingBox()
+        if let box {
+            box.entries.append(.varying(child))
+        } else {
+            initialEntries.append(.varying(child))
+        }
+        return child
+    }
+
+    func add(_ slot: RemovalSlot) {
+        guard slot.group !== self || slot.index < 0 else { return }
+        slot.group = self
+        slot.index = slots.count
+        slots.append(slot)
+    }
+
+    func remove(_ slot: RemovalSlot) {
+        guard slot.group === self else { return }
+        let idx = slot.index
+        guard idx >= 0, idx < slots.count, slots[idx] === slot else { return }
+        let last = slots.removeLast()
+        if idx < slots.count {
+            slots[idx] = last
+            last.index = idx
+        }
+        slot.index = -1
+        slot.group = nil
+    }
+
+    /// Queues an item slot addition to run after all branch sources in this pass have updated.
+    func deferAdd(_ slot: RemovalSlot) {
+        deferredAdds.append(slot)
+        scheduleFlush()
+    }
+
+    /// Queues an item slot removal to run after all deferred item additions in this pass.
+    func deferRemove(_ slot: RemovalSlot) {
+        deferredRemoves.append(slot)
+        scheduleFlush()
+    }
+
+    func flush() {
+        hasPendingFlush = false
+        if !isMounted {
+            isMounted = true
+            let entries = initialEntries
+            initialEntries.removeAll()
+            for entry in entries {
+                if case .varying(let box) = entry { box.appendSources(to: self) }
+            }
+            for entry in entries {
+                switch entry {
+                case .single(let slot): add(slot)
+                case .varying(let box): box.appendItems(to: self)
+                }
+            }
+        }
+        if !deferredAdds.isEmpty {
+            let adds = deferredAdds
+            deferredAdds.removeAll()
+            for slot in adds { add(slot) }
+        }
+        if !deferredRemoves.isEmpty {
+            let removes = deferredRemoves
+            deferredRemoves.removeAll()
+            for slot in removes { remove(slot) }
+        }
+    }
+
+    private func scheduleFlush() {
+        guard !hasPendingFlush else { return }
+        hasPendingFlush = true
+        host?.notePendingRemovalGroup(self)
+    }
+}
+
 /// A part of the tree that comes and goes on its own, such as the content of a branch or an element of a `ForEach`. It
 /// tells in which order the views inside hear of what happens to them.
 final class LifecycleScope {
@@ -42,12 +187,21 @@ final class LifecycleScope {
     var goesFirst: Bool
     /// Whether it was taken out of the tree.
     var hasLeft = false
+    /// Position of this scope in its container's swap-with-last removal-order list, when it is an element of one.
+    let removalSlot: RemovalSlot?
 
-    init(parent: LifecycleScope?, order: LifecycleOrder, around: LifecycleScope? = nil, goesFirst: Bool = false) {
+    init(
+        parent: LifecycleScope?,
+        order: LifecycleOrder,
+        around: LifecycleScope? = nil,
+        goesFirst: Bool = false,
+        removalSlot: RemovalSlot? = nil
+    ) {
         self.parent = parent
         self.order = order
         self.around = around
         self.goesFirst = goesFirst
+        self.removalSlot = removalSlot
     }
 
     /// What was taken out of the tree with this inside, if anything was.
@@ -82,6 +236,8 @@ struct LifecycleContainer {
     var slot: LifecycleSlot?
     /// The view around several elements that hears of its life with the first and the last of them.
     var group: LifecycleMarker.Identity?
+    /// Tracks swap-with-last child order for `onDisappear` when this container has dynamic elements.
+    var removalGroup: RemovalGroup?
 }
 
 /// When a view hears of its life among the others, as in SwiftUI: what is around a part of the tree that comes and goes
@@ -97,6 +253,20 @@ struct LifecyclePlace {
 
     func isBefore(_ other: LifecyclePlace) -> Bool {
         for (one, two) in zip(path, other.path) where one !== two { return one.order > two.order }
+        return path.count == other.path.count ? order > other.order : path.count < other.path.count
+    }
+
+    /// Order for `onDisappear`: uses the container's swap-with-last child order when two sibling scopes share a
+    /// `RemovalGroup`, matching SwiftUI's `AGSubgraphApply` LIFO traversal [O: AtomicUI/Probes, `closing`].
+    func isBeforeForDisappear(_ other: LifecyclePlace) -> Bool {
+        for (one, two) in zip(path, other.path) where one !== two {
+            if let s1 = one.removalSlot, let s2 = two.removalSlot,
+               let g1 = s1.group, g1 === s2.group, s1.index >= 0, s2.index >= 0
+            {
+                return s1.index > s2.index
+            }
+            return one.order > two.order
+        }
         return path.count == other.path.count ? order > other.order : path.count < other.path.count
     }
 

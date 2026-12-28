@@ -48,6 +48,8 @@ public struct ViewInputs {
     private var soleContainer: LifecycleContainer?
     /// The branch or the row that the view made with these inputs is all of.
     var branch: LifecycleScope?
+    /// Placeholder collecting initial removal slots for a varying tuple element during the first render pass.
+    var initialVaryingBox: InitialVaryingBox?
     /// Whether the next container is one with the lazy one around it, as a section of a lazy stack is.
     private var passesLaziness = false
     /// Whether the container around is a lazy stack, in a scroll view or not.
@@ -63,6 +65,7 @@ public struct ViewInputs {
         inputs.container = arrangement == nil ? nil : newContainer
         inputs.soleContainer = nil
         inputs.branch = nil
+        inputs.initialVaryingBox = nil
         inputs.isLazy = isLazy && passesLaziness
         inputs.isInLazyStack = false
         inputs.lazyWindow = passesLaziness ? lazyWindow : nil
@@ -78,6 +81,16 @@ public struct ViewInputs {
     private var newContainer: LifecycleContainer {
         let serial = base.host?.nextSerial() ?? 0
         return LifecycleContainer(order: serial, layout: serial, scope: scope, written: scope)
+    }
+
+    /// Ensures the enclosing container has a `RemovalGroup` (allocated lazily only for containers with dynamic
+    /// children, so static stacks pay zero allocation or ARC overhead).
+    mutating func ensureRemovalGroup() -> RemovalGroup? {
+        guard container != nil else { return nil }
+        if let existing = container?.removalGroup { return existing }
+        let group = RemovalGroup(host: base.host)
+        container?.removalGroup = group
+        return group
     }
 
     /// Tells the container around from any other, or 0 when there is none or it does not make all its views at once.
@@ -164,10 +177,15 @@ public struct ViewInputs {
     ///   - isRow: Whether it is one of the elements of a `ForEach`, which goes over each when it makes it. A container
     ///     goes over all its branches before it makes any element.
     func owned(
-        by subgraph: Subgraph, slot: LifecycleSlot? = nil, isRow: Bool = false, goesFirst: Bool = false
+        by subgraph: Subgraph,
+        slot: LifecycleSlot? = nil,
+        isRow: Bool = false,
+        goesFirst: Bool = false,
+        removalSlot: RemovalSlot? = nil
     ) -> ViewInputs {
         var inputs = self
         inputs.owner = subgraph
+        inputs.initialVaryingBox = nil
         let serial = base.host?.nextSerial() ?? 0
         guard let container else {
             inputs.scope = LifecycleScope(parent: scope, order: LifecycleOrder(major: serial), goesFirst: goesFirst)
@@ -181,16 +199,19 @@ public struct ViewInputs {
                 : LifecycleOrder(major: container.order, minor: serial),
             around: container.written, goesFirst: goesFirst)
         inputs.branch = inputs.container?.written
-        return inputs.asElement()
+        return inputs.asElement(removalSlot: removalSlot)
     }
 
     /// These inputs for one of the elements of a container that has others that come and go.
-    func asElement() -> ViewInputs {
+    func asElement(removalSlot: RemovalSlot? = nil) -> ViewInputs {
         guard let container else { return self }
         var inputs = self
         inputs.scope = LifecycleScope(
             parent: container.scope,
-            order: LifecycleOrder(slot: container.slot, major: base.host?.nextSerial() ?? 0), around: container.written)
+            order: LifecycleOrder(slot: container.slot, major: base.host?.nextSerial() ?? 0),
+            around: container.written,
+            removalSlot: removalSlot
+        )
         return inputs
     }
 
