@@ -11,7 +11,9 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
     }
 
     private var _value: Value
-    private var storage = Storage()
+    /// Allocated lazily on graph installation so fresh view copies share identical bytes on cold graph comparisons
+    /// [O: AtomicUI/Probes, `restaurant-app`].
+    private var storage: Storage?
 
     /// Creates a state property that stores an initial value (`SwiftUI.State.init(initialValue:)`).
     public init(initialValue value: Value) {
@@ -26,10 +28,10 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
     /// The underlying value referenced by the state variable.
     public var wrappedValue: Value {
         get {
-            storage.location?.get() ?? _value
+            storage?.location?.get() ?? _value
         }
         nonmutating set {
-            storage.location?.set(newValue)
+            storage?.location?.set(newValue)
         }
     }
 
@@ -39,20 +41,20 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
     }
 
     private final class StateBindingLocation: BindingLocation<Value> {
-        let storage: Storage
+        let storage: Storage?
         let initialValue: Value
         /// The value when the binding was created, so a child receiving `$state` sees `@self` change once the parent
         /// recomputes after the state changed, matching SwiftUI's `Binding` snapshot [O: AtomicUI/Probes, `changes`].
         let given: Value
 
-        init(storage: Storage, initialValue: Value) {
+        init(storage: Storage?, initialValue: Value) {
             self.storage = storage
             self.initialValue = initialValue
-            self.given = storage.location?.peek() ?? initialValue
+            self.given = storage?.location?.peek() ?? initialValue
         }
 
-        override func get() -> Value { storage.location?.get() ?? initialValue }
-        override func set(_ value: Value) { storage.location?.set(value) }
+        override func get() -> Value { storage?.location?.get() ?? initialValue }
+        override func set(_ value: Value) { storage?.location?.set(value) }
         override var comparedContent: Any? { (storage, given) }
     }
 
@@ -62,7 +64,7 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
     }
 
     mutating func _detachStorage() {
-        storage = Storage()
+        storage = nil
     }
 
     private func makeSignals(in subgraph: Subgraph, host: GraphHost) -> (Attribute<Void>, Attribute<UInt64>) {
@@ -72,6 +74,8 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
     }
 
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
+        let storage = self.storage ?? Storage()
+        self.storage = storage
         guard storage.location == nil else { return }
         let (signal, versionAttr) = makeSignals(in: subgraph, host: host)
         storage.location = StoredLocation(
@@ -82,21 +86,23 @@ public struct State<Value>: DynamicProperty, _DynamicPropertyBox {
         )
     }
 
-    var _remembered: (any Remembering)? { storage.location }
+    var _remembered: (any Remembering)? { storage?.location }
 
     mutating func _reconnect(_ remembered: any Remembering, in subgraph: Subgraph, host: GraphHost) -> Bool {
         guard let location = remembered as? StoredLocation<Value> else { return false }
+        let storage = self.storage ?? Storage()
+        self.storage = storage
         let (signal, versionAttr) = makeSignals(in: subgraph, host: host)
         location.connect(host: host, signal: signal, versionAttr: versionAttr)
         storage.location = location
         return true
     }
 
-    var _mark: Any? { storage.location?.mark }
+    var _mark: Any? { storage?.location?.mark }
 
     mutating func _updateProperty(from cached: Any) {
         if let cachedState = cached as? State<Value> {
-            storage.location = cachedState.storage.location
+            storage = cachedState.storage
         }
     }
 }

@@ -12,7 +12,9 @@ public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPr
     }
 
     private var object: ObjectType
-    private var storage = Storage()
+    /// Allocated lazily on graph installation so fresh view copies share identical bytes on cold graph comparisons
+    /// [O: AtomicUI/Probes, `restaurant-app`].
+    private var storage: Storage?
 
     public init(wrappedValue: ObjectType) {
         self.object = wrappedValue
@@ -20,7 +22,7 @@ public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPr
 
     public var wrappedValue: ObjectType {
         get {
-            storage.watch?.read(object)
+            storage?.watch?.read(object)
             return object
         }
         set { object = newValue }
@@ -31,22 +33,24 @@ public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPr
     }
 
     mutating func _detachStorage() {
-        storage = Storage()
+        storage = nil
     }
 
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
+        let storage = self.storage ?? Storage()
+        self.storage = storage
         if storage.watch == nil {
             storage.watch = ObjectWatch(in: subgraph, host: host)
         }
         storage.watch?.follow(object)
     }
 
-    var _mark: Any? { storage.watch?.mark }
+    var _mark: Any? { storage?.watch?.mark }
 
     mutating func _updateProperty(from cached: Any) {
         guard let cached = cached as? ObservedObject<ObjectType> else { return }
-        storage.watch = cached.storage.watch
-        storage.watch?.read(object)
+        storage = cached.storage
+        storage?.watch?.read(object)
     }
 }
 

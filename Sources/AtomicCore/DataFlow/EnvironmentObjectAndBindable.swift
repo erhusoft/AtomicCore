@@ -37,15 +37,17 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
         var value: Reference { Reference(object: environment.value.environmentObject(for: ObjectType.self)) }
     }
 
-    private var storage = Storage()
+    /// Allocated lazily on graph installation so fresh view copies share identical bytes on cold graph comparisons
+    /// [O: AtomicUI/Probes, `restaurant-app`].
+    private var storage: Storage?
 
     public init() {}
 
     public var wrappedValue: ObjectType {
-        guard let object = storage.current else {
+        guard let object = storage?.current else {
             fatalError("No ObservableObject of type \(ObjectType.self) found in environment. A View.environmentObject(_:) modifier is missing on an ancestor.")
         }
-        storage.watch?.read(object)
+        storage?.watch?.read(object)
         return object
     }
 
@@ -54,14 +56,18 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
     }
 
     mutating func _makeEnvironmentProperty(environment: Attribute<EnvironmentValues>?) {
+        let storage = self.storage ?? Storage()
+        self.storage = storage
         storage.environment = environment
     }
 
     mutating func _detachStorage() {
-        storage = Storage()
+        storage = nil
     }
 
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
+        let storage = self.storage ?? Storage()
+        self.storage = storage
         if storage.watch == nil {
             storage.watch = ObjectWatch(in: subgraph, host: host)
         }
@@ -72,15 +78,12 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
         }
     }
 
-    var _mark: Any? { storage.watch?.mark }
+    var _mark: Any? { storage?.watch?.mark }
 
     mutating func _updateProperty(from cached: Any) {
         if let cached = cached as? EnvironmentObject<ObjectType> {
-            storage.environment = cached.storage.environment
-            storage.object = cached.storage.object
-            storage.watch = cached.storage.watch
-            storage.last = cached.storage.last
-            if let object = storage.current { storage.watch?.read(object) }
+            storage = cached.storage
+            if let object = storage?.current { storage?.watch?.read(object) }
         }
     }
 }

@@ -17,7 +17,9 @@ import AtomicGraph
     }
 
     private let keyPath: KeyPath<EnvironmentValues, Value>
-    private var storage = Storage()
+    /// Allocated lazily on graph installation so fresh view copies share identical bytes on cold graph comparisons
+    /// [O: AtomicUI/Probes, `restaurant-app`].
+    private var storage: Storage?
 
     /// Creates an environment property to read the specified key path.
     public init(_ keyPath: KeyPath<EnvironmentValues, Value>) {
@@ -27,7 +29,7 @@ import AtomicGraph
     /// The current value of the environment key path (reads from default `EnvironmentValues` when not bound to a
     /// `ViewGraph` environment attribute).
     public var wrappedValue: Value {
-        guard let valueAttr = storage.valueAttr else {
+        guard let storage, let valueAttr = storage.valueAttr else {
             return EnvironmentValues()[keyPath: keyPath]
         }
         // The graph is used from one thread. An action of the program may run in another.
@@ -38,6 +40,8 @@ import AtomicGraph
     }
 
     mutating func _makeEnvironmentProperty(environment: Attribute<EnvironmentValues>?) {
+        let storage = self.storage ?? Storage()
+        self.storage = storage
         storage.environmentAttr = environment
     }
 
@@ -88,17 +92,18 @@ import AtomicGraph
     }
 
     mutating func _detachStorage() {
-        storage = Storage()
+        storage = nil
     }
 
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost) {
+        let storage = self.storage ?? Storage()
+        self.storage = storage
         let envAttr = storage.environmentAttr ?? host.data.environment
         storage.environmentAttr = envAttr
         storage.thread = host.thread
         guard storage.valueAttr == nil else { return }
 
         let keyPath = self.keyPath
-        let storage = self.storage
         let derived: Attribute<Value> = GraphHost.inScope(of: subgraph, in: host.data.graph) {
             if Value.self == EnvironmentValues.self {
                 return Attribute(FullEnvironmentRule(envAttr: envAttr, keyPath: keyPath, storage: storage))
@@ -114,21 +119,16 @@ import AtomicGraph
     }
 
     /// Which values of the whole environment are read is not known until they are.
-    var _mark: Any? { Value.self == EnvironmentValues.self ? nil : storage.cachedValue.map { $0 as Any } }
+    var _mark: Any? { Value.self == EnvironmentValues.self ? nil : storage?.cachedValue.map { $0 as Any } }
 
     mutating func _updateProperty(from cached: Any) {
         if let cachedEnv = cached as? Environment<Value> {
-            storage.environmentAttr = cachedEnv.storage.environmentAttr
-            storage.valueAttr = cachedEnv.storage.valueAttr
-            storage.tracker = cachedEnv.storage.tracker
-            storage.cachedValue = cachedEnv.storage.cachedValue
-            storage.hasCached = cachedEnv.storage.hasCached
-            storage.thread = cachedEnv.storage.thread
+            storage = cachedEnv.storage
             // Key-path EnvironmentBox<Value> updates eagerly before View.body runs
             // (matching _DynamicPropertyBuffer.update -> EnvironmentBox.update in SwiftUICore 15.8.3),
             // whereas @Environment(\.self) (FullEnvironmentBox) preserves its tracked snapshot, which only changes with the
             // values that are read from it: evaluated here so that there is one once the view is gone.
-            if let value = storage.valueAttr?.attribute?.value { storage.cachedValue = value }
+            if let value = storage?.valueAttr?.attribute?.value { storage?.cachedValue = value }
         }
     }
 }

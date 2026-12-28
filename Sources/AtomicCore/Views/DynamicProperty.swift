@@ -39,6 +39,20 @@ protocol _EnvironmentPropertyBox: _DynamicPropertyBox {
     mutating func _makeEnvironmentProperty(environment: Attribute<EnvironmentValues>?)
 }
 
+private protocol _OptionalDynamicProperty {
+    static var _wrappedType: Any.Type { get }
+    mutating func _updateWrapped(_ body: (UnsafeMutableRawPointer) -> Void)
+}
+
+extension Optional: _OptionalDynamicProperty {
+    fileprivate static var _wrappedType: Any.Type { Wrapped.self }
+    fileprivate mutating func _updateWrapped(_ body: (UnsafeMutableRawPointer) -> Void) {
+        guard var wrapped = self else { return }
+        withUnsafeMutablePointer(to: &wrapped) { body(UnsafeMutableRawPointer($0)) }
+        self = wrapped
+    }
+}
+
 /// Metadata for a discovered `DynamicProperty` field on a type.
 package struct PropertyField {
     package let label: String?
@@ -81,25 +95,35 @@ package enum DynamicPropertyCache {
             guard hasFields else { return }
             if !cachedBoxes.isEmpty {
                 var boxes = cachedBoxes[...]
-                withUnsafePointer(to: value) { value in
-                    for place in places {
-                        let address = UnsafeRawPointer(value) + place.offset
-                        switch place.content {
-                        case .property(let update):
-                            if let cached = boxes.popFirst() { update(address, cached) }
-                        case .unknown(let read):
-                            DynamicPropertyCache.forEachBox(in: read(address), isRoot: place.isRoot) { box in
-                                var box = box
-                                if let cached = boxes.popFirst() { box._updateProperty(from: cached) }
-                            }
-                        }
-                    }
+                withUnsafeMutablePointer(to: &value) { value in
+                    Self.apply(places, at: UnsafeMutableRawPointer(value), boxes: &boxes)
                 }
             }
             if var prop = value as? DynamicProperty {
                 prop.update()
                 if let updated = prop as? Value {
                     value = updated
+                }
+            }
+        }
+
+        private static func apply(
+            _ places: [PropertyPlace], at base: UnsafeMutableRawPointer, boxes: inout ArraySlice<Any>
+        ) {
+            for place in places {
+                let address = base + place.offset
+                switch place.content {
+                case .property(let update):
+                    if let cached = boxes.popFirst() { update(address, cached) }
+                case .optional(let update):
+                    update(address) { innerBase, innerPlaces in
+                        apply(innerPlaces, at: innerBase, boxes: &boxes)
+                    }
+                case .unknown(let read):
+                    DynamicPropertyCache.forEachBox(in: read(UnsafeRawPointer(address)), isRoot: place.isRoot) { box in
+                        var box = box
+                        if let cached = boxes.popFirst() { box._updateProperty(from: cached) }
+                    }
                 }
             }
         }
@@ -213,8 +237,9 @@ package enum DynamicPropertyCache {
     /// Where the values of a type have a dynamic property, or something that may hold some.
     fileprivate struct PropertyPlace {
         enum Content {
-            case property((UnsafeRawPointer, Any) -> Void)
-            /// What it holds depends on the value, as with an optional: it is looked into each time.
+            case property((UnsafeMutableRawPointer, Any) -> Void)
+            case optional((UnsafeMutableRawPointer, (UnsafeMutableRawPointer, [PropertyPlace]) -> Void) -> Void)
+            /// What it holds depends on the value, as with an enum: it is looked into each time.
             case unknown((UnsafeRawPointer) -> Any)
         }
 
@@ -229,6 +254,10 @@ package enum DynamicPropertyCache {
     private static func places(in type: Any.Type) -> [PropertyPlace] {
         lock.lock()
         defer { lock.unlock() }
+        return lockedPlaces(in: type)
+    }
+
+    private static func lockedPlaces(in type: Any.Type) -> [PropertyPlace] {
         if let known = knownPlaces[ObjectIdentifier(type)] { return known }
         var places: [PropertyPlace] = []
         var stack: [(type: Any.Type, offset: Int, isRoot: Bool)] = [(type, 0, true)]
@@ -240,6 +269,15 @@ package enum DynamicPropertyCache {
             // A property keeps an object of its own, so that a plain value has none.
             guard isRoot || !(type is any View.Type || type is any ViewModifier.Type), !isPlain(type) else { continue }
             if type is any Collection.Type || type is AnyClass { continue }
+            if let optional = type as? any _OptionalDynamicProperty.Type {
+                let wrapped = optional._wrappedType
+                guard !(wrapped is any View.Type || wrapped is any ViewModifier.Type), !isPlain(wrapped) else { continue }
+                let inner = lockedPlaces(in: wrapped)
+                if !inner.isEmpty {
+                    places.append(PropertyPlace(offset: offset, isRoot: isRoot, content: .optional(optionalUpdater(of: optional, inner: inner))))
+                }
+                continue
+            }
             if !(type is any CustomReflectable.Type), let fields = storedFields(of: type) {
                 for field in fields.reversed() where field.isStrong {
                     stack.append((field.type, offset + field.offset, false))
@@ -252,10 +290,19 @@ package enum DynamicPropertyCache {
         return places
     }
 
-    private static func updater<P: _DynamicPropertyBox>(of _: P.Type) -> (UnsafeRawPointer, Any) -> Void {
+    private static func optionalUpdater<O: _OptionalDynamicProperty>(
+        of _: O.Type, inner: [PropertyPlace]
+    ) -> (UnsafeMutableRawPointer, (UnsafeMutableRawPointer, [PropertyPlace]) -> Void) -> Void {
+        { address, apply in
+            address.assumingMemoryBound(to: O.self).pointee._updateWrapped { innerBase in
+                apply(innerBase, inner)
+            }
+        }
+    }
+
+    private static func updater<P: _DynamicPropertyBox>(of _: P.Type) -> (UnsafeMutableRawPointer, Any) -> Void {
         { address, cached in
-            var property = address.assumingMemoryBound(to: P.self).pointee
-            property._updateProperty(from: cached)
+            address.assumingMemoryBound(to: P.self).pointee._updateProperty(from: cached)
         }
     }
 
