@@ -17,29 +17,46 @@ struct _PreferenceLayerModifier<Key: PreferenceKey, Layer: View>: _RemoveGlobalA
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs.reading(Key.self))
         let value = modifier.value
-        let preferences = outputs[PreferenceOutputKey.self]
+        let preferences = outputs[ViewPreferenceOutputKey.self]
         let content = inputs.owner.apply {
             Attribute(PreferenceLayerRule<Key, Layer>(modifier: value, preferences: preferences))
         }
         let layerOutputs = inputs.layered(_GraphValue(value: content))
         let isOverlay = inputs.owner.apply { value.value.isOverlay }
-        outputs[PreferenceOutputKey.self] = combinePreferences(
-            isOverlay ? [outputs, layerOutputs] : [layerOutputs, outputs], in: inputs.owner)
+        combineAllPreferences(isOverlay ? [outputs, layerOutputs] : [layerOutputs, outputs], into: &outputs, in: inputs.owner)
         let layer = layerOutputs[LayoutOutputKey.self]
+        let state = PreferenceLayerState()
         wrapNode(&outputs, in: inputs) { child in
-            let engine = childEngine(layer)
             let alignment = value.value.alignment
             return child.redrawing { frame in
-                let size = engine.size(proposing: frame.size)
-                let area = LayoutRect(x: frame.origin.x + (frame.width - size.width) * alignment.horizontal.factor,
-                                      y: frame.origin.y + (frame.height - size.height) * alignment.vertical.factor,
-                                      width: size.width, height: size.height)
-                return isOverlay ? child.items(in: frame) + engine.items(in: area)
-                    : engine.items(in: area) + child.items(in: frame)
+                if !state.hasDrawn {
+                    state.hasDrawn = true
+                    let base = child.items(in: frame)
+                    let engine = childEngine(layer)
+                    let size = engine.size(proposing: frame.size)
+                    let area = LayoutRect(x: frame.origin.x + (frame.width - size.width) * alignment.horizontal.factor,
+                                          y: frame.origin.y + (frame.height - size.height) * alignment.vertical.factor,
+                                          width: size.width, height: size.height)
+                    let overlay = engine.items(in: area)
+                    return isOverlay ? base + overlay : overlay + base
+                } else {
+                    let engine = childEngine(layer)
+                    let size = engine.size(proposing: frame.size)
+                    let area = LayoutRect(x: frame.origin.x + (frame.width - size.width) * alignment.horizontal.factor,
+                                          y: frame.origin.y + (frame.height - size.height) * alignment.vertical.factor,
+                                          width: size.width, height: size.height)
+                    let base = child.items(in: frame)
+                    let overlay = engine.items(in: area)
+                    return isOverlay ? base + overlay : overlay + base
+                }
             }
         }
         return outputs
     }
+}
+
+private final class PreferenceLayerState {
+    var hasDrawn = false
 }
 
 private struct PreferenceLayerRule<Key: PreferenceKey, Layer: View>: Rule {

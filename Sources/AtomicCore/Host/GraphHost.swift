@@ -155,8 +155,15 @@ import Foundation
     /// The mark of what the root draws, which is worked out after everything else that is marked.
     @_spi(Host) public static let drawingFlag = AttributeFlags(rawValue: 0x8)
 
+    /// The mark of view-level preference observers (`onPreferenceChange`), interleaved with layout/drawing to match
+    /// SwiftUI [O: AtomicUI/Probes, `order`].
+    @_spi(Host) public static let preferenceActionFlag = AttributeFlags(rawValue: 0x10)
+
     /// The marks of everything but the drawing.
     private static let allButDrawing = AttributeFlags.all.subtracting(drawingFlag)
+
+    /// The marks of everything except drawing and interleaved view preference observers.
+    private static let allButDrawingAndPreferences = AttributeFlags.all.subtracting([drawingFlag, preferenceActionFlag])
 
     private struct PendingTransaction {
         let transaction: Transaction
@@ -527,6 +534,7 @@ import Foundation
     /// `0x1e7a3cf18` [O, FASE2 §3.2]).
     @_spi(Host) public func updateOutputs(at time: Time) {
         updateAllButDrawing(at: time)
+        if hasViewPreferenceReaders, defersShapePaths { _ = updatePreferenceActions() }
         updateDrawing()
     }
 
@@ -535,17 +543,27 @@ import Foundation
         instantiateIfNeeded()
         let nextUpdateSeed = data.updateSeed.value.advancing()
         data.updateSeed.value = nextUpdateSeed
-        data.globalSubgraph.update(flags: Self.allButDrawing)
+        let flags = (hasViewPreferenceReaders && defersShapePaths) ? Self.allButDrawingAndPreferences : Self.allButDrawing
+        data.globalSubgraph.update(flags: flags)
+    }
+
+    @discardableResult
+    private func updatePreferenceActions() -> Bool {
+        let subgraph = data.globalSubgraph
+        guard subgraph.isDirty(flags: Self.preferenceActionFlag) else { return false }
+        subgraph.update(flags: Self.preferenceActionFlag)
+        return true
     }
 
     /// Works out the drawing, once all the rest is. SwiftUI does it in this order too.
     private func updateDrawing() {
         hasPresentedDeferredPaths = false
         let subgraph = data.globalSubgraph
+        let followUpFlags = (hasViewPreferenceReaders && defersShapePaths) ? Self.allButDrawingAndPreferences : Self.allButDrawing
         while subgraph.isDirty(flags: Self.drawingFlag) {
             subgraph.update(flags: Self.drawingFlag)
             // The views that are made as others are placed, such as rows, have outputs of their own.
-            subgraph.update(flags: Self.allButDrawing)
+            subgraph.update(flags: followUpFlags)
         }
     }
 
@@ -774,6 +792,9 @@ import Foundation
     var hasHostPreferences = false
     /// Whether any view in this host reads a preference via `onPreferenceChange` or preference overlays.
     var hasViewPreferenceReaders = false
+    /// Whether this host has finished its initial render pass (used to match SwiftUI's initial vs update interleaving
+    /// of `onPreferenceChange` with layout).
+    private var hasCompletedInitialRender = false
     /// Whether custom `Shape.path(in:)` is deferred until presentation/rasterization (enabled when hosted by a
     /// platform view that renders the finalized display list after lifecycle actions and host preferences)
     /// [O: AtomicUI/Probes, `order`].
@@ -829,13 +850,14 @@ import Foundation
             }
             let drawing = outputs[DisplayListOutputKey.self]?.erased
             let preferences = outputs[PreferenceOutputKey.self]?.erased
-            for attribute in outputs.all where attribute != preferences {
+            let viewPreferences = outputs[ViewPreferenceOutputKey.self]?.erased
+            for attribute in outputs.all where attribute != preferences && attribute != viewPreferences {
                 attribute.flags = attribute == drawing ? GraphHost.drawingFlag : GraphHost.updateOutputsFlag
             }
             self.rootOutputs = outputs.mapToWeak()
             // On initial mount, host preferences are read before the first layout/drawing pass, matching SwiftUI's
             // initial ViewGraph updatePreferences() before layout [O: AtomicUI/Probes, `order`].
-            if hasHostPreferences || !hasViewPreferenceReaders {
+            if defersShapePaths {
                 _ = outputs[PreferenceOutputKey.self]?.value
             }
             return outputs
@@ -875,23 +897,43 @@ import Foundation
         updateAllButDrawing(at: time)
         Update.dispatchActions()
 
+        let interleavePreferences = hasViewPreferenceReaders && defersShapePaths
+        let behindFlags = interleavePreferences ? Self.allButDrawingAndPreferences : Self.allButDrawing
         var retries = 0, drawings = 0
         let maxRetries = 8
+        var ranPreferenceActions = false
+        if interleavePreferences, hasCompletedInitialRender {
+            ranPreferenceActions = updatePreferenceActions()
+        }
         while true {
-            let isBehind = data.globalSubgraph.isDirty(flags: Self.allButDrawing)
+            let isBehind = data.globalSubgraph.isDirty(flags: behindFlags)
             // What those actions wrote is in the first drawing. What is written because of it waits for the next one.
-            if retries < maxRetries, isBehind || (drawings == 0 && hasPendingTransactions) {
+            if retries < maxRetries, isBehind || ((drawings == 0 || ranPreferenceActions) && hasPendingTransactions) {
                 retries += 1
+                ranPreferenceActions = false
                 flushTransactions()
                 updateAllButDrawing(at: time)
+                if interleavePreferences {
+                    ranPreferenceActions = updatePreferenceActions()
+                }
+                if !ranPreferenceActions {
+                    Update.dispatchActions()
+                }
+                continue
             } else if !isBehind, drawings <= maxRetries, data.globalSubgraph.isDirty(flags: Self.drawingFlag) {
                 drawings += 1
                 updateDrawing()
+                if interleavePreferences, !ranPreferenceActions {
+                    ranPreferenceActions = updatePreferenceActions()
+                }
+            } else if !isBehind, interleavePreferences, data.globalSubgraph.isDirty(flags: Self.preferenceActionFlag) {
+                ranPreferenceActions = updatePreferenceActions()
             } else {
                 break
             }
             Update.dispatchActions()
         }
+        hasCompletedInitialRender = true
 
         return readOutputs(self)
     }
@@ -912,6 +954,7 @@ import Foundation
         let nextUpdateSeed = data.updateSeed.value.advancing()
         data.updateSeed.value = nextUpdateSeed
         data.globalSubgraph.update(flags: Self.allButDrawing)
+        if hasViewPreferenceReaders { _ = updatePreferenceActions() }
         updateDrawing()
     }
 

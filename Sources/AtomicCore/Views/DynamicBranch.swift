@@ -194,9 +194,9 @@ func makeBranchOutputs(
     var outputs = ViewOutputs()
     inputs.owner.apply {
         let branch = Attribute(BranchRule(state: state, inputs: inputs, selection: selection, make: make))
-        outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: inputs.owner) {
+        setCombinedPreferences(into: &outputs, in: inputs.owner, hasViewReaders: inputs.requestedPreferences != nil) {
             _ = branch.value
-            return [state.outputs[PreferenceOutputKey.self]]
+            return [state.outputs]
         }
         let layout = Attribute(BranchLayoutRule(branch: branch, state: state, empty: empty))
         setNode(layout, in: &outputs, owner: inputs.owner)

@@ -34,7 +34,7 @@ private extension Alignment {
         let alignment = modifier[\.alignment].value
         // The alignment is for all the views of the background together
         let bgOutputs = inputs.layered(modifier[\.background])
-        contentOutputs[PreferenceOutputKey.self] = combinePreferences([bgOutputs, contentOutputs], in: inputs.owner)
+        combineAllPreferences([bgOutputs, contentOutputs], into: &contentOutputs, in: inputs.owner)
 
         // Draw the background first, in the region of the content
         let background = bgOutputs[LayoutOutputKey.self]
@@ -80,7 +80,7 @@ private extension Alignment {
         let alignment = modifier[\.alignment].value
         // The alignment is for all the views of the overlay together
         let overlayOutputs = inputs.layered(modifier[\.overlay])
-        contentOutputs[PreferenceOutputKey.self] = combinePreferences([contentOutputs, overlayOutputs], in: inputs.owner)
+        combineAllPreferences([contentOutputs, overlayOutputs], into: &contentOutputs, in: inputs.owner)
 
         // Content first, then the overlay on top of it
         let overlay = overlayOutputs[LayoutOutputKey.self]

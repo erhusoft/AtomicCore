@@ -357,9 +357,9 @@ func makeLazyRowOutputs<ID: Hashable>(
         }
         return arrange(rows)
     }
-    outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: owner) {
+    setCombinedPreferences(into: &outputs, in: owner, hasViewReaders: inputs.requestedPreferences != nil) {
         _ = current.value
-        return (made.container?.items ?? []).map { $0.outputs[PreferenceOutputKey.self] }
+        return (made.container?.items ?? []).map(\.outputs)
     }
     return outputs
 }

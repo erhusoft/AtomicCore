@@ -45,8 +45,15 @@ struct PreferenceValues {
     }
 }
 
-/// The output holding the preferences of a view subtree.
+/// The output holding the host-requested preferences of a view subtree.
 enum PreferenceOutputKey: ViewOutputKey {
+    typealias Value = PreferenceValues
+}
+
+/// The output holding preferences read by an enclosing view (`onPreferenceChange`, `overlayPreferenceValue`,
+/// `backgroundPreferenceValue`), kept separate from host preferences so reading one does not evaluate the other
+/// [O: AtomicUI/Probes, `order`].
+enum ViewPreferenceOutputKey: ViewOutputKey {
     typealias Value = PreferenceValues
 }
 
@@ -76,6 +83,35 @@ func combinePreferences(_ parts: [ViewOutputs], in owner: Subgraph) -> Attribute
     let exported = parts.compactMap { $0[PreferenceOutputKey.self] }
     guard exported.count > 1 else { return exported.first }
     return owner.apply { Attribute(CombinedPreferencesRule(mayGrow: false) { exported }) }
+}
+
+/// Combines both host and view-read preference channels from `parts` into `outputs`.
+func combineAllPreferences(_ parts: [ViewOutputs], into outputs: inout ViewOutputs, in owner: Subgraph) {
+    outputs[PreferenceOutputKey.self] = combinePreferences(parts, in: owner)
+    if parts.contains(where: { $0[ViewPreferenceOutputKey.self] != nil }) {
+        let viewExported = parts.compactMap { $0[ViewPreferenceOutputKey.self] }
+        outputs[ViewPreferenceOutputKey.self] = viewExported.count > 1
+            ? owner.apply { Attribute(CombinedPreferencesRule(mayGrow: false) { viewExported }) }
+            : viewExported.first
+    }
+}
+
+/// Combines dynamic preference channels into `outputs`, allocating a view-preference combiner only when an ancestor
+/// reads a view preference (`hasViewReaders`).
+func setCombinedPreferences(
+    into outputs: inout ViewOutputs,
+    in owner: Subgraph,
+    hasViewReaders: Bool,
+    parts: @escaping () -> [ViewOutputs]
+) {
+    outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: owner) {
+        parts().map { $0[PreferenceOutputKey.self] }
+    }
+    if hasViewReaders {
+        outputs[ViewPreferenceOutputKey.self] = makeCombinedPreferences(in: owner) {
+            parts().map { $0[ViewPreferenceOutputKey.self] }
+        }
+    }
 }
 
 private struct PreferenceUpdateRule: Rule {
@@ -124,18 +160,32 @@ private struct PreferenceActionRule<Key: PreferenceKey>: StatefulRule {
 }
 
 /// Adds to the preferences of a view what `update` makes of where it is, once it is known.
-private func exportFrame(
+private func exportFrame<K: PreferenceKey>(
+    for key: K.Type,
     of outputs: inout ViewOutputs, inputs: ViewInputs, update: @escaping (inout PreferenceValues, LayoutRect) -> Void
 ) {
-    let child = outputs[PreferenceOutputKey.self]
+    let wantsHost = inputs.wantsHostPreference(key)
+    let wantsView = inputs.wantsViewPreference(key)
+    guard wantsHost || wantsView else { return }
     let frame = inputs.owner.apply { Attribute(value: Optional<LayoutRect>.none) }
     let weakFrame = WeakAttribute(frame)
     let last = LastAnchorFrame()
     weak let host = inputs.base.host
-    outputs[PreferenceOutputKey.self] = inputs.owner.apply {
-        Attribute(PreferenceUpdateRule(child: child) { values in
-            if let frame = frame.value { update(&values, frame) }
-        })
+    if wantsHost {
+        let child = outputs[PreferenceOutputKey.self]
+        outputs[PreferenceOutputKey.self] = inputs.owner.apply {
+            Attribute(PreferenceUpdateRule(child: child) { values in
+                if let frame = frame.value { update(&values, frame) }
+            })
+        }
+    }
+    if wantsView {
+        let child = outputs[ViewPreferenceOutputKey.self]
+        outputs[ViewPreferenceOutputKey.self] = inputs.owner.apply {
+            Attribute(PreferenceUpdateRule(child: child) { values in
+                if let frame = frame.value { update(&values, frame) }
+            })
+        }
     }
     wrapNode(&outputs, in: inputs) { child in
         child.redrawing { bounds in
@@ -158,7 +208,7 @@ extension _AnchorWritingModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let value = modifier.value
-        exportFrame(of: &outputs, inputs: inputs) { values, frame in
+        exportFrame(for: Key.self, of: &outputs, inputs: inputs) { values, frame in
             let modifier = value.value
             values[Key.self] = modifier.transform(modifier.anchor.anchor(in: frame))
         }
@@ -174,7 +224,7 @@ extension _AnchorTransformModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let transform = modifier.value
-        exportFrame(of: &outputs, inputs: inputs) { values, frame in
+        exportFrame(for: Key.self, of: &outputs, inputs: inputs) { values, frame in
             var value = values[Key.self] ?? Key.defaultValue
             let modifier = transform.value
             modifier.transform(&value, modifier.anchor.anchor(in: frame))
@@ -210,9 +260,16 @@ final class ShownTextLayout {
     }
 
     func export(to outputs: inout ViewOutputs) {
-        let source = source, child = outputs[PreferenceOutputKey.self]
+        let source = source
+        let child = outputs[PreferenceOutputKey.self]
         outputs[PreferenceOutputKey.self] = owner.apply {
             Attribute(PreferenceUpdateRule(child: child) { values in
+                if let shown = source.value { values[Text.LayoutKey.self] = [shown] }
+            })
+        }
+        let viewChild = outputs[ViewPreferenceOutputKey.self]
+        outputs[ViewPreferenceOutputKey.self] = owner.apply {
+            Attribute(PreferenceUpdateRule(child: viewChild) { values in
                 if let shown = source.value { values[Text.LayoutKey.self] = [shown] }
             })
         }
@@ -235,15 +292,19 @@ extension ViewInputs {
         return inputs
     }
 
-    /// Whether an enclosing view or the host reads `key` [O: AtomicUI/Probes, `order`].
-    func wantsPreference<K: PreferenceKey>(_ key: K.Type) -> Bool {
-        let id = ObjectIdentifier(key)
-        if base.host?.wantsHostPreference(id) == true {
-            base.host?.hasHostPreferences = true
+    /// Whether the host reads `key` (or there is no host, as in headless tests) [O: AtomicUI/Probes, `order`].
+    func wantsHostPreference<K: PreferenceKey>(_ key: K.Type) -> Bool {
+        guard let host = base.host else { return true }
+        if host.wantsHostPreference(ObjectIdentifier(key)) {
+            host.hasHostPreferences = true
             return true
         }
-        if requestedPreferences?.contains(id) == true { return true }
-        return base.host == nil
+        return false
+    }
+
+    /// Whether an enclosing view reads `key` via `onPreferenceChange` or preference overlays.
+    func wantsViewPreference<K: PreferenceKey>(_ key: K.Type) -> Bool {
+        requestedPreferences?.contains(ObjectIdentifier(key)) == true
     }
 }
 
@@ -254,13 +315,23 @@ extension _PreferenceWritingModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        guard inputs.wantsPreference(K.self) else { return outputs }
+        let wantsHost = inputs.wantsHostPreference(K.self)
+        let wantsView = inputs.wantsViewPreference(K.self)
+        guard wantsHost || wantsView else { return outputs }
         // Where there is no view nobody says anything.
         guard outputs[LayoutOutputKey.self] != nil else { return outputs }
-        let child = outputs[PreferenceOutputKey.self]
         let written = modifier.value
-        outputs[PreferenceOutputKey.self] = inputs.owner.apply {
-            Attribute(PreferenceUpdateRule(child: child) { values in values[K.self] = written.value.value })
+        if wantsHost {
+            let child = outputs[PreferenceOutputKey.self]
+            outputs[PreferenceOutputKey.self] = inputs.owner.apply {
+                Attribute(PreferenceUpdateRule(child: child) { values in values[K.self] = written.value.value })
+            }
+        }
+        if wantsView {
+            let child = outputs[ViewPreferenceOutputKey.self]
+            outputs[ViewPreferenceOutputKey.self] = inputs.owner.apply {
+                Attribute(PreferenceUpdateRule(child: child) { values in values[K.self] = written.value.value })
+            }
         }
         return outputs
     }
@@ -272,16 +343,30 @@ extension _PreferenceTransformModifier {
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        guard inputs.wantsPreference(Key.self) else { return body(_Graph(), inputs) }
-        var outputs = body(_Graph(), inputs.reading(Key.self))
-        let child = outputs[PreferenceOutputKey.self]
+        let wantsHost = inputs.wantsHostPreference(Key.self)
+        let wantsView = inputs.wantsViewPreference(Key.self)
+        guard wantsHost || wantsView else { return body(_Graph(), inputs) }
+        var outputs = body(_Graph(), wantsView ? inputs.reading(Key.self) : inputs)
         let transform = modifier.value
-        outputs[PreferenceOutputKey.self] = inputs.owner.apply {
-            Attribute(PreferenceUpdateRule(child: child) { values in
-                var value = values[Key.self] ?? Key.defaultValue
-                transform.value.transform(&value)
-                values[Key.self] = value
-            })
+        if wantsHost {
+            let child = outputs[PreferenceOutputKey.self]
+            outputs[PreferenceOutputKey.self] = inputs.owner.apply {
+                Attribute(PreferenceUpdateRule(child: child) { values in
+                    var value = values[Key.self] ?? Key.defaultValue
+                    transform.value.transform(&value)
+                    values[Key.self] = value
+                })
+            }
+        }
+        if wantsView {
+            let child = outputs[ViewPreferenceOutputKey.self]
+            outputs[ViewPreferenceOutputKey.self] = inputs.owner.apply {
+                Attribute(PreferenceUpdateRule(child: child) { values in
+                    var value = values[Key.self] ?? Key.defaultValue
+                    transform.value.transform(&value)
+                    values[Key.self] = value
+                })
+            }
         }
         return outputs
     }
@@ -294,12 +379,12 @@ extension _PreferenceActionModifier {
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         let outputs = body(_Graph(), inputs.reading(Key.self))
-        let preferences = outputs[PreferenceOutputKey.self]
+        let preferences = outputs[ViewPreferenceOutputKey.self]
         let value = modifier.value
         inputs.owner.apply {
             let action = Attribute(PreferenceActionRule(preferences: preferences, modifier: value))
-            // Nobody reads it, so it is updated with the outputs on each frame.
-            action.setFlags(GraphHost.updateOutputsFlag.rawValue)
+            // Updated in the preference-action phase so it interleaves with layout like SwiftUI.
+            action.setFlags(GraphHost.preferenceActionFlag.rawValue)
         }
         return outputs
     }

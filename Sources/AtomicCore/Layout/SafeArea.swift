@@ -109,7 +109,7 @@ public struct _SafeAreaInsetModifier<Content: View>: _RemoveGlobalActorIsolation
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         let insetOutputs = inputs.layered(modifier[\.content])
-        outputs[PreferenceOutputKey.self] = combinePreferences([outputs, insetOutputs], in: inputs.owner)
+        combineAllPreferences([outputs, insetOutputs], into: &outputs, in: inputs.owner)
         let insetLayout = insetOutputs[LayoutOutputKey.self]
         let value = modifier.value
         wrapNode(&outputs, in: inputs) { main in

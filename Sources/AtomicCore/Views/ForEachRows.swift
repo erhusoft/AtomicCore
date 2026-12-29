@@ -116,9 +116,7 @@ extension ForEach: RowProducingView where Content: View {
         var outputs = makeNodeOutputs(in: inputs.owner) {
             childEngine(current().first?[LayoutOutputKey.self])
         }
-        outputs[PreferenceOutputKey.self] = makeCombinedPreferences(in: inputs.owner) {
-            current().map { $0[PreferenceOutputKey.self] }
-        }
+        setCombinedPreferences(into: &outputs, in: inputs.owner, hasViewReaders: inputs.requestedPreferences != nil, parts: current)
         return outputs
     }
 
