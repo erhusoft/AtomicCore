@@ -60,6 +60,52 @@ struct LazyBranchReuseTests {
         }
     }
 
+    private struct ReturningForEachRows: View {
+        let trace: Trace
+        @State private var value = 0
+
+        var body: some View {
+            LazyVStack {
+                ForEach(Array(0..<(value % 3)), id: \.self) { row in
+                    Living("r\(row)", value: value, trace: trace)
+                }
+            }
+            .onAppear { trace.advance = { value += 1 } }
+        }
+    }
+
+    @Test func returningLazyForEachRowsKeepStateOnReturn() throws {
+        let trace = Trace()
+        let host = mount(ReturningForEachRows(trace: trace))
+        render(host, at: 0)
+        let advance = try #require(trace.advance)
+        #expect(trace.events.isEmpty)
+
+        // Step 1: r0 is born with value 1.
+        advance()
+        render(host, at: 1)
+        #expect(trace.events == ["+r0"])
+
+        // Step 2: r0 updates, r1 is born.
+        trace.events.removeAll()
+        advance()
+        render(host, at: 2)
+        #expect(trace.events.filter { $0.contains("@") } == ["r0@1"])
+
+        // Step 3: range is empty, both rows leave.
+        trace.events.removeAll()
+        advance()
+        render(host, at: 3)
+        #expect(Set(trace.events) == ["-r0", "-r1"])
+
+        // Step 4: r0 returns keeping born = 1 and fires onChange with the new value.
+        trace.events.removeAll()
+        advance()
+        render(host, at: 4)
+        #expect(trace.events.contains("+r0"))
+        #expect(trace.events.filter { $0.contains("@") } == ["r0@1"])
+    }
+
     private func mount<V: View>(_ view: V) -> GraphHost {
         let host = GraphHost(sharedGraph: Graph())
         host.onInstantiateOutputs = { host in
