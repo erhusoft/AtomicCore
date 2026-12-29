@@ -19,9 +19,26 @@ struct ScrollBar {
     private var room: Double { max(0, (isVertical ? track.height : track.width) - 2 * margin) }
     private var length: Double { min(room, max(20, room * proportion)) }
 
+    /// Where the leading edge of the knob sits along the strip.
+    private var knobStart: Double { margin + (room - length) * position }
+
+    /// Offset from the knob's leading edge where a drag at `place` grabbed it (or the center when clicking the track).
+    func grabOffset(at place: Double) -> Double {
+        let start = knobStart
+        if place >= start && place <= start + length {
+            return place - start
+        }
+        return length / 2
+    }
+
+    /// How far the content is when the knob grabbed at `grabOffset` is dragged to `place`.
+    func position(at place: Double, grabOffset: Double) -> Double {
+        min(max((place - margin - grabOffset) / max(1, room - length), 0), 1)
+    }
+
     /// How far the content is when the middle of the knob is `place` from the beginning of the strip.
     func position(at place: Double) -> Double {
-        min(max((place - margin - length / 2) / max(1, room - length), 0), 1)
+        position(at: place, grabOffset: length / 2)
     }
 
     /// What is between the ends of the bars of both axes.

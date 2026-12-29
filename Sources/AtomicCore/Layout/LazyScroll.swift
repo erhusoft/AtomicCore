@@ -44,6 +44,9 @@ final class LazyScroll {
     var hoveredHorizontalBar = false
     var draggedVerticalBar = false
     var draggedHorizontalBar = false
+    /// Where inside the scrollbar thumb the current drag began, so the thumb tracks the pointer without jumping.
+    var verticalBarGrabOffset: Double?
+    var horizontalBarGrabOffset: Double?
     /// Requests a redraw when scrollbar hover/drag state changes.
     func invalidateBar() {
         guard let tick = frameTick.attribute else { return }

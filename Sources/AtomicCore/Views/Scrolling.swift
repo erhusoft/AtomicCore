@@ -403,15 +403,36 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                         let region = HitRegion(id: thumbId, kind: .drag, pressing: { [weak lazyScroll] isPressed in
                             guard let lazyScroll else { return }
                             if bar.isVertical {
+                                lazyScroll.verticalBarGrabOffset = nil
                                 guard lazyScroll.draggedVerticalBar != isPressed else { return }
                                 lazyScroll.draggedVerticalBar = isPressed
                             } else {
+                                lazyScroll.horizontalBarGrabOffset = nil
                                 guard lazyScroll.draggedHorizontalBar != isPressed else { return }
                                 lazyScroll.draggedHorizontalBar = isPressed
                             }
                             lazyScroll.invalidateBar()
                         }, drag: { point, _ in
-                            let next = clamp(move(bar.position(at: bar.isVertical ? point.y : point.x)))
+                            let place = bar.isVertical ? point.y : point.x
+                            let grabOffset: Double
+                            if bar.isVertical {
+                                if let existing = lazyScroll.verticalBarGrabOffset {
+                                    grabOffset = existing
+                                } else {
+                                    let computed = bar.grabOffset(at: place)
+                                    lazyScroll.verticalBarGrabOffset = computed
+                                    grabOffset = computed
+                                }
+                            } else {
+                                if let existing = lazyScroll.horizontalBarGrabOffset {
+                                    grabOffset = existing
+                                } else {
+                                    let computed = bar.grabOffset(at: place)
+                                    lazyScroll.horizontalBarGrabOffset = computed
+                                    grabOffset = computed
+                                }
+                            }
+                            let next = clamp(move(bar.position(at: place, grabOffset: grabOffset)))
                             guard next != current else { return }
                             lazyScroll.bounce.cancel()
                             onScroll(next)
