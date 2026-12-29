@@ -104,4 +104,24 @@ import AtomicGraph
         }
         #expect(count.value == 2)
     }
+
+    @Test func aKeptNodeThatDependsOnOriginRedrawsWhenMoved() {
+        let count = Count()
+        let node = LayoutEngineBox(measure: { _ in LayoutSize(width: 10, height: 10) }, draw: { frame in
+            LayoutEngineBox.markDependsOnOrigin()
+            count.value += 1
+            return [item(frame, width: max(1, frame.origin.x))]
+        })
+        let drawn = Drawn { step in
+            let x = step < 2 ? 0.0 : Double(step - 1) * 10.0
+            return node.items(in: LayoutRect(x: x, y: 0, width: 10, height: 10))
+        }
+        _ = drawn.again()
+        for step in 2..<6 {
+            let items = drawn.again()
+            #expect(Double(items[0].frame.x) == Double(step - 1) * 10.0)
+            #expect(Double(items[0].size.width) == Double(step - 1) * 10.0)
+        }
+        #expect(count.value == 6)
+    }
 }
