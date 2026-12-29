@@ -231,7 +231,7 @@ struct RenderListBuilder {
                 if isApart, state.opacity < 1 { commands.append(.opacity(state.opacity)) }
             case .picture(let picture):
                 let first = commands.count
-                commands += try picture.commands(at: LayoutPoint(x: rect.x, y: rect.y))
+                try picture.appendCommands(at: LayoutPoint(x: rect.x, y: rect.y), into: &commands)
                 // What is around a picture applies to the whole of it.
                 if state.needsGroup, commands.count > first {
                     commands[first] = .beginLayer(opacity: state.opacity)

@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AtomicRender
 @testable import AtomicCore
 
 @Suite("CanvasAndGraphicsContextTests")
@@ -38,5 +39,22 @@ struct CanvasAndGraphicsContextTests {
             context.draw(Text("Canvas Drawing"), at: .zero)
         }
         let _ = canvas
+    }
+
+    @Test
+    func canvasDirectCommandPreReserveAndAppendMatchCommands() throws {
+        var context = GraphicsContext(allowsDirectCommands: true, expectedCommands: 256)
+        #expect(context.recorder.directCommands.capacity >= 256)
+        for i in 0..<20 {
+            let rect = LayoutRect(x: Double(i) * 5, y: 0, width: 4, height: 4)
+            context.fill(Path(ellipseIn: rect), with: .color(.blue))
+        }
+        #expect(context.recorder.totalDirectCommands == 20)
+        let picture = DrawnPicture(chunks: context.finishChunks())
+        let origin = LayoutPoint(x: 12, y: 34)
+        var appended: [RenderCommand] = []
+        try picture.appendCommands(at: origin, into: &appended)
+        let built = try picture.commands(at: origin)
+        #expect(appended == built)
     }
 }

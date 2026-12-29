@@ -126,6 +126,39 @@ public final class DrawnPicture: Equatable, @unchecked Sendable {
         return commands
     }
 
+    /// Appends the commands of this picture at `origin` directly into `out`, avoiding an intermediate copy for
+    /// single-chunk direct-command canvases.
+    func appendCommands(at origin: LayoutPoint, into out: inout [RenderCommand]) throws {
+        lock.lock()
+        if let rendered, rendered.origin == origin {
+            let cached = rendered.commands
+            lock.unlock()
+            out.reserveCapacity(out.count + cached.count)
+            out.append(contentsOf: cached)
+            return
+        }
+        lock.unlock()
+        if chunks.count == 1, case let .commands(cmds) = chunks[0] {
+            guard !cmds.isEmpty else { return }
+            let needsTranslate = origin.x != 0 || origin.y != 0
+            out.reserveCapacity(out.count + cmds.count + (needsTranslate ? 5 : 2))
+            out.append(.save)
+            if needsTranslate {
+                out.append(.save)
+                out.append(.transform(RenderTransform(a: 1, b: 0, c: 0, d: 1, tx: origin.x, ty: origin.y)))
+                out.append(contentsOf: cmds)
+                out.append(.restore)
+            } else {
+                out.append(contentsOf: cmds)
+            }
+            out.append(.restore)
+            return
+        }
+        let built = try commands(at: origin)
+        out.reserveCapacity(out.count + built.count)
+        out.append(contentsOf: built)
+    }
+
     private func buildCommands(at origin: LayoutPoint) throws -> [RenderCommand] {
         guard !chunks.isEmpty else { return [] }
         if chunks.count == 1, case let .items(items) = chunks[0] {

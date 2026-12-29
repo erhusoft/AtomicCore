@@ -80,14 +80,23 @@ public struct GraphicsContext: @unchecked Sendable {
         /// Sealed chunks emitted before the current open `items` or `directCommands` buffer.
         private var chunks: [DrawnPicture.Chunk] = []
         /// Current open direct-command buffer (used only when `allowsDirectCommands` and outside `drawLayer`).
-        private var directCommands: [RenderCommand] = []
+        private(set) var directCommands: [RenderCommand] = []
+        /// Total number of direct commands appended during this draw pass.
+        var totalDirectCommands = 0
+        /// Single-entry cache for the most recently resolved solid color in this context.
+        var lastColor: Color?
+        var lastColorOpacity: Double = -1
+        var lastRenderColor = RenderColor.black
         /// Nesting depth of open wrapper scopes (`begin`/`end`), where `drawnBounds` requires `items`.
         var openLayers = 0
         /// The size of the canvas.
         var size = LayoutSize.zero
 
-        init(allowsDirectCommands: Bool = false) {
+        init(allowsDirectCommands: Bool = false, expectedCommands: Int = 0) {
             self.allowsDirectCommands = allowsDirectCommands
+            if allowsDirectCommands && expectedCommands > 0 {
+                directCommands.reserveCapacity(expectedCommands)
+            }
         }
 
         var canAppendDirectCommand: Bool { allowsDirectCommands && openLayers == 0 }
@@ -98,6 +107,7 @@ public struct GraphicsContext: @unchecked Sendable {
                 items = []
             }
             directCommands.append(command)
+            totalDirectCommands += 1
         }
 
         func flushCommandsBeforeItems() {
@@ -428,7 +438,7 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// The affine transform applied to later drawing: x' = a·x + c·y + tx, y' = b·x + d·y + ty.
     public var graphicsTransform: AtomicGraphics.CGAffineTransform = .identity
-    private let recorder: Recorder
+    let recorder: Recorder
     /// The clips and filters of this context, in the order they were added.
     private var effects: [DisplayListContent] = []
 
@@ -437,9 +447,9 @@ public struct GraphicsContext: @unchecked Sendable {
         recorder = Recorder(allowsDirectCommands: false)
     }
 
-    init(environment: EnvironmentValues, allowsDirectCommands: Bool) {
+    init(environment: EnvironmentValues = EnvironmentValues(), allowsDirectCommands: Bool, expectedCommands: Int = 0) {
         self.environment = environment
-        recorder = Recorder(allowsDirectCommands: allowsDirectCommands)
+        recorder = Recorder(allowsDirectCommands: allowsDirectCommands, expectedCommands: expectedCommands)
     }
 
     var canvasSize: LayoutSize {
@@ -649,6 +659,19 @@ public struct GraphicsContext: @unchecked Sendable {
                         content: content, isPlacedExactly: true)
     }
 
+    @inline(__always)
+    private func resolveDirectColor(_ value: Color) -> RenderColor {
+        if recorder.lastColor == value && recorder.lastColorOpacity == opacity {
+            return recorder.lastRenderColor
+        }
+        let resolved = value.resolved(in: environment)
+        let color = RenderColor(red: resolved.red, green: resolved.green, blue: resolved.blue, alpha: resolved.opacity * opacity)
+        recorder.lastColor = value
+        recorder.lastColorOpacity = opacity
+        recorder.lastRenderColor = color
+        return color
+    }
+
     /// Converts `path` directly into a `RenderPath` with `graphicsTransform` applied in a single pass.
     private func directRenderPath(_ path: Path) -> RenderPath {
         let t = graphicsTransform
@@ -704,8 +727,7 @@ public struct GraphicsContext: @unchecked Sendable {
         guard !path.isEmpty else { return }
         if recorder.canAppendDirectCommand, blendMode == .normal, effects.isEmpty,
            !style.isEOFilled, style.isAntialiased, case let .color(value) = shading.kind {
-            let resolved = value.resolved(in: environment)
-            let color = RenderColor(red: resolved.red, green: resolved.green, blue: resolved.blue, alpha: resolved.opacity * opacity)
+            let color = resolveDirectColor(value)
             recorder.appendCommand(.fill(directRenderPath(path), paint: .color(color), rule: .nonZero))
             return
         }
@@ -745,8 +767,7 @@ public struct GraphicsContext: @unchecked Sendable {
         guard !path.isEmpty else { return }
         if recorder.canAppendDirectCommand, blendMode == .normal, effects.isEmpty,
            case let .color(value) = shading.kind {
-            let resolved = value.resolved(in: environment)
-            let color = RenderColor(red: resolved.red, green: resolved.green, blue: resolved.blue, alpha: resolved.opacity * opacity)
+            let color = resolveDirectColor(value)
             let renderStroke = Self.directStroke(style, scale: lengthScale)
             recorder.appendCommand(.stroke(directRenderPath(path), paint: .color(color), style: renderStroke))
             return
@@ -1261,6 +1282,8 @@ private final class CanvasDrawing {
     private var around = EnvironmentValues()
     private let tracker = PropertyListTracker()
     private var reading = 0
+    /// Number of direct commands recorded on the previous draw pass, used to pre-size the next buffer.
+    var lastCommandCount = 0
 
     init(owner: Subgraph, host: GraphHost?) {
         self.owner = owner
@@ -1353,13 +1376,14 @@ public struct Canvas<Symbols: View>: _RemoveGlobalActorIsolation, View {
                 },
                 draw: { frame in
                     func draw(in size: LayoutSize, _ values: EnvironmentValues) -> [DrawnPicture.Chunk] {
-                        var context = GraphicsContext(environment: values, allowsDirectCommands: true)
+                        var context = GraphicsContext(environment: values, allowsDirectCommands: true, expectedCommands: drawing.lastCommandCount)
                         context.symbols = tagged
                         context.canvasSize = size
                         if canvas.isOpaque {
                             context.fill(Path(LayoutRect(origin: .zero, size: size)), with: .color(.black))
                         }
                         canvas.draws(&context, size)
+                        drawing.lastCommandCount = context.recorder.totalDirectCommands
                         return context.finishChunks()
                     }
                     let size = frame.size
