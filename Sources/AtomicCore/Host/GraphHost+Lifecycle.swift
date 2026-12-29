@@ -155,7 +155,10 @@ extension GraphHost {
             endDepartures()
         }
         guard someLeft else {
-            for isLate in [false, true] { lifecycleEvents += events.filter { $0.isLate == isLate }.map(\.action) }
+            for isLate in [false, true] {
+                let actions = events.filter { $0.isLate == isLate }.map(\.action)
+                if !actions.isEmpty { lifecycleEvents.append((actions: actions, disappears: [])) }
+            }
             return
         }
         var gone: [LifecycleState] = []
@@ -171,8 +174,14 @@ extension GraphHost {
             let event = LifecycleEvent(isLate: identity.isElement, place: identity.disappearPlace, action: action)
             if event.place.goesFirst { first.append(event) } else { last.append(event) }
         }
-        let all = first + events + last
-        for isLate in [false, true] { lifecycleEvents += all.filter { $0.isLate == isLate }.map(\.action) }
+        let before = first + events
+        for isLate in [false, true] {
+            let actions = before.filter { $0.isLate == isLate }.map(\.action)
+            let disappears = last.filter { $0.isLate == isLate }.map(\.action)
+            if !actions.isEmpty || !disappears.isEmpty {
+                lifecycleEvents.append((actions: actions, disappears: disappears))
+            }
+        }
     }
 
     /// Runs what `noteLifecycle()` found out.
@@ -181,12 +190,47 @@ extension GraphHost {
     @discardableResult
     func runLifecycleEvents() -> Bool {
         guard !lifecycleEvents.isEmpty else { return false }
-        let actions = lifecycleEvents
+        let batches = lifecycleEvents
         lifecycleEvents = []
-        Update.begin()
-        for action in actions { action() }
-        Update.end()
+        for batch in batches {
+            if !batch.actions.isEmpty {
+                Update.begin()
+                for action in batch.actions { action() }
+                Update.end()
+            }
+            if !batch.disappears.isEmpty {
+                flushSynchronousChangesBeforeDisappear()
+                Update.begin()
+                for action in batch.disappears { action() }
+                Update.end()
+            }
+        }
         return true
+    }
+
+    /// Evaluates active `.onChange` observers dirtied synchronously by an `onAppear` before running deferred
+    /// `onDisappear` callbacks, matching SwiftUI's ordering [O: AtomicUI/Probes, `restaurant`].
+    private func flushSynchronousChangesBeforeDisappear() {
+        guard hasPendingTransactions, isInstantiated, !isInvalidated, !Graph.isUpdating else { return }
+        flushTransactions()
+        var changes: [LifecycleEvent] = []
+        for (key, var state) in lifecycle where state.marker.isChange {
+            state.marker.refresh()
+            if case let .change(value, _, isSame, action) = state.marker.event {
+                let previous = state.value ?? state.marker.identity.lastValue
+                if let old = previous, !isSame(old) {
+                    changes.append(LifecycleEvent(isLate: false, place: state.marker.identity.changePlace) { action(old, value) })
+                }
+                state.value = value
+                state.marker.identity.lastValue = value
+                lifecycle[key] = state
+            }
+        }
+        guard !changes.isEmpty else { return }
+        if changes.count > 1 { changes.sort { $0.place.isBefore($1.place) } }
+        Update.begin()
+        for event in changes { event.action() }
+        Update.end()
     }
 
     /// Tells the views that were on their way out, and no longer are, that they went away.
@@ -196,7 +240,8 @@ extension GraphHost {
         let gone = leaving.filter { presentation?.isLeaving($0.key) != true }
         guard !gone.isEmpty else { return }
         for key in gone.keys { leaving[key] = nil }
-        lifecycleEvents += inOrder(Array(gone.values)).compactMap { $0.end() }
+        let actions = inOrder(Array(gone.values)).compactMap { $0.end() }
+        if !actions.isEmpty { lifecycleEvents.append((actions: actions, disappears: [])) }
         runLifecycleEvents()
     }
 

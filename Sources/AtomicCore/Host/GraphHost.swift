@@ -641,7 +641,8 @@ import Foundation
     var hasDepartures: Bool { !departures.isEmpty }
 
     /// What has to be told to the views.
-    var lifecycleEvents: [() -> Void] = []
+    /// Deferred lifecycle batches (`actions` run before `disappears`, flushing any synchronous `onChange` in between).
+    var lifecycleEvents: [(actions: [() -> Void], disappears: [() -> Void])] = []
     /// Carries on the drags that begin here, as those of the system do, and returns whether it did. Then the host hears no
     /// more of the pointer until the next press, and of the drag, when it is over a view here, by `send(drag:)`.
     @_spi(Host) public var beginDrag: ((_DragSession) -> Bool)?

@@ -270,4 +270,45 @@ private final class Mounted {
         _ = animator.items(for: [], transaction: view.host.takeChangeTransaction(), at: 0)
         #expect(log.events.filter { $0 == "done" }.count == 1)
     }
+
+    @Test func synchronousOnChangeFromOnAppearRunsBeforeDeferredOnDisappear() {
+        final class TabModel: ObservableObject {
+            @Published var tab = 0
+            @Published var connected = false
+        }
+
+        struct SwitchingTabs: View {
+            @ObservedObject var model: TabModel
+            let log: Log
+
+            var body: some View {
+                VStack {
+                    if model.tab == 0 {
+                        Color.red
+                            .onAppear { log.events.append("+B") }
+                            .onDisappear { log.events.append("-B") }
+                    } else {
+                        VStack {
+                            Color.blue.onAppear { log.events.append("+childA") }
+                        }
+                        .onAppear {
+                            log.events.append("+A")
+                            model.connected = true
+                        }
+                        .onChange(of: model.connected) { _, value in
+                            log.events.append("connected=\(value)")
+                        }
+                    }
+                }
+            }
+        }
+
+        let log = Log()
+        let model = TabModel()
+        let view = Mounted(SwitchingTabs(model: model, log: log))
+        log.events = []
+        model.tab = 1
+        view.render()
+        #expect(log.events == ["+childA", "+A", "connected=true", "-B"])
+    }
 }
