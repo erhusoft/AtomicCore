@@ -42,6 +42,7 @@ struct LazyDrawing: @unchecked Sendable {
     /// Whether a view drawn in `frame` is too far to be drawn.
     func hides(_ frame: LayoutRect) -> Bool {
         guard let visible else { return false }
+        LayoutEngineBox.markDependsOnOrigin()
         return frame.maxX < visible.minX - margin || frame.minX > visible.maxX + margin
             || frame.maxY < visible.minY - margin || frame.minY > visible.maxY + margin
     }

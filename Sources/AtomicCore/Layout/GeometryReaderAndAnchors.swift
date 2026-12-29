@@ -228,6 +228,7 @@ struct GeometryPlacement: Equatable, Sendable {
 
     /// The placement of a view that is drawn in `frame`.
     init(drawing frame: LayoutRect) {
+        LayoutEngineBox.markDependsOnOrigin()
         self.frame = frame
         spaces = DrawingCoordinateSpaces.current
         if let insets = SafeArea.region?.insets(of: frame) {

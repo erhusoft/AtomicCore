@@ -232,6 +232,12 @@ import AtomicGraph
         measured.proposal(for: size) ?? ProposedLayoutSize(size)
     }
 
+    /// Marks the currently-caching ancestor `LayoutEngineBox` as dependent on its absolute origin so its cached
+    /// items are rebuilt instead of translated when moved.
+    static func markDependsOnOrigin() {
+        Kept.originTracker?.dependsOnOrigin = true
+    }
+
     /// What the node draws in `frame`, in the coordinates of the frame's parent. `frame` is the region the parent
     /// decided on after measuring; a node that does not fill it draws at its origin.
     ///
@@ -239,19 +245,43 @@ import AtomicGraph
     /// changes, or is only moved or faded by what is around it. The node is another one when what it shows changes.
     func items(in frame: LayoutRect) -> [DisplayListItem] {
         guard let reads = Graph.readCount else { return drawing(in: frame) }
-        guard let last = drawn, last.frame == frame, !last.follows else {
-            let items = drawing(in: frame)
-            drawn = Drawing(frame: frame, follows: Graph.readCount != reads)
-            return items
+        if let last = drawn, !last.follows {
+            let around = Kept.Around(proposal: proposal(for: frame.size))
+            if last.frame == frame {
+                if let kept = last.kept, kept.around == around {
+                    return kept.items
+                }
+                guard !Kept.isKeeping else { return drawing(in: frame) }
+                let tracker = Kept.OriginTracker()
+                let items = Kept.$isKeeping.withValue(true) {
+                    Kept.$originTracker.withValue(tracker) { drawing(in: frame) }
+                }
+                let follows = Graph.readCount != reads
+                drawn = Drawing(
+                    frame: frame,
+                    follows: follows,
+                    kept: follows ? nil : Kept(items, around: around, dependsOnOrigin: tracker.dependsOnOrigin)
+                )
+                return items
+            } else if let kept = last.kept, !kept.dependsOnOrigin,
+                      last.frame.size == frame.size, kept.around == around {
+                let dx = frame.origin.x - last.frame.origin.x
+                let dy = frame.origin.y - last.frame.origin.y
+                var shifted = kept.items
+                for index in shifted.indices {
+                    shifted[index].frame.x += dx
+                    shifted[index].frame.y += dy
+                }
+                drawn = Drawing(
+                    frame: frame,
+                    follows: false,
+                    kept: Kept(shifted, around: around, dependsOnOrigin: false)
+                )
+                return shifted
+            }
         }
-        let around = Kept.Around(proposal: proposal(for: frame.size))
-        if let kept = last.kept, kept.around == around {
-            return kept.items
-        }
-        guard !Kept.isKeeping else { return drawing(in: frame) }
-        let items = Kept.$isKeeping.withValue(true) { drawing(in: frame) }
-        let follows = Graph.readCount != reads
-        drawn = Drawing(frame: frame, follows: follows, kept: follows ? nil : Kept(items, around: around))
+        let items = drawing(in: frame)
+        drawn = Drawing(frame: frame, follows: Graph.readCount != reads)
         return items
     }
 
@@ -277,15 +307,22 @@ import AtomicGraph
             let region = SafeArea.region
         }
 
+        final class OriginTracker: @unchecked Sendable {
+            var dependsOnOrigin = false
+        }
+
         /// Whether a node around keeps all that is drawn.
         @TaskLocal static var isKeeping = false
+        @TaskLocal static var originTracker: OriginTracker?
 
         let items: [DisplayListItem]
         let around: Around
+        let dependsOnOrigin: Bool
 
-        init(_ items: [DisplayListItem], around: Around) {
+        init(_ items: [DisplayListItem], around: Around, dependsOnOrigin: Bool) {
             self.items = items
             self.around = around
+            self.dependsOnOrigin = dependsOnOrigin
         }
     }
 

@@ -235,6 +235,7 @@ public struct _ScrollModifier: _RemoveGlobalActorIsolation, ViewModifier {
                 let shown = drawing.record == nil ? nil : lazyScroll
                 drawing.scroll = shown
                 func draw(at place: LayoutRect) -> [DisplayListItem] {
+                    LayoutEngineBox.markDependsOnOrigin()
                     shown?.begin(at: place.origin, visible: visible)
                     var spaces = DrawingCoordinateSpaces.current
                     let container = LayoutRect(x: frame.minX + margins.leading, y: frame.minY + margins.top,

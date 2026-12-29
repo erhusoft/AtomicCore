@@ -54,6 +54,7 @@ enum SafeArea {
     static func draw(
         _ child: LayoutEngineBox, in frame: LayoutRect, insets: LayoutInsets, at place: LayoutRect? = nil
     ) -> [DisplayListItem] {
+        LayoutEngineBox.markDependsOnOrigin()
         let safe = LayoutRect(
             x: frame.origin.x + insets.leading, y: frame.origin.y + insets.top,
             width: max(0, frame.width - insets.horizontal), height: max(0, frame.height - insets.vertical))
@@ -75,7 +76,8 @@ enum SafeArea {
     /// `child`, sized as it is, but drawn out into the safe area on `edges` where it lies on its edge.
     static func ignoring(_ child: LayoutEngineBox, edges: Edge.Set) -> LayoutEngineBox {
         let node = LayoutEngineBox(measure: { child.size($0) }, draw: { frame in
-            child.items(in: region?.reaching(from: frame, edges: edges) ?? frame)
+            if region != nil { LayoutEngineBox.markDependsOnOrigin() }
+            return child.items(in: region?.reaching(from: frame, edges: edges) ?? frame)
         })
         node.contentHitShapes = child.contentHitShapes
         node.spacingSource = .standard

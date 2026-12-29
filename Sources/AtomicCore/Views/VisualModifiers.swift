@@ -42,6 +42,9 @@ private extension Alignment {
             let back = childEngine(background), alignment = alignment.value
             return content.redrawing { frame in
                 let contentItems = content.items(in: frame)
+                if Background.self == Color.self, SafeArea.region != nil {
+                    LayoutEngineBox.markDependsOnOrigin()
+                }
                 let bgFrame = Background.self == Color.self
                     ? (SafeArea.region?.reaching(from: frame, edges: .all) ?? frame)
                     : frame

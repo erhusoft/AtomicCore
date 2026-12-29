@@ -90,4 +90,18 @@ import AtomicGraph
         // Twice where it was at first, and once after it moved.
         #expect(count.value == 3)
     }
+
+    @Test func aKeptNodeThatTranslatesReusesItsItems() {
+        let count = Count(), node = leaf(count)
+        let drawn = Drawn { step in
+            let x = step < 2 ? 0.0 : Double(step - 1) * 10.0
+            return node.items(in: LayoutRect(x: x, y: 0, width: 10, height: 10))
+        }
+        _ = drawn.again()
+        for step in 2..<6 {
+            let items = drawn.again()
+            #expect(Double(items[0].frame.x) == Double(step - 1) * 10.0)
+        }
+        #expect(count.value == 2)
+    }
 }

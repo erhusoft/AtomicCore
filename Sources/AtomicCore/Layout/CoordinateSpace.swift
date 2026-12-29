@@ -100,6 +100,7 @@ private struct _NamedCoordinateSpaceModifier: _RemoveGlobalActorIsolation, ViewM
         wrapNode(&outputs, in: inputs) { child in
             let name = modifier.value.value.name
             return child.redrawing { frame in
+                LayoutEngineBox.markDependsOnOrigin()
                 var spaces = DrawingCoordinateSpaces.current
                 spaces.frames[name] = frame
                 return DrawingCoordinateSpaces.$current.withValue(spaces) { child.items(in: frame) }
