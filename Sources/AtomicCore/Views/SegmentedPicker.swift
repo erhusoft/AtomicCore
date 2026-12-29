@@ -296,7 +296,7 @@ public struct _SegmentedChromeModifier: _RemoveGlobalActorIsolation, ViewModifie
                         // A title has whole points, in the middle or half a point to the right of it.
                         let free = width - Double(option.textWidth).rounded(.up)
                         let aside = (free / 2).rounded(.up) - free / 2
-                        let labelOffset = values.controlSize == .small ? 0.0 : -1.0
+                        let labelOffset = (values.controlSize == .small || values.controlSize == .mini) ? 0.0 : -1.0
                         let pressed = values._optionSelection?.pressed == option.tag
                         if values.isEnabled, pressed || values._optionSelection?.hovered == option.tag {
                             let shade: Double = values.colorScheme == .dark ? 1 : 0
