@@ -84,4 +84,30 @@ struct EqualPriorityTests {
             #expect(stack.size(ProposedLayoutSize(width: width, height: nil)).width == CGFloat(width))
         }
     }
+
+    @Test
+    func resolvesLargeMixedPriorityStacksWithoutRegressingOrder() {
+        var children: [PrioritizedChild] = []
+        for i in 0..<20 {
+            let fixed = Double(5 + (i % 4) * 2)
+            let box = LayoutEngineBox { proposal in
+                let w = proposal.width.map { min(fixed + 10, max(fixed, $0)) } ?? fixed
+                return LayoutSize(width: w, height: Double(i + 1))
+            }
+            children.append(PrioritizedChild(engine: box, priority: i % 3 == 0 ? 1 : 0))
+        }
+        let resolved = PrioritizedStack.resolve(
+            children: children,
+            spacing: 2,
+            proposal: ProposedLayoutSize(width: 320, height: nil)
+        )
+        #expect(resolved.widths.count == 20)
+        #expect(resolved.heights.count == 20)
+        #expect(resolved.tallest == 20)
+        // High-priority children (i % 3 == 0) should reach their maximum width before low-priority ones.
+        for i in 0..<20 where i % 3 == 0 {
+            let maxW = Double(5 + (i % 4) * 2) + 10
+            #expect(resolved.widths[i] == maxW)
+        }
+    }
 }

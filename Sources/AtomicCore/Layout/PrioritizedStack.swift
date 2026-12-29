@@ -17,70 +17,121 @@
     /// Resolves the main-axis sizes of `children` for `proposal`, with `spacing` between them.
     @_spi(Host) public static func resolve(children: [PrioritizedChild], spacing: Double,
                                            proposal: ProposedLayoutSize, axis: StackAxis = .horizontal) -> Layout {
+        let count = children.count
+        guard count > 0 else { return Layout(widths: [], heights: [], tallest: 0) }
         let horizontal = axis == .horizontal
-        let gaps = spacing * Double(max(0, children.count - 1))
         let mainProposal = horizontal ? proposal.width : proposal.height
         let crossProposal = horizontal ? proposal.height : proposal.width
 
+        @inline(__always)
         func propose(_ main: CGFloat?) -> ProposedLayoutSize {
             horizontal
                 ? ProposedLayoutSize(width: main, height: crossProposal)
                 : ProposedLayoutSize(width: crossProposal, height: main)
         }
+        @inline(__always)
         func mainSize(_ size: LayoutSize) -> Double { horizontal ? size.width : size.height }
+        @inline(__always)
         func crossSize(_ size: LayoutSize) -> Double { horizontal ? size.height : size.width }
 
-        // Each child is as it said for the last length it was offered.
-        var sizes: [LayoutSize]
-        if let available = mainProposal, available.isFinite, children.count == 1 {
-            sizes = [children[0].engine.size(propose(max(0, available)))]
-        } else if let available = mainProposal, available.isFinite {
-            let minimums = children.map { mainSize($0.engine.size(propose(0))) }
-            sizes = Array(repeating: .zero, count: children.count)
-            var remaining = available - gaps - minimums.reduce(0, +)
-            // Only children that compete for space need to be ordered by how flexible they are.
-            let flexibility = children.indices.map { index in
-                mainSize(children[index].engine.size(propose(.infinity))) - minimums[index]
-            }
-            let order = children.indices.sorted { lhs, rhs in
-                if children[lhs].priority != children[rhs].priority {
-                    return children[lhs].priority > children[rhs].priority
-                }
-                if flexibility[lhs] != flexibility[rhs] { return flexibility[lhs] < flexibility[rhs] }
-                // Of two that grow without end, the one with a longer minimum grows less.
-                if flexibility[lhs] == .infinity, minimums[lhs] != minimums[rhs] { return minimums[lhs] > minimums[rhs] }
-                return lhs < rhs
-            }
-            var start = 0
-            while start < order.count {
-                var end = start
-                while end < order.count, children[order[end]].priority == children[order[start]].priority {
-                    end += 1
-                }
-                let group = Array(order[start..<end])
-                // The group shares what is free plus the minimums it was already holding.
-                var space = remaining + group.reduce(0) { $0 + minimums[$1] }
-                for (position, index) in group.enumerated() {
-                    let share = max(0, space / Double(group.count - position))
-                    sizes[index] = children[index].engine.size(propose(share))
-                    space -= mainSize(sizes[index])
-                }
-                remaining = space
-                start = end
-            }
-        } else {
-            sizes = children.map { $0.engine.size(propose(mainProposal)) }
+        if count == 1 {
+            let offered = (mainProposal.map { $0.isFinite ? max(0, $0) : $0 })
+            let s = children[0].engine.size(propose(offered))
+            let cross = crossSize(s)
+            return Layout(widths: [mainSize(s)], heights: [cross], tallest: cross)
         }
 
-        var heights: [Double] = []
-        heights.reserveCapacity(children.count)
-        var tallest = 0.0
-        for size in sizes {
-            let cross = crossSize(size)
-            heights.append(cross)
-            tallest = max(tallest, cross)
+        if let available = mainProposal, available.isFinite {
+            let gaps = spacing * Double(count - 1)
+            var widths = Array(repeating: 0.0, count: count)
+            var heights = Array(repeating: 0.0, count: count)
+            var tallest = 0.0
+
+            withUnsafeTemporaryAllocation(of: Double.self, capacity: count * 2) { doubles in
+                withUnsafeTemporaryAllocation(of: Int.self, capacity: count) { order in
+                    let minimums = doubles.baseAddress!
+                    let flexibility = minimums + count
+                    var minSum = 0.0
+                    let zeroProp = propose(0)
+                    let infProp = propose(.infinity)
+                    for i in 0..<count {
+                        let m = mainSize(children[i].engine.size(zeroProp))
+                        minimums[i] = m
+                        minSum += m
+                        flexibility[i] = mainSize(children[i].engine.size(infProp)) - m
+                        order[i] = i
+                    }
+
+                    @inline(__always)
+                    func comesBefore(_ lhs: Int, _ rhs: Int) -> Bool {
+                        let lp = children[lhs].priority, rp = children[rhs].priority
+                        if lp != rp { return lp > rp }
+                        let lf = flexibility[lhs], rf = flexibility[rhs]
+                        if lf != rf { return lf < rf }
+                        if lf == .infinity, minimums[lhs] != minimums[rhs] { return minimums[lhs] > minimums[rhs] }
+                        return lhs < rhs
+                    }
+
+                    if count <= 16 {
+                        for i in 1..<count {
+                            let key = order[i]
+                            var j = i - 1
+                            while j >= 0 && comesBefore(key, order[j]) {
+                                order[j + 1] = order[j]
+                                j -= 1
+                            }
+                            order[j + 1] = key
+                        }
+                    } else {
+                        var mutableOrder = order
+                        mutableOrder.sort(by: comesBefore)
+                    }
+
+                    var remaining = available - gaps - minSum
+                    var start = 0
+                    while start < count {
+                        let groupPriority = children[order[start]].priority
+                        var end = start + 1
+                        var groupMinSum = minimums[order[start]]
+                        while end < count, children[order[end]].priority == groupPriority {
+                            groupMinSum += minimums[order[end]]
+                            end += 1
+                        }
+                        var space = remaining + groupMinSum
+                        let groupCount = end - start
+                        for pos in 0..<groupCount {
+                            let index = order[start + pos]
+                            let share = max(0, space / Double(groupCount - pos))
+                            let measured = children[index].engine.size(propose(share))
+                            let w = mainSize(measured)
+                            let h = crossSize(measured)
+                            widths[index] = w
+                            heights[index] = h
+                            if h > tallest { tallest = h }
+                            space -= w
+                        }
+                        remaining = space
+                        start = end
+                    }
+                }
+            }
+            return Layout(widths: widths, heights: heights, tallest: tallest)
+        } else {
+            var widths: [Double] = []
+            var heights: [Double] = []
+            widths.reserveCapacity(count)
+            heights.reserveCapacity(count)
+            var tallest = 0.0
+            let prop = propose(mainProposal)
+            for i in 0..<count {
+                let s = children[i].engine.size(prop)
+                widths.append(mainSize(s))
+                let cross = crossSize(s)
+                heights.append(cross)
+                if cross > tallest { tallest = cross }
+            }
+            return Layout(widths: widths, heights: heights, tallest: tallest)
         }
-        return Layout(widths: sizes.map(mainSize), heights: heights, tallest: tallest)
     }
 
     /// A new engine that lays out `children` along `axis` with `spacing`, honouring priorities.
