@@ -112,6 +112,7 @@ extension GraphHost {
         var events: [LifecycleEvent] = []
 
         for (position, marker) in markers.enumerated() {
+            marker.refresh()
             let key = ObjectIdentifier(marker.identity)
             present.insert(key)
             // One that comes back before it is gone from the screen never left.

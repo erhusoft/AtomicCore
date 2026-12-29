@@ -263,7 +263,9 @@ final class DeferredShapePath {
 
     /// Whether it is drawn with the same content, wherever each is.
     func hasSameContent(as other: DisplayListItem) -> Bool {
-        details === other.details || content == other.content
+        if details === other.details { return true }
+        guard deferredPath === other.deferredPath else { return false }
+        return content == other.content
     }
 
     /// Equal when identity and version are equal.

@@ -74,10 +74,13 @@ public final class LifecycleMarker: Equatable, @unchecked Sendable {
     }
 
     let identity: Identity
-    let event: Event
+    let isChange: Bool
+    var event: Event
+    var refresh: () -> Void = {}
 
-    init(identity: Identity, event: Event) {
+    init(identity: Identity, isChange: Bool = false, event: Event) {
         self.identity = identity
+        self.isChange = isChange
         self.event = event
     }
 
@@ -92,7 +95,57 @@ struct TaskAction: @unchecked Sendable {
     let run: nonisolated(nonsending) () async -> Void
 }
 
-/// The modifier behind `onAppear`, `onDisappear`, `onChange` and `task`.
+/// Updates a `LifecycleMarker`'s latest event payload during `updateOutputs` without invalidating
+/// the wrapped view's layout or display list whenever a parent body re-evaluates its closures.
+private struct LifecycleEventRule<M>: Rule {
+    let modifier: Attribute<M>
+    let marker: LifecycleMarker
+    let read: (M) -> LifecycleMarker.Event
+
+    var value: Int {
+        marker.event = read(modifier.value)
+        return 0
+    }
+}
+
+private func makeLifecycleView<M>(
+    modifier: _GraphValue<M>,
+    inputs: _ViewInputs,
+    isChange: Bool,
+    read: @escaping (M) -> LifecycleMarker.Event,
+    body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+) -> _ViewOutputs {
+    // Made before what is inside, which hears of its life first.
+    let identity = LifecycleMarker.Identity(in: inputs)
+    var contentInputs = inputs
+    contentInputs.container?.group = identity
+    var outputs = body(_Graph(), contentInputs)
+    let value = modifier.value
+    let marker = LifecycleMarker(identity: identity, isChange: isChange, event: .appear({}))
+    let small = displayIdentity(value.id)
+    inputs.owner.apply {
+        let updater = Attribute(LifecycleEventRule(modifier: value, marker: marker, read: read))
+        updater.setFlags(GraphHost.updateOutputsFlag.rawValue)
+        marker.refresh = { _ = updater.value }
+    }
+    wrapNode(&outputs, inputs: inputs, .first) { child, _ in
+        child.redrawing { frame in
+            // An element that stands for no view does not appear.
+            guard isChange || identity.isThere else { return child.items(in: frame) }
+            return [DisplayListItem(
+                frame: frame.origin,
+                size: frame.size,
+                version: DisplayVersion(value: 1),
+                identity: small,
+                payload: 4,
+                content: .lifecycle(marker)
+            )] + child.items(in: frame)
+        }
+    }
+    return outputs
+}
+
+/// The modifier behind `onAppear`, `onDisappear` and `task`.
 public struct _LifecycleModifier: _RemoveGlobalActorIsolation, ViewModifier, _AppliedOnce {
     let event: LifecycleMarker.Event
 
@@ -105,30 +158,24 @@ public struct _LifecycleModifier: _RemoveGlobalActorIsolation, ViewModifier, _Ap
         inputs: _ViewInputs,
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
-        // Made before what is inside, which hears of its life first.
-        let identity = LifecycleMarker.Identity(in: inputs)
-        var contentInputs = inputs
-        contentInputs.container?.group = identity
-        var outputs = body(_Graph(), contentInputs)
-        let value = modifier.value
-        wrapNode(&outputs, inputs: inputs, .first) { child, _ in
-            let marker = LifecycleMarker(identity: identity, event: value.value.event)
-            let small = displayIdentity(value.id)
-            let isChange = if case .change = marker.event { true } else { false }
-            return child.redrawing { frame in
-                // An element that stands for no view does not appear.
-                guard isChange || identity.isThere else { return child.items(in: frame) }
-                return [DisplayListItem(
-                    frame: frame.origin,
-                    size: frame.size,
-                    version: DisplayVersion(value: 1),
-                    identity: small,
-                    payload: 4,
-                    content: .lifecycle(marker)
-                )] + child.items(in: frame)
-            }
-        }
-        return outputs
+        makeLifecycleView(modifier: modifier, inputs: inputs, isChange: false, read: \.event, body: body)
+    }
+}
+
+/// The modifier behind `onChange`.
+public struct _ChangeLifecycleModifier: _RemoveGlobalActorIsolation, ViewModifier, _AppliedOnce {
+    let event: LifecycleMarker.Event
+
+    public func body(content: Content) -> some View {
+        content
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<_ChangeLifecycleModifier>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        makeLifecycleView(modifier: modifier, inputs: inputs, isChange: true, read: \.event, body: body)
     }
 }
 
@@ -140,7 +187,7 @@ extension DisplayListItem {
 
     /// Whether it is what sees a value change.
     var isChangeMarker: Bool {
-        if case let .lifecycle(marker)? = content, case .change = marker.event { return true }
+        if case let .lifecycle(marker)? = content { return marker.isChange }
         return false
     }
 
@@ -185,14 +232,14 @@ nonisolated extension View {
 
     private nonisolated func changes<V: Equatable>(
         of value: V, initial: Bool, _ action: @escaping (V, V) -> Void
-    ) -> ModifiedContent<Self, _LifecycleModifier> {
-        lifecycle(.change(
+    ) -> ModifiedContent<Self, _ChangeLifecycleModifier> {
+        modifier(_ChangeLifecycleModifier(event: .change(
             value: value,
             initial: initial,
             isSame: { ($0 as? V) == value },
             action: { old, new in
                 if let old = old as? V, let new = new as? V { action(old, new) }
-            }))
+            })))
     }
 
     /// Runs `action` with the old and new value when `value` changes.
