@@ -1097,7 +1097,7 @@ extension GraphHost {
         var found = false
         var sawBarrier = false
         walk(items) { _, item, space in
-            guard case .hitRegion(let region)? = item.content else { return }
+            guard item.contentKind == .hitRegion, case .hitRegion(let region)? = item.content else { return }
             if region.kind == .barrier, item.allowsHitTesting {
                 sawBarrier = true
                 return
@@ -1116,7 +1116,8 @@ extension GraphHost {
         var open: [Int] = []
         walk(items) { index, item, space in
             // What cannot be seen at all cannot be pressed.
-            guard case .hitRegion(let region)? = item.content, !space.isHidden || region.kind == .barrier else { return }
+            guard item.contentKind == .hitRegion, case .hitRegion(let region)? = item.content,
+                  !space.isHidden || region.kind == .barrier else { return }
             switch region.kind {
             case .contentShape, .disabled:
                 return
@@ -1158,11 +1159,12 @@ extension GraphHost {
         let reach = reach(at: point)
         walk(readRootOutput(for: DisplayListOutputKey.self)?.items ?? []) { index, item, space in
             guard !space.isHidden else { return }
-            switch item.content {
-            case .platformView(let handle)?:
-                if reach.isInFront(index) { found = handle }
-            case .hitRegion(let region)? where found != nil && region.takesPresses:
-                if reach.reaches(PlacedRegion(item: item, region: region, space: space, index: index)) { found = nil }
+            switch item.contentKind {
+            case .platformView:
+                if case .platformView(let handle)? = item.content, reach.isInFront(index) { found = handle }
+            case .hitRegion:
+                if found != nil, case .hitRegion(let region)? = item.content, region.takesPresses,
+                   reach.reaches(PlacedRegion(item: item, region: region, space: space, index: index)) { found = nil }
             default: break
             }
         }
@@ -1171,31 +1173,62 @@ extension GraphHost {
 }
 
 /// Goes over the items back to front with what the effects around each one do to it.
-func walk(_ items: [DisplayListItem], _ visit: (_ index: Int, DisplayListItem, PointerSpace) -> Void) {
+func walk(
+    _ items: [DisplayListItem],
+    onSpacePush: (() -> Void)? = nil,
+    _ visit: (_ index: Int, _ item: borrowing DisplayListItem, _ space: borrowing PointerSpace) -> Void
+) {
     var open = [PointerSpace()]
-    for (index, item) in items.enumerated() {
-        var space = open[open.count - 1]
-        switch item.content {
-        case .beginClip(let radius, _, let elements, let isEOFilled, _)?:
-            space.clips.append(PointerSpace.Clip(
-                rect: LayoutRect(origin: item.frame, size: item.size), fromDrawing: space.fromDrawing, cornerRadius: radius,
-                elements: elements, isEOFilled: isEOFilled, cutsPointer: item.allowsHitTesting))
-        case .beginOpacity(let opacity)?:
-            space.isHidden = space.isHidden || opacity <= 0
-            if opacity < 1 { space.fades.append(PointerSpace.Fade(index: index, opacity: opacity)) }
-        case .beginTransform(let transform)?:
-            let matrix = transform.matrix(origin: item.frame, size: item.size)
-            space.fromDrawing = space.fromDrawing.concatenating(matrix.inverted())
-        case .beginMask?, .beginBlend?, .beginShadow?, .beginBlur?, .beginColorMatrix?, .beginFilter?, .beginGroup?, .beginScale?, .beginAnimation?, .beginTransition?:
-            break
-        case .endEffect?:
-            if open.count > 1 { open.removeLast() }
-            continue
+    // Count of nested effects that do not alter PointerSpace on top of each entry in `open`.
+    var unchangedDepth = [0]
+    for index in items.indices {
+        switch items[index].contentKind {
+        case .beginClip:
+            if case .beginClip(let radius, _, let elements, let isEOFilled, _)? = items[index].content {
+                var space = open[open.count - 1]
+                space.clips.append(PointerSpace.Clip(
+                    rect: LayoutRect(origin: items[index].frame, size: items[index].size),
+                    fromDrawing: space.fromDrawing, cornerRadius: radius,
+                    elements: elements, isEOFilled: isEOFilled, cutsPointer: items[index].allowsHitTesting))
+                open.append(space)
+                unchangedDepth.append(0)
+                onSpacePush?()
+            }
+        case .beginOpacity:
+            if case .beginOpacity(let opacity)? = items[index].content {
+                if opacity < 1 {
+                    var space = open[open.count - 1]
+                    space.isHidden = space.isHidden || opacity <= 0
+                    space.fades.append(PointerSpace.Fade(index: index, opacity: opacity))
+                    open.append(space)
+                    unchangedDepth.append(0)
+                    onSpacePush?()
+                } else {
+                    unchangedDepth[unchangedDepth.count - 1] += 1
+                }
+            }
+        case .beginTransform:
+            if case .beginTransform(let transform)? = items[index].content {
+                var space = open[open.count - 1]
+                let matrix = transform.matrix(origin: items[index].frame, size: items[index].size)
+                space.fromDrawing = space.fromDrawing.concatenating(matrix.inverted())
+                open.append(space)
+                unchangedDepth.append(0)
+                onSpacePush?()
+            }
+        case .beginNonSpatialEffect:
+            unchangedDepth[unchangedDepth.count - 1] += 1
+        case .endEffect:
+            let top = unchangedDepth.count - 1
+            if unchangedDepth[top] > 0 {
+                unchangedDepth[top] -= 1
+            } else if open.count > 1 {
+                open.removeLast()
+                unchangedDepth.removeLast()
+            }
         default:
-            visit(index, item, space)
-            continue
+            visit(index, items[index], open[open.count - 1])
         }
-        open.append(space)
     }
 }
 

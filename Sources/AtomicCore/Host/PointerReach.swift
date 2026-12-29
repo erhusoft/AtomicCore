@@ -43,7 +43,8 @@ struct PointerReach {
         // The disabled views that the pointer goes through.
         var through: [UInt64] = []
         walk(items) { index, item, space in
-            if case .hitRegion(let region)? = item.content {
+            let kind = item.contentKind
+            if kind == .hitRegion, case .hitRegion(let region)? = item.content {
                 func isThere() -> Bool { PlacedRegion(item: item, region: region, space: space, index: index).contains(point) }
                 if isHovering, region.letsPointerThrough {
                     through.append(region.id)
@@ -76,13 +77,22 @@ struct PointerReach {
                     else { return }
                 }
             } else {
-                guard item.isDrawn(at: space.fromDrawing.projected(point)) else { return }
+                guard through.isEmpty, item.allowsHitTesting, !space.isHidden, shapes.allSatisfy(\.isInside) else { return }
+                switch kind {
+                case .frameBoundedDrawn:
+                    let local = space.fromDrawing.projected(point)
+                    guard LayoutRect(origin: item.frame, size: item.size).holds(local), item.isDrawn(at: local) else { return }
+                case .platformView:
+                    guard LayoutRect(origin: item.frame, size: item.size).holds(space.fromDrawing.projected(point)) else { return }
+                case .strokeOrPath:
+                    guard item.isDrawn(at: space.fromDrawing.projected(point)) else { return }
+                default:
+                    return
+                }
             }
             guard through.isEmpty, item.allowsHitTesting, !space.isHidden, shapes.allSatisfy(\.isInside), space.letsThrough(point)
             else { return }
-            var isPlatformView = false
-            if case .platformView? = item.content { isPlatformView = true }
-            drawings.append(Drawing(index: index, identity: item.identity, isPlatformView: isPlatformView,
+            drawings.append(Drawing(index: index, identity: item.identity, isPlatformView: kind == .platformView,
                                     regions: open.filter(\.hears).map(\.start), fades: isHovering ? [] : space.fades))
         }
         for index in drawings.indices {

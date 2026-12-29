@@ -123,4 +123,68 @@ struct PointerReachTests {
         #expect(layered(0.49, 0.5) == "nothing")
         #expect(layered(0.2, 0.4) == "front")
     }
+
+    @Test
+    func walkSkipsSpacePushesForNonSpatialEffectsAndPreservesClips() {
+        let ver = DisplayVersion(value: 1)
+        var items: [DisplayListItem] = []
+        items.append(DisplayListItem(
+            frame: LayoutPoint(x: 10, y: 10),
+            size: LayoutSize(width: 80, height: 80),
+            version: ver,
+            identity: 1,
+            payload: 0,
+            content: .beginClip(cornerRadius: 0, isEllipse: false)
+        ))
+        for i in 0..<50 {
+            items.append(DisplayListItem(
+                frame: .zero,
+                size: LayoutSize(width: 100, height: 100),
+                version: ver,
+                identity: UInt32(10 + i),
+                payload: 0,
+                content: i.isMultiple(of: 2) ? .beginGroup : .beginShadow(radius: 4, x: 0, y: 2, red: 0, green: 0, blue: 0, alpha: 0.2)
+            ))
+        }
+        items.append(DisplayListItem(
+            frame: LayoutPoint(x: 20, y: 20),
+            size: LayoutSize(width: 30, height: 30),
+            version: ver,
+            identity: 999,
+            payload: 0,
+            content: .fillRect(colorRed: 1, colorGreen: 0, colorBlue: 0, colorAlpha: 1)
+        ))
+        for i in 0...50 {
+            items.append(DisplayListItem(
+                frame: .zero,
+                size: .zero,
+                version: ver,
+                identity: UInt32(1000 + i),
+                payload: 0,
+                content: .endEffect
+            ))
+        }
+        items.append(DisplayListItem(
+            frame: LayoutPoint(x: 5, y: 5),
+            size: LayoutSize(width: 10, height: 10),
+            version: ver,
+            identity: 2000,
+            payload: 0,
+            content: .fillRect(colorRed: 0, colorGreen: 1, colorBlue: 0, colorAlpha: 1)
+        ))
+
+        var pushes = 0
+        var insideClipCount = -1
+        var afterClipCount = -1
+        walk(items, onSpacePush: { pushes += 1 }) { _, item, space in
+            if item.identity == 999 { insideClipCount = space.clips.count }
+            if item.identity == 2000 { afterClipCount = space.clips.count }
+        }
+        #expect(pushes == 1)
+        #expect(insideClipCount == 1)
+        #expect(afterClipCount == 0)
+        #expect(items[0].contentKind == .beginClip)
+        #expect(items[1].contentKind == .beginNonSpatialEffect)
+        #expect(items[51].contentKind == .frameBoundedDrawn)
+    }
 }

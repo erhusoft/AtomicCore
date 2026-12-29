@@ -106,10 +106,10 @@ private extension ProjectionTransform {
 extension DisplayList {
     /// The views of the platform in the list, back to front.
     @_spi(Host) public func platformViews() -> [PlatformViewPlacement] {
-        guard items.contains(where: { if case .platformView? = $0.content { true } else { false } }) else { return [] }
+        guard items.contains(where: { $0.contentKind == .platformView }) else { return [] }
         var found: [PlatformViewPlacement] = []
         walk(items) { index, item, space in
-            guard case .platformView(let handle)? = item.content else { return }
+            guard item.contentKind == .platformView, case .platformView(let handle)? = item.content else { return }
             var clip: LayoutRect?
             var radius = 0.0
             for next in space.clips {

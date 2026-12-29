@@ -36,9 +36,47 @@ final class DeferredShapePath {
     @_spi(Host) public var identity: UInt32
     /// Stand-in for the item's drawing content.
     @_spi(Host) public var payload: Int
+    /// Lightweight classification of `content` so event traversal avoids copying `DisplayListContent?` for irrelevant items.
+    var contentKind: ContentKind
     /// All but where the item is, shared by its copies until one of them changes it: a list is put together from those of
     /// the views inside, so each item is copied at every level.
     private var details: Details
+
+    enum ContentKind: UInt8 {
+        case none
+        case beginClip
+        case beginOpacity
+        case beginTransform
+        case beginNonSpatialEffect
+        case endEffect
+        case hitRegion
+        case platformView
+        case frameBoundedDrawn
+        case strokeOrPath
+        case other
+
+        static func of(_ content: DisplayListContent?) -> ContentKind {
+            guard let content else { return .none }
+            switch content {
+            case .beginClip: return .beginClip
+            case .beginOpacity: return .beginOpacity
+            case .beginTransform: return .beginTransform
+            case .beginMask, .beginBlend, .beginShadow, .beginBlur, .beginColorMatrix, .beginFilter, .beginGroup,
+                 .beginScale, .beginAnimation, .beginTransition:
+                return .beginNonSpatialEffect
+            case .endEffect: return .endEffect
+            case .hitRegion: return .hitRegion
+            case .platformView: return .platformView
+            case .fillRect, .roundedRect, .ellipse, .capsule, .text, .glyphs, .image, .symbol, .encodedImage,
+                 .linearGradient, .radialGradient, .conicGradient, .shaderPaint, .control, .picture:
+                return .frameBoundedDrawn
+            case .strokeRect, .strokeRoundedRect, .strokeEllipse, .path:
+                return .strokeOrPath
+            case .overlay, .lifecycle, .accessibility, .accessibilityEnd, .layer:
+                return .other
+            }
+        }
+    }
 
     private struct Values {
         var content: DisplayListContent?
@@ -78,35 +116,38 @@ final class DeferredShapePath {
 
     /// Optional structured graphics primitive for direct backend rasterization.
     @_spi(Host) public var content: DisplayListContent? {
-        get { details.values.content }
-        set { values.content = newValue }
+        _read { yield details.values.content }
+        set {
+            contentKind = ContentKind.of(newValue)
+            values.content = newValue
+        }
     }
     /// What is read for a text or an image in place of what it is: nothing when it is empty.
     @_spi(Host) public internal(set) var accessibilityLabel: String? {
-        get { details.values.accessibilityLabel }
+        _read { yield details.values.accessibilityLabel }
         set { values.accessibilityLabel = newValue }
     }
     /// What a text says of itself besides its label.
     var textAccessibility: TextAccessibility? {
-        get { details.values.textAccessibility }
+        _read { yield details.values.textAccessibility }
         set { if newValue != nil || textAccessibility != nil { values.textAccessibility = newValue } }
     }
     var matchedGeometry: MatchedGeometryScope? {
-        get { details.values.matchedGeometry }
+        _read { yield details.values.matchedGeometry }
         set { values.matchedGeometry = newValue }
     }
     var contentTransition: ContentTransition? {
-        get { details.values.contentTransition }
+        _read { yield details.values.contentTransition }
         set { values.contentTransition = newValue }
     }
     /// The shape a path was drawn from, when its data can be animated.
     var animatableShape: AnimatableShapeSource? {
-        get { details.values.animatableShape }
+        _read { yield details.values.animatableShape }
         set { values.animatableShape = newValue }
     }
     /// Deferred custom shape path resolved at presentation/hit-testing time.
     var deferredPath: DeferredShapePath? {
-        get { details.values.deferredPath }
+        _read { yield details.values.deferredPath }
         set { values.deferredPath = newValue }
     }
 
@@ -128,12 +169,12 @@ final class DeferredShapePath {
         deferredPath = nil
     }
     var foregroundGradient: DisplayListContent? {
-        get { details.values.foregroundGradient }
+        _read { yield details.values.foregroundGradient }
         set { values.foregroundGradient = newValue }
     }
     /// The whole style of a stroke, when it has more than a line width.
     var strokeStyle: StrokeStyle? {
-        get { details.values.strokeStyle }
+        _read { yield details.values.strokeStyle }
         set { values.strokeStyle = newValue }
     }
     /// Whether a filled path keeps out the parts it encloses an even number of times.
@@ -151,28 +192,28 @@ final class DeferredShapePath {
         set { values.allowsHitTesting = newValue }
     }
     var contentHitShapes: [ContentHitShape] {
-        get { details.values.contentHitShapes }
+        _read { yield details.values.contentHitShapes }
         set { values.contentHitShapes = newValue }
     }
     var gestureCoordinateSpaces: DrawingCoordinateSpaces? {
-        get { details.values.gestureCoordinateSpaces }
+        _read { yield details.values.gestureCoordinateSpaces }
         set { values.gestureCoordinateSpaces = newValue }
     }
     /// How a text item is set: weight, decorations, spacing and lines. Plain for any other item.
     @_spi(Host) public var textStyle: _TextStyle {
-        get { details.values.textStyle }
+        _read { yield details.values.textStyle }
         set { values.textStyle = newValue }
     }
 
     /// How an image is drawn, when that is more than its pixels stretched over the frame.
     var imageStyle: _ImageStyle? {
-        get { details.values.imageStyle }
+        _read { yield details.values.imageStyle }
         set { values.imageStyle = newValue }
     }
 
     /// How far inside its view the item is, when it does not fill it: the view is what goes on whole pixels.
     var insetsInView: EdgeInsets? {
-        get { details.values.insetsInView }
+        _read { yield details.values.insetsInView }
         set { values.insetsInView = newValue }
     }
 
@@ -208,6 +249,7 @@ final class DeferredShapePath {
         self.version = version
         self.identity = identity
         self.payload = payload
+        self.contentKind = ContentKind.of(content)
         details = Details(Values(content: content, isPlacedExactly: isPlacedExactly))
     }
 
