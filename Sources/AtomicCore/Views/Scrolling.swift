@@ -531,6 +531,7 @@ private func reportTargets(
 /// [O: mini app with `navigationDestination(isPresented:)`].
 public struct _PageModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var isActive: Bool
+    public var keepsLifecycle: Bool = true
 
     /// Where the page was drawn the last time it could be seen.
     private final class LastPlace { var frame: LayoutRect? }
@@ -548,7 +549,9 @@ public struct _PageModifier: _RemoveGlobalActorIsolation, ViewModifier {
         let value = modifier.value
         let last = LastPlace()
         wrapNode(&outputs, owner: inputs.owner) { child in
-            let isActive = value.value.isActive
+            let modifier = value.value
+            let isActive = modifier.isActive
+            let keepsLifecycle = modifier.keepsLifecycle
             return LayoutEngineBox(
                 priority: child.priority,
                 measure: { isActive ? child.size($0) : .zero },
@@ -557,6 +560,7 @@ public struct _PageModifier: _RemoveGlobalActorIsolation, ViewModifier {
                         last.frame = frame
                         return child.items(in: frame)
                     }
+                    guard keepsLifecycle else { return [] }
                     // Where it was, so that it is not laid out again for being covered.
                     return last.frame.map { child.items(in: $0).filter(\.isLifecycleMarker) } ?? []
                 })
@@ -587,8 +591,8 @@ nonisolated extension View {
                                  indicatorAxes: indicatorAxes, settle: settle, position: position, hasBar: hasBar, bounceAxes: bounceAxes))
     }
 
-    nonisolated public func _page(isActive: Bool) -> ModifiedContent<Self, _PageModifier> {
-        modifier(_PageModifier(isActive: isActive))
+    nonisolated public func _page(isActive: Bool, keepsLifecycle: Bool = true) -> ModifiedContent<Self, _PageModifier> {
+        modifier(_PageModifier(isActive: isActive, keepsLifecycle: keepsLifecycle))
     }
 }
 
