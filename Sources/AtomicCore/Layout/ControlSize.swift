@@ -30,15 +30,11 @@ public enum Prominence: CaseIterable, Hashable, Sendable {
 extension ControlSize {
     /// The font of a text that has none; `nil` is the usual one.
     var defaultFont: Font? {
-        #if os(macOS) || os(Windows)
         switch self {
         case .mini: .system(size: 9)
         case .small: .system(size: 11)
         case .regular, .large, .extraLarge: nil
         }
-        #else
-        nil
-        #endif
     }
 }
 

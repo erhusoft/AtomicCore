@@ -109,16 +109,12 @@ func wrapOptionNode(
         })
     }
     // The circle of a radio button and the room between it and its title, for each size of controls.
-    #if os(macOS) || os(Windows)
     let (circle, room): (Double, Double) = switch values.controlSize {
     case .mini: (10, 1)
     case .small: (12, 4)
     case .regular: (14, 5)
     case .large, .extraLarge: (16, 5)
     }
-    #else
-    let (circle, room) = (13.0, 6.0)
-    #endif
     // Room around the content for what marks it: leading, trailing and above and below.
     let (leading, trailing, vertical): (Double, Double, Double) = switch appearance {
     case .plain, .menuItem: (0, 0, 0)
@@ -157,19 +153,9 @@ func wrapOptionNode(
                     cornerRadius: 5, colorRed: palette.segment.red, colorGreen: palette.segment.green, colorBlue: palette.segment.blue, colorAlpha: palette.segment.opacity)))
             }
             if appearance == .radio {
-                #if os(macOS) || os(Windows)
                 let button = RenderControl(.radio, size: values.controlSize.renderSizeCore, isOn: selected,
                                            isPressed: pressed, isEnabled: values.isEnabled).resolved(in: values)
                 items.append(item(frame.origin.x, frame.origin.y + (frame.height - circle) / 2, circle, circle, .control(button)))
-                #else
-                let top = frame.origin.y + (frame.height - circle) / 2
-                items.append(item(frame.origin.x, top, circle, circle, .strokeEllipse(
-                    colorRed: 0.6, colorGreen: 0.6, colorBlue: 0.6, colorAlpha: 1, lineWidth: 1)))
-                if selected {
-                    items.append(item(frame.origin.x + 3, top + 3, 7, 7, .ellipse(
-                        colorRed: 0, colorGreen: 0.48, colorBlue: 1, colorAlpha: 1)))
-                }
-                #endif
             }
             items += child.items(in: LayoutRect(
                 x: frame.origin.x + leading, y: frame.origin.y + vertical,
@@ -198,11 +184,7 @@ extension _AccessibilityScope {
 
 /// Whether the platform draws the circle of a radio button, which then shows that it is pressed by itself.
 private var drawsNativeRadio: Bool {
-    #if os(macOS) || os(Windows)
     true
-    #else
-    false
-    #endif
 }
 
 /// The tag of a view, for the container that places it.
