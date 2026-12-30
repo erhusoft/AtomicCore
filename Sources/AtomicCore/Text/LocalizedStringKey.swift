@@ -119,12 +119,10 @@ public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation, S
             append("%@", .string(describe(subject, formatter)))
         }
 
-        #if canImport(Darwin)
         @_disfavoredOverload
         public mutating func appendInterpolation<Subject: NSObject>(_ subject: Subject, formatter: Formatter? = nil) {
             append("%@", .string(describe(subject, formatter)))
         }
-        #endif
 
         public mutating func appendInterpolation(_ date: Date, style: Text.DateStyle) {
             append("%@", .text(Text(date, style: style)))
@@ -242,11 +240,7 @@ enum LocalizedStrings {
     }
 
     static func argument(_ string: String) -> any CVarArg {
-        #if canImport(Darwin)
-        string as NSString
-        #else
         NSString(string: string)
-        #endif
     }
 }
 

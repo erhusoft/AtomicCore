@@ -1,7 +1,5 @@
 import AtomicGraph
-#if canImport(Observation)
 import Observation
-#endif
 
 /// Where a binding reads and writes. Two bindings to the same place are the same, though each was made on its own.
 class BindingLocation<Value>: ComparedByContent {
@@ -79,11 +77,9 @@ func makeObjectBindingLocation<Object: AnyObject, Value>(
     _ object: Object,
     _ keyPath: ReferenceWritableKeyPath<Object, Value>
 ) -> BindingLocation<Value> {
-    #if canImport(Observation)
-    if #available(macOS 14, *), object is any Observable {
+    if object is any Observable {
         return ObservableLocation(object, keyPath)
     }
-    #endif
     return ObjectLocation(object, keyPath)
 }
 

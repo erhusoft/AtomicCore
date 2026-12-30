@@ -20,11 +20,7 @@ struct HostThread {
     }
 
     private static var isMainThread: Bool {
-        #if canImport(Darwin)
-        pthread_main_np() != 0
-        #else
         Thread.isMainThread
-        #endif
     }
 
     /// Guards what several threads may look at. It is only held while something is copied.

@@ -303,11 +303,9 @@ extension Text {
         self.init(verbatim: describe(subject, formatter))
     }
 
-    #if canImport(Darwin)
     public init<Subject: NSObject>(_ subject: Subject, formatter: Formatter) {
         self.init(verbatim: describe(subject, formatter))
     }
-    #endif
 
     /// A text that shows from when to when `dates` go (`SwiftUI.Text.init(_:)`).
     public init(_ dates: ClosedRange<Date>) {

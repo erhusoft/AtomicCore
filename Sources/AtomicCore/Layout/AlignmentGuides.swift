@@ -1,12 +1,5 @@
 import AtomicGraph
 import Foundation
-#if canImport(Darwin)
-import Darwin
-#elseif canImport(Glibc)
-import Glibc
-#elseif os(Windows)
-import WinSDK
-#endif
 
 /// One alignment guide: an axis and the alignment's number on it.
 struct GuideKey: Hashable, Sendable {
