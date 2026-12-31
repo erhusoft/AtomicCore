@@ -1,8 +1,6 @@
 import AtomicGraph
+import AtomicOSLog
 import Foundation
-#if canImport(os)
-import os
-#endif
 
 /// The body that is being computed, for `_printChanges()`.
 struct BodyInspection {
@@ -57,13 +55,7 @@ struct BodyInspection {
     }
 
     static func log(_ text: String) {
-        #if canImport(os)
-        if #available(macOS 11, *) {
-            Logger(subsystem: "com.apple.SwiftUI", category: "Changed Body Properties").info("\(text, privacy: .public)")
-            return
-        }
-        #endif
-        print(text)
+        Logger(subsystem: "com.apple.SwiftUI", category: "Changed Body Properties").info("\(text, privacy: .public)")
     }
 }
 

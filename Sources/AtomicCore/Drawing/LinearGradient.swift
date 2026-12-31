@@ -1,8 +1,5 @@
 import AtomicGraph
 import Foundation
-#if canImport(CoreFoundation)
-import CoreFoundation
-#endif
 
 /// A color gradient represented as an array of color stops (`SwiftUI.Gradient`).
 public struct Gradient: Equatable, Hashable, Sendable {

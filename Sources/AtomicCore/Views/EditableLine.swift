@@ -1,12 +1,6 @@
 import AtomicGraph
+import AtomicRender
 import Foundation
-
-#if canImport(AppKit)
-/// What stands for each character of a password: the bullet that the fields of AppKit have for it in the system font.
-private let secureBullet: Character = "\u{F79A}"
-#else
-private let secureBullet: Character = "•"
-#endif
 
 /// The selection of a line of text, in characters. It is empty when both ends are the cursor.
 public struct _TextSelection: Equatable, Sendable {
@@ -178,7 +172,7 @@ public struct _EditableLine: _RemoveGlobalActorIsolation, View {
                 styled(string).sizeThatFits(proposal: .unspecified, measurer: measurer)
             }
             let characters = line.isSecure
-                ? Array(repeating: secureBullet, count: line.text.count) : Array(line.text)
+                ? Array(repeating: RenderText.secureBullet, count: line.text.count) : Array(line.text)
             let shown = String(characters)
             let selection = line.selection.clamped(to: characters.count)
             func x(_ offset: Int) -> Double {

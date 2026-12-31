@@ -25,6 +25,8 @@ let package = Package(
         .library(name: "AtomicSymbols", targets: ["AtomicSymbols"]),
         // DeveloperToolsSupport on macOS; on Windows, the resource types and the preview layout, with the same names.
         .library(name: "AtomicDeveloperToolsSupport", targets: ["AtomicDeveloperToolsSupport"]),
+        // The Logger of OSLog on macOS; on Windows, with the same names, one that writes in the console.
+        .library(name: "AtomicOSLog", targets: ["AtomicOSLog"]),
     ],
     dependencies: [
         .package(path: "../AtomicGraph/bindings/swift"),
@@ -36,6 +38,7 @@ let package = Package(
         .target(name: "AtomicCombine"),
         .target(name: "AtomicAccessibility", dependencies: [.product(name: "AtomicGraphics", package: "AtomicGraphics")]),
         .target(name: "AtomicSymbols"),
+        .target(name: "AtomicOSLog"),
         .target(
             name: "AtomicDeveloperToolsSupport",
             dependencies: [.product(name: "AtomicGraphics", package: "AtomicGraphics")]
@@ -52,6 +55,7 @@ let package = Package(
                 "AtomicCombine",
                 "AtomicFoundationAdditions",
                 "AtomicAccessibility",
+                "AtomicOSLog",
                 .product(name: "AtomicGraph", package: "swift"),
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
                 .product(name: "AtomicGraphicsCompatibility", package: "AtomicGraphics"),
@@ -69,7 +73,7 @@ let package = Package(
         .testTarget(
             name: "AtomicCoreTests",
             dependencies: [
-                "AtomicCore", "AtomicCombine", "AtomicFoundationAdditions", "AtomicAccessibility",
+                "AtomicCore", "AtomicCombine", "AtomicFoundationAdditions", "AtomicAccessibility", "AtomicOSLog",
                 "CoreDeterministicLayoutsForTesting",
             ],
             swiftSettings: [.enableUpcomingFeature("MemberImportVisibility")]
