@@ -1,4 +1,5 @@
 import Foundation
+import AtomicFoundationAdditions
 #if canImport(Accessibility)
 import Accessibility
 import CoreGraphics
@@ -17,10 +18,8 @@ extension Text {
 
     public func accessibilityLabel(_ labelKey: LocalizedStringKey) -> Text { accessibilityLabel(Text(labelKey)) }
 
-    #if canImport(Darwin)
     @_disfavoredOverload
     public func accessibilityLabel(_ label: LocalizedStringResource) -> Text { accessibilityLabel(Text(label)) }
-    #endif
 
     @_disfavoredOverload
     public func accessibilityLabel<S: StringProtocol>(_ label: S) -> Text { accessibilityLabel(Text(label)) }

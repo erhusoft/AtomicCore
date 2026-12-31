@@ -256,37 +256,6 @@ enum AmountsOfTime {
     }
 }
 
-// MARK: - Texts
-
-/// A text that knows where it is translated. Foundation only has it on the systems of Apple.
-public struct LocalizedStringResource: ExpressibleByStringInterpolation {
-    public let key: LocalizedStringKey
-    public let table: String?
-    public let bundle: Bundle?
-
-    public init(_ key: LocalizedStringKey, table: String? = nil, bundle: Bundle? = nil) {
-        self.key = key
-        self.table = table
-        self.bundle = bundle
-    }
-    public init(stringLiteral value: String) { self.init(LocalizedStringKey(stringLiteral: value)) }
-    public init(stringInterpolation: LocalizedStringKey.StringInterpolation) {
-        self.init(LocalizedStringKey(stringInterpolation: stringInterpolation))
-    }
-}
-
-extension Text {
-    @_disfavoredOverload
-    public init(_ resource: LocalizedStringResource) {
-        self.init(resource.key, tableName: resource.table, bundle: resource.bundle)
-    }
-    public func accessibilityLabel(_ label: LocalizedStringResource) -> Text { accessibilityLabel(Text(label)) }
-}
-
-extension LocalizedStringKey.StringInterpolation {
-    public mutating func appendInterpolation(_ resource: LocalizedStringResource) { appendInterpolation(Text(resource)) }
-}
-
 // MARK: - Lines of shapes
 
 extension Shape {

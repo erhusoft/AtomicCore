@@ -1,4 +1,5 @@
 import Foundation
+import AtomicFoundationAdditions
 
 // MARK: - Locale, calendar and time zone
 
@@ -38,9 +39,7 @@ final class LiveText: Equatable, @unchecked Sendable {
         case localized(LocalizedStringKey, table: String?, bundle: Bundle?)
         /// The name of a color as it is where the text is.
         case colorName(Color)
-        #if canImport(Darwin)
         case resource(LocalizedStringResource)
-        #endif
     }
     let source: Source
 
@@ -57,9 +56,7 @@ final class LiveText: Equatable, @unchecked Sendable {
         case let (.colorName(a), .colorName(b)): return a == b
         case let (.localized(a, table, bundle), .localized(b, otherTable, otherBundle)):
             return a == b && table == otherTable && bundle == otherBundle
-        #if canImport(Darwin)
         case let (.resource(a), .resource(b)): return a == b
-        #endif
         default: return false
         }
     }
@@ -86,11 +83,9 @@ final class LiveText: Equatable, @unchecked Sendable {
             return Text(verbatim: color.accessibilityName)
         case let .localized(key, table, bundle):
             return key.text(locale: locale, table: table, bundle: bundle)
-        #if canImport(Darwin)
         case .resource(var resource):
             resource.locale = locale
             return Text(verbatim: String(localized: resource))
-        #endif
         }
     }
 
@@ -100,9 +95,7 @@ final class LiveText: Equatable, @unchecked Sendable {
         case .localized: true
         case .format(let format): format.next == nil
         case .date, .timer, .interval, .colorName: false
-        #if canImport(Darwin)
         case .resource: true
-        #endif
         }
     }
 
@@ -128,9 +121,7 @@ final class LiveText: Equatable, @unchecked Sendable {
             return max(interval.lowerBound, second(from: interval.lowerBound))
         case .format(let format): return format.next?(now)
         case .interval, .localized, .colorName: return nil
-        #if canImport(Darwin)
         case .resource: return nil
-        #endif
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import AtomicFoundationAdditions
 
 /// A key to look up a text by, with the values that go in it (`SwiftUI.LocalizedStringKey`).
 ///
@@ -143,11 +144,9 @@ public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation, S
                                     showsHours: showsHours)))
         }
 
-        #if canImport(Darwin)
         public mutating func appendInterpolation(_ resource: LocalizedStringResource) {
             append("%@", .text(Text(resource)))
         }
-        #endif
 
         /// Anything else is shown as it describes itself.
         @_disfavoredOverload
@@ -289,12 +288,10 @@ extension Text {
         }
     }
 
-    #if canImport(Darwin)
     /// A text that knows where it is translated (`SwiftUI.Text.init(_:)` for `LocalizedStringResource`).
     @_disfavoredOverload
     public init(_ resource: LocalizedStringResource) {
         self.init(verbatim: String(localized: resource))
         live = LiveText(.resource(resource))
     }
-    #endif
 }
