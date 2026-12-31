@@ -1,3 +1,4 @@
+#if !canImport(Combine)
 import Foundation
 
 /// Whoever listens to a subject, in the order they came.
@@ -88,3 +89,4 @@ public final class CurrentValueSubject<Output, Failure: Error>: Subject {
         listeners.add(subscriber) { self.current }
     }
 }
+#endif

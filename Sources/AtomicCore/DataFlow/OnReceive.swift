@@ -1,6 +1,5 @@
-#if canImport(Combine)
 import AtomicGraph
-import Combine
+import AtomicCombine
 
 nonisolated extension View {
     /// Runs `action` with each value that `publisher` sends while this view is shown (`SwiftUI.View.onReceive(_:perform:)`).
@@ -107,4 +106,3 @@ private final class SubscriptionLifetime<P: Publisher> where P.Failure == Never 
         cancellable = nil
     }
 }
-#endif

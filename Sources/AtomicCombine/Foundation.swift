@@ -1,3 +1,4 @@
+#if !canImport(Combine)
 import Foundation
 
 /// A publisher that does not begin until it is told to.
@@ -89,3 +90,4 @@ extension NotificationCenter {
         }
     }
 }
+#endif

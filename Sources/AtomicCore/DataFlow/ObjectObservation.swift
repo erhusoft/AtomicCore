@@ -1,11 +1,9 @@
 import AtomicGraph
-#if canImport(Combine)
-@_exported import Combine
-#endif
+@_exported import AtomicCombine
 
 /// Makes the view that reads an observable object be computed again when the object says it changes.
 ///
-/// Changes have to be published on the thread that renders, as in SwiftUI. Without Combine nothing is followed.
+/// Changes have to be published on the thread that renders, as in SwiftUI.
 final class ObjectWatch {
     private let revision: StoredLocation<Int>
     private let thread: HostThread
@@ -44,14 +42,11 @@ final class ObjectWatch {
         guard object !== followed else { return }
         followed = object
         subscription = nil
-        #if canImport(Combine)
         if let observable = object as? any ObservableObject {
             subscription = subscribe(to: observable)
         }
-        #endif
     }
 
-    #if canImport(Combine)
     private func subscribe<Object: ObservableObject>(to object: Object) -> AnyCancellable {
         object.objectWillChange.sink { [weak self] _ in
             guard let self else { return }
@@ -61,7 +56,6 @@ final class ObjectWatch {
             }
         }
     }
-    #endif
 }
 
 /// Turns the properties of an object into bindings, for `$model.name`.

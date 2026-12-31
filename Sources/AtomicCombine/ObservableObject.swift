@@ -1,3 +1,4 @@
+#if !canImport(Combine)
 import Foundation
 
 /// Tells that an object is about to change.
@@ -51,7 +52,7 @@ private final class ObjectPublishers: @unchecked Sendable {
 /// A property that tells its object before it changes.
 @propertyWrapper
 public struct Published<Value> {
-    public struct Publisher: Combine.Publisher {
+    public struct Publisher: AtomicCombine.Publisher {
         public typealias Output = Value
         public typealias Failure = Never
         let subject: CurrentValueSubject<Value, Never>
@@ -94,3 +95,4 @@ public struct Published<Value> {
         }
     }
 }
+#endif

@@ -1,5 +1,6 @@
-// The part of Combine that AtomicCore, AtomicUI and their apps use, for the systems that do not have it. The package only
-// builds it for Windows: on macOS `import Combine` is always the one of the system.
+#if !canImport(Combine)
+// The part of Combine that AtomicCore, AtomicUI and their apps use, for the systems that do not have it. On macOS the
+// module only reexports the Combine of the system.
 
 public enum Subscribers {
     public enum Completion<Failure: Error> {
@@ -238,3 +239,4 @@ public struct Just<Output>: Publisher {
         subscriber.receive(completion: .finished)
     }
 }
+#endif

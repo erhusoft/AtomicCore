@@ -10,20 +10,13 @@ let platformTestTargets: [Target] = [
 let platformTestTargets: [Target] = []
 #endif
 
-// The systems of Apple have Combine. For Windows there is a small one here, with the same names.
-#if os(Windows)
-let platformTargets: [Target] = [.target(name: "Combine")]
-let platformDependencies: [Target.Dependency] = ["Combine"]
-#else
-let platformTargets: [Target] = []
-let platformDependencies: [Target.Dependency] = []
-#endif
-
 let package = Package(
     name: "AtomicCore",
     platforms: [.macOS(.v15)],
     products: [
         .library(name: "AtomicCore", targets: ["AtomicCore"]),
+        // Combine on macOS; on Windows, which has none, a small one with the same names.
+        .library(name: "AtomicCombine", targets: ["AtomicCombine"]),
     ],
     dependencies: [
         .package(path: "../AtomicGraph/bindings/swift"),
@@ -32,15 +25,17 @@ let package = Package(
     ],
     targets: [
         .macro(name: "AtomicMacros"),
+        .target(name: "AtomicCombine"),
         .target(
             name: "AtomicCore",
             dependencies: [
                 "AtomicMacros",
+                "AtomicCombine",
                 .product(name: "AtomicGraph", package: "swift"),
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
                 .product(name: "AtomicGraphicsCompatibility", package: "AtomicGraphics"),
                 .product(name: "AtomicRender", package: "AtomicRender"),
-            ] + platformDependencies,
+            ],
             // Members of modules this one does not import, such as the attribute scopes of the system's SwiftUI that
             // AppKit brings along, stay out of sight.
             swiftSettings: [.enableUpcomingFeature("MemberImportVisibility")]
@@ -60,5 +55,5 @@ let package = Package(
             dependencies: ["AtomicCore"],
             path: "Tests/EnvironmentStateWarmingProbe"
         ),
-    ] + platformTargets + platformTestTargets
+    ] + platformTestTargets
 )
