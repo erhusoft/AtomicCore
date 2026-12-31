@@ -2,9 +2,7 @@ import AtomicGraph
 import AtomicRender
 import Foundation
 import struct AtomicGraphics.CGSize
-#if canImport(CoreGraphics)
-import struct CoreGraphics.CGFloat
-#endif
+import AtomicGraphicsCompatibility
 
 // MARK: - Attributes of a program's own
 

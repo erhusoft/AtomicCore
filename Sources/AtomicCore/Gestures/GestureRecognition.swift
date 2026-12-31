@@ -1,3 +1,4 @@
+import struct AtomicGraphics.CGPoint
 import Foundation
 
 public enum _SpatialPointerPhase: Sendable {

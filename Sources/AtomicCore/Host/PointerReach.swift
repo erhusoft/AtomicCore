@@ -167,38 +167,19 @@ private extension DisplayListItem {
             // Far from it there is no need to know its outline.
             let bounds = path.boundingRect.insetBy(dx: -line.lineWidth * 5, dy: -line.lineWidth * 5)
             guard bounds.holds(LayoutPoint(x: point.x, y: point.y)) else { return false }
-            #if canImport(CoreGraphics)
             return path.strokedPath(line).graphicsPath.contains(point, evenOdd: false)
-            #else
-            return true
-            #endif
         }
         func line(_ width: Double) -> StrokeStyle { strokeStyle ?? StrokeStyle(lineWidth: width) }
         func rounded(_ radius: Double) -> Path { Path(roundedRect: frame, cornerRadius: radius) }
-        func isOnRectStroke(_ alpha: Double, _ width: Double) -> Bool {
-            guard alpha > 0 || foregroundGradient != nil else { return false }
-            let half = max(line(width).lineWidth / 2, 0.5)
-            guard frame.insetBy(dx: -half, dy: -half).holds(point) else { return false }
-            let inner = frame.insetBy(dx: half, dy: half)
-            return inner.width <= 0 || inner.height <= 0 || !inner.holds(point)
-        }
         switch content {
         case .fillRect(_, _, _, let alpha)?: return (alpha > 0 || foregroundGradient != nil) && frame.holds(point)
         case .strokeRect(_, _, _, let alpha, let width)?:
-            #if canImport(CoreGraphics)
             return isIn(Path(frame), alpha, line: line(width))
-            #else
-            return isOnRectStroke(alpha, width)
-            #endif
         case .roundedRect(let radius, _, _, _, let alpha)?:
             guard frame.holds(point) else { return false }
             return isIn(rounded(radius), alpha)
         case .strokeRoundedRect(let radius, _, _, _, let alpha, let width)?:
-            #if canImport(CoreGraphics)
             return isIn(rounded(radius), alpha, line: line(width))
-            #else
-            return isOnRectStroke(alpha, width)
-            #endif
         case .ellipse(_, _, _, let alpha)?:
             guard frame.holds(point) else { return false }
             return isIn(Path(ellipseIn: frame), alpha)

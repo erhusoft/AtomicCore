@@ -1,7 +1,8 @@
-import AtomicGraphics
-#if canImport(CoreGraphics)
-import struct CoreGraphics.CGFloat
-#endif
+import struct AtomicGraphics.CGPoint
+import struct AtomicGraphics.CGRect
+import struct AtomicGraphics.CGSize
+import struct AtomicGraphics.CGVector
+import AtomicGraphicsCompatibility
 
 /// Geometric information describing a scrollable view (`SwiftUI.ScrollGeometry`).
 public struct ScrollGeometry: Equatable, Sendable {

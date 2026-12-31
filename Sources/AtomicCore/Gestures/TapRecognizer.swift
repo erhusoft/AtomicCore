@@ -1,3 +1,5 @@
+import struct AtomicGraphics.CGPoint
+
 /// Recognizes a tap: a press and release close to where the press started, within a time limit [D4 in DISENO-C11].
 ///
 /// The thresholds are provisional [?]: Apple's values are not measured yet. A movement beyond `maximumTravel` cancels the
