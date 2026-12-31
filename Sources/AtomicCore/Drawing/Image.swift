@@ -435,6 +435,8 @@ extension Image {
         style.isAntialiased = isAntialiased
         style.variableValue = variableValue
         if case .system = storage { return style == _ImageStyle() ? nil : style }
+        // A named image may have its own drawing for dark views.
+        if case .named = storage { style.isDark = values.colorScheme == .dark }
         if isResizable, resizingMode == .tile || capInsets != EdgeInsets() {
             style.slices = RenderImage.Slices(top: capInsets.top, left: capInsets.leading, bottom: capInsets.bottom,
                                               right: capInsets.trailing, width: intrinsic.width, height: intrinsic.height,
