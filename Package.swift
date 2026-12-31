@@ -21,6 +21,10 @@ let package = Package(
         .library(name: "AtomicFoundationAdditions", targets: ["AtomicFoundationAdditions"]),
         // Accessibility on macOS; on Windows, which has none, the part of it AtomicCore and AtomicUI use, with the same names.
         .library(name: "AtomicAccessibility", targets: ["AtomicAccessibility"]),
+        // The symbol effects of Symbols on macOS; ours, with the same names, on Windows.
+        .library(name: "AtomicSymbols", targets: ["AtomicSymbols"]),
+        // DeveloperToolsSupport on macOS; on Windows, the resource types and the preview layout, with the same names.
+        .library(name: "AtomicDeveloperToolsSupport", targets: ["AtomicDeveloperToolsSupport"]),
     ],
     dependencies: [
         .package(path: "../AtomicGraph/bindings/swift"),
@@ -31,6 +35,11 @@ let package = Package(
         .macro(name: "AtomicMacros"),
         .target(name: "AtomicCombine"),
         .target(name: "AtomicAccessibility", dependencies: [.product(name: "AtomicGraphics", package: "AtomicGraphics")]),
+        .target(name: "AtomicSymbols"),
+        .target(
+            name: "AtomicDeveloperToolsSupport",
+            dependencies: [.product(name: "AtomicGraphics", package: "AtomicGraphics")]
+        ),
         // On Windows it writes amounts of time with the ICU that Foundation brings, which has to be linked by name.
         .target(
             name: "AtomicFoundationAdditions",
