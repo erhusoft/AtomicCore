@@ -319,7 +319,7 @@ private struct VaryingKey: Hashable {
     let alone: Bool
 }
 
-private nonisolated(unsafe) var knownVarying: [VaryingKey: Bool] = [:]
+private let knownVarying = TypeKnowledge<VaryingKey>()
 
 /// Whether views of `type` may stand for a different number of views as they change, themselves or through the body of a
 /// view of the app.
@@ -347,7 +347,7 @@ func _viewIsSeveral(_ type: any View.Type) -> Bool {
     return isSeveral
 }
 
-private nonisolated(unsafe) var knownSeveral: [ObjectIdentifier: Bool] = [:]
+private let knownSeveral = TypeKnowledge<ObjectIdentifier>()
 
 private protocol _SeveralViews {
     /// Whether at least one of them is always there.
@@ -363,7 +363,7 @@ extension TupleView: _SeveralViews {
 /// A view made of another with modifiers, which is for a container what the one inside is.
 @_spi(Host) public protocol _ViewAround {}
 
-private nonisolated(unsafe) var knownWhole: [ObjectIdentifier: Bool] = [:]
+private let knownWhole = TypeKnowledge<ObjectIdentifier>()
 
 /// Whether views of `type` are one view for the container they are in whatever they are made of, as the controls are.
 /// The body of a view of the app, on the other hand, is as if it were written there.

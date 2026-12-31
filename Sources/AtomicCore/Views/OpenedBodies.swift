@@ -30,7 +30,7 @@ extension ModifiedContent: _SplittingView where Content: View, Modifier: ViewMod
     nonisolated public static var _splits: Bool { _viewSplits(Content.self) }
 }
 
-private nonisolated(unsafe) var knownSplits: [ObjectIdentifier: Bool] = [:]
+private let knownSplits = TypeKnowledge<ObjectIdentifier>()
 
 /// Whether views of `type` stand for several views, themselves or through the body of a view of the app.
 public func _viewSplits(_ type: any View.Type) -> Bool {
