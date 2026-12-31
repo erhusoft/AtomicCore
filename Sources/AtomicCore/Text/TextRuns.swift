@@ -1,4 +1,5 @@
 import Foundation
+import AtomicFoundationAdditions
 import AtomicRender
 
 // MARK: - Parts of a text with styles of their own
@@ -332,31 +333,25 @@ extension Text {
         modifier.tracking = swiftUI[AttributeScopes.SwiftUIAttributes.TrackingAttribute.self].map { Double($0) }
         modifier.baselineOffset = swiftUI[AttributeScopes.SwiftUIAttributes.BaselineOffsetAttribute.self]
             .map { Double($0) }
-        #if canImport(Darwin)
         if let intent = swiftUI.inlinePresentationIntent {
             if intent.contains(.stronglyEmphasized) { modifier.bold = true }
             if intent.contains(.emphasized) { modifier.italic = true }
             if intent.contains(.strikethrough) { modifier.strikethrough = true }
             if intent.contains(.code) { modifier.design = .monospaced }
         }
-        #endif
         var part = Text(verbatim: string)
         if modifier != Modifier() { part.modifiers = [modifier] }
         return part
     }
 
     /// The text of `key`, with the bold, italic, code and strikethrough of its markdown drawn, as `Text` does with a
-    /// string literal. Without markdown in it, or where Foundation cannot read markdown, the key is shown as it is.
+    /// string literal. Without markdown in it, the key is shown as it is.
     static func markdown(_ key: String) -> Text? {
-        #if canImport(Darwin)
         guard mayHaveMarkdown(key),
               let parsed = try? AttributedString(
                 markdown: key,
                 options: AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)),
               parsed.runs.contains(where: { $0.inlinePresentationIntent != nil }) else { return nil }
         return Text(parsed)
-        #else
-        return nil
-        #endif
     }
 }
