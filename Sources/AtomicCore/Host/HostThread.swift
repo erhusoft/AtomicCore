@@ -19,9 +19,18 @@ struct HostThread {
         DispatchQueue.main.async { action() }
     }
 
+    /// The main thread, or the main queue wherever it runs. On Windows the main queue and the main actor may run in
+    /// another thread, as in the tests; what comes from there is not from elsewhere, since `run` sends work to it.
     private static var isMainThread: Bool {
-        Thread.isMainThread
+        Thread.isMainThread || DispatchQueue.getSpecific(key: mainQueueKey) == true
     }
+
+    /// Marks the main queue, so that its work is known wherever it runs.
+    private static let mainQueueKey: DispatchSpecificKey<Bool> = {
+        let key = DispatchSpecificKey<Bool>()
+        DispatchQueue.main.setSpecific(key: key, value: true)
+        return key
+    }()
 
     /// Guards what several threads may look at. It is only held while something is copied.
     static func locked<Result>(_ body: () -> Result) -> Result {
