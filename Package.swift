@@ -19,6 +19,8 @@ let package = Package(
         .library(name: "AtomicCombine", targets: ["AtomicCombine"]),
         // What the Foundation of Windows lacks of the Foundation of the Mac, with Apple's names; on macOS it has nothing.
         .library(name: "AtomicFoundationAdditions", targets: ["AtomicFoundationAdditions"]),
+        // Accessibility on macOS; on Windows, which has none, the part of it AtomicCore and AtomicUI use, with the same names.
+        .library(name: "AtomicAccessibility", targets: ["AtomicAccessibility"]),
     ],
     dependencies: [
         .package(path: "../AtomicGraph/bindings/swift"),
@@ -28,6 +30,7 @@ let package = Package(
     targets: [
         .macro(name: "AtomicMacros"),
         .target(name: "AtomicCombine"),
+        .target(name: "AtomicAccessibility", dependencies: [.product(name: "AtomicGraphics", package: "AtomicGraphics")]),
         // On Windows it writes amounts of time with the ICU that Foundation brings, which has to be linked by name.
         .target(
             name: "AtomicFoundationAdditions",
@@ -39,6 +42,7 @@ let package = Package(
                 "AtomicMacros",
                 "AtomicCombine",
                 "AtomicFoundationAdditions",
+                "AtomicAccessibility",
                 .product(name: "AtomicGraph", package: "swift"),
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
                 .product(name: "AtomicGraphicsCompatibility", package: "AtomicGraphics"),
@@ -55,7 +59,10 @@ let package = Package(
         ),
         .testTarget(
             name: "AtomicCoreTests",
-            dependencies: ["AtomicCore", "AtomicCombine", "AtomicFoundationAdditions", "CoreDeterministicLayoutsForTesting"],
+            dependencies: [
+                "AtomicCore", "AtomicCombine", "AtomicFoundationAdditions", "AtomicAccessibility",
+                "CoreDeterministicLayoutsForTesting",
+            ],
             swiftSettings: [.enableUpcomingFeature("MemberImportVisibility")]
         ),
         .executableTarget(

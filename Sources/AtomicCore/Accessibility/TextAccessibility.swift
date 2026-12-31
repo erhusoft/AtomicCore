@@ -1,9 +1,7 @@
 import Foundation
 import AtomicFoundationAdditions
-#if canImport(Accessibility)
-import Accessibility
-import CoreGraphics
-#endif
+import AtomicAccessibility
+import AtomicGraphicsCompatibility
 
 /// What a text, or a part of it, says of itself to who reads the screen.
 struct TextAccessibility: Equatable, Sendable {
@@ -64,10 +62,6 @@ extension Text {
 extension Color {
     /// The name the system reads for this color.
     var accessibilityName: String {
-        #if canImport(Accessibility)
         AXNameFromColor(CGColor(srgbRed: red, green: green, blue: blue, alpha: opacity))
-        #else
-        ""
-        #endif
     }
 }

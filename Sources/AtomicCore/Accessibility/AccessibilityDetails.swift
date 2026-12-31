@@ -1,6 +1,4 @@
-#if canImport(Accessibility)
-import Accessibility
-#endif
+import AtomicAccessibility
 import Foundation
 
 /// One piece of custom content of an accessibility element: a value under a label, which assistive technologies offer
@@ -23,7 +21,6 @@ import Foundation
     }
 }
 
-#if canImport(Accessibility)
 /// A chart's description for assistive technologies, made when one first asks for it and kept up to date after.
 @_spi(Host) public final class _AccessibilityChart {
     private let make: () -> AXChartDescriptor
@@ -49,7 +46,6 @@ import Foundation
         return descriptor
     }
 }
-#endif
 
 /// Something assistive technologies can ask a view to do.
 @_spi(Host) public struct _AccessibilityAction {
@@ -228,9 +224,7 @@ import Foundation
     @_spi(Host) public var scroll: ((Edge) -> Void)?
     /// Makes what it shows bigger, or smaller, about a point of its frame.
     @_spi(Host) public var zoom: ((_ isIn: Bool, _ location: UnitPoint, _ point: LayoutPoint) -> Void)?
-    #if canImport(Accessibility)
     @_spi(Host) public var chart: _AccessibilityChart?
-    #endif
 
     @_spi(Host) public init() {}
 
@@ -284,9 +278,7 @@ import Foundation
                 result.customContent.append(content)
             }
         }
-        #if canImport(Accessibility)
         result.chart = chart ?? inner.chart
-        #endif
         return result
     }
 
@@ -305,9 +297,7 @@ import Foundation
         same = same && lhs.role == rhs.role && lhs.number == rhs.number && lhs.date == rhs.date && lhs.range == rhs.range
             && lhs.placeholder == rhs.placeholder && lhs.isDisabled == rhs.isDisabled
             && lhs.keyboardRegion == rhs.keyboardRegion && lhs.links == rhs.links
-        #if canImport(Accessibility)
         same = same && lhs.chart === rhs.chart
-        #endif
         return same
     }
 }

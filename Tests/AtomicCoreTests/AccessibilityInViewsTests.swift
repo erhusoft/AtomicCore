@@ -1,8 +1,6 @@
 import Testing
 import AtomicGraph
-#if canImport(Accessibility)
-import Accessibility
-#endif
+import AtomicAccessibility
 @_spi(Host) @testable import AtomicCore
 
 private func draw<V: View>(_ view: V) -> [DisplayListItem] {
@@ -35,7 +33,6 @@ private func described(_ change: (inout _AccessibilityDetails) -> Void) -> _Acce
     return details
 }
 
-#if canImport(Accessibility)
 private struct Sales: AXChartDescriptorRepresentable {
     func makeChartDescriptor() -> AXChartDescriptor {
         AXChartDescriptor(title: "Ventas", summary: nil, xAxis: AXNumericDataAxisDescriptor(
@@ -43,7 +40,6 @@ private struct Sales: AXChartDescriptorRepresentable {
             yAxis: nil, additionalAxes: [], series: [])
     }
 }
-#endif
 
 @Suite(.serialized) @MainActor
  struct AccessibilityInViewsTests {
@@ -150,7 +146,6 @@ private struct Sales: AXChartDescriptorRepresentable {
         #expect(AccessibilityTextContentType.console != .narrative)
     }
 
-    #if canImport(Accessibility)
     @Test func aChartDescriptorIsMadeWhenAsked() throws {
         let chart = _AccessibilityChart(Sales())
         let view = Color(red: 1, green: 0, blue: 0).frame(width: 10, height: 10)
@@ -159,5 +154,4 @@ private struct Sales: AXChartDescriptorRepresentable {
         #expect(found.chart === chart)
         #expect(found.chart?.makeDescriptor().title == "Ventas")
     }
-    #endif
 }
