@@ -185,7 +185,6 @@ final class LiveText: Equatable, @unchecked Sendable {
     /// From `start` to `end`: their times in a day, or else their days.
     private static func interval(_ start: Date, _ end: Date, locale: Locale, calendar: Calendar) -> String {
         let sameDay = calendar.isDate(start, inSameDayAs: end)
-        #if canImport(Darwin)
         if sameDay {
             let formatter = DateIntervalFormatter()
             formatter.locale = locale
@@ -195,7 +194,6 @@ final class LiveText: Equatable, @unchecked Sendable {
             // There are no thin spaces around the dash in a text.
             return formatter.string(from: start, to: end).replacingOccurrences(of: "\u{2009}", with: "")
         }
-        #endif
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.calendar = calendar

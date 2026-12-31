@@ -17,6 +17,8 @@ let package = Package(
         .library(name: "AtomicCore", targets: ["AtomicCore"]),
         // Combine on macOS; on Windows, which has none, a small one with the same names.
         .library(name: "AtomicCombine", targets: ["AtomicCombine"]),
+        // What the Foundation of Windows lacks of the Foundation of the Mac, with Apple's names; on macOS it has nothing.
+        .library(name: "AtomicFoundationAdditions", targets: ["AtomicFoundationAdditions"]),
     ],
     dependencies: [
         .package(path: "../AtomicGraph/bindings/swift"),
@@ -26,11 +28,13 @@ let package = Package(
     targets: [
         .macro(name: "AtomicMacros"),
         .target(name: "AtomicCombine"),
+        .target(name: "AtomicFoundationAdditions"),
         .target(
             name: "AtomicCore",
             dependencies: [
                 "AtomicMacros",
                 "AtomicCombine",
+                "AtomicFoundationAdditions",
                 .product(name: "AtomicGraph", package: "swift"),
                 .product(name: "AtomicGraphics", package: "AtomicGraphics"),
                 .product(name: "AtomicGraphicsCompatibility", package: "AtomicGraphics"),
@@ -47,7 +51,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AtomicCoreTests",
-            dependencies: ["AtomicCore", "AtomicCombine", "CoreDeterministicLayoutsForTesting"],
+            dependencies: ["AtomicCore", "AtomicCombine", "AtomicFoundationAdditions", "CoreDeterministicLayoutsForTesting"],
             swiftSettings: [.enableUpcomingFeature("MemberImportVisibility")]
         ),
         .executableTarget(
