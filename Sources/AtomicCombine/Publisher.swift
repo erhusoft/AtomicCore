@@ -215,6 +215,18 @@ extension Publisher {
         }
     }
 
+    /// Waits for the end, and sends all the values in one array (`Combine.Publisher.collect()`). A failure is passed on
+    /// without the values.
+    public func collect() -> AnyPublisher<[Output], Failure> {
+        AnyPublisher { value, completion in
+            var all: [Output] = []
+            return sink(receiveCompletion: { end in
+                if case .finished = end { value(all) }
+                completion(end)
+            }) { all.append($0) }
+        }
+    }
+
     public func removeDuplicates() -> AnyPublisher<Output, Failure> where Output: Equatable {
         AnyPublisher { value, completion in
             var last: Output?
@@ -225,6 +237,31 @@ extension Publisher {
             }
         }
     }
+}
+
+extension Publishers {
+    /// Sends the elements of a sequence and finishes (`Combine.Publishers.Sequence`).
+    public struct Sequence<Elements: Swift.Sequence, Failure: Error>: Publisher {
+        public typealias Output = Elements.Element
+        public let sequence: Elements
+
+        public init(sequence: Elements) { self.sequence = sequence }
+
+        public func receive<S: Subscriber>(subscriber: S) where S.Input == Output, S.Failure == Failure {
+            var isCancelled = false
+            subscriber.receive(subscription: ClosureSubscription { isCancelled = true })
+            for element in sequence {
+                guard !isCancelled else { return }
+                _ = subscriber.receive(element)
+            }
+            if !isCancelled { subscriber.receive(completion: .finished) }
+        }
+    }
+}
+
+extension Sequence {
+    /// A publisher of the elements (`Combine.Sequence.publisher`).
+    public var publisher: Publishers.Sequence<Self, Never> { Publishers.Sequence(sequence: self) }
 }
 
 /// Sends one value and finishes.

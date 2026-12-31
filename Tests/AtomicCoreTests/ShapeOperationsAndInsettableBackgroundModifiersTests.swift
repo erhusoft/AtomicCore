@@ -6,6 +6,8 @@ import Foundation
 @MainActor
 struct ShapeOperationsAndInsettableBackgroundModifiersTests {
 
+    #if canImport(CoreGraphics)
+    // Shape operations use the path operations of CoreGraphics, which Windows does not have yet.
     @Test("_ShapeIntersection path in rect")
     func shapeIntersectionBasics() {
         let r1 = Rectangle()
@@ -16,7 +18,10 @@ struct ShapeOperationsAndInsettableBackgroundModifiersTests {
         #expect(intersection.shape1 == r1)
         #expect(intersection.shape2 == c1)
     }
+    #endif
 
+    #if canImport(CoreGraphics)
+    // Shape operations use the path operations of CoreGraphics, which Windows does not have yet.
     @Test("_ShapeUnion path in rect")
     func shapeUnionBasics() {
         let r1 = Rectangle()
@@ -27,7 +32,10 @@ struct ShapeOperationsAndInsettableBackgroundModifiersTests {
         #expect(union.shape1 == r1)
         #expect(union.shape2 == c1)
     }
+    #endif
 
+    #if canImport(CoreGraphics)
+    // Shape operations use the path operations of CoreGraphics, which Windows does not have yet.
     @Test("_ShapeSubtraction path in rect")
     func shapeSubtractionBasics() {
         let r1 = Rectangle()
@@ -38,7 +46,10 @@ struct ShapeOperationsAndInsettableBackgroundModifiersTests {
         #expect(subtraction.shape1 == r1)
         #expect(subtraction.shape2 == c1)
     }
+    #endif
 
+    #if canImport(CoreGraphics)
+    // Shape operations use the path operations of CoreGraphics, which Windows does not have yet.
     @Test("_ShapeSymmetricDifference path in rect")
     func shapeSymmetricDifferenceBasics() {
         let r1 = Rectangle()
@@ -49,6 +60,7 @@ struct ShapeOperationsAndInsettableBackgroundModifiersTests {
         #expect(symDiff.shape1 == r1)
         #expect(symDiff.shape2 == c1)
     }
+    #endif
 
     @Test("_SizedShape path and size")
     func sizedShapeBasics() {

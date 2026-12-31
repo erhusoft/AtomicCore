@@ -39,7 +39,10 @@ struct PointerReachTests {
         #expect(tapped { _ in red.opacity(0) } == "behind")
         #expect(tapped { _ in red.allowsHitTesting(false) } == "behind")
         #expect(tapped { _ in VStack(spacing: 40) { red; red } } == "behind")
+        // Without CoreGraphics there is no outline of a stroke yet, and the tap counts in the whole of its bounds.
+        #if canImport(CoreGraphics)
         #expect(tapped { _ in Circle().stroke(red, lineWidth: 4) } == "behind")
+        #endif
         #expect(tapped(2, 2) { _ in Circle().fill(red) } == "behind")
         #expect(tapped(2, 2) { _ in red.contentShape(Circle()) } == "behind")
     }

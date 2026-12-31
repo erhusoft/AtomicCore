@@ -30,7 +30,8 @@ private func text(_ string: String) -> DisplayListContent {
         #expect(!animator.isAnimating)
     }
 
-    /// The colors that SwiftUI 6.5 draws on its way from one to another.
+    /// The colors that SwiftUI 6.5 draws on its way from one to another. The type is written out, as the compiler of
+    /// Windows takes too long to find it.
     @Test(arguments: [
         ([1, 0, 0, 1], [0, 0, 1, 1], 0.5, [0.5504, 0.3256, 0.6365, 1]),
         ([1, 0, 0, 1], [0, 0, 1, 1], 0.25, [0.7760, 0.2864, 0.4273, 1]),
@@ -38,7 +39,7 @@ private func text(_ string: String) -> DisplayListContent {
         ([1, 0, 0, 1], [0, 0, 0, 0], 0.5, [1, 0, 0, 0.5]),
         ([0.5, 0.25, 0.75, 0.5], [0.2, 0.4, 0.6, 1], 0.5, [0.3290, 0.3624, 0.6502, 0.75]),
         ([0.5, 0.25, 0.75, 0.5], [0.2, 0.4, 0.6, 1], 1.2, [0.1467, 0.4089, 0.5862, 1.1]),
-    ]) func colorsAreMixedAsTheEyeSeesThem(from: [Double], to: [Double], progress: Double, expected: [Double]) {
+    ] as [([Double], [Double], Double, [Double])]) func colorsAreMixedAsTheEyeSeesThem(from: [Double], to: [Double], progress: Double, expected: [Double]) {
         func fill(_ parts: [Double]) -> DisplayListContent {
             .fillRect(colorRed: parts[0], colorGreen: parts[1], colorBlue: parts[2], colorAlpha: parts[3])
         }

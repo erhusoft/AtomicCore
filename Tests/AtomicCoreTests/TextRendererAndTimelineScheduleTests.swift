@@ -1,10 +1,5 @@
 import Testing
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 @testable import AtomicCore
 
 @Suite("TextRenderer and TimelineSchedule Tests")

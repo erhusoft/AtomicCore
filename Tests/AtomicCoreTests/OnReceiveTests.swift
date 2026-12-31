@@ -1,5 +1,4 @@
-#if canImport(Combine)
-import Combine
+import AtomicCombine
 import Testing
 import AtomicGraph
 @_spi(Host) @testable import AtomicCore
@@ -117,4 +116,3 @@ private struct DigitsOnly: View {
         #expect(log.events == ["second:false", "first:false"])
     }
 }
-#endif

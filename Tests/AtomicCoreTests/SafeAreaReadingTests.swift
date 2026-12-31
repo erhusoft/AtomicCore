@@ -1,5 +1,4 @@
 import AtomicGraph
-import CoreGraphics
 import Testing
 @_spi(Host) @testable import AtomicCore
 

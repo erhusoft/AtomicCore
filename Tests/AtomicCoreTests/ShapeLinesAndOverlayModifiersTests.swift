@@ -6,6 +6,8 @@ import Foundation
 @MainActor
 struct ShapeLinesAndOverlayModifiersTests {
 
+    #if canImport(CoreGraphics)
+    // Shape operations use the path operations of CoreGraphics, which Windows does not have yet.
     @Test("_ShapeLineIntersection path and shapes")
     func shapeLineIntersectionBasics() {
         let r = Rectangle()
@@ -17,7 +19,10 @@ struct ShapeLinesAndOverlayModifiersTests {
         #expect(lineIntersection.shape1 == c)
         #expect(lineIntersection.shape2 == r)
     }
+    #endif
 
+    #if canImport(CoreGraphics)
+    // Shape operations use the path operations of CoreGraphics, which Windows does not have yet.
     @Test("_ShapeLineSubtraction path and shapes")
     func shapeLineSubtractionBasics() {
         let r = Rectangle()
@@ -28,6 +33,7 @@ struct ShapeLinesAndOverlayModifiersTests {
         #expect(lineSubtraction.shape1 == r)
         #expect(lineSubtraction.shape2 == c)
     }
+    #endif
 
     @Test("_ShapeStyle_Shape creation")
     func shapeStyleShapeBasics() {

@@ -1,4 +1,3 @@
-#if canImport(Combine)
 import Testing
 import AtomicGraph
 @_spi(Host) @testable import AtomicCore
@@ -304,4 +303,3 @@ private struct Changing: View {
         #expect(probe.created == 1)
     }
 }
-#endif

@@ -1,10 +1,5 @@
 import Testing
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 @testable import AtomicCore
 
 @Suite("Core Extension Types Batch 65 Tests")

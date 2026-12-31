@@ -1,10 +1,5 @@
 import XCTest
 import Foundation
-#if canImport(CoreGraphics)
-import CoreGraphics
-#elseif canImport(AtomicGraphics)
-import AtomicGraphics
-#endif
 import AtomicGraph
 @testable import AtomicCore
 

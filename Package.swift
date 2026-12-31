@@ -47,7 +47,7 @@ let package = Package(
         ),
         .testTarget(
             name: "AtomicCoreTests",
-            dependencies: ["AtomicCore", "CoreDeterministicLayoutsForTesting"],
+            dependencies: ["AtomicCore", "AtomicCombine", "CoreDeterministicLayoutsForTesting"],
             swiftSettings: [.enableUpcomingFeature("MemberImportVisibility")]
         ),
         .executableTarget(

@@ -1,4 +1,5 @@
 import AtomicGraph
+@testable import AtomicCore
 
 extension Graph {
     var nodeCount: Int { Int(counter(for: .nodes)) }
@@ -6,13 +7,7 @@ extension Graph {
 }
 
 /// The size of body text on this platform, as `Font` resolves it when nothing sets one.
-let bodyTextSize: Double = {
-    #if os(Windows)
-    16
-    #else
-    13
-    #endif
-}()
+let bodyTextSize = Font.defaultSize
 
 /// What the default text measurer makes of body text: each character half as wide as the size, each line a quarter
 /// taller.

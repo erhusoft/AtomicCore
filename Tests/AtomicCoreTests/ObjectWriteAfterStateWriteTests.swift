@@ -1,5 +1,4 @@
-#if canImport(Combine)
-import Combine
+import AtomicCombine
 import Testing
 import AtomicGraph
 @_spi(Host) @testable import AtomicCore
@@ -60,4 +59,3 @@ private final class Mounted {
         #expect(log.events == ["body true false", "visible false", "body false false", "-toast"])
     }
 }
-#endif
