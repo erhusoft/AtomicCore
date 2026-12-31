@@ -1,7 +1,8 @@
-import AtomicGraphics
-#if canImport(CoreGraphics)
-import struct CoreGraphics.CGFloat
-#endif
+import struct AtomicGraphics.CGAffineTransform
+import struct AtomicGraphics.CGPoint
+import struct AtomicGraphics.CGRect
+import struct AtomicGraphics.CGSize
+import AtomicGraphicsCompatibility
 import Foundation
 
 
@@ -366,12 +367,9 @@ extension Path: LosslessStringConvertible {
 
 // MARK: - Core Graphics
 
-#if canImport(CoreGraphics)
-import CoreGraphics
-
 extension Path {
     /// Creates a path from a Core Graphics one.
-    public init(_ path: CoreGraphics.CGPath) {
+    public init(_ path: CGPath) {
         self.init()
         var elements: [Segment] = []
         path.applyWithBlock { pointer in
@@ -392,7 +390,7 @@ extension Path {
     }
 
     /// The path for Core Graphics.
-    public var cgPath: CoreGraphics.CGPath {
+    public var cgPath: CGPath {
         let path = CGMutablePath()
         for element in elements {
             // A line needs a point to start from.
@@ -416,12 +414,14 @@ extension Path {
         }
         return path
     }
+}
 
+extension Path {
     /// The outline of the path drawn with a line.
     public func strokedPath(_ style: StrokeStyle) -> Path {
         var path = cgPath
         if !style.dash.isEmpty {
-            path = path.copy(dashingWithPhase: style.dashPhase, lengths: style.dash.map { CoreGraphics.CGFloat($0) })
+            path = path.copy(dashingWithPhase: style.dashPhase, lengths: style.dash.map { CGFloat($0) })
         }
         return Path(path.copy(strokingWithWidth: style.lineWidth, lineCap: style.lineCap, lineJoin: style.lineJoin,
                               miterLimit: style.miterLimit))
@@ -460,4 +460,3 @@ extension Path {
         Path(cgPath.lineSubtracting(other.cgPath, using: eoFill ? .evenOdd : .winding))
     }
 }
-#endif

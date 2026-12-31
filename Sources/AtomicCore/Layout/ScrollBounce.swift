@@ -90,7 +90,7 @@ struct ScrollBounce {
         // The one along the way it mostly moves.
         let main = abs(velocity.y) >= abs(velocity.x) ? LayoutPoint(x: 0, y: velocity.y) : LayoutPoint(x: velocity.x, y: 0)
         /// What a speed takes it to, at most.
-        let reach = max(abs(main.x), abs(main.y)) * Self.push / (Self.decay * M_E)
+        let reach = max(abs(main.x), abs(main.y)) * Self.push / (Self.decay * exp(1))
         guard held != .zero || reach >= 1 else { return }
         rebound = Rebound(start: time, from: held, velocity: main)
         held = .zero

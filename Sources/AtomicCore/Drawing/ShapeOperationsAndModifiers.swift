@@ -1,7 +1,6 @@
 import Foundation
 
 // The operations between paths are the ones of Core Graphics.
-#if canImport(CoreGraphics)
 // MARK: - _ShapeIntersection
 
 /// What is inside of two shapes.
@@ -242,7 +241,6 @@ public struct _StrokedShape<S: Shape>: Shape {
 
 extension _StrokedShape: Sendable where S: Sendable {}
 extension _StrokedShape: Equatable where S: Equatable {}
-#endif
 
 extension StrokeStyle: Animatable {
     public var animatableData: AnimatablePair<Double, AnimatablePair<Double, Double>> {

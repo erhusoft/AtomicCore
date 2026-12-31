@@ -1,5 +1,6 @@
 import AtomicGraph
 @_spi(Host) import AtomicRender
+import AtomicGraphicsCompatibility
 import Foundation
 
 /// An image that was read while the app ran, as it arrived, with the size it takes.
@@ -412,22 +413,20 @@ extension Image {
         drawing = Drawing(size: size, isOpaque: opaque, draws: renderer)
     }
 
-    #if canImport(CoreGraphics)
     /// An image made from the pixels of another (`SwiftUI.Image.init(_:scale:orientation:label:)`).
-    public init(_ cgImage: CoreGraphics.CGImage, scale: CoreGraphics.CGFloat, orientation: Orientation = .up, label: Text) {
+    public init(_ cgImage: CGImage, scale: CGFloat, orientation: Orientation = .up, label: Text) {
         self.init(decorative: cgImage, scale: scale, orientation: orientation)
         self.label = label
     }
 
     /// The same without a label (`SwiftUI.Image.init(decorative:scale:orientation:)`).
-    public init(decorative cgImage: CoreGraphics.CGImage, scale: CoreGraphics.CGFloat, orientation: Orientation = .up) {
+    public init(decorative cgImage: CGImage, scale: CGFloat, orientation: Orientation = .up) {
         let bitmap = RenderBitmap(cgImage, orientation: orientation.exif)
         let isTurned = orientation.exif >= 5
         let width = Double(isTurned ? cgImage.height : cgImage.width) / Double(scale)
         let height = Double(isTurned ? cgImage.width : cgImage.height) / Double(scale)
         self.init(_loaded: _ImageData(bitmap, width: width, height: height))
     }
-    #endif
 
     /// How it is drawn when that is more than its pixels stretched over its frame.
     func style(in values: EnvironmentValues, intrinsic: LayoutSize) -> _ImageStyle? {

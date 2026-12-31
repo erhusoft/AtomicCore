@@ -159,12 +159,11 @@ extension Color.Resolved: Animatable, CustomStringConvertible {
     }
 }
 
-#if canImport(CoreGraphics)
-import CoreGraphics
+import AtomicGraphicsCompatibility
 
 extension Color {
     /// The color of Core Graphics (`SwiftUI.Color.init(cgColor:)`).
-    public init(cgColor: CoreGraphics.CGColor) {
+    public init(cgColor: CGColor) {
         guard let space = CGColorSpace(name: CGColorSpace.extendedSRGB),
               let color = cgColor.converted(to: space, intent: .defaultIntent, options: nil),
               let parts = color.components, parts.count >= 3
@@ -176,7 +175,7 @@ extension Color {
     }
 
     /// The color for Core Graphics, when it does not depend on the environment.
-    public var cgColor: CoreGraphics.CGColor? {
+    public var cgColor: CGColor? {
         dark == nil && role == nil ? Resolved(self).cgColor : nil
     }
 }
@@ -188,8 +187,7 @@ extension Color.Resolved {
     }
 
     /// The color for Core Graphics.
-    public var cgColor: CoreGraphics.CGColor {
-        CoreGraphics.CGColor(srgbRed: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(opacity))
+    public var cgColor: CGColor {
+        CGColor(srgbRed: CGFloat(red), green: CGFloat(green), blue: CGFloat(blue), alpha: CGFloat(opacity))
     }
 }
-#endif

@@ -270,13 +270,11 @@ extension MeshGradient {
                 colorAlpha: background.opacity)))
         }
         guard let surface = Surface(self) else { return result }
-        #if canImport(CoreGraphics)
         if let image = surface.image(size: frame.size, scale: scale) {
             var drawn = item(frame.origin, frame.size, .encodedImage(image))
             drawn.accessibilityLabel = ""
             return result + [drawn]
         }
-        #endif
         // A piece at a time, each in the color of its middle.
         let n = 8
         for row in 0..<(height - 1) {
@@ -306,8 +304,7 @@ extension MeshGradient {
     }
 }
 
-#if canImport(CoreGraphics)
-import CoreGraphics
+import AtomicGraphicsCompatibility
 
 extension MeshGradient.Surface {
     /// The most pixels a side of the image has; a larger one is stretched, which a smooth picture hides.
@@ -405,4 +402,3 @@ extension MeshGradient.Surface {
         }
     }
 }
-#endif
