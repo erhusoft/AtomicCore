@@ -28,7 +28,11 @@ let package = Package(
     targets: [
         .macro(name: "AtomicMacros"),
         .target(name: "AtomicCombine"),
-        .target(name: "AtomicFoundationAdditions"),
+        // On Windows it writes amounts of time with the ICU that Foundation brings, which has to be linked by name.
+        .target(
+            name: "AtomicFoundationAdditions",
+            linkerSettings: [.linkedLibrary("_FoundationICU", .when(platforms: [.windows]))]
+        ),
         .target(
             name: "AtomicCore",
             dependencies: [

@@ -227,35 +227,6 @@ extension Path {
     }
 }
 
-// MARK: - Dates
-
-/// Writes amounts of time, as `Date.ComponentsFormatStyle` does where it can format.
-enum AmountsOfTime {
-    static func text(_ amounts: [(field: Calendar.Component, value: Int)], locale: Locale) -> String {
-        let shown = amounts.filter { $0.value != 0 }
-        return (shown.isEmpty ? Array(amounts.suffix(1)) : shown).map { text($0.value, $0.field, locale) }
-            .joined(separator: ", ")
-    }
-
-    private static func text(_ value: Int, _ field: Calendar.Component, _ locale: Locale) -> String {
-        func units(_ unit: Duration.UnitsFormatStyle.Unit, _ seconds: Int) -> String {
-            Duration.seconds(value * seconds).formatted(
-                Duration.UnitsFormatStyle(allowedUnits: [unit], width: .wide).locale(locale))
-        }
-        let isSpanish = locale.language.languageCode?.identifier == "es"
-        switch field {
-        // The system has no names here for these two.
-        case .year: return "\(value) " + (isSpanish ? (value == 1 ? "año" : "años") : (value == 1 ? "year" : "years"))
-        case .month: return "\(value) " + (isSpanish ? (value == 1 ? "mes" : "meses") : (value == 1 ? "month" : "months"))
-        case .weekOfMonth: return units(.weeks, 7 * 86400)
-        case .day: return units(.days, 86400)
-        case .hour: return units(.hours, 3600)
-        case .minute: return units(.minutes, 60)
-        default: return units(.seconds, 1)
-        }
-    }
-}
-
 // MARK: - Lines of shapes
 
 extension Shape {

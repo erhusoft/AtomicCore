@@ -146,20 +146,12 @@ final class LiveText: Equatable, @unchecked Sendable {
             return formatter.string(from: date)
         case .relative, .offset:
             let seconds = date.timeIntervalSince(now)
-            #if canImport(Darwin)
             let formatter = DateComponentsFormatter()
             formatter.calendar = calendar
             formatter.unitsStyle = style == .relative ? .short : .full
             formatter.maximumUnitCount = style == .relative ? 2 : 1
             formatter.allowedUnits = [.year, .month, .day, .hour, .minute, .second]
             let amount = formatter.string(from: abs(seconds).rounded(.down)) ?? ""
-            #else
-            let amount = Duration.seconds(abs(seconds).rounded(.down)).formatted(
-                .units(allowed: [.days, .hours, .minutes, .seconds],
-                       width: style == .relative ? .abbreviated : .wide,
-                       maximumUnitCount: style == .relative ? 2 : 1).locale(locale)
-            )
-            #endif
             guard style == .offset else { return amount }
             // How far the present is from the date: before it, or after it.
             return (seconds > 0 ? minus(in: locale) : "+") + amount
@@ -399,13 +391,29 @@ extension SystemFormatStyle {
             let shown = allowed[first...].prefix(max(1, maxFieldCount))
             var kept = DateComponents()
             for field in shown { kept.setValue(amounts.value(for: field.1), for: field.1) }
-            #if canImport(Darwin)
             let rounded = calendar.date(byAdding: kept, to: start) ?? end
+            #if canImport(Darwin)
             let style = Date.ComponentsFormatStyle(
                 style: .wide, locale: locale, calendar: calendar, fields: Set(shown.map(\.0)))
             let text = style.format(start..<rounded)
             #else
-            let text = AmountsOfTime.text(shown.map { ($0.1, amounts.value(for: $0.1) ?? 0) }, locale: locale)
+            // The Foundation of Windows has `Date.ComponentsFormatStyle` without a way to make one; this formatter writes
+            // the same text but in a few cases of months and weeks, which the style counts again on its own.
+            let formatter = DateComponentsFormatter()
+            formatter.calendar = calendar
+            formatter.unitsStyle = .full
+            formatter.allowedUnits = NSCalendar.Unit(shown.map { field -> NSCalendar.Unit in
+                switch field.1 {
+                case .year: .year
+                case .month: .month
+                case .weekOfMonth: .weekOfMonth
+                case .day: .day
+                case .hour: .hour
+                case .minute: .minute
+                default: .second
+                }
+            })
+            let text = formatter.string(from: start, to: rounded) ?? ""
             #endif
             let mark: String
             if sign == .never {
