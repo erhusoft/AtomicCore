@@ -18,6 +18,8 @@ protocol RowProducingView {
 private struct RowIndex<Element, ID: Hashable, Content> {
     var ids: [ID] = []
     var elements: [ID: Element] = [:]
+    /// Where each identity is over a range, whose rows are told apart by their place.
+    var places: [ID: Int] = [:]
     var content: (Element) -> Content
 }
 
@@ -34,9 +36,11 @@ private struct RowIndexRule<Data: RandomAccessCollection, ID: Hashable, Content:
         let forEach = source()
         var index = RowIndex<Data.Element, ID, Content>(content: forEach.content)
         guard let identifier = forEach.idGenerator else { return index }
+        let isRange = Data.self == Range<Int>.self
         for element in forEach.data {
             let id = element[keyPath: identifier]
             if index.elements[id] == nil {
+                if isRange { index.places[id] = index.ids.count }
                 index.ids.append(id)
                 index.elements[id] = element
             }
@@ -171,6 +175,8 @@ extension ForEach: RowProducingView where Content: View {
         var inputs = inputs
         // Each lazy row has its own.
         if made != nil { inputs.rowScope = nil }
+        // Asked once for the type, not for each row at each layout.
+        let hasExplicitTag = Content.self is any _HasExplicitTag.Type
         return DynamicContainer<ID>(
             graph: owner.graph,
             parent: owner,
@@ -190,7 +196,7 @@ extension ForEach: RowProducingView where Content: View {
             wrapNode(&outputs, owner: childInputs.owner) { child in
                 let values = environment.value
                 var result = child
-                if values._optionSelection != nil, !(Content.self is any _HasExplicitTag.Type) {
+                if values._optionSelection != nil, !hasExplicitTag {
                     result = wrapOptionNode(result, tag: AnyHashable(id), identity: UInt64(row.id.rawValue), values: values)
                 }
                 if values._marksScrollTargets {
@@ -198,8 +204,8 @@ extension ForEach: RowProducingView where Content: View {
                 }
                 // A row's identity is its tag, as for the symbols of a canvas; over a range, it is its place
                 // [O: AtomicUI/Probes, `canvases`].
-                if result.layoutValues[NodeTag.self] == nil, !(Content.self is any _HasExplicitTag.Type) {
-                    let place = Data.self == Range<Int>.self ? index.value.ids.firstIndex(of: id) : nil
+                if result.layoutValues[NodeTag.self] == nil, !hasExplicitTag {
+                    let place = index.value.places[id]
                     result.layoutValues[NodeTag.self] = place.map { AnyHashable($0) } ?? AnyHashable(id)
                 }
                 return result
