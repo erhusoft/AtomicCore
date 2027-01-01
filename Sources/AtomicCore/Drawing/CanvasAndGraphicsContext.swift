@@ -96,9 +96,10 @@ public struct GraphicsContext: @unchecked Sendable {
 
         struct TextEnvironment {
             var surroundings: Text.Surroundings
-            var style: AnyShapeStyle?
-            var font: Font?
             var measurer: any PlatformTextMeasurer
+            /// The style and the font around, once a text without its own read them: what is read is followed.
+            var style: AnyShapeStyle??
+            var font: Font??
         }
 
         init(allowsDirectCommands: Bool = false, expectedCommands: Int = 0) {
@@ -1030,17 +1031,23 @@ public struct GraphicsContext: @unchecked Sendable {
     /// Text with this context's font and colors, measured with its environment.
     public func resolve(_ text: Text) -> ResolvedText {
         // The environment of a context does not change: what a text reads of it is read once for all of them.
-        let around = recorder.textEnvironment ?? {
-            let read = Recorder.TextEnvironment(surroundings: Text.Surroundings(environment), style: environment.foregroundStyle,
-                                                font: environment._textFont, measurer: environment.textMeasurer)
-            recorder.textEnvironment = read
-            return read
-        }()
-        // A text with a font or a color of its own does not read the ones around.
+        var around = recorder.textEnvironment
+            ?? Recorder.TextEnvironment(surroundings: Text.Surroundings(environment), measurer: environment.textMeasurer)
+        // A text with a font or a color of its own does not read the ones around, and does not follow them.
         let hasFont = text.modifiers.contains { $0.font != nil }
         let hasColor = text.modifiers.contains { $0.foregroundColor != nil || $0.foregroundStyle != nil }
-        let style = hasColor ? nil : around.style
-        return ResolvedText(text: text.inheriting(font: hasFont ? nil : around.font, color: style?.firstColor)
+        var style: AnyShapeStyle?
+        if !hasColor {
+            if around.style == nil { around.style = .some(environment.foregroundStyle) }
+            style = around.style!
+        }
+        var font: Font?
+        if !hasFont {
+            if around.font == nil { around.font = .some(environment._textFont) }
+            font = around.font!
+        }
+        recorder.textEnvironment = around
+        return ResolvedText(text: text.inheriting(font: font, color: style?.firstColor)
                                 .styled(in: environment, surroundings: around.surroundings),
                             measurer: around.measurer, shading: .foreground, gradient: style?.textGradient)
     }
