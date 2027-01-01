@@ -52,6 +52,8 @@ struct NextViewUpdateTests {
         #expect(host.nextUpdate == date)
 
         // A frame before the date changes nothing.
+        #expect(!host.wakesViews(shownAt: date.addingTimeInterval(-0.01)))
+        #expect(host.wakesViews(shownAt: date))
         host.wakeViews(shownAt: date.addingTimeInterval(-0.01))
         #expect(output.value == 1)
         #expect(host.nextUpdate == date)

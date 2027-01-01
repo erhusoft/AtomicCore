@@ -766,6 +766,11 @@ import Foundation
         return wakes.values.lazy.map(\.date).min()
     }
 
+    /// Whether a view asked to be worked out again for a date that the frame shown at `date` reaches.
+    @_spi(Host) public func wakesViews(shownAt date: Date) -> Bool {
+        wakes.values.contains { $0.date <= date }
+    }
+
     /// When the frame being worked out will be shown, as the hosting view last said.
     private(set) var frameDate: Date?
 
