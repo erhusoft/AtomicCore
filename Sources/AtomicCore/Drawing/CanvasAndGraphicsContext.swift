@@ -93,6 +93,8 @@ public struct GraphicsContext: @unchecked Sendable {
         var size = LayoutSize.zero
         /// What the texts drawn in the context read of its environment, once the first one read it.
         var textEnvironment: TextEnvironment?
+        /// What the texts of the canvas worked out in the passes before, when it keeps them.
+        var texts: CanvasTexts?
 
         struct TextEnvironment {
             var surroundings: Text.Surroundings
@@ -410,6 +412,16 @@ public struct GraphicsContext: @unchecked Sendable {
         public var shading: Shading
         /// The gradient around the canvas, for a text without a color of its own.
         var gradient: RenderTextGradient?
+        /// Where the canvas keeps what this text works out, from one pass to the next.
+        var kept: CanvasTexts.Entry?
+
+        /// The size the text takes with all the room it likes, which a kept text works out once.
+        var idealSize: LayoutSize {
+            if let known = kept?.idealSize { return known }
+            let size = measure(in: LayoutSize(width: Double.infinity, height: Double.infinity))
+            kept?.idealSize = size
+            return size
+        }
 
         /// The size the text takes inside `size`.
         public func measure(in size: LayoutSize) -> LayoutSize {
@@ -1030,6 +1042,13 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// Text with this context's font and colors, measured with its environment.
     public func resolve(_ text: Text) -> ResolvedText {
+        // A canvas draws the same texts again and again, where only their place changes.
+        guard let texts = recorder.texts, let key = CanvasTexts.key(of: text) else { return resolving(text) }
+        if let entry = texts.entry(for: text, key: key) { return entry.handedOut }
+        return texts.keep(resolving(text), of: text, key: key).handedOut
+    }
+
+    private func resolving(_ text: Text) -> ResolvedText {
         // The environment of a context does not change: what a text reads of it is read once for all of them.
         var around = recorder.textEnvironment
             ?? Recorder.TextEnvironment(surroundings: Text.Surroundings(environment), measurer: environment.textMeasurer)
@@ -1064,7 +1083,7 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// Draws resolved text so that its `anchor` point sits on `point`.
     public mutating func draw(_ text: ResolvedText, at point: LayoutPoint, anchor: UnitPoint = .center) {
-        let size = text.measure(in: LayoutSize(width: Double.infinity, height: Double.infinity))
+        let size = text.idealSize
         // Set in the room it asks for, it fits: it need not be measured again.
         record(text, in: LayoutRect(x: point.x - size.width * anchor.x, y: point.y - size.height * anchor.y,
                                     width: size.width, height: size.height), fits: true)
@@ -1078,6 +1097,16 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// A gradient goes over a rectangle of size `whole`, when the text is drawn in one.
     private func record(_ resolved: ResolvedText, in rect: LayoutRect, covering whole: LayoutSize? = nil, fits: Bool = false) {
+        // Set in its own size with the colors around, a kept text is the same item elsewhere.
+        var keeps: CanvasTexts.Entry?
+        if fits, whole == nil, case .foreground = resolved.shading.kind { keeps = resolved.kept }
+        if let keeps, let kept = keeps.item, keeps.itemOpacity == opacity, kept.size == rect.size {
+            let (_, frame) = drawing(in: rect)
+            var drawn = kept
+            drawn.frame = frame.origin
+            if isMovedOnly { record(drawn) } else { record(placed([drawn])) }
+            return
+        }
         let text = resolved.text
         let font = text.fullFont
         var color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
@@ -1104,7 +1133,11 @@ public struct GraphicsContext: @unchecked Sendable {
             drawn.textStyle.maxHeight = rect.height
         }
         drawn.foregroundGradient = gradient
-        record(isMovedOnly ? [drawn] : placed([drawn]))
+        if let keeps {
+            keeps.item = drawn
+            keeps.itemOpacity = opacity
+        }
+        if isMovedOnly { record(drawn) } else { record(placed([drawn])) }
     }
 
     /// Whether the transform turns, resizes or slants nothing.
@@ -1282,6 +1315,64 @@ private extension LayoutRect {
     }
 }
 
+/// What the texts of a canvas worked out, kept from one pass to the next while what the canvas read of its environment
+/// stays. A canvas draws the same names at each frame, moved: they are resolved, measured and made into items once.
+final class CanvasTexts {
+    final class Entry {
+        let text: Text
+        let resolved: GraphicsContext.ResolvedText
+        var idealSize: LayoutSize?
+        /// The item the text is drawn as in its own size, at the opacity it was drawn with.
+        var item: DisplayListItem?
+        var itemOpacity = 1.0
+
+        init(text: Text, resolved: GraphicsContext.ResolvedText) {
+            self.text = text
+            self.resolved = resolved
+        }
+
+        /// The resolved text to give out, which knows where it is kept.
+        var handedOut: GraphicsContext.ResolvedText {
+            var resolved = resolved
+            resolved.kept = self
+            return resolved
+        }
+    }
+
+    /// The texts of this pass, and the ones of the pass before that were not drawn again yet.
+    private var current: [String: [Entry]] = [:]
+    private var previous: [String: [Entry]] = [:]
+
+    var isEmpty: Bool { current.isEmpty && previous.isEmpty }
+
+    /// What a text is looked for by; only a plain text that shows nothing worked out where it is drawn is kept.
+    static func key(of text: Text) -> String? {
+        guard text.live == nil, case let .verbatim(string) = text.storage else { return nil }
+        return string
+    }
+
+    /// Starts a pass: the texts that the last one did not draw are let go.
+    func begin() {
+        swap(&current, &previous)
+        current.removeAll(keepingCapacity: true)
+    }
+
+    func entry(for text: Text, key: String) -> Entry? {
+        if let entry = current[key]?.first(where: { $0.text == text }) { return entry }
+        guard var entries = previous[key], let index = entries.firstIndex(where: { $0.text == text }) else { return nil }
+        let entry = entries.remove(at: index)
+        previous[key] = entries.isEmpty ? nil : entries
+        current[key, default: []].append(entry)
+        return entry
+    }
+
+    func keep(_ resolved: GraphicsContext.ResolvedText, of text: Text, key: String) -> Entry {
+        let entry = Entry(text: text, resolved: resolved)
+        current[key, default: []].append(entry)
+        return entry
+    }
+}
+
 /// The drawing of a canvas, kept while neither its size nor what it reads changes.
 private final class CanvasDrawing {
     /// A canvas with its symbols and what it reads around it, told apart from those that take its place.
@@ -1325,10 +1416,21 @@ private final class CanvasDrawing {
         owner.apply { Attribute(Reading(environment: environment, drawing: self)) }
     }
 
-    /// The environment to draw in, which notes what is read of it.
-    func environment() -> EnvironmentValues {
-        tracker.reset()
-        return around.withTracker(tracker)
+    /// The texts kept from the passes before, and the value of `reading` they were worked out with.
+    private var texts: (kept: CanvasTexts, reading: Int)?
+
+    /// The environment to draw in, which notes what is read of it, and the texts worked out in it before.
+    ///
+    /// What the kept texts read is not read again, so it stays noted while they are kept: they are let go once any of
+    /// what was read is another.
+    func environment() -> (EnvironmentValues, CanvasTexts) {
+        if let texts, texts.reading == reading {
+            if texts.kept.isEmpty { tracker.reset() }
+        } else {
+            tracker.reset()
+            texts = (CanvasTexts(), reading)
+        }
+        return (around.withTracker(tracker), texts!.kept)
     }
 
     /// `point` on a whole pixel of the screen.
@@ -1405,8 +1507,10 @@ public struct Canvas<Symbols: View>: _RemoveGlobalActorIsolation, View {
                     LayoutSize(width: proposal.width ?? 10, height: proposal.height ?? 10)
                 },
                 draw: { frame in
-                    func draw(in size: LayoutSize, _ values: EnvironmentValues) -> [DrawnPicture.Chunk] {
+                    func draw(in size: LayoutSize, _ values: EnvironmentValues, _ texts: CanvasTexts) -> [DrawnPicture.Chunk] {
                         var context = GraphicsContext(environment: values, allowsDirectCommands: true, expectedCommands: drawing.lastCommandCount)
+                        texts.begin()
+                        context.recorder.texts = texts
                         context.symbols = tagged
                         context.canvasSize = size
                         if canvas.isOpaque {
@@ -1418,10 +1522,10 @@ public struct Canvas<Symbols: View>: _RemoveGlobalActorIsolation, View {
                     }
                     let size = frame.size
                     let picture = drawing.picture(of: version, in: size) {
-                        let values = drawing.environment()
+                        let (values, texts) = drawing.environment()
                         // How large the pixels are is in all that is drawn.
                         _ = values.displayScale
-                        return DrawnPicture(chunks: draw(in: size, values)) { draw(in: $0, values) }
+                        return DrawnPicture(chunks: draw(in: size, values, texts)) { draw(in: $0, values, texts) }
                     }
                     // Its corner goes to a whole pixel, and what is drawn stays where it is from there.
                     return [DisplayListItem(frame: drawing.onPixels(frame.origin), size: size, version: DisplayVersion(value: 1),
