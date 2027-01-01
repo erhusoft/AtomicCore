@@ -1,3 +1,4 @@
+import AtomicFoundationAdditions
 import Foundation
 
 /// Transaction value carried in graph evaluation (`SwiftUI.Transaction` [O, FASE2 §1.1, FASE5 §2]).
@@ -98,11 +99,11 @@ extension Transaction {
 
 /// Each thread has its own, so that the animation of one is never picked up by the changes of another.
 private enum TransactionContext {
-    private static let key = "AtomicCore.currentTransaction"
+    private static let storage = ThreadLocal<Transaction>()
 
     static var current: Transaction? {
-        get { Thread.current.threadDictionary[key] as? Transaction }
-        set { Thread.current.threadDictionary[key] = newValue }
+        get { storage.value }
+        set { storage.value = newValue }
     }
 }
 

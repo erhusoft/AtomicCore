@@ -1,3 +1,4 @@
+import AtomicFoundationAdditions
 import Foundation
 
 /// Whether a place is used from the main thread only, and what to do when something comes from another one.
@@ -22,7 +23,7 @@ struct HostThread {
     /// The main thread, or the main queue wherever it runs. On Windows the main queue and the main actor may run in
     /// another thread, as in the tests; what comes from there is not from elsewhere, since `run` sends work to it.
     private static var isMainThread: Bool {
-        Thread.isMainThread || DispatchQueue.getSpecific(key: mainQueueKey) == true
+        MainThread.isCurrent || DispatchQueue.getSpecific(key: mainQueueKey) == true
     }
 
     /// Marks the main queue, so that its work is known wherever it runs.

@@ -110,7 +110,9 @@ private final class Mounted {
         let notes = Notes()
         let mounted = Mounted(Changing(notes: notes) { HeardByObject(notes: notes, value: $0) })
         func waiting() throws -> Int {
-            try #require(Thread.current.threadDictionary["AtomicCore.objectWrites"] as? [Any]).count
+            let count = GraphHost.objectWritesWaitingForTesting
+            try #require(count > 0)
+            return count
         }
         let first = try waiting()
         for value in 1...50 {

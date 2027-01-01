@@ -1,3 +1,4 @@
+import AtomicFoundationAdditions
 import AtomicGraph
 import Foundation
 
@@ -416,12 +417,14 @@ import Foundation
 
     /// The hosts with something written in an object that is still to be taken in, for each thread. Those that took it
     /// in since they were added are left out.
+    private static let objectWrites = ThreadLocal<[WeakHost]>()
+
+    /// How many hosts of this thread are waiting to take in what was written in objects, the gone ones included.
+    package static var objectWritesWaitingForTesting: Int { objectWrites.value?.count ?? 0 }
+
     private static var withObjectWrites: [WeakHost] {
-        get {
-            let added = Thread.current.threadDictionary["AtomicCore.objectWrites"] as? [WeakHost] ?? []
-            return added.filter { $0.host?.hasObjectWrites == true }
-        }
-        set { Thread.current.threadDictionary["AtomicCore.objectWrites"] = newValue.isEmpty ? nil : newValue }
+        get { (objectWrites.value ?? []).filter { $0.host?.hasObjectWrites == true } }
+        set { objectWrites.value = newValue.isEmpty ? nil : newValue }
     }
 
     /// Takes in what was written in objects before `transaction` starts to change them again: how they were is not
