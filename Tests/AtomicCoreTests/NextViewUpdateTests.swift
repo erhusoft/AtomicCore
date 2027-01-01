@@ -62,6 +62,23 @@ struct NextViewUpdateTests {
         #expect(host.nextUpdate == date)
     }
 
+    @Test func theBodySeesTheDateOfTheFrame() {
+        let graph = Graph()
+        let host = GraphHost(sharedGraph: graph)
+        defer { withExtendedLifetime((graph, host)) {} }
+        let subgraph = Subgraph(graph: host.data.context.graph)
+        var model = Waking()
+        let cache = DynamicPropertyCache.make(for: model, subgraph: subgraph, host: host)
+        cache.update(&model)
+        #expect(abs(model.next.now.timeIntervalSinceNow) < 1)
+        let shown = Date(timeIntervalSinceNow: 10)
+        host.wakeViews(shownAt: shown)
+        #expect(model.next.now == shown)
+        // A frame that is already past does not take the body back.
+        host.wakeViews(shownAt: Date(timeIntervalSinceNow: -10))
+        #expect(abs(model.next.now.timeIntervalSinceNow) < 1)
+    }
+
     @Test func nothingIsAskedForWithoutAHost() {
         let next = NextViewUpdate()
         next.at(Date())

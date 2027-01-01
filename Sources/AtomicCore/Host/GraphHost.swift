@@ -766,8 +766,12 @@ import Foundation
         return wakes.values.lazy.map(\.date).min()
     }
 
+    /// When the frame being worked out will be shown, as the hosting view last said.
+    private(set) var frameDate: Date?
+
     /// Works out again the bodies that asked for a date that the frame shown at `date` has reached.
     @_spi(Host) public func wakeViews(shownAt date: Date) {
+        frameDate = date
         guard !wakes.isEmpty else { return }
         let due = wakes.filter { $0.value.date <= date }
         for (id, wake) in due {
