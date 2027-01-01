@@ -35,10 +35,12 @@ public struct Text: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
         public var kerning: Double?
         public var tracking: Double?
         public var monospacedDigit: Bool?
-        var backgroundColor: Color?
+        @Boxed var backgroundColor: Color?
         var baselineOffset: Double?
-        var underlineStyle: LineStyle?
-        var strikethroughStyle: LineStyle?
+        // The color behind and the styles of the lines, which few texts have, are kept in boxes: a modifier is
+        // copied at each change made to a text, and without them in place it is less than half as large.
+        @Boxed var underlineStyle: LineStyle?
+        @Boxed var strikethroughStyle: LineStyle?
         var width: Font.Width??
         var scale: Scale?
         /// The image in place of this part, which is a single character.
@@ -315,7 +317,7 @@ public struct Text: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     // Of two settings of the same kind the one closest to the text wins, as in views.
 
     /// Sets the font of this text; `nil` is the one texts have without any (`SwiftUI.Text.font(_:)`).
-    public func font(_ font: Font?) -> Text {
+    public consuming func font(_ font: Font?) -> Text {
         with {
             guard $0.font == nil else { return }
             $0.font = font ?? .system(size: Font.defaultSize)
@@ -323,12 +325,12 @@ public struct Text: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
         }
     }
 
-    public func foregroundColor(_ color: Color?) -> Text {
+    public consuming func foregroundColor(_ color: Color?) -> Text {
         with { if $0.foregroundStyle == nil, $0.foregroundColor == nil { $0.foregroundColor = color } }
     }
 
     /// Sets the style used to paint this text.
-    public func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text {
+    public consuming func foregroundStyle<S: ShapeStyle>(_ style: S) -> Text {
         with { modifier in
             guard modifier.foregroundStyle == nil, modifier.foregroundColor == nil else { return }
             let erased = AnyShapeStyle(style)
@@ -341,7 +343,7 @@ public struct Text: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     public func bold() -> Text { bold(true) }
 
     /// Applies or removes bold styling.
-    public func bold(_ isActive: Bool) -> Text {
+    public consuming func bold(_ isActive: Bool) -> Text {
         with {
             guard $0.bold == nil else { return }
             $0.bold = isActive
@@ -355,12 +357,12 @@ public struct Text: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     /// Applies or removes italic styling.
     public func italic(_ isActive: Bool) -> Text { with { if $0.italic == nil { $0.italic = isActive } } }
 
-    private func with(_ change: (inout Modifier) -> Void) -> Text {
-        var copy = self
-        var mod = copy.modifiers.popLast() ?? Modifier()
-        change(&mod)
-        copy.modifiers.append(mod)
-        return copy
+    /// This text with its last modifier changed. It takes the text it changes: made from a text that is not kept, as in
+    /// `Text(name).font(…).foregroundColor(…)`, its modifiers are changed in place instead of copied.
+    private consuming func with(_ change: (inout Modifier) -> Void) -> Text {
+        if modifiers.isEmpty { modifiers.append(Modifier()) }
+        change(&modifiers[modifiers.count - 1])
+        return self
     }
 
     /// Sets the weight of this text's font (`SwiftUI.Text.fontWeight(_:)`).
@@ -373,7 +375,7 @@ public struct Text: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     public func fontWidth(_ width: Font.Width?) -> Text { with { if $0.width == nil { $0.width = .some(width) } } }
 
     /// Shows this text in the fixed-width font of its family (`SwiftUI.Text.monospaced(_:)`).
-    public func monospaced(_ isActive: Bool = true) -> Text {
+    public consuming func monospaced(_ isActive: Bool = true) -> Text {
         with {
             guard isActive, $0.design == nil else { return }
             $0.design = .monospaced
@@ -393,7 +395,7 @@ public struct Text: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     }
 
     /// Underlines this text with a pattern (`SwiftUI.Text.underline(_:pattern:color:)`).
-    public func underline(_ isActive: Bool = true, pattern: LineStyle.Pattern, color: Color? = nil) -> Text {
+    public consuming func underline(_ isActive: Bool = true, pattern: LineStyle.Pattern, color: Color? = nil) -> Text {
         with {
             guard $0.underline == nil else { return }
             $0.underline = isActive
@@ -407,7 +409,7 @@ public struct Text: _RemoveGlobalActorIsolation, View, Equatable, Sendable {
     }
 
     /// Strikes this text through with a pattern (`SwiftUI.Text.strikethrough(_:pattern:color:)`).
-    public func strikethrough(_ isActive: Bool = true, pattern: LineStyle.Pattern, color: Color? = nil) -> Text {
+    public consuming func strikethrough(_ isActive: Bool = true, pattern: LineStyle.Pattern, color: Color? = nil) -> Text {
         with {
             guard $0.strikethrough == nil else { return }
             $0.strikethrough = isActive
