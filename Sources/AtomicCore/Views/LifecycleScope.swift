@@ -189,19 +189,23 @@ final class LifecycleScope {
     var hasLeft = false
     /// Position of this scope in its container's swap-with-last removal-order list, when it is an element of one.
     let removalSlot: RemovalSlot?
+    /// Whether it is an element of a container whose elements hear that they appear in the order they are written.
+    let isInOrder: Bool
 
     init(
         parent: LifecycleScope?,
         order: LifecycleOrder,
         around: LifecycleScope? = nil,
         goesFirst: Bool = false,
-        removalSlot: RemovalSlot? = nil
+        removalSlot: RemovalSlot? = nil,
+        isInOrder: Bool = false
     ) {
         self.parent = parent
         self.order = order
         self.around = around
         self.goesFirst = goesFirst
         self.removalSlot = removalSlot
+        self.isInOrder = isInOrder
     }
 
     /// What was taken out of the tree with this inside, if anything was.
@@ -236,6 +240,8 @@ struct LifecycleContainer {
     var slot: LifecycleSlot?
     /// The view around several elements that hears of its life with the first and the last of them.
     var group: LifecycleMarker.Identity?
+    /// Whether its elements hear that they appear in the order they are written, as the rows of the Mac's tables do.
+    var elementsInOrder = false
     /// Tracks swap-with-last child order for `onDisappear` when this container has dynamic elements.
     var removalGroup: RemovalGroup?
 }
@@ -252,7 +258,9 @@ struct LifecyclePlace {
     }
 
     func isBefore(_ other: LifecyclePlace) -> Bool {
-        for (one, two) in zip(path, other.path) where one !== two { return one.order > two.order }
+        for (one, two) in zip(path, other.path) where one !== two {
+            return one.isInOrder && two.isInOrder ? one.order < two.order : one.order > two.order
+        }
         return path.count == other.path.count ? order > other.order : path.count < other.path.count
     }
 
@@ -376,4 +384,27 @@ func isWhole<V: View>(_ type: V.Type) -> Bool {
         && !(type is any _ViewAround.Type)
     knownWhole[key] = whole
     return whole
+}
+
+/// Its content, a container whose elements hear that they appear in the order they are written, as the rows of the
+/// Mac's tables do: the table makes them one after another, where a stack makes the last first.
+@_spi(Host) public struct _ElementsInOrder<Content: View>: _RemoveGlobalActorIsolation, View {
+    public typealias Body = Never
+    public var content: Content
+
+    public init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
+    public var body: Never {
+        fatalError("_ElementsInOrder.body cannot be evaluated directly")
+    }
+
+    nonisolated public static func _makeView(view: _GraphValue<_ElementsInOrder<Content>>, inputs: _ViewInputs) -> _ViewOutputs {
+        Content._makeView(view: view[\.content], inputs: inputs.withElementsInOrder())
+    }
+
+    nonisolated public static func _makeViewList(view: _GraphValue<_ElementsInOrder<Content>>, inputs: _ViewListInputs) -> _ViewListOutputs {
+        Content._makeViewList(view: view[\.content], inputs: inputs)
+    }
 }

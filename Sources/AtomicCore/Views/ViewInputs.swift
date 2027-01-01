@@ -52,6 +52,9 @@ public struct ViewInputs {
     var initialVaryingBox: InitialVaryingBox?
     /// Whether the next container is one with the lazy one around it, as a section of a lazy stack is.
     private var passesLaziness = false
+    /// Whether the elements of the next container hear that they appear in the order they are written, as the rows of
+    /// the Mac's tables do, each made by the table one after another.
+    private var nextElementsInOrder = false
     /// Whether the container around is a lazy stack, in a scroll view or not.
     private(set) var isInLazyStack = false
     /// Shared placement and estimation cache of the enclosing lazy stack or grid.
@@ -63,6 +66,7 @@ public struct ViewInputs {
         inputs.arrangement = arrangement
         inputs.lonelyAxis = nil
         inputs.container = arrangement == nil ? nil : newContainer
+        inputs.nextElementsInOrder = false
         inputs.soleContainer = nil
         inputs.branch = nil
         inputs.initialVaryingBox = nil
@@ -80,7 +84,17 @@ public struct ViewInputs {
 
     private var newContainer: LifecycleContainer {
         let serial = base.host?.nextSerial() ?? 0
-        return LifecycleContainer(order: serial, layout: serial, scope: scope, written: scope)
+        var container = LifecycleContainer(order: serial, layout: serial, scope: scope, written: scope)
+        container.elementsInOrder = nextElementsInOrder
+        return container
+    }
+
+    /// These inputs for a container whose elements hear that they appear in the order they are written, as the rows of
+    /// the Mac's tables do.
+    @_spi(Host) public func withElementsInOrder() -> ViewInputs {
+        var inputs = self
+        inputs.nextElementsInOrder = true
+        return inputs
     }
 
     /// Ensures the enclosing container has a `RemovalGroup` (allocated lazily only for containers with dynamic
@@ -216,7 +230,8 @@ public struct ViewInputs {
             parent: container.scope,
             order: LifecycleOrder(slot: container.slot, major: base.host?.nextSerial() ?? 0),
             around: container.written,
-            removalSlot: removalSlot
+            removalSlot: removalSlot,
+            isInOrder: container.elementsInOrder
         )
         return inputs
     }
