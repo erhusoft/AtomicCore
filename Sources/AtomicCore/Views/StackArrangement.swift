@@ -26,6 +26,32 @@ enum StackArrangement {
 }
 
 extension StackArrangement {
+    /// What the arrangement reads now, to tell a stack made the same way from one made otherwise; `nil` when it cannot be
+    /// told, as with a `Layout` or a closure.
+    var reading: Reading? {
+        switch self {
+        case let .row(spacing, alignment, mirrored): .row(spacing(), alignment(), mirrored())
+        case let .column(spacing, alignment): .column(spacing(), alignment())
+        case let .gridRow(alignment): .gridRow(alignment())
+        case let .grid(spacing, columnSpacing, alignment): .grid(spacing(), columnSpacing(), alignment())
+        case let .layers(alignment): .layers(alignment())
+        case let .fitting(axes, around):
+            if let around { around.reading.map { .fitting(axes().rawValue, $0) } } else { .fitting(axes().rawValue, nil) }
+        case .cells: .cells
+        case .custom, .made: nil
+        }
+    }
+
+    indirect enum Reading: Equatable {
+        case row(CGFloat?, VerticalAlignment, Bool)
+        case column(CGFloat?, HorizontalAlignment)
+        case gridRow(VerticalAlignment?)
+        case grid(CGFloat?, CGFloat?, Alignment)
+        case layers(Alignment)
+        case fitting(Int8, Reading?)
+        case cells
+    }
+
     /// The axis along which the views are, if they are in a line.
     var axis: Axis? {
         switch self {
@@ -85,9 +111,16 @@ func arrangeOutputs(
     areFixed: Bool = false,
     hasViewReaders: Bool = false
 ) -> ViewOutputs {
+    let reused = LastValue<SameNodes, LayoutEngineBox>()
     var outputs = makeNodeOutputs(in: owner) {
         let engines = parts().map { childEngine($0[LayoutOutputKey.self]) }
-        return StackNode.engine(children: engines, arrangement: arrangement, container: container, modified: modified)
+        func make() -> LayoutEngineBox {
+            StackNode.engine(children: engines, arrangement: arrangement, container: container, modified: modified)
+        }
+        // The same views, placed the same way, make the same stack: what is around it is not made again.
+        guard let arrangement else { return reused.value(for: SameNodes(nodes: engines), make) }
+        guard let reading = arrangement.reading else { return make() }
+        return reused.value(for: SameNodes(nodes: engines, reading: reading), make)
     }
     if areFixed {
         combineAllPreferences(parts(), into: &outputs, in: owner)

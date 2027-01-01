@@ -430,3 +430,15 @@ final class LastValue<Key: Equatable, Value> {
         return value
     }
 }
+
+/// Nodes, told apart by which ones they are: a container made of the same nodes is the same one, and the key keeps them,
+/// so that none of them is taken for a later node in its place.
+struct SameNodes: Equatable {
+    let nodes: [LayoutEngineBox]
+    /// How the container places them, as it reads it now.
+    var reading: StackArrangement.Reading?
+
+    static func == (lhs: SameNodes, rhs: SameNodes) -> Bool {
+        lhs.reading == rhs.reading && lhs.nodes.count == rhs.nodes.count && zip(lhs.nodes, rhs.nodes).allSatisfy { $0 === $1 }
+    }
+}

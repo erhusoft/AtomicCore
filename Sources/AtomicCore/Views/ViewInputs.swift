@@ -128,16 +128,22 @@ public struct ViewInputs {
         }
         guard !_viewIsSeveral(type) else { return outputs }
         let varies = _viewVaries(type, alone: isAlone)
+        // The same view inside makes the same node: what is around it is not made again.
+        let reused = LastValue<SameNodes, LayoutEngineBox>()
         setNode(makeLayoutOutput(in: owner) {
             let node = child.value.engine
-            if node.isNothing || varies && node.parts?.container != container {
-                return StackNode.engine(children: [node], arrangement: arrangement)
+            func make() -> LayoutEngineBox {
+                if node.isNothing || varies && node.parts?.container != container {
+                    return StackNode.engine(children: [node], arrangement: arrangement)
+                }
+                guard node.zIndex != nil || node.gridColumns != nil else { return node }
+                let single = node.redrawing { node.items(in: $0) }
+                single.inheritTraits(from: node, isContainer: true)
+                single.layoutValues = node.layoutValues
+                return single
             }
-            guard node.zIndex != nil || node.gridColumns != nil else { return node }
-            let single = node.redrawing { node.items(in: $0) }
-            single.inheritTraits(from: node, isContainer: true)
-            single.layoutValues = node.layoutValues
-            return single
+            guard let reading = arrangement.reading else { return make() }
+            return reused.value(for: SameNodes(nodes: [node], reading: reading), make)
         }, in: &outputs, owner: owner)
         return outputs
     }
