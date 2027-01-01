@@ -129,6 +129,9 @@ public final class HitRegion: Equatable, @unchecked Sendable {
     var repeats = false
     /// Whether it is a control, which takes the click that brings its window to the front too.
     var isControl = false
+    /// Whether it follows the pointer in a loop of its own, as the Mac's slider does: a release that is already
+    /// waiting when it is pressed is taken before the views are updated.
+    var tracksPointer = false
     /// The value an option stands for.
     let tag: AnyHashable?
     /// Where the pointer pressed, with the count of quick clicks, or zero while it is dragged.
@@ -654,6 +657,7 @@ public struct _SliderTrack: _RemoveGlobalActorIsolation, View {
                 track.onChange(min(1, max(0, (point.x - thumb / 2) / travel)))
             })
             region.isControl = true
+            region.tracksPointer = true
             let fraction = track.fraction.isFinite ? min(1, max(0, track.fraction)) : 0
             return LayoutEngineBox(
                 measure: { proposal in

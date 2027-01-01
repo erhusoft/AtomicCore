@@ -27,6 +27,8 @@ struct PointerState {
     var longPress: (region: HitRegion, origin: LayoutPoint, deadline: Double, distance: Double)?
     /// The region the pointer went down on.
     var pressed: (id: UInt64, tap: TapRecognizer)?
+    /// Whether the region it went down on follows the pointer in a loop of its own.
+    var tracksPointer = false
     /// For a translating drag, measures displacement in the coordinate system at pointer down.
     var dragTranslation: ((LayoutPoint) -> LayoutPoint)?
     /// The button held down, and whether the pointer is over it.
@@ -98,6 +100,10 @@ struct DragSource {
 }
 
 extension GraphHost {
+    /// Whether the pointer is held on a control that follows it in a loop of its own, as the Mac's slider does: a
+    /// release that is already waiting is sent before the views are updated for the press.
+    @_spi(Host) public var isTrackingPointer: Bool { pointerState.pressed != nil && pointerState.tracksPointer }
+
     /// Delivers a pointer event, in the coordinates of the drawing, to the region under it. The host must have been
     /// rendered; render again afterwards to see what an action changed.
     ///
@@ -166,6 +172,7 @@ extension GraphHost {
                 var tap = TapRecognizer()
                 tap.process(event)
                 pointerState.pressed = (hit.region.id, tap)
+                pointerState.tracksPointer = hit.region.kind == .drag && hit.region.tracksPointer
                 if case let .longPress(duration, distance) = hit.region.kind,
                    duration.isFinite, distance.isFinite, time.isFinite {
                     pointerState.longPress = (hit.region, point, time + max(0, duration), max(0, distance))
