@@ -62,38 +62,54 @@ struct _TextParagraph: Equatable, Hashable, Sendable {
 }
 
 extension Text {
+    /// What the surroundings of a text set for it: its weight, design, decorations and spacing, and its lines.
+    struct Surroundings {
+        var modifier: Modifier
+        var paragraph: _TextParagraph
+
+        init(_ values: EnvironmentValues) {
+            var surrounding = Modifier()
+            // Bold text, asked for to read more easily, makes the regular weight bold.
+            surrounding.bold = values.textBold ?? (values.legibilityWeight == .bold ? true : nil)
+            surrounding.italic = values.textItalic
+            surrounding.weight = values._textWeight.map { $0 }
+            surrounding.isBoldInside = values._isBoldInside
+            surrounding.design = values._fontDesign.map { $0 }
+            surrounding.isFixedPitch = values._isFixedPitch
+            surrounding.underline = values._underline
+            surrounding.underlineStyle = values._underlineStyle
+            surrounding.strikethrough = values._strikethrough
+            surrounding.strikethroughStyle = values._strikethroughStyle
+            surrounding.width = values._fontWidth.map { $0 }
+            surrounding.baselineOffset = values._baselineOffset
+            surrounding.scale = values._textScale
+            surrounding.kerning = values._kerning
+            surrounding.tracking = values._tracking
+            surrounding.monospacedDigit = values._monospacedDigit
+            modifier = surrounding
+            let langTag: String? = if let code = values.typesettingLanguage.languageCode, !code.isEmpty {
+                if let script = values.typesettingLanguage.scriptCode, !script.isEmpty { "\(code)-\(script)" } else { code }
+            } else { nil }
+            paragraph = _TextParagraph(
+                lineSpacing: values.lineSpacing, lineLimit: values.lineLimit, reservedLines: values._reservedLines,
+                alignment: values.multilineTextAlignment,
+                truncation: values.truncationMode, textCase: values.textCase,
+                minimumScaleFactor: values.minimumScaleFactor, allowsTightening: values.allowsTightening,
+                displayScale: values.displayScale > 0 ? values.displayScale : 1,
+                language: langTag)
+        }
+    }
+
     /// This text with the weight, design, decorations, spacing and lines its surroundings set. Its own settings win.
     func styled(in values: EnvironmentValues) -> Text {
+        styled(in: values, surroundings: Surroundings(values))
+    }
+
+    /// The same, with what the surroundings set already read: a canvas reads it once for all of its texts.
+    func styled(in values: EnvironmentValues, surroundings: Surroundings) -> Text {
         var copy = resolvingColors(in: values)
-        var surrounding = Modifier()
-        // Bold text, asked for to read more easily, makes the regular weight bold.
-        surrounding.bold = values.textBold ?? (values.legibilityWeight == .bold ? true : nil)
-        surrounding.italic = values.textItalic
-        surrounding.weight = values._textWeight.map { $0 }
-        surrounding.isBoldInside = values._isBoldInside
-        surrounding.design = values._fontDesign.map { $0 }
-        surrounding.isFixedPitch = values._isFixedPitch
-        surrounding.underline = values._underline
-        surrounding.underlineStyle = values._underlineStyle
-        surrounding.strikethrough = values._strikethrough
-        surrounding.strikethroughStyle = values._strikethroughStyle
-        surrounding.width = values._fontWidth.map { $0 }
-        surrounding.baselineOffset = values._baselineOffset
-        surrounding.scale = values._textScale
-        surrounding.kerning = values._kerning
-        surrounding.tracking = values._tracking
-        surrounding.monospacedDigit = values._monospacedDigit
-        copy.modifiers.insert(surrounding, at: 0)
-        let langTag: String? = if let code = values.typesettingLanguage.languageCode, !code.isEmpty {
-            if let script = values.typesettingLanguage.scriptCode, !script.isEmpty { "\(code)-\(script)" } else { code }
-        } else { nil }
-        copy.paragraph = _TextParagraph(
-            lineSpacing: values.lineSpacing, lineLimit: values.lineLimit, reservedLines: values._reservedLines,
-            alignment: values.multilineTextAlignment,
-            truncation: values.truncationMode, textCase: values.textCase,
-            minimumScaleFactor: values.minimumScaleFactor, allowsTightening: values.allowsTightening,
-            displayScale: values.displayScale > 0 ? values.displayScale : 1,
-            language: langTag)
+        copy.modifiers.insert(surroundings.modifier, at: 0)
+        copy.paragraph = surroundings.paragraph
         return copy
     }
 

@@ -91,6 +91,15 @@ public struct GraphicsContext: @unchecked Sendable {
         var openLayers = 0
         /// The size of the canvas.
         var size = LayoutSize.zero
+        /// What the texts drawn in the context read of its environment, once the first one read it.
+        var textEnvironment: TextEnvironment?
+
+        struct TextEnvironment {
+            var surroundings: Text.Surroundings
+            var style: AnyShapeStyle?
+            var font: Font?
+            var measurer: any PlatformTextMeasurer
+        }
 
         init(allowsDirectCommands: Bool = false, expectedCommands: Int = 0) {
             self.allowsDirectCommands = allowsDirectCommands
@@ -1020,12 +1029,20 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// Text with this context's font and colors, measured with its environment.
     public func resolve(_ text: Text) -> ResolvedText {
+        // The environment of a context does not change: what a text reads of it is read once for all of them.
+        let around = recorder.textEnvironment ?? {
+            let read = Recorder.TextEnvironment(surroundings: Text.Surroundings(environment), style: environment.foregroundStyle,
+                                                font: environment._textFont, measurer: environment.textMeasurer)
+            recorder.textEnvironment = read
+            return read
+        }()
         // A text with a font or a color of its own does not read the ones around.
         let hasFont = text.modifiers.contains { $0.font != nil }
         let hasColor = text.modifiers.contains { $0.foregroundColor != nil || $0.foregroundStyle != nil }
-        let style = hasColor ? nil : environment.foregroundStyle
-        return ResolvedText(text: text.inheriting(font: hasFont ? nil : environment._textFont, color: style?.firstColor).styled(in: environment),
-                            measurer: environment.textMeasurer, shading: .foreground, gradient: style?.textGradient)
+        let style = hasColor ? nil : around.style
+        return ResolvedText(text: text.inheriting(font: hasFont ? nil : around.font, color: style?.firstColor)
+                                .styled(in: environment, surroundings: around.surroundings),
+                            measurer: around.measurer, shading: .foreground, gradient: style?.textGradient)
     }
 
     /// Draws text so that its `anchor` point sits on `point`.
@@ -1041,8 +1058,9 @@ public struct GraphicsContext: @unchecked Sendable {
     /// Draws resolved text so that its `anchor` point sits on `point`.
     public mutating func draw(_ text: ResolvedText, at point: LayoutPoint, anchor: UnitPoint = .center) {
         let size = text.measure(in: LayoutSize(width: Double.infinity, height: Double.infinity))
+        // Set in the room it asks for, it fits: it need not be measured again.
         record(text, in: LayoutRect(x: point.x - size.width * anchor.x, y: point.y - size.height * anchor.y,
-                                    width: size.width, height: size.height))
+                                    width: size.width, height: size.height), fits: true)
     }
 
     /// Draws resolved text inside a rectangle, starting at its top leading corner.
@@ -1052,7 +1070,7 @@ public struct GraphicsContext: @unchecked Sendable {
     }
 
     /// A gradient goes over a rectangle of size `whole`, when the text is drawn in one.
-    private func record(_ resolved: ResolvedText, in rect: LayoutRect, covering whole: LayoutSize? = nil) {
+    private func record(_ resolved: ResolvedText, in rect: LayoutRect, covering whole: LayoutSize? = nil, fits: Bool = false) {
         let text = resolved.text
         let font = text.fullFont
         var color = text.resolvedColor ?? Color(red: 0, green: 0, blue: 0)
@@ -1075,7 +1093,7 @@ public struct GraphicsContext: @unchecked Sendable {
         let covered = whole.flatMap { $0.width.isFinite && $0.height.isFinite ? $0 : nil } ?? rect.size
         drawn.textStyle.gradient?.bounds = .init(x: 0, y: 0, width: covered.width, height: covered.height)
         // With less room than they take, only the lines that have it are shown.
-        if resolved.measure(in: LayoutSize(width: rect.width, height: .infinity)).height > rect.height + 0.01 {
+        if !fits, resolved.measure(in: LayoutSize(width: rect.width, height: .infinity)).height > rect.height + 0.01 {
             drawn.textStyle.maxHeight = rect.height
         }
         drawn.foregroundGradient = gradient
