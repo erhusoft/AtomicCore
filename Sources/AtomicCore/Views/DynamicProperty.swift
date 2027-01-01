@@ -70,11 +70,15 @@ package enum DynamicPropertyCache {
         private let hasFields: Bool
         private let cachedBoxes: [Any]
         private let places: [PropertyPlace]
+        /// Whether the value is a `DynamicProperty` of its own, whose `update()` is called: known once, as asking at
+        /// each body copies the whole view into an existential.
+        private let isDynamicProperty: Bool
 
-        fileprivate init(hasFields: Bool, cachedBoxes: [Any], places: [PropertyPlace]) {
+        fileprivate init(hasFields: Bool, cachedBoxes: [Any], places: [PropertyPlace], isDynamicProperty: Bool) {
             self.hasFields = hasFields
             self.cachedBoxes = cachedBoxes
             self.places = places
+            self.isDynamicProperty = isDynamicProperty
         }
 
         var isEmpty: Bool { cachedBoxes.isEmpty }
@@ -99,7 +103,7 @@ package enum DynamicPropertyCache {
                     Self.apply(places, at: UnsafeMutableRawPointer(value), boxes: &boxes)
                 }
             }
-            if var prop = value as? DynamicProperty {
+            if isDynamicProperty, var prop = value as? DynamicProperty {
                 prop.update()
                 if let updated = prop as? Value {
                     value = updated
@@ -215,7 +219,8 @@ package enum DynamicPropertyCache {
                 boxes.append(box)
             }
         }
-        return Instance(hasFields: !discovered.isEmpty, cachedBoxes: boxes, places: boxes.isEmpty ? [] : places(in: Value.self))
+        return Instance(hasFields: !discovered.isEmpty, cachedBoxes: boxes, places: boxes.isEmpty ? [] : places(in: Value.self),
+                        isDynamicProperty: value is DynamicProperty)
     }
 
     /// Calls `body` with the dynamic properties of `root`, in the order they are stored.
