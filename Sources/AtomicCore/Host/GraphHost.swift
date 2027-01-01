@@ -747,6 +747,36 @@ import Foundation
     }
 
     func keepMoving(_ scroll: LazyScroll) { movingScrolls[ObjectIdentifier(scroll)] = scroll }
+
+    // MARK: - The next update (`ViewGraph.nextUpdate.views`)
+
+    /// The bodies that asked to be worked out again at a date, such as that of a `TimelineView`, with the date.
+    private var wakes: [UInt64: (tick: WeakAttribute<UInt64>, date: Date)] = [:]
+
+    func wake(_ tick: WeakAttribute<UInt64>, at date: Date) {
+        guard let id = tick.attribute?.id else { return }
+        wakes[id] = (tick, date)
+    }
+
+    /// When the views asked to be worked out again, the nearest, or `nil` when they did not: SwiftUI's
+    /// `ViewGraph.nextUpdate.views.time`, which its hosting views turn into a display link, or into a timer when it is
+    /// far. What moves step by step asks for the next frame, which is now.
+    @_spi(Host) public var nextUpdate: Date? {
+        if isMoving { return .distantPast }
+        return wakes.values.lazy.map(\.date).min()
+    }
+
+    /// Works out again the bodies that asked for a date that the frame shown at `date` has reached.
+    @_spi(Host) public func wakeViews(shownAt date: Date) {
+        guard !wakes.isEmpty else { return }
+        let due = wakes.filter { $0.value.date <= date }
+        for (id, wake) in due {
+            wakes[id] = nil
+            wake.tick.attribute?.value &+= 1
+        }
+        // Those whose body is gone ask for nothing.
+        wakes = wakes.filter { $0.value.tick.attribute != nil }
+    }
     func stopMoving(_ scroll: LazyScroll) {
         if !movingScrolls.isEmpty { movingScrolls[ObjectIdentifier(scroll)] = nil }
     }
