@@ -1,6 +1,7 @@
 #if !canImport(Combine)
 // The part of Combine that AtomicCore, AtomicUI and their apps use, for the systems that do not have it. On macOS the
 // module only reexports the Combine of the system.
+import Dispatch
 
 public enum Subscribers {
     public enum Completion<Failure: Error> {
@@ -106,6 +107,12 @@ final class Sink<Input, Failure: Error>: Subscriber, Cancellable {
         onCompletion = nil
         subscription = nil
     }
+}
+
+/// Takes a value to another queue, where it is used alone.
+private struct Unchecked<Value>: @unchecked Sendable {
+    let value: Value
+    init(_ value: Value) { self.value = value }
 }
 
 /// A subscription that only knows how to stop.
@@ -235,6 +242,63 @@ extension Publisher {
                 last = $0
                 value($0)
             }
+        }
+    }
+}
+
+extension Publisher {
+    /// The values of this publisher and of `other`, as they come (`Combine.Publisher.merge(with:)`). It finishes when both
+    /// have finished, and fails with the first failure, stopping the other.
+    public func merge<P: Publisher>(with other: P) -> AnyPublisher<Output, Failure>
+    where P.Output == Output, P.Failure == Failure {
+        merging([eraseToAnyPublisher(), other.eraseToAnyPublisher()])
+    }
+
+    /// The values of this publisher and of two more, as they come (`Combine.Publisher.merge(with:_:)`).
+    public func merge<B: Publisher, C: Publisher>(with b: B, _ c: C) -> AnyPublisher<Output, Failure>
+    where B.Output == Output, B.Failure == Failure, C.Output == Output, C.Failure == Failure {
+        merging([eraseToAnyPublisher(), b.eraseToAnyPublisher(), c.eraseToAnyPublisher()])
+    }
+
+    /// Sends the values and the end on `queue`, each later and in order (`Combine.Publisher.receive(on:options:)` with a
+    /// dispatch queue).
+    public func receive(on queue: DispatchQueue) -> AnyPublisher<Output, Failure> {
+        AnyPublisher { value, completion in
+            // What goes to the queue is used there alone, in order.
+            let send = Unchecked((value, completion))
+            return sink(receiveCompletion: { end in
+                let end = Unchecked(end)
+                queue.async { send.value.1(end.value) }
+            }) { new in
+                let new = Unchecked(new)
+                queue.async { send.value.0(new.value) }
+            }
+        }
+    }
+
+    private func merging(_ all: [AnyPublisher<Output, Failure>]) -> AnyPublisher<Output, Failure> {
+        AnyPublisher { value, completion in
+            var left = all.count
+            var isOver = false
+            var upstreams: [AnyCancellable] = []
+            for publisher in all {
+                guard !isOver else { break }
+                upstreams.append(publisher.sink(receiveCompletion: { end in
+                    guard !isOver else { return }
+                    switch end {
+                    case .finished:
+                        left -= 1
+                        guard left == 0 else { return }
+                        isOver = true
+                        completion(end)
+                    case .failure:
+                        isOver = true
+                        upstreams.forEach { $0.cancel() }
+                        completion(end)
+                    }
+                }) { if !isOver { value($0) } })
+            }
+            return AnyCancellable { upstreams.forEach { $0.cancel() } }
         }
     }
 }
