@@ -52,18 +52,53 @@ final class LazyViewportWindow {
 
     func readRevision() { _ = revision?.value }
 
-    /// Clears cached averages and window state when the available breadth or track count changes.
+    /// What is learned of the lines at one breadth.
+    private struct Learned {
+        var lengths: [Double: Int] = [:]
+        var spacings: [Double: Int] = [:]
+        var placed: PlacedWindow?
+        var isShifted = false
+        var lastTargetMin: Double?
+        var recordedAtTargetMin = false
+        var lastResolutionWasJump = false
+        var hasSeeded = false
+    }
+
+    private var learned: Learned {
+        get {
+            Learned(lengths: lengths, spacings: spacings, placed: placed, isShifted: isShifted, lastTargetMin: lastTargetMin,
+                    recordedAtTargetMin: recordedAtTargetMin, lastResolutionWasJump: lastResolutionWasJump,
+                    hasSeeded: hasSeeded)
+        }
+        set {
+            lengths = newValue.lengths
+            spacings = newValue.spacings
+            placed = newValue.placed
+            isShifted = newValue.isShifted
+            lastTargetMin = newValue.lastTargetMin
+            recordedAtTargetMin = newValue.recordedAtTargetMin
+            lastResolutionWasJump = newValue.lastResolutionWasJump
+            hasSeeded = newValue.hasSeeded
+        }
+    }
+
+    /// What was learned at the breadth before this one. A scroll view whose bar takes room of its own measures what it
+    /// scrolls with the bar and without it in each pass: forgetting at each measure what the other one learned would
+    /// have each pass learn it again and ask for one more, for ever.
+    private var before: (breadth: Double, trackCount: Int, learned: Learned)?
+
+    /// Starts again, when the available breadth or track count changes, from what is known at the new one: nothing,
+    /// unless it is the breadth of just before.
     func resetIfGeometryChanged(breadth: Double, trackCount: Int) {
         let breadthChanged = lastBreadth.map { $0 > 0 && breadth > 0 && abs($0 - breadth) > 1e-4 } ?? false
         if breadthChanged || (lastTrackCount != 0 && lastTrackCount != trackCount) {
-            lengths = [:]
-            spacings = [:]
-            placed = nil
-            isShifted = false
-            lastTargetMin = nil
-            recordedAtTargetMin = false
-            lastResolutionWasJump = false
-            hasSeeded = false
+            let current = learned
+            if let before, abs(before.breadth - breadth) <= 1e-4, before.trackCount == trackCount {
+                learned = before.learned
+            } else {
+                learned = Learned()
+            }
+            before = lastBreadth.map { ($0, lastTrackCount, current) }
         }
         lastBreadth = breadth
         lastTrackCount = trackCount
