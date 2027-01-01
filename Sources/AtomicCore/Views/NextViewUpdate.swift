@@ -42,9 +42,7 @@ import AtomicGraph
         storage.tick = WeakAttribute(tick)
     }
 
-    mutating func _updateProperty(from cached: Any) {
-        if let cached = cached as? NextViewUpdate {
-            storage = cached.storage
-        }
+    mutating func _updateProperty(from cached: NextViewUpdate) {
+        storage = cached.storage
     }
 }

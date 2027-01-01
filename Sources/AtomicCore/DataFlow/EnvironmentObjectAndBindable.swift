@@ -80,11 +80,9 @@ public struct EnvironmentObject<ObjectType: AnyObject>: DynamicProperty, _Enviro
 
     var _mark: Any? { storage?.watch?.mark }
 
-    mutating func _updateProperty(from cached: Any) {
-        if let cached = cached as? EnvironmentObject<ObjectType> {
-            storage = cached.storage
-            if let object = storage?.current { storage?.watch?.read(object) }
-        }
+    mutating func _updateProperty(from cached: EnvironmentObject<ObjectType>) {
+        storage = cached.storage
+        if let object = storage?.current { storage?.watch?.read(object) }
     }
 }
 

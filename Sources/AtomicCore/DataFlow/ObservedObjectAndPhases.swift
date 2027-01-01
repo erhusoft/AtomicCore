@@ -47,8 +47,7 @@ public struct ObservedObject<ObjectType: AnyObject>: DynamicProperty, _DynamicPr
 
     var _mark: Any? { storage?.watch?.mark }
 
-    mutating func _updateProperty(from cached: Any) {
-        guard let cached = cached as? ObservedObject<ObjectType> else { return }
+    mutating func _updateProperty(from cached: ObservedObject<ObjectType>) {
         storage = cached.storage
         storage?.watch?.read(object)
     }

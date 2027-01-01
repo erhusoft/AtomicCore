@@ -19,7 +19,8 @@ protocol _DynamicPropertyBox {
     /// the value before each body.
     mutating func _detachStorage()
     mutating func _makeProperty(in subgraph: Subgraph, host: GraphHost)
-    mutating func _updateProperty(from cached: Any)
+    /// Takes what the copy the place keeps has.
+    mutating func _updateProperty(from kept: Self)
     /// What the property keeps that a row of a lazy stack must not lose.
     var _remembered: (any Remembering)? { get }
     /// Something that is another when what the property gives changes, or `nil` when it is not known.
@@ -29,9 +30,28 @@ protocol _DynamicPropertyBox {
 }
 
 extension _DynamicPropertyBox {
+    /// Takes what `kept` has, when it is a property of this type.
+    mutating func _updateProperty(fromKept kept: KeptProperty) {
+        if let kept = kept as? KeptPropertyOf<Self> { _updateProperty(from: kept.value) }
+    }
+
+    fileprivate func kept() -> KeptProperty { KeptPropertyOf(self) }
+
     var _remembered: (any Remembering)? { nil }
     var _mark: Any? { nil }
     mutating func _reconnect(_ remembered: any Remembering, in subgraph: Subgraph, host: GraphHost) -> Bool { false }
+}
+
+/// A property that a place keeps, with its type: handing it to the view before each body asks only which class it is,
+/// where a value in an `Any` is looked into as a whole.
+class KeptProperty {
+    var property: any _DynamicPropertyBox { fatalError("KeptProperty is abstract") }
+}
+
+final class KeptPropertyOf<P: _DynamicPropertyBox>: KeptProperty {
+    let value: P
+    init(_ value: P) { self.value = value }
+    override var property: any _DynamicPropertyBox { value }
 }
 
 /// Internal protocol for `DynamicProperty` boxes that also bind an environment attribute.
@@ -68,13 +88,13 @@ package enum DynamicPropertyCache {
 
     package struct Instance {
         private let hasFields: Bool
-        private let cachedBoxes: [Any]
+        private let cachedBoxes: [KeptProperty]
         private let places: [PropertyPlace]
         /// Whether the value is a `DynamicProperty` of its own, whose `update()` is called: known once, as asking at
         /// each body copies the whole view into an existential.
         private let isDynamicProperty: Bool
 
-        fileprivate init(hasFields: Bool, cachedBoxes: [Any], places: [PropertyPlace], isDynamicProperty: Bool) {
+        fileprivate init(hasFields: Bool, cachedBoxes: [KeptProperty], places: [PropertyPlace], isDynamicProperty: Bool) {
             self.hasFields = hasFields
             self.cachedBoxes = cachedBoxes
             self.places = places
@@ -89,7 +109,7 @@ package enum DynamicPropertyCache {
             return Mirror(reflecting: value).children.compactMap { child in
                 var marks: [Any?] = []
                 DynamicPropertyCache.forEachBox(in: child.value, isRoot: false) { _ in
-                    if let box = boxes.popFirst() { marks.append((box as? any _DynamicPropertyBox)?._mark) }
+                    if let box = boxes.popFirst() { marks.append(box.property._mark) }
                 }
                 return marks.isEmpty ? nil : (child.label ?? "", marks)
             }
@@ -112,7 +132,7 @@ package enum DynamicPropertyCache {
         }
 
         private static func apply(
-            _ places: [PropertyPlace], at base: UnsafeMutableRawPointer, boxes: inout ArraySlice<Any>
+            _ places: [PropertyPlace], at base: UnsafeMutableRawPointer, boxes: inout ArraySlice<KeptProperty>
         ) {
             for place in places {
                 let address = base + place.offset
@@ -126,7 +146,7 @@ package enum DynamicPropertyCache {
                 case .unknown(let read):
                     DynamicPropertyCache.forEachBox(in: read(UnsafeRawPointer(address)), isRoot: place.isRoot) { box in
                         var box = box
-                        if let cached = boxes.popFirst() { box._updateProperty(from: cached) }
+                        if let cached = boxes.popFirst() { box._updateProperty(fromKept: cached) }
                     }
                 }
             }
@@ -198,14 +218,14 @@ package enum DynamicPropertyCache {
         memory: RowMemory?
     ) -> Instance {
         let discovered = fields(for: value)
-        var boxes: [Any] = []
+        var boxes: [KeptProperty] = []
         var order = 0
         forEachBox(in: value, isRoot: true) { found in
-            if var envBox = found as? _EnvironmentPropertyBox {
+            if var envBox = found as? any _EnvironmentPropertyBox {
                 envBox._detachStorage()
                 envBox._makeEnvironmentProperty(environment: environment ?? host.data.environment)
                 envBox._makeProperty(in: subgraph, host: host)
-                boxes.append(envBox)
+                boxes.append(envBox.kept())
             } else {
                 var box = found
                 box._detachStorage()
@@ -216,7 +236,7 @@ package enum DynamicPropertyCache {
                     if let place { place.add(remembered, order: order) } else { memory?.add(remembered) }
                 }
                 order += 1
-                boxes.append(box)
+                boxes.append(box.kept())
             }
         }
         return Instance(hasFields: !discovered.isEmpty, cachedBoxes: boxes, places: boxes.isEmpty ? [] : places(in: Value.self),
@@ -228,7 +248,7 @@ package enum DynamicPropertyCache {
         var stack: [Any] = [root]
         var isRoot = isRoot
         while let current = stack.popLast() {
-            if let box = current as? _DynamicPropertyBox {
+            if let box = current as? any _DynamicPropertyBox {
                 body(box)
                 continue
             }
@@ -242,7 +262,7 @@ package enum DynamicPropertyCache {
     /// Where the values of a type have a dynamic property, or something that may hold some.
     fileprivate struct PropertyPlace {
         enum Content {
-            case property((UnsafeMutableRawPointer, Any) -> Void)
+            case property((UnsafeMutableRawPointer, KeptProperty) -> Void)
             case optional((UnsafeMutableRawPointer, (UnsafeMutableRawPointer, [PropertyPlace]) -> Void) -> Void)
             /// What it holds depends on the value, as with an enum: it is looked into each time.
             case unknown((UnsafeRawPointer) -> Any)
@@ -305,9 +325,9 @@ package enum DynamicPropertyCache {
         }
     }
 
-    private static func updater<P: _DynamicPropertyBox>(of _: P.Type) -> (UnsafeMutableRawPointer, Any) -> Void {
-        { address, cached in
-            address.assumingMemoryBound(to: P.self).pointee._updateProperty(from: cached)
+    private static func updater<P: _DynamicPropertyBox>(of _: P.Type) -> (UnsafeMutableRawPointer, KeptProperty) -> Void {
+        { address, kept in
+            address.assumingMemoryBound(to: P.self).pointee._updateProperty(fromKept: kept)
         }
     }
 
@@ -346,7 +366,7 @@ package enum DynamicPropertyCache {
         var stack: [(label: String?, value: Any, path: [Int])] = [(nil, root, [])]
 
         while let current = stack.popLast() {
-            if current.value is _DynamicPropertyBox {
+            if current.value is any _DynamicPropertyBox {
                 fields.append(PropertyField(label: current.label, offsetPath: current.path))
                 continue
             }

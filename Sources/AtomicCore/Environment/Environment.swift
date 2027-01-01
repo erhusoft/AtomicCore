@@ -121,14 +121,12 @@ import AtomicGraph
     /// Which values of the whole environment are read is not known until they are.
     var _mark: Any? { Value.self == EnvironmentValues.self ? nil : storage?.cachedValue.map { $0 as Any } }
 
-    mutating func _updateProperty(from cached: Any) {
-        if let cachedEnv = cached as? Environment<Value> {
-            storage = cachedEnv.storage
-            // Key-path EnvironmentBox<Value> updates eagerly before View.body runs
-            // (matching _DynamicPropertyBuffer.update -> EnvironmentBox.update in SwiftUICore 15.8.3),
-            // whereas @Environment(\.self) (FullEnvironmentBox) preserves its tracked snapshot, which only changes with the
-            // values that are read from it: evaluated here so that there is one once the view is gone.
-            if let value = storage?.valueAttr?.attribute?.value { storage?.cachedValue = value }
-        }
+    mutating func _updateProperty(from cachedEnv: Environment<Value>) {
+        storage = cachedEnv.storage
+        // Key-path EnvironmentBox<Value> updates eagerly before View.body runs
+        // (matching _DynamicPropertyBuffer.update -> EnvironmentBox.update in SwiftUICore 15.8.3),
+        // whereas @Environment(\.self) (FullEnvironmentBox) preserves its tracked snapshot, which only changes with the
+        // values that are read from it: evaluated here so that there is one once the view is gone.
+        if let value = storage?.valueAttr?.attribute?.value { storage?.cachedValue = value }
     }
 }
