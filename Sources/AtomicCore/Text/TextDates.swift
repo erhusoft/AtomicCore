@@ -392,29 +392,7 @@ extension SystemFormatStyle {
             var kept = DateComponents()
             for field in shown { kept.setValue(amounts.value(for: field.1), for: field.1) }
             let rounded = calendar.date(byAdding: kept, to: start) ?? end
-            #if canImport(Darwin)
-            let style = Date.ComponentsFormatStyle(
-                style: .wide, locale: locale, calendar: calendar, fields: Set(shown.map(\.0)))
-            let text = style.format(start..<rounded)
-            #else
-            // The Foundation of Windows has `Date.ComponentsFormatStyle` without a way to make one; this formatter writes
-            // the same text but in a few cases of months and weeks, which the style counts again on its own.
-            let formatter = DateComponentsFormatter()
-            formatter.calendar = calendar
-            formatter.unitsStyle = .full
-            formatter.allowedUnits = NSCalendar.Unit(shown.map { field -> NSCalendar.Unit in
-                switch field.1 {
-                case .year: .year
-                case .month: .month
-                case .weekOfMonth: .weekOfMonth
-                case .day: .day
-                case .hour: .hour
-                case .minute: .minute
-                default: .second
-                }
-            })
-            let text = formatter.string(from: start, to: rounded) ?? ""
-            #endif
+            let text = calendar._wideComponentsText(from: start, to: rounded, components: shown.map(\.1), locale: locale)
             let mark: String
             if sign == .never {
                 mark = ""

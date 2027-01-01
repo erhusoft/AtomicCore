@@ -2,9 +2,6 @@ import Foundation
 import AtomicGraph
 import AtomicRender
 import struct AtomicGraphics.CGSize
-#if canImport(AtomicText)
-import AtomicText
-#endif
 
 /// A protocol for measuring text metrics across platforms (DirectWrite on Windows, CoreText on Apple)
 /// without coupling `SwiftUICore` to platform-specific SDKs.
@@ -114,43 +111,6 @@ public struct DefaultTextMeasurer: PlatformTextMeasurer {
             guard end < characters.count else { return lines }
             start = end + 1
         }
-    }
-}
-
-/// A text measurer backed by DirectWrite typography on Windows (`IDWriteTextLayout`).
-public struct DirectWriteTextMeasurer: PlatformTextMeasurer {
-    public let fontName: String
-    public let fontSize: Double
-
-    public init(fontName: String = "Segoe UI Variable", fontSize: Double = 16.0) {
-        self.fontName = fontName
-        self.fontSize = fontSize
-    }
-
-    public func size(
-        of text: Text,
-        proposal: ProposedLayoutSize
-    ) -> LayoutSize {
-        #if os(Windows) && canImport(AtomicText)
-        let str: String
-        switch text.storage {
-        case .verbatim(let s): str = s
-        case .combined(let f, let s):
-            let s1 = size(of: f, proposal: proposal)
-            let s2 = size(of: s, proposal: proposal)
-            return LayoutSize(width: s1.width + s2.width, height: max(s1.height, s2.height))
-        }
-
-        let font = CTFont(name: fontName, size: fontSize)
-        let framesetter = CTFramesetter(text: str, font: font)
-        let constraintWidth = proposal.width ?? 0
-        let constraintHeight = proposal.height ?? 0
-        let constraints = AtomicGraphics.CGSize(width: constraintWidth, height: constraintHeight)
-        let bounds = framesetter.suggestFrameSize(constraints: constraints)
-        return LayoutSize(width: bounds.width, height: bounds.height)
-        #else
-        return DefaultTextMeasurer().size(of: text, proposal: proposal)
-        #endif
     }
 }
 

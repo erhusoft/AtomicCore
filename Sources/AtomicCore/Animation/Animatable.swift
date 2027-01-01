@@ -74,22 +74,22 @@ extension Float: VectorArithmetic, Animatable {
     }
 }
 
-#if canImport(Darwin)
-extension CGFloat: VectorArithmetic, Animatable {
-    public var animatableData: CGFloat {
+// `CGFloat` is a type of its own in the Foundation of every system: that of CoreGraphics on the Mac, and one of Foundation on
+// Windows, where the geometry of AtomicGraphics counts in `Double`.
+extension Foundation.CGFloat: VectorArithmetic, Animatable {
+    public var animatableData: Foundation.CGFloat {
         get { self }
         set { self = newValue }
     }
 
     public mutating func scale(by rhs: Double) {
-        self *= CGFloat(rhs)
+        self *= Foundation.CGFloat(rhs)
     }
 
     public var magnitudeSquared: Double {
         Double(self * self)
     }
 }
-#endif
 
 /// An empty animatable data type (`SwiftUI.EmptyAnimatableData`).
 public struct EmptyAnimatableData: VectorArithmetic, Equatable, Sendable {

@@ -1,9 +1,6 @@
 import AtomicGraph
 import struct AtomicRender.RenderTextGradient
 import Foundation
-#if os(macOS)
-import struct AppKit.NSUnderlineStyle
-#endif
 import struct AtomicGraphics.CGSize
 
 /// A view that displays one or more lines of text (`SwiftUI.Text` [O, DISENO-FRONTERA §1.4, FASE8 §1]).
@@ -471,20 +468,6 @@ extension Text {
 
         public static let single = LineStyle(pattern: .solid)
 
-        #if os(macOS)
-        /// The style an AppKit underline style draws, or `nil` when it draws none.
-        public init?(nsUnderlineStyle: NSUnderlineStyle) {
-            guard nsUnderlineStyle.rawValue & 0xF != 0 else { return nil }
-            let pattern: Pattern = switch nsUnderlineStyle.rawValue & 0x700 {
-            case 0x100: .dot
-            case 0x200: .dash
-            case 0x300: .dashDot
-            case 0x400: .dashDotDot
-            default: .solid
-            }
-            self.init(pattern: pattern)
-        }
-        #endif
     }
 }
 

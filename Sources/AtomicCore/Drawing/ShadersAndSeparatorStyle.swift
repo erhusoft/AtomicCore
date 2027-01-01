@@ -225,9 +225,7 @@ public struct Shader: Equatable, Sendable {
 
     /// Pre-compiles the shader for a particular pipeline usage.
     public func compile(as type: Shader.UsageType) async throws {
-        #if os(macOS)
         _ = function.name
-        #endif
     }
 
     /// Types of pipeline usages for shader compilation.
