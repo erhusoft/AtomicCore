@@ -176,7 +176,8 @@ public struct LocalizedStringKey: Equatable, ExpressibleByStringInterpolation, S
             }
             return LocalizedStrings.argument("\(LocalizedStrings.mark)\(parts.count - 1)\(LocalizedStrings.mark)")
         }
-        let string = String(format: format, locale: locale, arguments: values)
+        let string = PlainFormat.string(format, locale: locale, values: values)
+            ?? String(format: format, locale: locale, arguments: values)
         let whole = (hasMarkdown ? Text.markdown(string) : nil) ?? Text(verbatim: string)
         return parts.isEmpty ? whole : whole.replacingMarks(with: parts)
     }
