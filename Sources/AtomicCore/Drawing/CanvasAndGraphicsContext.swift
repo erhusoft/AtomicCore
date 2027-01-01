@@ -141,16 +141,17 @@ public struct GraphicsContext: @unchecked Sendable {
 
     /// How a path or text is painted (`SwiftUI.GraphicsContext.Shading`).
     public struct Shading: @unchecked Sendable {
-        indirect enum Kind {
+        /// A color, which most are, is kept in place; the others, larger or rare, in a box.
+        enum Kind {
             case color(Color)
-            case style(AnyShapeStyle)
+            indirect case style(AnyShapeStyle)
             case foreground
-            case linear(Gradient, start: LayoutPoint, end: LayoutPoint)
-            case radial(Gradient, center: LayoutPoint, startRadius: Double, endRadius: Double)
-            case conic(Gradient, center: LayoutPoint, angle: Angle)
-            case palette([Shading])
-            case shader(Shader, bounds: LayoutRect)
-            case image(ResolvedImage?, Image, origin: LayoutPoint, sourceRect: LayoutRect, scale: Double)
+            indirect case linear(Gradient, start: LayoutPoint, end: LayoutPoint)
+            indirect case radial(Gradient, center: LayoutPoint, startRadius: Double, endRadius: Double)
+            indirect case conic(Gradient, center: LayoutPoint, angle: Angle)
+            indirect case palette([Shading])
+            indirect case shader(Shader, bounds: LayoutRect)
+            indirect case image(ResolvedImage?, Image, origin: LayoutPoint, sourceRect: LayoutRect, scale: Double)
         }
 
         let kind: Kind
@@ -661,6 +662,10 @@ public struct GraphicsContext: @unchecked Sendable {
 
     @inline(__always)
     private func resolveDirectColor(_ value: Color) -> RenderColor {
+        // A plain sRGB color resolves to its own components, whatever the environment.
+        if value.dark == nil, value.role == nil, value.colorSpace == .sRGB {
+            return RenderColor(red: value.red, green: value.green, blue: value.blue, alpha: value.opacity * opacity)
+        }
         if recorder.lastColor == value && recorder.lastColorOpacity == opacity {
             return recorder.lastRenderColor
         }

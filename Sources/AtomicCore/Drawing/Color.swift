@@ -37,7 +37,7 @@ public struct Color: _RemoveGlobalActorIsolation, View, ShapeStyle, Equatable, H
     /// Original light/dark opacity before any `.opacity(_:)` modifier was applied.
     var unscaledOpacity: UnscaledOpacity?
     /// Opacity factors applied through `.opacity(_:)`, from innermost to outermost.
-    var opacityLayers: [Double] = []
+    var opacityLayers = OpacityLayers()
 
     /// Whether it is another color in the dark appearance, or one the environment has a say in.
     @_spi(Host) public var _changesWithAppearance: Bool { dark != nil || role != nil }
@@ -48,6 +48,29 @@ public struct Color: _RemoveGlobalActorIsolation, View, ShapeStyle, Equatable, H
 
     struct UnscaledOpacity: Hashable, Sendable {
         var light: Double, dark: Double
+    }
+
+    /// The factors of `.opacity(_:)`, in the order they were applied. The first two are kept in place: a color made
+    /// fainter once or twice, as most are, is copied without anything to allocate or to release.
+    struct OpacityLayers: Hashable, Sendable, ExpressibleByArrayLiteral {
+        private var first: Double?
+        private var second: Double?
+        private var more: [Double] = []
+
+        init() {}
+
+        init(arrayLiteral elements: Double...) {
+            for element in elements { append(element) }
+        }
+
+        var isEmpty: Bool { first == nil }
+
+        mutating func append(_ factor: Double) {
+            if first == nil { first = factor } else if second == nil { second = factor } else { more.append(factor) }
+        }
+
+        /// All of them, from the first applied.
+        var all: [Double] { [first, second].compactMap { $0 } + more }
     }
 
     public init(

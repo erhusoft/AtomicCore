@@ -213,7 +213,7 @@ extension Color: CustomStringConvertible {
             }
             base.unscaledOpacity = nil
             base.opacityLayers = []
-            let prefix = opacityLayers.reversed().map { "\(Int(($0 * 100).rounded()))% " }.joined()
+            let prefix = opacityLayers.all.reversed().map { "\(Int(($0 * 100).rounded()))% " }.joined()
             return prefix + base.description
         }
         if let name = Self.named.first(where: { $0.color == self })?.name { return name }
