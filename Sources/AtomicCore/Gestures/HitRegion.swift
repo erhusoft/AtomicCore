@@ -802,6 +802,16 @@ nonisolated extension View {
         modifier(_PointerDragModifier(action: { translation, _ in onTranslation(translation) },
                                       onStart: { _, _ in onStart() }, usesTranslation: true))
     }
+
+    /// Reports displacement as above, and when the pointer is let go.
+    nonisolated public func _onPointerDrag(
+        onStart: @escaping () -> Void,
+        onTranslation: @escaping (LayoutPoint) -> Void,
+        onEnd: @escaping () -> Void
+    ) -> ModifiedContent<Self, _PointerDragModifier> {
+        modifier(_PointerDragModifier(action: { translation, _ in onTranslation(translation) },
+                                      onStart: { _, _ in onStart() }, usesTranslation: true, onEnd: onEnd))
+    }
 }
 
 /// A modifier that registers a `HitRegion` of kind `.drag` over its content.
@@ -809,6 +819,7 @@ public struct _PointerDragModifier: _RemoveGlobalActorIsolation, ViewModifier {
     public var action: (LayoutPoint, LayoutSize) -> Void
     var onStart: ((LayoutPoint, LayoutSize) -> Void)? = nil
     var usesTranslation = false
+    var onEnd: (() -> Void)? = nil
 
     public func body(content: Content) -> some View {
         content
@@ -821,8 +832,9 @@ public struct _PointerDragModifier: _RemoveGlobalActorIsolation, ViewModifier {
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
         addHitRegion(&outputs, inputs: inputs, source: modifier.value, environment: inputs.base.environment) {
-            HitRegion(id: $1, kind: .drag, drag: $0.action, dragStart: $0.onStart,
-                      usesDragTranslation: $0.usesTranslation)
+            let onEnd = $0.onEnd
+            return HitRegion(id: $1, kind: .drag, pressing: { if !$0 { onEnd?() } }, drag: $0.action,
+                             dragStart: $0.onStart, usesDragTranslation: $0.usesTranslation)
         }
         return outputs
     }
