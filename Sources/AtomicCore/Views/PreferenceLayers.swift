@@ -29,26 +29,21 @@ struct _PreferenceLayerModifier<Key: PreferenceKey, Layer: View>: _RemoveGlobalA
         wrapNode(&outputs, in: inputs) { child in
             let alignment = value.value.alignment
             return child.redrawing { frame in
-                if !state.hasDrawn {
-                    state.hasDrawn = true
-                    let base = child.items(in: frame)
-                    let engine = childEngine(layer)
-                    let size = engine.size(proposing: frame.size)
-                    let area = LayoutRect(x: frame.origin.x + (frame.width - size.width) * alignment.horizontal.factor,
-                                          y: frame.origin.y + (frame.height - size.height) * alignment.vertical.factor,
-                                          width: size.width, height: size.height)
-                    let overlay = engine.items(in: area)
-                    return isOverlay ? base + overlay : overlay + base
-                } else {
-                    let engine = childEngine(layer)
-                    let size = engine.size(proposing: frame.size)
-                    let area = LayoutRect(x: frame.origin.x + (frame.width - size.width) * alignment.horizontal.factor,
-                                          y: frame.origin.y + (frame.height - size.height) * alignment.vertical.factor,
-                                          width: size.width, height: size.height)
-                    let base = child.items(in: frame)
-                    let overlay = engine.items(in: area)
-                    return isOverlay ? base + overlay : overlay + base
-                }
+                // The layer is not brought up to date before the drawing runs, but when it is read. The first time the
+                // content is placed before it is read; later, as SwiftUI puts the layer in the size of the content,
+                // between measuring the content (in `redrawing`) and placing it [O: AtomicUI/Probes, `order`,
+                // "shown over it"].
+                let isFirst = !state.hasDrawn
+                state.hasDrawn = true
+                let firstBase = isFirst ? child.items(in: frame) : nil
+                let engine = layer?.unprefetchedValue.engine ?? .nothing()
+                let size = engine.size(proposing: frame.size)
+                let area = LayoutRect(x: frame.origin.x + (frame.width - size.width) * alignment.horizontal.factor,
+                                      y: frame.origin.y + (frame.height - size.height) * alignment.vertical.factor,
+                                      width: size.width, height: size.height)
+                let base = firstBase ?? child.items(in: frame)
+                let overlay = engine.items(in: area)
+                return isOverlay ? base + overlay : overlay + base
             }
         }
         return outputs

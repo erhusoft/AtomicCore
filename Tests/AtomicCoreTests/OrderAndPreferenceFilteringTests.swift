@@ -295,6 +295,53 @@ struct OrderAndPreferenceFilteringTests {
         #expect(log.events == ["say", "size", "place", "hear", "path"])
     }
 
+    @Test func overlayFromPreferenceIsMadeBetweenMeasuringAndPlacingOnRedraw() throws {
+        struct Root: View {
+            let log: Log
+            let value: Int
+            var body: some View {
+                RecordingLayout(log: log, value: value) {
+                    RecordingShape(log: log, label: "path")
+                }
+                .transformPreference(CountKey.self) {
+                    log.note("say")
+                    $0 = value
+                }
+                .overlayPreferenceValue(CountKey.self) { _ in
+                    log.note("over")
+                    return RecordingShape(log: log, label: "path over")
+                }
+            }
+        }
+
+        let log = Log()
+        let host = GraphHost()
+        host.registerHostPreferences([ObjectIdentifier(PreferredColorSchemeKey.self)])
+        var rootInput: Attribute<Root>?
+        host.onInstantiateOutputs = { h in
+            h.makeRootView(Root(log: log, value: 0)) { v, inputs in
+                rootInput = v.value
+                return Root._makeView(view: v, inputs: inputs)
+            }
+        }
+        host.setViewportSize(LayoutSize(width: 100, height: 100))
+        host.render(at: Time(seconds: 0)) { _ in }
+        if let list = host.readRootOutput(for: DisplayListOutputKey.self) {
+            _ = try list.renderDisplayList()
+        }
+        #expect(log.events == ["size", "place", "say", "over", "path", "path over"])
+
+        for value in [1, 2] {
+            log.events.removeAll()
+            host.asyncTransaction { _ in rootInput?.value = Root(log: log, value: value) }
+            host.render(at: Time(seconds: 0)) { _ in }
+            if let list = host.readRootOutput(for: DisplayListOutputKey.self) {
+                _ = try list.renderDisplayList()
+            }
+            #expect(log.events == ["size", "say", "over", "place", "path", "path over"])
+        }
+    }
+
     @Test func hostAndViewPreferencesEvaluateIndependentlyRegardlessOfNesting() throws {
         struct Root: View {
             let log: Log
